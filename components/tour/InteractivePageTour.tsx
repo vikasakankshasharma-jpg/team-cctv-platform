@@ -202,26 +202,15 @@ export function InteractivePageTour({
         const isMobile = vw < 640;
         const initialRect = element.getBoundingClientRect();
 
-        // On mobile, if element is tall (> 120px) or centered/low, scroll it so the card has ample clearance
-        if (isMobile) {
-          if (initialRect.height > 120 || initialRect.top > vh * 0.35) {
-            element.scrollIntoView({
-              behavior: "auto",
-              block: "start",
-              inline: "nearest",
-            });
-            window.scrollBy({ top: -56, behavior: "auto" });
-          } else {
-            element.scrollIntoView({
-              behavior: "auto",
-              block: "center",
-              inline: "nearest",
-            });
-          }
-        } else {
+        // Only scroll if element is not already comfortably visible in viewport
+        const isInViewport =
+          initialRect.top >= 60 &&
+          initialRect.bottom <= vh - 60;
+
+        if (!isInViewport) {
           element.scrollIntoView({
             behavior: "auto",
-            block: "center",
+            block: "nearest",
             inline: "nearest",
           });
         }
@@ -317,21 +306,36 @@ export function InteractivePageTour({
 
   return (
     <>
-      {/* Backdrop for click-to-dismiss */}
+      {/* Dark Backdrop with Cutout Hole via clipPath polygon */}
       <div
-        className="fixed inset-0 z-[9990] bg-transparent pointer-events-auto touch-none"
+        className="fixed inset-0 z-[9990] bg-black/60 supports-[backdrop-filter]:backdrop-blur-[1px] pointer-events-auto touch-none transition-[clip-path] duration-200 ease-out"
+        style={{
+          clipPath: `polygon(
+            0px 0px,
+            0px 100%,
+            ${targetRect.left}px 100%,
+            ${targetRect.left}px ${targetRect.top}px,
+            ${targetRect.left + targetRect.width}px ${targetRect.top}px,
+            ${targetRect.left + targetRect.width}px ${targetRect.top + targetRect.height}px,
+            ${targetRect.left}px ${targetRect.top + targetRect.height}px,
+            ${targetRect.left}px 100%,
+            100% 100%,
+            100% 0px
+          )`,
+        }}
         aria-hidden="true"
         onClick={handleSkipPage}
       />
 
-      {/* Spotlight cutout */}
+      {/* Spotlight cutout border with inline box-shadow fallback */}
       <div
-        className="fixed z-[9991] rounded-xl ring-4 ring-blue-500/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.65)] pointer-events-none transition-[top,left,width,height] duration-200 ease-out"
+        className="fixed z-[9991] rounded-xl ring-4 ring-blue-500/80 pointer-events-none transition-[top,left,width,height] duration-200 ease-out"
         style={{
           top: targetRect.top,
           left: targetRect.left,
           width: targetRect.width,
           height: targetRect.height,
+          boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.60)",
         }}
         aria-hidden="true"
       />
@@ -452,16 +456,10 @@ function updateTargetRect(
   const spaceAbove = rect.top;
   const spaceBelow = viewportHeight - (rect.top + rect.height);
 
-  // Determine optimal docking position based on real available space
-  let optimalPosition: TourPosition;
-  if (spaceBelow >= estimatedCardHeight + safetyMargin) {
-    optimalPosition = "bottom";
-  } else if (spaceAbove >= estimatedCardHeight + safetyMargin) {
-    optimalPosition = "top";
-  } else {
-    // If tight on both, pick whichever side has more clearance
-    optimalPosition = spaceBelow >= spaceAbove ? "bottom" : "top";
-  }
+  // Invariant: Always dock the explanation dialog on the side with the LARGEST available clearance!
+  // If target is in the lower half of the screen (spaceAbove > spaceBelow): dock at TOP.
+  // If target is in the upper half of the screen (spaceBelow >= spaceAbove): dock at BOTTOM.
+  const optimalPosition: TourPosition = spaceAbove > spaceBelow ? "top" : "bottom";
 
   setPosition(optimalPosition);
 
