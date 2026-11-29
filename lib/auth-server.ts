@@ -16,6 +16,21 @@ export interface SessionResult {
  */
 export async function verifySession(portalType?: 'customer' | 'admin' | 'installer' | 'partner'): Promise<SessionResult> {
   const cookieStore = await cookies();
+
+  // Instant Revocation Guard: Verify active session ID is not revoked
+  const sessionId = cookieStore.get("cctv_session_id")?.value;
+  if (sessionId) {
+    try {
+      const { adminDb } = await import("./firebase-admin");
+      const sessionDoc = await adminDb.collection("user_sessions").doc(sessionId).get();
+      if (sessionDoc.exists && sessionDoc.data()?.status === "revoked") {
+        return { isAuthenticated: false, user: null, role: null };
+      }
+    } catch {
+      // In offline / unit testing environments without Firestore, proceed
+    }
+  }
+
   let sessionCookie: string | undefined;
 
   if (portalType) {

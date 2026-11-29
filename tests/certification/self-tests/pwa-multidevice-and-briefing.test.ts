@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { setAppBadge, clearAppBadge } from "../../../lib/pwa-badging.ts";
+import { parseUserAgent } from "../../../lib/device-utils.ts";
 import { soundAlerts } from "../../../lib/sound-alerts.ts";
 import { offlineStorage } from "../../../lib/offline-storage.ts";
 
@@ -157,6 +158,64 @@ describe("PWA Multi-Device & Role Architecture Verification", () => {
 
     assert.ok(morningCron, "Must configure morning briefing cron at 0 3 * * * (08:30 AM IST)");
     assert.ok(eveningCron, "Must configure evening briefing cron at 0 14 * * * (07:30 PM IST)");
+  });
+
+  test("parseUserAgent derives authentic device names, OS, and browser categories for session ledger", () => {
+    // Windows 11 Desktop Browser
+    const winUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+    const winParsed = parseUserAgent(winUa, false);
+    assert.equal(winParsed.deviceType, "desktop");
+    assert.equal(winParsed.os, "Windows 10/11");
+    assert.ok(winParsed.browser.startsWith("Chrome"));
+    assert.equal(winParsed.deviceName, "Windows PC");
+
+    // Windows Desktop PWA (Installed App)
+    const winPwa = parseUserAgent(winUa, true);
+    assert.equal(winPwa.deviceName, "Windows PC (Installed App)");
+
+    // iPhone Mobile Safari
+    const iphoneUa = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
+    const iphoneParsed = parseUserAgent(iphoneUa, false);
+    assert.equal(iphoneParsed.deviceType, "mobile");
+    assert.equal(iphoneParsed.os, "iOS 17.4");
+    assert.ok(iphoneParsed.browser.startsWith("Safari"));
+    assert.equal(iphoneParsed.deviceName, "Apple iPhone");
+
+    // Android Mobile Chrome
+    const androidUa = "Mozilla/5.0 (Linux; Android 14; SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.6312.40 Mobile Safari/537.36";
+    const androidParsed = parseUserAgent(androidUa, false);
+    assert.equal(androidParsed.deviceType, "mobile");
+    assert.equal(androidParsed.os, "Android 14");
+    assert.ok(androidParsed.browser.startsWith("Chrome"));
+    assert.equal(androidParsed.deviceName, "Android 14 Smartphone");
+
+    // iPad Tablet
+    const ipadUa = "Mozilla/5.0 (iPad; CPU OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1";
+    const ipadParsed = parseUserAgent(ipadUa, false);
+    assert.equal(ipadParsed.deviceType, "tablet");
+    assert.equal(ipadParsed.os, "iPadOS 17.2");
+    assert.equal(ipadParsed.deviceName, "Apple iPad");
+  });
+
+  test("InactivityGuard, ActiveSessionsCard, and Device Session API routes exist and are wired", () => {
+    const inactivityGuardPath = path.join(rootDir, "components/auth/InactivityGuard.tsx");
+    const activeSessionsCardPath = path.join(rootDir, "components/admin/ActiveSessionsCard.tsx");
+    const devicesRoutePath = path.join(rootDir, "app/api/auth/devices/route.ts");
+    const sessionRoutePath = path.join(rootDir, "app/api/auth/session/route.ts");
+
+    assert.ok(fs.existsSync(inactivityGuardPath), "InactivityGuard component must exist");
+    assert.ok(fs.existsSync(activeSessionsCardPath), "ActiveSessionsCard component must exist");
+    assert.ok(fs.existsSync(devicesRoutePath), "Devices API route must exist");
+    assert.ok(fs.existsSync(sessionRoutePath), "Session API route must exist");
+
+    const devContent = fs.readFileSync(devicesRoutePath, "utf-8");
+    assert.ok(devContent.includes("export async function GET"), "Devices route must export GET handler");
+    assert.ok(devContent.includes("export async function POST"), "Devices route must export POST handler");
+
+    const sessContent = fs.readFileSync(sessionRoutePath, "utf-8");
+    assert.ok(sessContent.includes("isHeartbeat"), "Session route must support silent background heartbeat");
+    assert.ok(sessContent.includes("cctv_session_id"), "Session route must set cctv_session_id cookie");
+    assert.ok(sessContent.includes("user_sessions"), "Session route must record active device in Firestore ledger");
   });
 });
 

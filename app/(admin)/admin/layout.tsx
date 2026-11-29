@@ -5,6 +5,7 @@ import { verifySession } from "@/lib/auth-server";
 import { Space_Grotesk, JetBrains_Mono } from "next/font/google";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
+import { InactivityGuard } from "@/components/auth/InactivityGuard";
 
 const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-space" });
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
@@ -59,6 +60,10 @@ export default async function AdminLayout({
     <div className={`admin-theme ${spaceGrotesk.variable} ${jetbrainsMono.variable} flex h-screen overflow-hidden font-sans bg-[var(--bg)] text-[var(--text)]`}
       style={adminThemeVars}
     >
+      <InactivityGuard
+        userEmail={session.user?.email || session.user?.phone_number || "Admin User"}
+        userRole={session.role || "admin"}
+      />
       <OmniSearch />
       <Sidebar />
 

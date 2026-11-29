@@ -193,10 +193,18 @@ export default function AdminLoginForm() {
         ? "mock-jwt-token" 
         : await auth.currentUser?.getIdToken(true);
 
+      const isPwa = typeof window !== "undefined" && (
+        window.matchMedia("(display-mode: standalone)").matches ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone === true
+      );
+
       const sessionRes = await fetch("/api/auth/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken: finalIdToken }),
+        body: JSON.stringify({
+          idToken: finalIdToken,
+          clientType: isPwa ? "pwa" : "browser",
+        }),
       });
       
       if (!sessionRes.ok) {

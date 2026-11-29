@@ -858,6 +858,24 @@ export interface PartnerSession {
   role: "partner" | null;
 }
 
+export interface UserDeviceSession {
+  id: string;
+  uid: string;
+  email: string;
+  role: string;
+  client_type: "pwa" | "browser";
+  device_name: string;
+  os: string;
+  browser: string;
+  device_type: "desktop" | "mobile" | "tablet";
+  ip_address: string;
+  status: "active" | "revoked";
+  created_at: string;
+  last_active_at: string;
+  revoked_at?: string;
+  is_current?: boolean;
+}
+
 export interface InstallerSession {
   isAuthenticated: boolean;
   installerId: string | null;

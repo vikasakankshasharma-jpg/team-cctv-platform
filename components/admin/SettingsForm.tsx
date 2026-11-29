@@ -7,6 +7,7 @@ import type { AppSettings } from "@/types";
 import { updateSettings } from "@/app/actions/settings";
 import Image from "next/image";
 import { toast } from "sonner";
+import { ActiveSessionsCard } from "@/components/admin/ActiveSessionsCard";
 
 export const SETTINGS_TABS = [
   { id: "company", label: "Company & Invoicing", icon: Building2, desc: "Branding, Address, GSTIN, Bank Settlement" },
@@ -16,6 +17,7 @@ export const SETTINGS_TABS = [
   { id: "pdf", label: "Quotation & PDF", icon: Receipt, desc: "High-Fidelity PDF Alignment & Validity Rules" },
   { id: "communications", label: "Templates", icon: MessageSquare, desc: "WhatsApp Quotation Message & Alerts" },
   { id: "system", label: "System & AI Keys", icon: Settings2, desc: "Cache TTL, Primary OTP, Gemini AI Keys" },
+  { id: "security", label: "Sessions & Security", icon: ShieldCheck, desc: "Active Device Sessions, Inactivity Lock & PWA Setup" },
 ];
 
 function ServiceMarginBadge({ price, cost }: { price: number; cost: number }) {
@@ -2551,6 +2553,13 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
             </div>
           </div>
         </div>
+        </div>
+      )}
+
+      {/* ── Tab 8: Active Device Sessions & Security ── */}
+      {activeTab === "security" && (
+        <div className="space-y-6 animate-in fade-in duration-300">
+          <ActiveSessionsCard />
         </div>
       )}
 

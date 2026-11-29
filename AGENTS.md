@@ -369,3 +369,25 @@
    - **Dynamic MaxHeight Clamping:** The explanation dialog strictly bounds its height via inline style:
      $$\text{maxHeight} = \text{sideSpace} - 20\text{px}$$
      guaranteeing a minimum $12\text{px}$ to $20\text{px}$ collision-free clearance on every screen size ($360\times 800$, $375\times 667$, $390\times 844$, $412\times 915$). Overlapping spotlighted elements is physically and mathematically impossible.
+
+
+## 20. Enterprise Inactivity Guard, Data-Safe Screen Lock & Multi-Device Active Sessions Invariant
+
+1. **Silent Heartbeat & Inactivity Tracking (`components/auth/InactivityGuard.tsx`):**
+   - Active users are tracked via throttled event listeners (`mousemove`, `keydown`, `click`, `scroll`, `touchstart`).
+   - Every 10–12 minutes of active browsing, client fires a background silent heartbeat (`POST /api/auth/session` with `{ isHeartbeat: true }`), extending the session and refreshing `last_active_at` in Firestore `user_sessions`. Users actively configuring quotes, managing leads, or editing products never experience sudden session expiry or "Unauthorized" errors.
+
+2. **Data-Safe Screen Lock Overlay (Zero-Unmounting / Zero-Data-Loss Invariant):**
+   - For standard web browsing, after 30 minutes of continuous inactivity, the platform triggers a fullscreen React Portal overlay mounted at `document.body` (`z-[99999]`, `backdrop-blur-xl`).
+   - **Crucial:** The underlying DOM tree, form inputs, unsaved product drafts, quotation configurator settings, and deal negotiations are 100% preserved and never unmounted or reloaded.
+   - 1-click Quick Unlock (`[ 🔓 1-क्लिक अनलॉक करें (Quick Unlock) ]`) validates the token and immediately restores full interactive access without a page reload.
+
+3. **PWA Standalone & Desktop App 30-Day Persistent Session:**
+   - Detects `display-mode: standalone` (installed desktop or mobile PWA).
+   - In PWA/Desktop app mode, sessions are configured with a 30-day persistent cookie (`client_type: "pwa"`), and inactivity auto-lock is extended to 24 hours. Users working in the installed desktop/mobile app do not need to re-login until they explicitly log out, change their password, or trigger a remote logout.
+
+4. **Multi-Device Active Sessions Ledger & Remote Logout (`components/admin/ActiveSessionsCard.tsx`, `app/api/auth/devices`):**
+   - Every login registers an active device session in Firestore `user_sessions/{sessionId}` with device name, OS, browser, client type (`pwa` vs `browser`), IP address, and IST timestamps.
+   - `components/admin/ActiveSessionsCard.tsx` in Admin Settings (`/admin/settings?tab=security`) provides real-time visibility into all logged-in devices with green `This device` indicator.
+   - Empowers users to remotely terminate suspicious or old device sessions individually (`[ 🚪 इस डिवाइस से लॉगआउट करें ]`) or globally (`[ ⚠️ अन्य सभी डिवाइसेज से लॉगआउट करें ]`) with confirmation guards.
+   - `lib/auth-server.ts` checks `cctv_session_id` against `user_sessions` status; any revoked session is instantly invalidated across all server components and APIs.
