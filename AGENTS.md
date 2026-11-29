@@ -106,6 +106,14 @@
 8. **11-Language Modular Lazy-Loaded Localization Architecture (`locales/tours/[locale].json`, `lib/i18n/tour-translations.ts`):**
    - Supports all 11 Indian languages (`en`, `hi`, `mr`, `gu`, `ta`, `te`, `kn`, `bn`, `ml`, `pa`, `or`) dynamically loaded on-demand to protect mobile bundle size.
    - Enforces colloquial layman phrasing (e.g. "तार वाला", "बिना तार", "18% GST पहले से शामिल है", "हमारा बेहतर विकल्प", zero bureaucratic jargon).
+9. **Exhaustive Multi-Option Guided Tour Coverage Invariant:**
+   - No wizard step or customer journey screen may present a single isolated option (e.g. 'Step 1 of 1') while dimming out legitimate alternatives behind the dark overlay. Every key option on each wizard step must be sequentially spotlighted with authentic layman guidance:
+     - **Step 1 (Installation Type):** All 4 architectures (`Wired HD/IP`, `Smart Wireless Wi-Fi`, `4G SIM / Solar`, and `Add to Existing System Upgrade`).
+     - **Step 2 (Camera Counts & Hybrid):** `Outdoor Bullets`, `Indoor Domes`, `Smart Wireless Add-ons (Hybrid Setup)`, and `Priority Dispatch Timeline`.
+     - **Step 3 (Storage Backup):** `Recording Days` and `Smart AI Motion Recording Hero Card` (explaining how AI motion recording saves ₹2,000+ on hard disk costs while keeping 24x7 phone live view free).
+     - **Step 4 (Site Conditions):** `Mounting Height`, `Surface Type`, and `In-Wall Pre-Wiring vs New Cabling` (fitting only labor vs new wiring).
+     - **Step 5 (Mobile App & Internet):** `Lifetime Free Mobile App` and `Internet Connection Modes` (`Have Wi-Fi Router`, `Add 4G SIM Router`, `Offline / TV Only`).
+     - **Step 6 (Instant Quote):** `Instant 18% GST-Paid Quotation Unlock`.
 
 ## 7. Global AI Gateway Single-Chokepoint Consolidation (`lib/ai/ai-gateway.ts`)
 

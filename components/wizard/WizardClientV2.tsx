@@ -867,7 +867,9 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                 </div>
               </button>
 
-              <button onClick={() => { 
+              <button
+                data-tour="installation-type-wireless"
+                onClick={() => { 
                 updateReq({ 
                   installation_type: "new", 
                   technology_preference: "Wireless", 
@@ -898,7 +900,9 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
               </button>
 
               {/* 4G SIM Cellular Cameras Fast-Track */}
-              <button onClick={() => { 
+              <button
+                data-tour="installation-type-4g"
+                onClick={() => { 
                 updateReq({ 
                   installation_type: "new", 
                   technology_preference: "Wireless", 
@@ -929,7 +933,9 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                 </div>
               </button>
 
-              <button onClick={() => { updateReq({ installation_type: "addon", existing_system_known: undefined }); handleNext(); }}
+              <button
+                data-tour="installation-type-addon"
+                onClick={() => { updateReq({ installation_type: "addon", existing_system_known: undefined }); handleNext(); }}
                 className={`p-4 sm:p-5 rounded-xl sm:rounded-2xl border-2 text-left hover:border-blue-500 transition-all cursor-pointer group ${req.installation_type === "addon" ? "border-blue-500 bg-blue-50 dark:bg-blue-950/40 shadow-sm" : "bg-white dark:bg-zinc-900 border-gray-200 dark:border-zinc-800"}`}>
                 <div className="flex items-center gap-1.5 mb-2 flex-wrap">
                   <span className="inline-block px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">{t("wz_c_exp_tag", "Expansion")}</span>
@@ -1585,6 +1591,7 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                     </div>
 
                     {/* Smart Wireless Cameras Collapsible Section in Hybrid mode */}
+                    <div data-tour="hybrid-wireless-option">
                     {!isWirelessExpanded && totalWireless === 0 ? (
                       /* Collapsed State: Zero wireless cameras selected */
                       <div 
@@ -1740,6 +1747,7 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                         </div>
                       </div>
                     )}
+                    </div>
                   </>
                 )}
               </div>
@@ -1767,7 +1775,7 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
               </div>
 
               {/* 5. When do you plan to start work at your site? */}
-                <div className="pt-3 border-t border-gray-100 dark:border-zinc-800">
+                <div data-tour="wizard-timeline-urgency" className="pt-3 border-t border-gray-100 dark:border-zinc-800">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                     <h3 className="text-xs sm:text-sm font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
                       <span>⏱️</span>
@@ -2405,7 +2413,7 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                 <div className="space-y-2.5">
                   {/* Default Smart AI High-Trust Reassurance Hero Card */}
                   {(!showAdvancedRecording && req.recording_mode !== 'continuous') ? (
-                    <div className="rounded-2xl border-2 border-emerald-500/80 bg-gradient-to-br from-emerald-50/90 via-emerald-50/40 to-white dark:from-emerald-950/50 dark:via-zinc-900 dark:to-zinc-900 p-3.5 sm:p-4.5 shadow-xs transition-all">
+                    <div data-tour="wizard-storage-smart-ai" className="rounded-2xl border-2 border-emerald-500/80 bg-gradient-to-br from-emerald-50/90 via-emerald-50/40 to-white dark:from-emerald-950/50 dark:via-zinc-900 dark:to-zinc-900 p-3.5 sm:p-4.5 shadow-xs transition-all">
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                         <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black text-emerald-800 dark:text-emerald-300">
                           <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -2670,7 +2678,7 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                   </div>
                 </div>
 
-                <div>
+                <div data-tour="site-surface-conditions">
                   <h3 className="text-xs sm:text-sm font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">{t("wz_2_surface_type")}</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
                     <button onClick={() => {
@@ -3116,7 +3124,7 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                           )}
                         </div>
                       ) : (
-                        <div>
+                        <div data-tour="site-cabling-conditions">
                           <div className="mb-2">
                             <div className="flex items-center justify-between mb-1">
                               <h3 className="text-xs sm:text-sm font-bold text-gray-700 dark:text-zinc-300 uppercase tracking-wider">
@@ -3559,7 +3567,7 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                 </span>
               </div>
 
-              <div className="space-y-3 sm:space-y-4">
+              <div data-tour="wizard-internet-connection" className="space-y-3 sm:space-y-4">
 {/* 4. Internet & Wi-Fi Connection at Site */}
                 
                   

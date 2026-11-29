@@ -21,6 +21,58 @@ test("cctvWizardTour covers both Guided Setup and Custom Build on Step 0", () =>
   assert.equal(step0Steps[1].target, "[data-tour='setup-custom-choice']");
 });
 
+test("cctvWizardTour covers all 4 installation architectures on Step 1", () => {
+  const step1Steps = cctvWizardTour.steps.filter((s) => s.activeStep === 1);
+  assert.equal(step1Steps.length, 4, "Step 1 must have 4 steps (Wired, Wireless, 4G, and Addon)");
+
+  assert.equal(step1Steps[0].id, "installation-type");
+  assert.equal(step1Steps[0].target, "[data-tour='installation-type']");
+
+  assert.equal(step1Steps[1].id, "installation-type-wireless");
+  assert.equal(step1Steps[1].target, "[data-tour='installation-type-wireless']");
+
+  assert.equal(step1Steps[2].id, "installation-type-4g");
+  assert.equal(step1Steps[2].target, "[data-tour='installation-type-4g']");
+
+  assert.equal(step1Steps[3].id, "installation-type-addon");
+  assert.equal(step1Steps[3].target, "[data-tour='installation-type-addon']");
+});
+
+test("cctvWizardTour covers camera counts, hybrid wireless, and timeline on Step 2", () => {
+  const step2Steps = cctvWizardTour.steps.filter((s) => s.activeStep === 2);
+  assert.equal(step2Steps.length, 4, "Step 2 must have 4 steps (Outdoor, Indoor, Hybrid, and Timeline)");
+
+  assert.equal(step2Steps[0].id, "outdoor-cameras");
+  assert.equal(step2Steps[1].id, "indoor-cameras");
+  assert.equal(step2Steps[2].id, "hybrid-wireless-option");
+  assert.equal(step2Steps[3].id, "wizard-timeline-urgency");
+});
+
+test("cctvWizardTour covers storage days and Smart AI reassurance on Step 3", () => {
+  const step3Steps = cctvWizardTour.steps.filter((s) => s.activeStep === 3);
+  assert.equal(step3Steps.length, 2, "Step 3 must have 2 steps (Storage Days and Smart AI)");
+
+  assert.equal(step3Steps[0].id, "wizard-storage-days");
+  assert.equal(step3Steps[1].id, "wizard-storage-smart-ai");
+});
+
+test("cctvWizardTour covers height, surface, and cabling on Step 4", () => {
+  const step4Steps = cctvWizardTour.steps.filter((s) => s.activeStep === 4);
+  assert.equal(step4Steps.length, 3, "Step 4 must have 3 steps (Height, Surface, Cabling)");
+
+  assert.equal(step4Steps[0].id, "site-conditions");
+  assert.equal(step4Steps[1].id, "site-surface-conditions");
+  assert.equal(step4Steps[2].id, "site-cabling-conditions");
+});
+
+test("cctvWizardTour covers remote app and internet connection on Step 5", () => {
+  const step5Steps = cctvWizardTour.steps.filter((s) => s.activeStep === 5);
+  assert.equal(step5Steps.length, 2, "Step 5 must have 2 steps (App and Internet)");
+
+  assert.equal(step5Steps[0].id, "wizard-remote-viewing");
+  assert.equal(step5Steps[1].id, "wizard-internet-connection");
+});
+
 test("cctvWizardTour covers all 7 wizard steps without gaps", () => {
   const steps = cctvWizardTour.steps;
   const activeSteps = new Set(steps.map((s) => s.activeStep));
@@ -28,17 +80,6 @@ test("cctvWizardTour covers all 7 wizard steps without gaps", () => {
   for (let i = 0; i <= 6; i++) {
     assert.ok(activeSteps.has(i), `Wizard tour must have steps for activeStep: ${i}`);
   }
-
-  // Verify storage days is on activeStep 3
-  const storageStep = steps.find((s) => s.id === "wizard-storage-days");
-  assert.ok(storageStep, "wizard-storage-days step must exist");
-  assert.equal(storageStep?.activeStep, 3);
-  assert.equal(storageStep?.target, "[data-tour='wizard-storage-days']");
-
-  // Verify remote viewing is on activeStep 5
-  const remoteStep = steps.find((s) => s.id === "wizard-remote-viewing");
-  assert.ok(remoteStep, "wizard-remote-viewing step must exist");
-  assert.equal(remoteStep?.activeStep, 5);
 
   // Verify quote unlock is on activeStep 6
   const quoteStep = steps.find((s) => s.id === "generate-quote");
@@ -87,11 +128,20 @@ test("DOM target anchors exist in TSX component source files", () => {
   assert.ok(wizardSource.includes('data-tour="setup-choice"'), "setup-choice must exist in WizardClientV2");
   assert.ok(wizardSource.includes('data-tour="setup-custom-choice"'), "setup-custom-choice must exist in WizardClientV2");
   assert.ok(wizardSource.includes('data-tour="installation-type"'), "installation-type must exist in WizardClientV2");
+  assert.ok(wizardSource.includes('data-tour="installation-type-wireless"'), "installation-type-wireless must exist in WizardClientV2");
+  assert.ok(wizardSource.includes('data-tour="installation-type-4g"'), "installation-type-4g must exist in WizardClientV2");
+  assert.ok(wizardSource.includes('data-tour="installation-type-addon"'), "installation-type-addon must exist in WizardClientV2");
   assert.ok(wizardSource.includes('data-tour="outdoor-cameras"'), "outdoor-cameras must exist in WizardClientV2");
   assert.ok(wizardSource.includes('data-tour="indoor-cameras"'), "indoor-cameras must exist in WizardClientV2");
+  assert.ok(wizardSource.includes('data-tour="hybrid-wireless-option"'), "hybrid-wireless-option must exist in WizardClientV2");
+  assert.ok(wizardSource.includes('data-tour="wizard-timeline-urgency"'), "wizard-timeline-urgency must exist in WizardClientV2");
   assert.ok(wizardSource.includes('data-tour="wizard-storage-days"'), "wizard-storage-days must exist in WizardClientV2");
+  assert.ok(wizardSource.includes('data-tour="wizard-storage-smart-ai"'), "wizard-storage-smart-ai must exist in WizardClientV2");
   assert.ok(wizardSource.includes('data-tour="site-conditions"'), "site-conditions must exist in WizardClientV2");
+  assert.ok(wizardSource.includes('data-tour="site-surface-conditions"'), "site-surface-conditions must exist in WizardClientV2");
+  assert.ok(wizardSource.includes('data-tour="site-cabling-conditions"'), "site-cabling-conditions must exist in WizardClientV2");
   assert.ok(wizardSource.includes('data-tour="wizard-remote-viewing"'), "wizard-remote-viewing must exist in WizardClientV2");
+  assert.ok(wizardSource.includes('data-tour="wizard-internet-connection"'), "wizard-internet-connection must exist in WizardClientV2");
   assert.ok(wizardSource.includes('data-tour="generate-quote"'), "generate-quote must exist in WizardClientV2");
 
   const catalogSource = fs.readFileSync(
@@ -136,21 +186,48 @@ test("all 11 languages contain complete translations for wizard and customer tou
     "tour_wz_type_title",
     "tour_wz_type_desc",
     "tour_wz_type_action",
+    "tour_wz_type_wf_title",
+    "tour_wz_type_wf_desc",
+    "tour_wz_type_wf_action",
+    "tour_wz_type_4g_title",
+    "tour_wz_type_4g_desc",
+    "tour_wz_type_4g_action",
+    "tour_wz_type_addon_title",
+    "tour_wz_type_addon_desc",
+    "tour_wz_type_addon_action",
     "tour_wz_out_title",
     "tour_wz_out_desc",
     "tour_wz_out_action",
     "tour_wz_in_title",
     "tour_wz_in_desc",
     "tour_wz_in_action",
+    "tour_wz_hyb_title",
+    "tour_wz_hyb_desc",
+    "tour_wz_hyb_action",
+    "tour_wz_tl_title",
+    "tour_wz_tl_desc",
+    "tour_wz_tl_action",
     "tour_wz_storage_title",
     "tour_wz_storage_desc",
     "tour_wz_storage_action",
+    "tour_wz_ai_title",
+    "tour_wz_ai_desc",
+    "tour_wz_ai_action",
     "tour_wz_site_title",
     "tour_wz_site_desc",
     "tour_wz_site_action",
+    "tour_wz_surf_title",
+    "tour_wz_surf_desc",
+    "tour_wz_surf_action",
+    "tour_wz_cbl_title",
+    "tour_wz_cbl_desc",
+    "tour_wz_cbl_action",
     "tour_wz_app_title",
     "tour_wz_app_desc",
     "tour_wz_app_action",
+    "tour_wz_net_title",
+    "tour_wz_net_desc",
+    "tour_wz_net_action",
     "tour_wz_quote_title",
     "tour_wz_quote_desc",
     "tour_wz_quote_action",
