@@ -102,15 +102,16 @@ export function EmiBreakdownModal({
 
   const modalContent = (
     <div 
-      className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-[99999] overflow-y-auto bg-black/75 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in duration-200"
       onClick={onClose}
       aria-modal="true"
       role="dialog"
     >
-      <div 
-        className="relative w-full max-w-lg bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="min-h-full flex items-center justify-center py-4 sm:py-6">
+        <div 
+          className="relative w-full max-w-lg bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Header */}
         <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 text-white p-4 sm:p-5 relative shrink-0">
           <button
@@ -263,6 +264,7 @@ export function EmiBreakdownModal({
               </Button>
             )}
           </div>
+        </div>
         </div>
       </div>
     </div>

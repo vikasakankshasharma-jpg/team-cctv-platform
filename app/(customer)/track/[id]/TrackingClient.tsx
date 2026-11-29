@@ -206,7 +206,16 @@ export default function TrackingClient({ lead, job, quote, invoice }: TrackingCl
         <PaymentStagesWidget quoteId={targetQuoteId} lead={lead} quote={quote} />
 
         {/* Progress Stepper */}
-        <div data-tour="track-stage-stepper" className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-6 sm:p-10 shadow-xl shadow-zinc-200/20 dark:shadow-none">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-6 sm:p-10 shadow-xl shadow-zinc-200/20 dark:shadow-none">
+          <div data-tour="track-stage-stepper" className="flex items-center justify-between pb-4 mb-6 border-b border-zinc-100 dark:border-zinc-800">
+            <div>
+              <h2 className="text-lg sm:text-xl font-black text-zinc-900 dark:text-white tracking-tight">{t("track_milestones_title", "Order Milestones")}</h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{t("track_milestones_sub", "Live 5-stage installation progress")}</p>
+            </div>
+            <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
+              {t("track_live_progress", "Live Progress")}
+            </span>
+          </div>
           <div className="relative">
             <div className="absolute left-[31px] top-[32px] bottom-[32px] w-0.5 bg-zinc-200 dark:bg-zinc-800" />
             <div className="space-y-10 relative">

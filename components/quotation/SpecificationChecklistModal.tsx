@@ -166,12 +166,13 @@ export function SpecificationChecklistModal({
   };
 
   const modalContent = (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div 
-        className="w-full max-w-xl sm:max-w-2xl max-h-[85vh] bg-white dark:bg-zinc-900 rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-zinc-200 dark:border-zinc-800 animate-in zoom-in-95 duration-200"
-        role="dialog"
-        aria-modal="true"
-      >
+    <div className="fixed inset-0 z-[100] overflow-y-auto bg-black/75 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in duration-200" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="min-h-full flex items-center justify-center py-4 sm:py-6">
+        <div 
+          className="w-full max-w-xl sm:max-w-2xl bg-white dark:bg-zinc-900 rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-zinc-200 dark:border-zinc-800 animate-in zoom-in-95 duration-200"
+          role="dialog"
+          aria-modal="true"
+        >
         {/* Modal Header */}
         <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-zinc-100 dark:border-zinc-800 flex items-start justify-between bg-zinc-50/70 dark:bg-zinc-900/90 sticky top-0 z-10">
           <div>
@@ -306,6 +307,7 @@ export function SpecificationChecklistModal({
             </span>
             <ArrowRight className="w-4 h-4 shrink-0" />
           </Button>
+        </div>
         </div>
       </div>
     </div>

@@ -139,10 +139,10 @@ export function PartnerLeadsClient({ initialLeads }: PartnerLeadsClientProps) {
       </div>
 
       {/* ── LEADS TABLE ─────────────────────────────────────────────────────── */}
-      <div data-tour="partner-lead-list" className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800/60 rounded-[32px] overflow-hidden shadow-xl dark:shadow-2xl">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800/60 rounded-[32px] overflow-hidden shadow-xl dark:shadow-2xl">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-zinc-50 dark:bg-zinc-950/40 border-b border-zinc-100 dark:border-zinc-800/60 text-zinc-400 dark:text-zinc-600 font-black uppercase text-[10px] tracking-[0.25em]">
+            <thead data-tour="partner-lead-list" className="bg-zinc-50 dark:bg-zinc-950/40 border-b border-zinc-100 dark:border-zinc-800/60 text-zinc-400 dark:text-zinc-600 font-black uppercase text-[10px] tracking-[0.25em]">
               <tr>
                 <th className="px-4 md:px-8 py-6">{t("prt_col_date", "Date")}</th>
                 <th className="px-4 md:px-8 py-6">{t("prt_col_customer", "Customer")}</th>

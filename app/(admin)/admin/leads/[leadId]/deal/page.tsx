@@ -163,8 +163,8 @@ export default function DealConversionPage() {
         />
       </div>
 
-      <Card data-tour="deal-price-breakup">
-        <CardHeader>
+      <Card>
+        <CardHeader data-tour="deal-price-breakup">
           <CardTitle className="leading-snug">{t("adm_deal_fin_sum", "Financial Summary")}</CardTitle>
         </CardHeader>
         <CardContent>
@@ -196,8 +196,8 @@ export default function DealConversionPage() {
         </CardContent>
       </Card>
 
-      <Card data-tour="deal-commission-bucket">
-        <CardHeader>
+      <Card>
+        <CardHeader data-tour="deal-commission-bucket">
           <CardTitle className="leading-snug">{t("adm_deal_mgn_stat", "Margin Status")}</CardTitle>
         </CardHeader>
         <CardContent>

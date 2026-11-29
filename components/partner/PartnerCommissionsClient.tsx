@@ -170,8 +170,8 @@ export function PartnerCommissionsClient({ records, summary }: PartnerCommission
       </div>
 
       {/* History Table */}
-      <div data-tour="partner-payout-ledger" className="bg-white rounded-[24px] border shadow-sm overflow-hidden">
-        <div className="p-6 border-b flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="bg-white rounded-[24px] border shadow-sm overflow-hidden">
+        <div data-tour="partner-payout-ledger" className="p-6 border-b flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <h2 className="text-lg font-bold flex items-center gap-2">
             <History className="w-5 h-5 text-gray-400 shrink-0" />
             {t("prt_payout_hist", "Payout History")}

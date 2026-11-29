@@ -348,9 +348,10 @@
      3. **Backdrop Click-to-Dismiss:** Dimmed overlay listener (`onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}`) allowing instant dismiss on tap outside.
      4. **Hardware / Keyboard Escape Key:** Global `keydown` listener (`event.key === "Escape"`) automatically closing the active modal.
 
-3. **Laptop & Mobile Viewport Clamping ($\le 560\text{px}$ Visible Height):**
-   - On standard 14-inch laptops (1366x768 resolution) common in India, browser UI (tabs, address bar, bookmarks) and the OS taskbar reduce active viewport height to ~550px.
-   - Modals must strictly enforce `my-auto max-h-[90vh] max-h-[90dvh] overflow-y-auto` rather than fixed vertical margins or static heights, ensuring that headers, inputs, and action buttons remain 100% visible and accessible without clipping.
+3. **Laptop & Mobile Viewport Clamping & Negative-Offset Cutoff Prevention:**
+   - On standard laptops (1366x768 resolution) and mobile viewports with virtual keyboards, active viewport height is reduced to ~500px.
+   - Traditional CSS `flex items-center justify-center` with `overflow-y-auto` on the child causes top-cutoff defects because CSS flexbox centers content into negative space ($y < 0$) which cannot be reached via scrolling.
+   - **Mandate:** All modal dialogs must enforce an outer backdrop with `fixed inset-0 overflow-y-auto bg-black/75 p-3 sm:p-4` wrapping an inner `<div className="min-h-full flex items-center justify-center py-4 sm:py-6">`. This ensures the dialog is centered on tall screens while scrolling naturally from the very top with full header and close button visibility on short viewports.
    - Body scroll locking (`document.body.style.overflow = "hidden"`) must engage on modal open and cleanly release on unmount.
 
 4. **Zero Dead-End Navigation on Dedicated Pages:**
@@ -358,6 +359,13 @@
    - They must render a prominent, accessible `← Back to Home` or `← Back to Portal Options` navigation link at the top, allowing users to return effortlessly to the main experience.
 
 5. **Cross-Platform Device Optimization (Apple, Android, Windows & Linux):**
-   - **Apple iOS / iPadOS:** Next.js `Viewport` export enforces `viewportFit: "cover"`; tours and modals observe `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)` to protect against Dynamic Island and Home Indicator overlaps. Mobile Safari gesture interference is blocked via `touch-none` on overlay backdrops.
+   - **Apple iOS / iPadOS:** Next.js `Viewport` export enforces `viewportFit: "cover"`; tours and modals observe `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)` to protect against Dynamic Island and Home Indicator overlaps. Mobile touch gestures remain smooth without blocking modal scrolls.
    - **Android / Low-End Devices:** Text inflation is stabilized with `-webkit-text-size-adjust: 100%`; tap highlight flicker is eliminated via `-webkit-tap-highlight-color: transparent`.
    - **Horizontal Stability:** `body { overflow-x: clip; }` eliminates unintentional horizontal page jitter on narrow screens (280–360px) while preserving `position: sticky` headers.
+
+6. **Compact Guided Tour Anchor Invariant & Dynamic MaxHeight Clamping:**
+   - **Compact Anchor Requirement:** Guided tour spotlight targets (`data-tour`) across all 9 persona tours must strictly anchor to compact section headers ($\le 80\text{px}$ tall) rather than multi-item tall containers (e.g. BOM item lists, 5-stage steppers, job scanning cards).
+   - **Smart Clearance-Seeking Scroll:** When available clearance on the docking side is $< 300\text{px}$, the engine pre-scrolls the element (`block: isLowerHalf ? "end" : "start"`) to maximize clearance to $400\dots 500\text{px}$.
+   - **Dynamic MaxHeight Clamping:** The explanation dialog strictly bounds its height via inline style:
+     $$\text{maxHeight} = \text{sideSpace} - 20\text{px}$$
+     guaranteeing a minimum $12\text{px}$ to $20\text{px}$ collision-free clearance on every screen size ($360\times 800$, $375\times 667$, $390\times 844$, $412\times 915$). Overlapping spotlighted elements is physically and mathematically impossible.

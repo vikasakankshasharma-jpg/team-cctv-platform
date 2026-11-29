@@ -840,8 +840,21 @@ export function InstantQuotationReview({
         </div>
       )}
 
-      <div data-tour="review-bom-breakdown" className="space-y-4">
-          {/* MOBILE ITEM CARDS (sm:hidden) */}
+      <div className="space-y-4">
+        {/* Unified BOM Section Header (Mobile & Desktop Target Anchor) */}
+        <div data-tour="review-bom-breakdown" className="bg-zinc-50 dark:bg-zinc-800/60 p-3 sm:px-6 sm:py-3.5 rounded-xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-between shadow-xs">
+          <div className="flex items-center gap-2">
+            <FileText className="w-4 h-4 text-blue-600 shrink-0" />
+            <h3 className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-white leading-tight">{t("wz_itemized_bill_of_materials")}</h3>
+          </div>
+          <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> 
+            <span className="hidden xs:inline sm:inline">{t("wz_100_genuine_brand_products")}</span>
+            <span className="xs:hidden sm:hidden">100% Genuine</span>
+          </div>
+        </div>
+
+        {/* MOBILE ITEM CARDS (sm:hidden) */}
           <div className="sm:hidden space-y-2">
             {activePricing.items.map((item, idx) => (
               <div key={idx} className="p-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl flex items-center justify-between gap-2 shadow-xs">

@@ -198,19 +198,17 @@ export function InteractivePageTour({
         targetRef.current = element;
 
         const vh = window.innerHeight;
-        const vw = window.innerWidth;
-        const isMobile = vw < 640;
         const initialRect = element.getBoundingClientRect();
 
-        // Only scroll if element is not already comfortably visible in viewport
-        const isInViewport =
-          initialRect.top >= 60 &&
-          initialRect.bottom <= vh - 60;
+        // Calculate optimal docking side and available space
+        const isLowerHalf = (initialRect.top + initialRect.height / 2) > (vh / 2);
+        const availableSpace = isLowerHalf ? initialRect.top : (vh - (initialRect.top + initialRect.height));
 
-        if (!isInViewport) {
+        // If available clearance for the tour card is less than 300px, scroll the element to maximize clearance
+        if (availableSpace < 300) {
           element.scrollIntoView({
             behavior: "auto",
-            block: "nearest",
+            block: isLowerHalf ? "end" : "start",
             inline: "nearest",
           });
         }
@@ -357,7 +355,13 @@ export function InteractivePageTour({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`fixed left-3 right-3 sm:left-auto sm:right-6 sm:w-[380px] max-h-[85vh] max-h-[85dvh] overflow-y-auto z-[9999] rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 sm:p-4.5 shadow-2xl animate-tour-card-enter transition-all duration-200 ${
+        style={{
+          maxHeight:
+            position === "bottom"
+              ? `calc(${Math.max(160, Math.floor((typeof window !== "undefined" ? window.innerHeight - (targetRect.top + targetRect.height) : 500) - 20))}px - env(safe-area-inset-bottom, 0px))`
+              : `calc(${Math.max(160, Math.floor(targetRect.top - 20))}px - env(safe-area-inset-top, 0px))`,
+        }}
+        className={`fixed left-3 right-3 sm:left-auto sm:right-6 sm:w-[380px] overflow-y-auto z-[9999] rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 sm:p-4.5 shadow-2xl animate-tour-card-enter transition-all duration-200 ${
           position === "bottom"
             ? "bottom-[calc(0.75rem+env(safe-area-inset-bottom))] sm:bottom-[calc(1rem+env(safe-area-inset-bottom))]"
             : "top-[calc(0.75rem+env(safe-area-inset-top))] sm:top-[calc(1rem+env(safe-area-inset-top))]"

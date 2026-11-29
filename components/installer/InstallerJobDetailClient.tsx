@@ -301,8 +301,8 @@ export default function InstallerJobDetailClient({
       </div>
 
       {/* Hardware Requirements & Scanning */}
-      <div data-tour="job-device-scan" className="bg-card border border-border rounded-3xl p-6 shadow-sm space-y-4">
-        <h3 className="font-bold text-foreground flex items-center gap-2">
+      <div className="bg-card border border-border rounded-3xl p-6 shadow-sm space-y-4">
+        <h3 data-tour="job-device-scan" className="font-bold text-foreground flex items-center gap-2">
           <Package className="w-5 h-5 text-primary shrink-0" /> {t("inst_hw_track_title", "Hardware Tracking ({count} items)", { count: String(flatHardware.length) })}
         </h3>
         <p className="text-sm text-muted-foreground">{t("inst_hw_track_sub", "Scan or mark all items to enable proof submission")}</p>
@@ -445,8 +445,8 @@ export default function InstallerJobDetailClient({
 
       {/* Proof of Installation */}
       {isAssigned && !isCompleted && (
-        <div data-tour="job-installation-photos" className="bg-card border border-border rounded-3xl p-6 shadow-sm space-y-6">
-          <h3 className="font-bold text-foreground flex items-center gap-2">
+        <div className="bg-card border border-border rounded-3xl p-6 shadow-sm space-y-6">
+          <h3 data-tour="job-installation-photos" className="font-bold text-foreground flex items-center gap-2">
             <Camera className="w-5 h-5 text-primary shrink-0" /> {t("inst_proof_title", "Proof of Installation (Per-Product Before/After Photos)")}
           </h3>
           <p className="text-sm text-muted-foreground">{t("inst_proof_sub", "Upload Before & After photos per hardware unit from site for warranty activation.")}</p>

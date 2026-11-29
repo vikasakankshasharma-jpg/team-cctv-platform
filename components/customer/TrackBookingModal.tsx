@@ -78,7 +78,7 @@ export function TrackBookingModal({ isOpen, onClose }: TrackBookingModalProps) {
 
   const modalContent = (
     <div 
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto touch-none"
+      className="fixed inset-0 z-[9999] overflow-y-auto bg-black/60 backdrop-blur-sm p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -88,10 +88,11 @@ export function TrackBookingModal({ isOpen, onClose }: TrackBookingModalProps) {
       aria-modal="true"
       aria-labelledby="track-booking-title"
     >
-      <div 
-        className="bg-white dark:bg-zinc-900 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden relative my-auto max-h-[90vh] max-h-[90dvh] flex flex-col border border-zinc-200/80 dark:border-zinc-800 animate-in fade-in zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="min-h-full flex items-center justify-center py-6 sm:py-10">
+        <div 
+          className="bg-white dark:bg-zinc-900 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden relative flex flex-col border border-zinc-200/80 dark:border-zinc-800 animate-in fade-in zoom-in-95 duration-200"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Top Close Button (with accessible 44px tap target) */}
         <button 
           type="button"
@@ -162,6 +163,7 @@ export function TrackBookingModal({ isOpen, onClose }: TrackBookingModalProps) {
               </button>
             </div>
           </form>
+        </div>
         </div>
       </div>
     </div>
