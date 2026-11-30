@@ -193,9 +193,11 @@ Never confuse or revert the quotation presentation strategy for this project. Th
    - **Crucial:** The underlying DOM tree, form inputs, unsaved product drafts, quotation configurator settings, and deal negotiations are 100% preserved and never unmounted or reloaded.
    - 1-click Quick Unlock (`[ 🔓 1-क्लिक अनलॉक करें (Quick Unlock) ]`) validates the token and immediately restores full interactive access without a page reload.
 
-3. **PWA Standalone & Desktop App 30-Day Persistent Session:**
+3. **PWA Standalone & Desktop App 14-Day Rolling Persistent Session (Firebase Limit Compliant):**
    - Detects `display-mode: standalone` (installed desktop or mobile PWA).
-   - In PWA/Desktop app mode, sessions are configured with a 30-day persistent cookie (`client_type: "pwa"`), and inactivity auto-lock is extended to 24 hours. Users working in the installed desktop/mobile app do not need to re-login until they explicitly log out, change their password, or trigger a remote logout.
+   - **Firebase SDK Hard Ceiling Compliance:** Firebase Auth Admin SDK enforces a strict mathematical constraint: $5\text{ minutes} \le \text{duration} \le 14\text{ days}$ ($1,209,600,000\text{ ms}$). Requesting $> 14\text{ days}$ throws `auth/invalid-session-cookie-duration`, failing session creation with a 401 Unauthorized error.
+   - In PWA/Desktop app mode, sessions are configured with the maximum allowable 14-day persistent cookie (`client_type: "pwa"`).
+   - The background heartbeat and `onAuthStateChanged` listener continuously roll the 14-day window forward whenever the app is launched or active. This provides installed app users with permanent, seamless persistence as long as the app is opened at least once every 14 days, with a 24-hour inactivity lock, without ever exceeding Firebase's duration ceiling.
 
 4. **Multi-Device Active Sessions Ledger & Remote Logout (`components/admin/ActiveSessionsCard.tsx`, `app/api/auth/devices`):**
    - Every login registers an active device session in Firestore `user_sessions/{sessionId}` with device name, OS, browser, client type (`pwa` vs `browser`), IP address, and IST timestamps.

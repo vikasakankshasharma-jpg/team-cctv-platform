@@ -113,7 +113,45 @@ export default function AdminLoginForm() {
         size: "invisible",
       });
     }
-  }, []);
+
+    // Auto-restore session in Desktop / PWA app if Firebase Auth already has active session
+    const unsubscribe = auth.onAuthStateChanged(async (currentUser) => {
+      if (currentUser && step === 1) {
+        try {
+          const isPwa =
+            window.matchMedia("(display-mode: standalone)").matches ||
+            (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+
+          if (isPwa) {
+            setLoading(true);
+            const idToken = await currentUser.getIdToken();
+            const sessionRes = await fetch("/api/auth/session", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                idToken,
+                clientType: "pwa",
+              }),
+            });
+            if (sessionRes.ok) {
+              setSuccess(true);
+              setTimeout(() => {
+                router.push(redirectTo);
+                router.refresh();
+              }, 400);
+              return;
+            }
+          }
+        } catch {
+          // If silent auto-login fails, let the user enter OTP manually
+        } finally {
+          setLoading(false);
+        }
+      }
+    });
+
+    return () => unsubscribe();
+  }, [redirectTo, router, step]);
 
   const handleSendCode = async (e: React.FormEvent) => {
     e.preventDefault();

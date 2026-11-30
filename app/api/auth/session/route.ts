@@ -5,35 +5,79 @@ import { cookies } from "next/headers";
 import type { UserDeviceSession } from "@/types";
 import crypto from "crypto";
 
+// Firebase Auth session cookies strictly enforce a maximum duration of 14 days (2 weeks).
+// Setting > 14 days causes Firebase Admin SDK to throw `auth/invalid-session-cookie-duration`.
+const PWA_SESSION_EXPIRATION_MS = 1000 * 60 * 60 * 24 * 14; // 14 Days (Firebase maximum)
+const BROWSER_SESSION_EXPIRATION_MS = 1000 * 60 * 60 * 24 * 5; // 5 Days for Standard Web Browser
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const { idToken, portal, isHeartbeat, clientType } = body;
 
-    // ── 1. Silent Heartbeat Refresh (Keeps Active Sessions Fresh) ──
+    // ── 1. Silent Heartbeat Refresh (Keeps Active Sessions Fresh & Rolls Expiration) ──
     if (isHeartbeat) {
       const cookieStore = await cookies();
       const sessionId = cookieStore.get("cctv_session_id")?.value;
-      
+
       if (sessionId) {
         try {
-          await adminDb.collection("user_sessions").doc(sessionId).set({
-            last_active_at: new Date().toISOString()
-          }, { merge: true });
+          await adminDb.collection("user_sessions").doc(sessionId).set(
+            {
+              last_active_at: new Date().toISOString(),
+            },
+            { merge: true }
+          );
         } catch (dbErr) {
           console.warn("Heartbeat timestamp update warning:", dbErr);
         }
-        return NextResponse.json({ status: "success", refreshed: true }, { status: 200 });
       }
 
-      // If idToken is provided in heartbeat, verify it to keep session alive
+      // If idToken is provided in heartbeat, refresh session cookie to roll the 14-day window forward
       if (idToken) {
         try {
-          await adminAuth.verifyIdToken(idToken);
-          return NextResponse.json({ status: "success", refreshed: true }, { status: 200 });
-        } catch {
+          const isPwa = clientType === "pwa";
+          const expiresIn = isPwa ? PWA_SESSION_EXPIRATION_MS : BROWSER_SESSION_EXPIRATION_MS;
+          const sessionCookie = await adminAuth.createSessionCookie(idToken, { expiresIn });
+          const decoded = await adminAuth.verifyIdToken(idToken);
+          const role = decoded.role || "customer";
+
+          const response = NextResponse.json({ status: "success", refreshed: true }, { status: 200 });
+
+          const cookieOptions = {
+            maxAge: expiresIn / 1000,
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            path: "/",
+            sameSite: "lax" as const,
+          };
+
+          if (portal === "customer" || role === "customer") {
+            response.cookies.set({ name: "customer_session", value: sessionCookie, ...cookieOptions });
+          } else if (role === "partner") {
+            response.cookies.set({ name: "partner_session", value: sessionCookie, ...cookieOptions });
+          } else if (role === "installer") {
+            response.cookies.set({ name: "installer_session", value: sessionCookie, ...cookieOptions });
+          } else {
+            response.cookies.set({ name: "admin_session", value: sessionCookie, ...cookieOptions });
+          }
+
+          if (sessionId) {
+            response.cookies.set({ name: "cctv_session_id", value: sessionId, ...cookieOptions });
+          }
+
+          return response;
+        } catch (refreshErr) {
+          console.warn("Session cookie refresh warning:", refreshErr);
+          if (sessionId) {
+            return NextResponse.json({ status: "success", refreshed: true }, { status: 200 });
+          }
           return NextResponse.json({ error: "Invalid token" }, { status: 401 });
         }
+      }
+
+      if (sessionId) {
+        return NextResponse.json({ status: "success", refreshed: true }, { status: 200 });
       }
 
       return NextResponse.json({ error: "No active session to refresh" }, { status: 400 });
@@ -50,7 +94,7 @@ export async function POST(request: Request) {
       response.cookies.set({
         name: "admin_session",
         value: "mock_session_cookie",
-        maxAge: (1000 * 60 * 60 * 24 * 5) / 1000,
+        maxAge: BROWSER_SESSION_EXPIRATION_MS / 1000,
         httpOnly: true,
         secure: false,
         path: "/",
@@ -59,11 +103,10 @@ export async function POST(request: Request) {
       return response;
     }
 
-    // Detect client mode: PWA Standalone / Desktop App gets 30-day persistent session
+    // Detect client mode: PWA Standalone / Desktop App gets maximum 14-day persistent session
+    // (Firebase Admin SDK enforces: 5 minutes <= expiresIn <= 14 days)
     const isPwa = clientType === "pwa";
-    const expiresIn = isPwa
-      ? 1000 * 60 * 60 * 24 * 30 // 30 Days for PWA / Desktop App
-      : 1000 * 60 * 60 * 24 * 5;  // 5 Days for Standard Web Browser
+    const expiresIn = isPwa ? PWA_SESSION_EXPIRATION_MS : BROWSER_SESSION_EXPIRATION_MS;
 
     // Create session cookie
     const sessionCookie = await adminAuth.createSessionCookie(idToken, { expiresIn });
@@ -122,8 +165,7 @@ export async function POST(request: Request) {
       ...cookieOptions,
     });
 
-    // Set role-specific cookies. If they explicitly logged into the customer portal,
-    // enforce a customer_session even if they are an admin.
+    // Set role-specific cookies
     if (portal === "customer" || role === "customer") {
       response.cookies.set({ name: "customer_session", value: sessionCookie, ...cookieOptions });
     } else if (role === "partner") {
@@ -137,7 +179,8 @@ export async function POST(request: Request) {
     return response;
   } catch (error: unknown) {
     console.error("Session creation error:", error);
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const message = error instanceof Error ? error.message : "Unauthorized";
+    return NextResponse.json({ error: message }, { status: 401 });
   }
 }
 
