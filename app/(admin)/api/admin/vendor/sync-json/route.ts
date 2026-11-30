@@ -8,7 +8,7 @@ import { classifyCCTVProduct, calculateReverseGST, analyzePriceDrift } from "@/l
 
 export async function POST(request: NextRequest) {
   try {
-    const { products, overrideCategory, vendorId, vendorPrefix, syncMode = "all", matchBy = "auto" } = await request.json();
+    const { products, overrideCategory, vendorId, vendorPrefix, syncMode = "all", matchBy = "auto", priceSourceMode = "retail_prelogin", filterProjectModels = true } = await request.json();
 
     if (!products || !Array.isArray(products) || products.length === 0) {
       return ApiResponse.badRequest("No products provided");
@@ -69,9 +69,23 @@ export async function POST(request: NextRequest) {
 
     const productsToStage: any[] = [];
     const productsToUpdate: any[] = [];
+    let filteredProjectCount = 0;
 
     for (const prod of products) {
         if (!prod.title) continue;
+
+        // PROJECT MODEL & ZERO-PRICE AUTOMATIC SHIELD
+        const rawScrapedPrice = Number(prod.baseCost || 0);
+        const titleLower = (prod.title || "").toLowerCase();
+        const brandLower = (prod.brand || "").toLowerCase();
+        const pidLower = (prod.vendorProductId || "").toLowerCase();
+        const isProject = titleLower.includes("project") || brandLower.includes("project") || pidLower.includes("project");
+        const isZeroPrice = rawScrapedPrice <= 0;
+
+        if (filterProjectModels && (isProject || isZeroPrice)) {
+            filteredProjectCount++;
+            continue;
+        }
 
         const titleHash = crypto.createHash('md5').update(prod.title).digest('hex').substring(0, 8).toUpperCase();
         const internalSku = (vendorPrefix || "VND") + "-" + titleHash;
@@ -118,20 +132,28 @@ export async function POST(request: NextRequest) {
             const liveVendorPrice = Number(prod.baseCost || 0);
 
             if (liveVendorPrice > 0) {
+                const margin = Number(existingProduct.margin_percentage || 20);
+                let targetUnitPrice = liveVendorPrice;
+                let targetBaseCost = Math.round(liveVendorPrice / (1 + margin / 100));
+
+                if (priceSourceMode === "wholesale_postlogin") {
+                    targetBaseCost = liveVendorPrice;
+                    targetUnitPrice = Math.round(liveVendorPrice * (1 + margin / 100));
+                }
+
                 const currentPrice = Number(existingProduct.unit_price || existingProduct.base_cost || 0);
-                const drift = analyzePriceDrift(currentPrice, liveVendorPrice, prod.inStock !== undefined && existingProduct.is_active !== prod.inStock);
+                const drift = analyzePriceDrift(currentPrice, targetUnitPrice, prod.inStock !== undefined && existingProduct.is_active !== prod.inStock);
 
                 if (drift.drift_amount !== 0) {
-                    updatePayload.unit_price = liveVendorPrice;
+                    updatePayload.unit_price = targetUnitPrice;
+                    updatePayload.base_cost = targetBaseCost;
                     updatePayload.last_price_drift_percent = drift.drift_percent;
                     updatePayload.has_significant_price_drift = drift.has_significant_drift;
                     if (drift.has_significant_drift) {
                         updatePayload.price_drift_alert = drift.alert_message;
                     }
 
-                    // Statutory Reverse GST (18% inclusive standard) & Margin Maintenance
-                    const margin = Number(existingProduct.margin_percentage || 20);
-                    updatePayload.base_cost = Math.round(liveVendorPrice / (1 + margin / 100));
+                    // Statutory Reverse GST (18% inclusive standard) on customer selling price
                     updatePayload.taxable_base = drift.reverse_gst.taxable_base;
                     updatePayload.cgst_9 = drift.reverse_gst.cgst_9;
                     updatePayload.sgst_9 = drift.reverse_gst.sgst_9;
@@ -197,7 +219,17 @@ export async function POST(request: NextRequest) {
 
     // Fast synchronous parsing using CCTV Domain Filter and reverse GST calculator.
     const stagedResults = productsToStage.map((item) => {
-        const gstBreakup = calculateReverseGST(item.prod.baseCost || 0);
+        const rawPrice = Number(item.prod.baseCost || 0);
+        const margin = 20;
+        let finalUnitPrice = rawPrice;
+        let finalBaseCost = Math.round(rawPrice / (1 + margin / 100));
+
+        if (priceSourceMode === "wholesale_postlogin") {
+            finalBaseCost = rawPrice;
+            finalUnitPrice = Math.round(rawPrice * (1 + margin / 100));
+        }
+
+        const gstBreakup = calculateReverseGST(finalUnitPrice);
         const classification = classifyCCTVProduct(item.prod.title, item.prod.sourceUrl || "", overrideCategory || item.learnedCategory);
 
         return {
@@ -224,9 +256,9 @@ export async function POST(request: NextRequest) {
             power_voltage_v: classification.metadata.power_specs.voltage_v || guessVoltage(item.prod.title) || null,
             power_amperage_a: classification.metadata.power_specs.amperage_a || guessAmperage(item.prod.title) || null,
             power_wattage_w: classification.metadata.power_specs.wattage_w || guessWattage(item.prod.title) || null,
-            unit_price: item.prod.baseCost || 0, // 18% GST-inclusive customer retail price
-            base_cost: Math.round((item.prod.baseCost || 0) / 1.20), // 20% default wholesale margin
-            margin_percentage: 20,
+            unit_price: finalUnitPrice,
+            base_cost: finalBaseCost,
+            margin_percentage: margin,
             taxable_base: gstBreakup.taxable_base,
             cgst_9: gstBreakup.cgst_9,
             sgst_9: gstBreakup.sgst_9,
@@ -286,7 +318,8 @@ export async function POST(request: NextRequest) {
       message: "Sync completed",
       totalParsed: products.length,
       stagedCount: productsToStage.length,
-      updatedCount: productsToUpdate.length
+      updatedCount: productsToUpdate.length,
+      filteredProjectCount
     });
 
   } catch (error: any) {

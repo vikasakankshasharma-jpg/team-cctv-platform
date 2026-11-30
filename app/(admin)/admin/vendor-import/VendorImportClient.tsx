@@ -27,6 +27,8 @@ export default function VendorImportClient() {
   const [newVendorPrefix, setNewVendorPrefix] = useState("");
   const [stagingCategoryFilter, setStagingCategoryFilter] = useState<VendorCategory | "all">("all");
   const [stagingSearchQuery, setStagingSearchQuery] = useState("");
+  const [priceSourceMode, setPriceSourceMode] = useState<"retail_prelogin" | "wholesale_postlogin">("retail_prelogin");
+  const [filterProjectModels, setFilterProjectModels] = useState<boolean>(true);
   const [syncMode, setSyncMode] = useState<"all" | "new_only" | "updates_only">("all");
   const [matchBy, setMatchBy] = useState<"auto" | "vendor_id" | "internal_sku" | "title">("auto");
   const stopSyncRef = useRef(false);
@@ -77,6 +79,24 @@ export default function VendorImportClient() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
+
+
+  const scanFilesFromEntry = async (entry: any): Promise<File[]> => {
+    if (entry.isFile) {
+      return new Promise((resolve) => {
+        entry.file((file: File) => resolve([file]), () => resolve([]));
+      });
+    } else if (entry.isDirectory) {
+      const dirReader = entry.createReader();
+      return new Promise((resolve) => {
+        dirReader.readEntries(async (entries: any[]) => {
+          const nested = await Promise.all(entries.map((e: any) => scanFilesFromEntry(e)));
+          resolve(nested.flat());
+        }, () => resolve([]));
+      });
+    }
+    return [];
+  };
 
   const fetchSyncSettings = async () => {
     setIsLoadingSettings(true);
@@ -205,7 +225,14 @@ export default function VendorImportClient() {
       const res = await fetch("/api/admin/vendor/vendors");
       const json = await res.json();
       if (json.success) {
-        setVendors(json.data?.vendors || []);
+        const list: Vendor[] = json.data?.vendors || [];
+        setVendors(list);
+        setSelectedVendorId((prev: string) => {
+          if (prev) return prev;
+          const def = list.find((v: Vendor) => (v as any).is_default || v.name?.toLowerCase().includes("mega"));
+          const chosen = def ? def.id : (list[0]?.id || "");
+          return chosen || "";
+        });
       }
     } catch (error) {
       console.error("Failed to fetch vendors", error);
@@ -277,11 +304,23 @@ export default function VendorImportClient() {
       return;
     }
     
-    if (!selectedVendorId) {
-      toast.error(t("adm_vi_err_selv"));
+    let targetVendorId: string = selectedVendorId || "";
+    if (!targetVendorId) {
+      const isMega = htmlFiles.some(f => f.name.toLowerCase().includes("mega") || f.name.toLowerCase().includes("compu")) ||
+                     allFiles.some(f => f.name.toLowerCase().includes("mega"));
+      const mega = vendors.find(v => v.name?.toLowerCase().includes("mega") || (v as any).prefix === "MCW");
+      if (isMega && mega && mega.id) {
+        targetVendorId = mega.id;
+        setSelectedVendorId(mega.id);
+        toast.info("Auto-detected Vendor: " + mega.name);
+      }
+    }
+
+    if (!targetVendorId) {
+      toast.error(t("adm_vi_err_selv", "Please select a vendor first."));
       return;
     }
-    const vendor = vendors.find(v => v.id === selectedVendorId);
+    const vendor = vendors.find(v => v.id === targetVendorId);
     if (!vendor) return;
     
     let filesToProcess = htmlFiles;
@@ -394,6 +433,14 @@ export default function VendorImportClient() {
           const textContentLower = textContent.toLowerCase();
           const inStock = !(textContentLower.includes("out of stock") || textContentLower.includes("sold out"));
 
+          // Filter out zero-price & project models automatically
+          const titleLower = title.toLowerCase();
+          const isProjectModel = titleLower.includes("project");
+          const isZeroPrice = baseCost <= 0;
+          if (filterProjectModels && (isProjectModel || isZeroPrice)) {
+            continue;
+          }
+
           const cctvClassification = classifyCCTVProduct(title, "", overrideCategory || undefined);
           const finalCategory = (overrideCategory || (cctvClassification.is_cctv_eligible ? cctvClassification.category : guessCategory(title))) as VendorCategory;
           extractedProducts.push({
@@ -442,7 +489,9 @@ export default function VendorImportClient() {
               vendorId: vendor.id,
               vendorPrefix: vendor.prefix,
               syncMode,
-              matchBy
+              matchBy,
+              priceSourceMode,
+              filterProjectModels
            })
          });
          
@@ -488,6 +537,33 @@ export default function VendorImportClient() {
       }
     } catch (err) {
       toast.error(t("adm_vi_err_load"));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+
+  const handleApproveAllSafe = async () => {
+    const safeItems = stagedProducts.filter(p => !p.has_significant_price_drift);
+    if (safeItems.length === 0) {
+      toast.info("No zero-drift items pending approval.");
+      return;
+    }
+    if (!confirm(`Approve all ${safeItems.length} verified zero-drift items into the live catalog?`)) return;
+
+    setIsLoading(true);
+    try {
+      for (const item of safeItems) {
+        await fetch("/api/admin/vendor/staged-products", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: item.id, action: "approve", updatedProduct: item, forceApprove: true })
+        });
+      }
+      toast.success(`Successfully approved ${safeItems.length} safe products to live catalog!`);
+      await fetchData();
+    } catch (e) {
+      toast.error("Failed to approve safe products");
     } finally {
       setIsLoading(false);
     }
@@ -682,9 +758,14 @@ export default function VendorImportClient() {
           </button>
           <button
             onClick={() => setActiveTab("staging")}
-            className={`pb-4 text-sm font-medium border-b-2 transition-colors whitespace-normal leading-snug ${activeTab === "staging" ? "border-indigo-500 text-indigo-500" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+            className={`pb-4 text-sm font-medium border-b-2 transition-colors whitespace-normal leading-snug flex items-center gap-2 ${activeTab === "staging" ? "border-indigo-500 text-indigo-500" : "border-transparent text-muted-foreground hover:text-foreground"}`}
           >
-            {t("adm_vi_tab_stag", { count: String(stagedProducts.length) })}
+            <span>{t("adm_vi_tab_stag", { count: String(stagedProducts.length) })}</span>
+            {stagedProducts.some(p => p.has_significant_price_drift) && (
+              <span className="text-[10px] bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold px-1.5 py-0.5 rounded-full flex items-center gap-1 border border-amber-500/30">
+                <AlertTriangle className="w-2.5 h-2.5" /> Drift Alert
+              </span>
+            )}
           </button>
           <button
             onClick={() => setActiveTab("automation")}
@@ -700,195 +781,326 @@ export default function VendorImportClient() {
         {isLoading ? (
           <div className="text-center text-muted-foreground py-10 md:py-20">{t("loading")}</div>
         ) : activeTab === "discovery" ? (
-          <div className="border rounded-xl p-6 bg-card">
-               <div className="flex justify-between items-center mb-4">
-                <h3 className="font-semibold text-lg whitespace-normal leading-snug">{t("adm_vi_up_title")}</h3>
-               </div>
-               
-               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                 <div className="bg-muted/30 p-4 rounded-lg border">
-                   <div className="flex justify-between items-center gap-2 flex-wrap mb-2">
-                     <label className="text-sm font-medium">{t("adm_vi_sel_v")} <span className="text-destructive">*</span></label>
-                     <button 
-                       onClick={() => setIsVendorModalOpen(true)}
-                       className="text-xs text-indigo-500 hover:text-indigo-600 font-medium flex items-center gap-1"
-                     >
-                       <Settings className="w-3 h-3 shrink-0" /> {t("adm_vi_mng_v")}
-                     </button>
-                   </div>
-                   <select 
-                     value={selectedVendorId}
-                     onChange={(e) => setSelectedVendorId(e.target.value)}
-                     className="w-full bg-background border rounded-lg px-3 py-2 text-sm"
-                   >
-                     <option value="">{t("adm_vi_sel_v_ph")}</option>
-                     {vendors.map(v => (
-                       <option key={v.id} value={v.id}>{v.name}</option>
-                     ))}
-                   </select>
-                   <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                     {t("adm_vi_sel_v_hint")}
-                   </p>
-                 </div>
-                 <div className="bg-muted/30 p-4 rounded-lg border">
-                   <label className="text-sm font-medium block mb-2">{t("adm_vi_tgt_cat")}</label>
-                 <select 
-                    value={overrideCategory}
-                    onChange={(e) => setOverrideCategory(e.target.value as VendorCategory | "")}
-                    className="w-full md:w-1/2 bg-background border rounded-lg px-3 py-2 text-sm"
-                  >
-                    <option value="">{t("adm_vi_ai_auto")}</option>
-                    {categoryOptions.map(c => (
-                      <option key={c.value} value={c.value}>{c.label}</option>
-                    ))}
-                  </select>
-                  <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                    {t("adm_vi_tgt_hint")}
-                  </p>
-                 </div>
-                 
-                 <div className="bg-muted/30 p-4 rounded-lg border">
-                   <label className="text-sm font-medium block mb-2">{t("adm_vi_sync_mode")}</label>
-                   <select 
-                     value={syncMode}
-                     onChange={(e) => setSyncMode(e.target.value as "all" | "new_only" | "updates_only")}
-                     className="w-full bg-background border rounded-lg px-3 py-2 text-sm"
-                   >
-                     <option value="all">{t("adm_vi_sm_all")}</option>
-                     <option value="new_only">{t("adm_vi_sm_new")}</option>
-                     <option value="updates_only">{t("adm_vi_sm_upd")}</option>
-                   </select>
-                   <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                     {t("adm_vi_sm_hint")}
-                   </p>
-                 </div>
-                 
-                 <div className="bg-muted/30 p-4 rounded-lg border">
-                   <label className="text-sm font-medium block mb-2">{t("adm_vi_match_by")}</label>
-                   <select 
-                     value={matchBy}
-                     onChange={(e) => setMatchBy(e.target.value as any)}
-                     className="w-full bg-background border rounded-lg px-3 py-2 text-sm"
-                   >
-                     <option value="auto">{t("adm_vi_mb_auto")}</option>
-                     <option value="vendor_id">{t("adm_vi_mb_vid")}</option>
-                     <option value="internal_sku">{t("adm_vi_mb_sku")}</option>
-                     <option value="title">{t("adm_vi_mb_title")}</option>
-                   </select>
-                   <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                     {t("adm_vi_mb_hint")}
-                   </p>
-                 </div>
-               </div>
-               <div 
-                 className={`border-2 border-dashed rounded-xl p-4 md:p-10 text-center transition-colors ${
-                   progress.status !== 'idle' ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-500/10" : "border-border hover:border-indigo-500/50 hover:bg-muted/30"
-                 }`}
-                 onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
-                 onDrop={async (e) => {
-                   e.preventDefault(); e.stopPropagation();
-                   if (progress.status !== 'idle') return;
-                   const allFiles = Array.from(e.dataTransfer.files);
-                   const htmlFiles = allFiles.filter(f => f.name.endsWith('.html'));
-                   if (htmlFiles.length === 0) {
-                     toast.error(t("adm_vi_err_drop"));
-                   } else {
-                     await handleUpload(htmlFiles, allFiles);
-                   }
-                 }}
-               >
-                 <input 
-                   ref={htmlInputRef}
-                   type="file" 
-                   id="html-upload" 
-                   accept=".html"
-                   multiple 
-                   className="hidden" 
-                   onChange={async (e) => {
-                     if (e.target.files?.length) {
-                       const allFiles = Array.from(e.target.files);
-                       const htmlFiles = allFiles.filter(f => f.name.endsWith('.html'));
-                       if (htmlFiles.length === 0) {
-                         toast.error(t("adm_vi_err_self"));
-                         if (htmlInputRef.current) htmlInputRef.current.value = '';
-                       } else {
-                         await handleUpload(htmlFiles, allFiles);
-                       }
-                     }
-                   }}
-                 />
-                 <input 
-                   ref={folderInputRef}
-                   type="file" 
-                   id="folder-upload" 
-                   {...{webkitdirectory: "true", directory: "true", multiple: true} as any}
-                   className="hidden" 
-                   onChange={async (e) => {
-                     if (e.target.files?.length) {
-                       const allFiles = Array.from(e.target.files);
-                       const htmlFiles = allFiles.filter(f => f.name.endsWith('.html'));
-                       if (htmlFiles.length === 0) {
-                         toast.error(t("adm_vi_err_fold"));
-                         if (folderInputRef.current) folderInputRef.current.value = '';
-                       } else {
-                         await handleUpload(htmlFiles, allFiles);
-                       }
-                     }
-                   }}
-                 />
-                 
-                 {progress.status !== 'idle' ? (
-                   <div className="flex flex-col items-center gap-4 w-full max-w-md mx-auto">
-                     <div className="flex items-center justify-between w-full">
-                       <div className="flex items-center gap-3">
-                         <RefreshCw className="w-8 h-8 text-indigo-500 animate-spin" />
-                         <div className="text-left">
-                           <p className="text-sm font-semibold text-indigo-500">
-                             {progress.status === 'parsing' ? "Scraping items from files..." : "Syncing with cloud database..."}
-                           </p>
-                           <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
-                            {progress.status === 'parsing' ? t("adm_vi_prg_parse_d", { cur: String(progress.current), tot: String(progress.total) }) : t("adm_vi_prg_sync_d", { cur: String(progress.current), tot: String(progress.total), pct: String(Math.round((progress.current / progress.total) * 100)), staged: String(progress.staged), updated: String(progress.updated) })}
-                          </p>
-                         </div>
-                       </div>
-                       <button 
-                         onClick={() => { stopSyncRef.current = true; }} 
-                         className="px-3 py-1.5 bg-destructive/10 text-destructive text-xs font-semibold rounded hover:bg-destructive/20 transition-colors shrink-0"
-                       >
-                         {t("cancel")}
-                       </button>
-                     </div>
-                     
-                     {/* Progress Bar */}
-                     {progress.total > 0 && (
-                       <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
-                         <div 
-                           className="h-full bg-indigo-500 transition-all duration-100 ease-out"
-                           style={{ width: `${Math.round((progress.current / progress.total) * 100)}%` }}
-                         />
-                       </div>
-                     )}
-                   </div>
-                 ) : (
-                   <div className="flex flex-col items-center gap-3">
-                     <div className="w-14 h-14 bg-muted rounded-full flex items-center justify-center">
-                       <Inbox className="w-6 h-6 text-muted-foreground" />
-                     </div>
-                     <div>
-                       <p className="text-base font-medium">{t("adm_vi_drop_t")}</p>
-                       <p className="text-sm text-muted-foreground mt-1 mb-4">{t("adm_vi_drop_d")}</p>
-                       <div className="flex justify-center gap-4 flex-wrap">
-                          <button type="button" onClick={() => htmlInputRef.current?.click()} className="px-4 py-2 bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 hover:bg-indigo-100 rounded-lg text-sm font-medium transition-colors">
-                             {t("adm_vi_btn_files")}
-                          </button>
-                          <button type="button" onClick={() => folderInputRef.current?.click()} className="px-4 py-2 bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 hover:bg-indigo-100 rounded-lg text-sm font-medium transition-colors">
-                             {t("adm_vi_btn_folder")}
-                          </button>
-                       </div>
-                     </div>
-                   </div>
-                 )}
-               </div>
+          <div className="border rounded-2xl p-5 md:p-6 bg-card shadow-sm">
+            <div className="flex justify-between items-center mb-5 pb-3 border-b border-border/70 flex-wrap gap-2">
+              <div className="flex items-center gap-2.5">
+                <h3 className="font-bold text-lg tracking-tight text-foreground">{t("adm_vi_up_title", "Upload Vendor Data (HTML)")}</h3>
+                <span className="text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> CCTV Domain Filter Active
+                </span>
+              </div>
+              <div className="text-xs text-muted-foreground flex items-center gap-2">
+                <span>Jaipur Wholesale Standard</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                <span>18% GST Compliant</span>
+              </div>
+            </div>
+
+            {/* Split Screen Dashboard: Controls on Left, Dropzone on Right */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              
+              {/* LEFT COLUMN: Configuration Controls (7 Cols) */}
+              <div className="lg:col-span-7 flex flex-col justify-between gap-4 bg-muted/20 p-4 sm:p-5 rounded-xl border border-border/70">
+                <div className="space-y-4">
+                  
+                  {/* Row 1: Select Vendor & Pricing Mode */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {/* Vendor Selector */}
+                    <div>
+                      <div className="flex justify-between items-center mb-1.5">
+                        <label className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1">
+                          {t("adm_vi_sel_v", "Vendor")} <span className="text-destructive">*</span>
+                        </label>
+                        <button 
+                          onClick={() => setIsVendorModalOpen(true)}
+                          className="text-[11px] text-indigo-500 hover:text-indigo-600 font-semibold flex items-center gap-0.5"
+                        >
+                          <Settings className="w-3 h-3 shrink-0" /> {t("adm_vi_mng_v", "Manage")}
+                        </button>
+                      </div>
+                      <select 
+                        value={selectedVendorId}
+                        onChange={(e) => setSelectedVendorId(e.target.value)}
+                        className="w-full bg-background border border-border/80 focus:border-indigo-500 rounded-lg px-3 py-2 text-xs font-semibold shadow-sm outline-none cursor-pointer"
+                      >
+                        <option value="">{t("adm_vi_sel_v_ph", "-- Select Vendor --")}</option>
+                        {vendors.map(v => (
+                          <option key={v.id} value={v.id}>{v.name} ({v.prefix})</option>
+                        ))}
+                      </select>
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        Prefixes item SKUs automatically.
+                      </p>
+                    </div>
+
+                    {/* Pricing Source Mode Toggle */}
+                    <div>
+                      <label className="text-xs font-bold text-foreground uppercase tracking-wider block mb-1.5">
+                        Pricing Source Mode
+                      </label>
+                      <div className="grid grid-cols-2 gap-1.5 p-1 bg-background rounded-lg border border-border/80">
+                        <button
+                          type="button"
+                          onClick={() => setPriceSourceMode("retail_prelogin")}
+                          className={`py-1.5 px-2 rounded text-[11px] font-bold transition-all ${
+                            priceSourceMode === "retail_prelogin"
+                              ? "bg-indigo-600 text-white shadow-sm"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          🏷️ Retail (Public)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPriceSourceMode("wholesale_postlogin")}
+                          className={`py-1.5 px-2 rounded text-[11px] font-bold transition-all ${
+                            priceSourceMode === "wholesale_postlogin"
+                              ? "bg-indigo-600 text-white shadow-sm"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          💼 Dealer (B2B)
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        {priceSourceMode === "retail_prelogin" 
+                          ? "Pre-login price is customer retail; derives dealer cost backward."
+                          : "Post-login price is raw dealer cost; computes retail forward with margin."}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Row 2: Target Category & Sync Mode */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {/* Target Category */}
+                    <div>
+                      <label className="text-xs font-bold text-foreground uppercase tracking-wider block mb-1.5">
+                        {t("adm_vi_tgt_cat", "Category Filter (Optional)")}
+                      </label>
+                      <select 
+                        value={overrideCategory}
+                        onChange={(e) => setOverrideCategory(e.target.value as VendorCategory | "")}
+                        className="w-full bg-background border border-border/80 focus:border-indigo-500 rounded-lg px-3 py-2 text-xs font-semibold shadow-sm outline-none cursor-pointer"
+                      >
+                        <option value="">{t("adm_vi_ai_auto", "-- Let AI Decide Automatically --")}</option>
+                        {categoryOptions.map(c => (
+                          <option key={c.value} value={c.value}>{c.label}</option>
+                        ))}
+                      </select>
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        Restricts AI extraction to a specific line.
+                      </p>
+                    </div>
+
+                    {/* Sync Mode */}
+                    <div>
+                      <label className="text-xs font-bold text-foreground uppercase tracking-wider block mb-1.5">
+                        {t("adm_vi_sync_mode", "Sync Mode")}
+                      </label>
+                      <select 
+                        value={syncMode}
+                        onChange={(e) => setSyncMode(e.target.value as "all" | "new_only" | "updates_only")}
+                        className="w-full bg-background border border-border/80 focus:border-indigo-500 rounded-lg px-3 py-2 text-xs font-semibold shadow-sm outline-none cursor-pointer"
+                      >
+                        <option value="all">{t("adm_vi_sm_all", "Add New & Update Existing")}</option>
+                        <option value="new_only">{t("adm_vi_sm_new", "New Products Only")}</option>
+                        <option value="updates_only">{t("adm_vi_sm_upd", "Price Updates Only")}</option>
+                      </select>
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        Controls whether to add new SKUs, update prices, or both.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Row 3: Match By & Project Model Shield */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+                    {/* Match By */}
+                    <div>
+                      <label className="text-xs font-bold text-foreground uppercase tracking-wider block mb-1.5">
+                        {t("adm_vi_match_by", "Match Products By")}
+                      </label>
+                      <select 
+                        value={matchBy}
+                        onChange={(e) => setMatchBy(e.target.value as any)}
+                        className="w-full bg-background border border-border/80 focus:border-indigo-500 rounded-lg px-3 py-2 text-xs font-semibold shadow-sm outline-none cursor-pointer"
+                      >
+                        <option value="auto">{t("adm_vi_mb_auto", "Auto (Vendor ID -> Internal SKU)")}</option>
+                        <option value="vendor_id">{t("adm_vi_mb_vid", "Vendor ID (PID: P8762)")}</option>
+                        <option value="internal_sku">{t("adm_vi_mb_sku", "Internal SKU")}</option>
+                        <option value="title">{t("adm_vi_mb_title", "Exact Hardware Title")}</option>
+                      </select>
+                    </div>
+
+                    {/* Project Model Rejection Shield */}
+                    <div>
+                      <label className="text-xs font-bold text-foreground uppercase tracking-wider block mb-1.5">
+                        Project & Tender Shield
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setFilterProjectModels(!filterProjectModels)}
+                        className={`w-full py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-between transition-colors ${
+                          filterProjectModels 
+                            ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200"
+                            : "bg-background border-border text-muted-foreground hover:bg-muted"
+                        }`}
+                      >
+                        <span>🛡️ Auto-Skip Project & ₹0 Items</span>
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                          filterProjectModels ? "bg-emerald-200 text-emerald-900" : "bg-muted text-muted-foreground"
+                        }`}>
+                          {filterProjectModels ? "ON" : "OFF"}
+                        </span>
+                      </button>
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        Protects catalog from unfulfillable tender items.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* RIGHT COLUMN: Prominent Dropzone & Upload Station (5 Cols) */}
+              <div className="lg:col-span-5 flex flex-col justify-center">
+                <div 
+                  className={`border-2 border-dashed rounded-xl p-6 text-center transition-all h-full flex flex-col items-center justify-center min-h-[260px] ${
+                    progress.status !== 'idle' 
+                      ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/10" 
+                      : "border-indigo-300/80 dark:border-indigo-800 hover:border-indigo-500 bg-gradient-to-b from-indigo-50/30 to-background dark:from-indigo-950/20"
+                  }`}
+                  onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                  onDrop={async (e) => {
+                    e.preventDefault(); e.stopPropagation();
+                    if (progress.status !== 'idle') return;
+
+                    let allFiles: File[] = [];
+                    const items = e.dataTransfer.items;
+                    if (items && items.length > 0 && (items[0] as any).webkitGetAsEntry) {
+                      const entries = Array.from(items)
+                        .map((item: any) => item.webkitGetAsEntry())
+                        .filter(Boolean);
+                      const nested = await Promise.all(entries.map((ent: any) => scanFilesFromEntry(ent)));
+                      allFiles = nested.flat();
+                    }
+                    if (allFiles.length === 0) {
+                      allFiles = Array.from(e.dataTransfer.files);
+                    }
+
+                    const htmlFiles = allFiles.filter(f => f.name.toLowerCase().endsWith('.html'));
+                    if (htmlFiles.length === 0) {
+                      toast.error(t("adm_vi_err_drop", "Please drop HTML files or a folder containing HTML exports."));
+                    } else {
+                      await handleUpload(htmlFiles, allFiles);
+                    }
+                  }}
+                >
+                  <input 
+                    ref={htmlInputRef}
+                    type="file" 
+                    id="html-upload" 
+                    accept=".html"
+                    multiple 
+                    className="hidden" 
+                    onChange={async (e) => {
+                      if (e.target.files?.length) {
+                        const allFiles = Array.from(e.target.files);
+                        const htmlFiles = allFiles.filter(f => f.name.toLowerCase().endsWith('.html'));
+                        if (htmlFiles.length === 0) {
+                          toast.error(t("adm_vi_err_self"));
+                          if (htmlInputRef.current) htmlInputRef.current.value = '';
+                        } else {
+                          await handleUpload(htmlFiles, allFiles);
+                        }
+                      }
+                    }}
+                  />
+                  <input 
+                    ref={folderInputRef}
+                    type="file" 
+                    id="folder-upload" 
+                    {...{webkitdirectory: "true", directory: "true", multiple: true} as any}
+                    className="hidden" 
+                    onChange={async (e) => {
+                      if (e.target.files?.length) {
+                        const allFiles = Array.from(e.target.files);
+                        const htmlFiles = allFiles.filter(f => f.name.toLowerCase().endsWith('.html'));
+                        if (htmlFiles.length === 0) {
+                          toast.error(t("adm_vi_err_fold"));
+                          if (folderInputRef.current) folderInputRef.current.value = '';
+                        } else {
+                          await handleUpload(htmlFiles, allFiles);
+                        }
+                      }
+                    }}
+                  />
+                  
+                  {progress.status !== 'idle' ? (
+                    <div className="flex flex-col items-center gap-4 w-full max-w-sm mx-auto">
+                      <div className="flex items-center justify-between w-full">
+                        <div className="flex items-center gap-3">
+                          <RefreshCw className="w-8 h-8 text-indigo-600 animate-spin" />
+                          <div className="text-left">
+                            <p className="text-sm font-bold text-indigo-600 dark:text-indigo-400">
+                              {progress.status === 'parsing' ? "Parsing items from HTML..." : "Syncing to Database..."}
+                            </p>
+                            <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
+                              {progress.status === 'parsing' 
+                                ? t("adm_vi_prg_parse_d", { cur: String(progress.current), tot: String(progress.total) }) 
+                                : t("adm_vi_prg_sync_d", { cur: String(progress.current), tot: String(progress.total), pct: String(Math.round((progress.current / Math.max(1, progress.total)) * 100)), staged: String(progress.staged), updated: String(progress.updated) })}
+                            </p>
+                          </div>
+                        </div>
+                        <button 
+                          onClick={() => { stopSyncRef.current = true; }} 
+                          className="px-2.5 py-1 bg-destructive/10 text-destructive text-xs font-semibold rounded hover:bg-destructive/20 transition-colors shrink-0"
+                        >
+                          {t("cancel")}
+                        </button>
+                      </div>
+                      
+                      {/* Progress Bar */}
+                      {progress.total > 0 && (
+                        <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+                          <div 
+                            className="h-full bg-indigo-600 transition-all duration-100 ease-out"
+                            style={{ width: `${Math.round((progress.current / progress.total) * 100)}%` }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center gap-2.5 text-center">
+                      <div className="w-12 h-12 bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-full flex items-center justify-center mb-1">
+                        <Inbox className="w-6 h-6" />
+                      </div>
+                      <p className="text-sm font-bold text-foreground">
+                        Drag & Drop Vendor HTML or Folder
+                      </p>
+                      <p className="text-xs text-muted-foreground max-w-xs leading-relaxed mb-3">
+                        Drop downloaded folder (e.g. Megacompuworld) or individual category HTML exports.
+                      </p>
+                      <div className="flex justify-center gap-2.5 flex-wrap">
+                        <button 
+                          type="button" 
+                          onClick={() => folderInputRef.current?.click()} 
+                          className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                        >
+                          <FolderTree className="w-3.5 h-3.5" />
+                          Browse Entire Folder
+                        </button>
+                        <button 
+                          type="button" 
+                          onClick={() => htmlInputRef.current?.click()} 
+                          className="px-3 py-2 bg-muted hover:bg-muted/80 text-foreground border border-border rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          Browse Files
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         ) : activeTab === "staging" ? (
           <div className="flex flex-col gap-6">
