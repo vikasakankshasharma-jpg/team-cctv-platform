@@ -1,6 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { resolvePincodeHierarchy, formatLocationDisplay } from "../../../lib/geo/pincode-resolver";
+import { resolvePincodeHierarchy, formatLocationDisplay, extractLeadLocation } from "../../../lib/geo/pincode-resolver";
 import { getTodayIST, getTomorrowIST, isPastDateIST, isPastSlotIST } from "../../../lib/date-utils";
 
 describe("Indian Postal Hierarchy Resolver (Zero-Cost, Zero-Latency)", () => {
@@ -44,6 +44,44 @@ describe("Indian Postal Hierarchy Resolver (Zero-Cost, Zero-Latency)", () => {
       pincode: "508001"
     });
     assert.equal(formatted, "Miryalguda, Nalgonda, Telangana (508001)");
+  });
+
+  test("extractLeadLocation resolves city, stateAbbr, pincode, and local_hub vs outstation serviceability", () => {
+    // 1. WhatsApp / Wizard lead with only q_pincode in Jaipur active core
+    const jaipurLead = extractLeadLocation({
+      wizard_answers: { q_pincode: "302020" },
+      address: { city: "Unknown" },
+    });
+    assert.equal(jaipurLead.pincode, "302020");
+    assert.equal(jaipurLead.city, "Jaipur");
+    assert.equal(jaipurLead.stateAbbr, "RJ");
+    assert.equal(jaipurLead.serviceability, "local_hub");
+
+    // 2. Outstation lead with only 6-digit pincode in quote billing_details
+    const nalgondaLead = extractLeadLocation(
+      { customer_name: "Meela" },
+      { billing_details: { pincode: "508001" } }
+    );
+    assert.equal(nalgondaLead.pincode, "508001");
+    assert.equal(nalgondaLead.city, "Nalgonda");
+    assert.equal(nalgondaLead.state, "Telangana");
+    assert.equal(nalgondaLead.stateAbbr, "TS");
+    assert.equal(nalgondaLead.serviceability, "outstation");
+
+    // 3. Dynamic hub pincode override marks outstation pincode as local_hub
+    const customHubSet = new Set(["508001"]);
+    const hubOverride = extractLeadLocation(
+      { detected_pincode: "508001" },
+      undefined,
+      customHubSet
+    );
+    assert.equal(hubOverride.serviceability, "local_hub");
+
+    // 4. Legacy lead with zero city & zero pincode does not fabricate location
+    const emptyLead = extractLeadLocation({ customer_name: "Legacy" });
+    assert.equal(emptyLead.pincode, "");
+    assert.equal(emptyLead.city, "");
+    assert.equal(emptyLead.serviceability, "none");
   });
 });
 

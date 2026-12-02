@@ -9,6 +9,9 @@
  * - Instant fallback from 3-digit division -> 2-digit postal sub-region -> State
  */
 
+import { isPincodeActiveByDefault, resolveStaticHierarchy } from "./geoHierarchy";
+import { JAIPUR_PILOT_PINCODES } from "../pilot/pilot-geo-policy";
+
 export interface ResolvedLocation {
   pincode: string;
   city: string;
@@ -421,4 +424,180 @@ export function formatLocationDisplay(options: {
 
   const locationText = parts.length > 0 ? parts.join(", ") : fallback.district + ", " + fallback.state;
   return pin ? `${locationText} (${pin})` : locationText;
+}
+
+const STATE_ABBREVIATIONS: Record<string, string> = {
+  "Andhra Pradesh": "AP",
+  "Arunachal Pradesh": "AR",
+  "Assam": "AS",
+  "Bihar": "BR",
+  "Chandigarh": "CH",
+  "Chhattisgarh": "CG",
+  "Delhi": "DL",
+  "Goa": "GA",
+  "Gujarat": "GJ",
+  "Haryana": "HR",
+  "Himachal Pradesh": "HP",
+  "Jammu & Kashmir": "JK",
+  "Jharkhand": "JH",
+  "Karnataka": "KA",
+  "Kerala": "KL",
+  "Madhya Pradesh": "MP",
+  "Maharashtra": "MH",
+  "Manipur": "MN",
+  "Meghalaya": "ML",
+  "Mizoram": "MZ",
+  "Nagaland": "NL",
+  "North East": "NE",
+  "Odisha": "OD",
+  "Punjab": "PB",
+  "Rajasthan": "RJ",
+  "Sikkim": "SK",
+  "Tamil Nadu": "TN",
+  "Telangana": "TS",
+  "Tripura": "TR",
+  "Uttar Pradesh": "UP",
+  "Uttarakhand": "UK",
+  "West Bengal": "WB",
+};
+
+export function getStateAbbreviation(state?: string | null): string {
+  const s = String(state || "").trim();
+  if (!s) return "";
+  return STATE_ABBREVIATIONS[s] || s;
+}
+
+function cleanLocationField(val?: unknown): string {
+  if (typeof val !== "string" && typeof val !== "number") return "";
+  const trimmed = String(val).trim();
+  const lower = trimmed.toLowerCase();
+  if (
+    !trimmed ||
+    lower === "unknown" ||
+    lower === "undefined" ||
+    lower === "null" ||
+    lower === "none" ||
+    lower === "n/a" ||
+    lower === "na"
+  ) {
+    return "";
+  }
+  return trimmed;
+}
+
+export interface ExtractedLeadLocation {
+  pincode: string;
+  city: string;
+  state: string;
+  stateAbbr: string;
+  area: string;
+  fullLabel: string;
+  serviceability: "local_hub" | "outstation" | "none";
+}
+
+/**
+ * Extracts and normalizes location (City, State, PIN Code, Area & Hub Serviceability)
+ * from heterogeneous lead + quote document structures without ever returning "Unknown".
+ */
+export function extractLeadLocation(
+  leadData: any,
+  quoteData?: any,
+  activeHubPincodes?: Set<string>
+): ExtractedLeadLocation {
+  const pinCandidates = [
+    leadData?.address?.pincode,
+    leadData?.detected_pincode,
+    leadData?.pincode,
+    leadData?.wizard_answers?.q_pincode,
+    leadData?.wizard_answers?.pincode,
+    leadData?.wizard_answers?.lead_pincode,
+    leadData?.billing_details?.pincode,
+    quoteData?.address?.pincode,
+    quoteData?.detected_pincode,
+    quoteData?.pincode,
+    quoteData?.wizard_answers?.q_pincode,
+    quoteData?.wizard_answers?.pincode,
+    quoteData?.billing_details?.pincode,
+  ];
+
+  let pincode = "";
+  for (const cand of pinCandidates) {
+    const cleaned = cleanLocationField(cand).replace(/\D/g, "");
+    if (cleaned.length === 6) {
+      pincode = cleaned;
+      break;
+    }
+  }
+
+  const explicitCity =
+    cleanLocationField(leadData?.address?.city) ||
+    cleanLocationField(leadData?.detected_city) ||
+    cleanLocationField(leadData?.city) ||
+    cleanLocationField(leadData?.billing_details?.city) ||
+    cleanLocationField(leadData?.address?.district) ||
+    cleanLocationField(quoteData?.address?.city) ||
+    cleanLocationField(quoteData?.detected_city) ||
+    cleanLocationField(quoteData?.city) ||
+    cleanLocationField(quoteData?.billing_details?.city);
+
+  const explicitState =
+    cleanLocationField(leadData?.address?.state) ||
+    cleanLocationField(leadData?.state) ||
+    cleanLocationField(leadData?.billing_details?.state) ||
+    cleanLocationField(quoteData?.address?.state) ||
+    cleanLocationField(quoteData?.state) ||
+    cleanLocationField(quoteData?.billing_details?.state);
+
+  const staticMeta = pincode ? resolveStaticHierarchy(pincode) : null;
+  const resolved = pincode ? resolvePincodeHierarchy(pincode) : null;
+
+  const city =
+    explicitCity ||
+    staticMeta?.district ||
+    (resolved?.isRecognized ? resolved.city : "") ||
+    "";
+
+  const state =
+    explicitState ||
+    staticMeta?.state ||
+    (resolved?.isRecognized ? resolved.state : "") ||
+    "";
+
+  const rawArea =
+    cleanLocationField(leadData?.address?.area) ||
+    cleanLocationField(leadData?.address?.landmark1) ||
+    cleanLocationField(quoteData?.address?.area) ||
+    cleanLocationField(quoteData?.address?.landmark1) ||
+    cleanLocationField(staticMeta?.name);
+
+  // Avoid repeating the city name as area
+  const area = rawArea && rawArea.toLowerCase() !== city.toLowerCase() ? rawArea : "";
+  const stateAbbr = getStateAbbreviation(state);
+
+  let serviceability: "local_hub" | "outstation" | "none" = "none";
+  if (pincode) {
+    const isHubPin =
+      Boolean(activeHubPincodes?.has(pincode)) ||
+      isPincodeActiveByDefault(pincode) ||
+      JAIPUR_PILOT_PINCODES.includes(pincode);
+    serviceability = isHubPin ? "local_hub" : "outstation";
+  }
+
+  const labelParts = [area, city, state].filter(Boolean);
+  const fullLabel =
+    labelParts.length > 0
+      ? pincode
+        ? `${labelParts.join(", ")} (${pincode})`
+        : labelParts.join(", ")
+      : pincode || "";
+
+  return {
+    pincode,
+    city,
+    state,
+    stateAbbr,
+    area,
+    fullLabel,
+    serviceability,
+  };
 }

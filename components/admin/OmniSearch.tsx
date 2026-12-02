@@ -120,15 +120,19 @@ export function OmniSearch() {
           {/* Leads */}
           {results.leads.length > 0 && (
             <Command.Group heading={t("omni_grp_leads", "Authorized Leads")} className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.15em] px-2 mb-2">
-              {results.leads.map(lead => (
-                <Item 
-                  key={lead.id} 
-                  icon={Users} 
-                  label={lead.customer_name} 
-                  subtext={`${lead.mobile_number} · ${lead.property_type}`}
-                  onSelect={() => runCommand(() => router.push(`/admin/leads/${lead.id}`))} 
-                />
-              ))}
+              {results.leads.map(lead => {
+                const locStr = [lead.resolved_city, lead.resolved_pincode].filter(Boolean).join(" • ");
+                const parts = [lead.mobile_number, locStr, lead.property_type].filter(Boolean);
+                return (
+                  <Item 
+                    key={lead.id} 
+                    icon={Users} 
+                    label={lead.customer_name} 
+                    subtext={parts.join(" · ")}
+                    onSelect={() => runCommand(() => router.push(`/admin/leads/${lead.id}`))} 
+                  />
+                );
+              })}
             </Command.Group>
           )}
 
