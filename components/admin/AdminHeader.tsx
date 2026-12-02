@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Search, Command, Bell, Settings } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Search, Command, Bell, Settings, RefreshCw } from "lucide-react";
 import { useOmniSearchStore } from "@/store/omni-search";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
@@ -139,6 +139,49 @@ function PageTitle() {
 export function AdminHeader({ userEmail: _userEmail, userRole: _userRole }: AdminHeaderProps) {
   const { setIsOpen } = useOmniSearchStore();
   const { t } = useTranslation();
+  const router = useRouter();
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<string>("");
+
+  const formatNowIST = () => {
+    try {
+      return new Date().toLocaleTimeString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true,
+      });
+    } catch {
+      return "";
+    }
+  };
+
+  useEffect(() => {
+    setLastRefreshedAt(formatNowIST());
+  }, []);
+
+  const handleMasterRefresh = useCallback(() => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    setLastRefreshedAt(formatNowIST());
+
+    // Refresh Server Components cleanly without full page reload
+    router.refresh();
+
+    // Notify active Admin Client Components to re-fetch live data in-place
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("admin:master-refresh", {
+          detail: { timestamp: Date.now(), source: "header" },
+        })
+      );
+    }
+
+    setTimeout(() => {
+      setIsRefreshing(false);
+    }, 650);
+  }, [isRefreshing, router]);
 
   return (
     <div className="topbar">
@@ -149,7 +192,7 @@ export function AdminHeader({ userEmail: _userEmail, userRole: _userRole }: Admi
         <LiveDate />
       </div>
 
-      {/* RIGHT — Search + Language + Bell + Settings */}
+      {/* RIGHT — Search + Master Refresh + Language + Bell + Settings */}
       <div className="tb-right">
         {/* Search */}
         <div className="tb-search" onClick={() => setIsOpen(true)} style={{ cursor: "pointer" }}>
@@ -163,6 +206,21 @@ export function AdminHeader({ userEmail: _userEmail, userRole: _userRole }: Admi
             <Command style={{ width: "10px", height: "10px" }} /> K
           </div>
         </div>
+
+        {/* Master Refresh Button */}
+        <button
+          type="button"
+          onClick={handleMasterRefresh}
+          disabled={isRefreshing}
+          className="tb-btn"
+          title={`Refresh Admin Panel${lastRefreshedAt ? ` (Updated: ${lastRefreshedAt} IST)` : ""}`}
+          aria-label="Refresh Admin Panel"
+        >
+          <RefreshCw
+            style={{ width: "15px", height: "15px" }}
+            className={isRefreshing ? "animate-spin text-indigo-500" : ""}
+          />
+        </button>
 
         {/* Language Switcher */}
         <LanguageSwitcher

@@ -5,7 +5,10 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
+import { parseScheduleTime } from "@/lib/vendor/sync-schedule";
 import type { VendorSyncSettings } from "@/types";
+
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
 const DEFAULT_SETTINGS: VendorSyncSettings = {
   enabled: false, // Default is paused until admin explicitly turns it on
@@ -44,12 +47,20 @@ export async function POST(req: NextRequest) {
     const currentDoc = await adminDb.collection("settings").doc("vendor_sync").get();
     const currentData = currentDoc.exists ? (currentDoc.data() as VendorSyncSettings) : DEFAULT_SETTINGS;
 
+    const normalizedTime = body.schedule_time
+      ? parseScheduleTime(body.schedule_time).normalized
+      : currentData.schedule_time;
+    const rawDay = typeof body.schedule_day_of_week === "number"
+      ? body.schedule_day_of_week
+      : (currentData.schedule_day_of_week ?? 0);
+    const clampedDay = Math.max(0, Math.min(6, Math.trunc(rawDay)));
+
     const updatedSettings: VendorSyncSettings = {
       ...currentData,
       enabled: typeof body.enabled === "boolean" ? body.enabled : currentData.enabled,
       frequency: body.frequency || currentData.frequency,
-      schedule_time: body.schedule_time || currentData.schedule_time,
-      schedule_day_of_week: typeof body.schedule_day_of_week === "number" ? body.schedule_day_of_week : currentData.schedule_day_of_week,
+      schedule_time: normalizedTime,
+      schedule_day_of_week: clampedDay,
       drift_threshold_percent: typeof body.drift_threshold_percent === "number" ? body.drift_threshold_percent : currentData.drift_threshold_percent,
       auto_apply_safe_updates: typeof body.auto_apply_safe_updates === "boolean" ? body.auto_apply_safe_updates : currentData.auto_apply_safe_updates,
       notification_email: body.notification_email ?? currentData.notification_email,
@@ -58,10 +69,14 @@ export async function POST(req: NextRequest) {
 
     await adminDb.collection("settings").doc("vendor_sync").set(updatedSettings, { merge: true });
 
+    const scheduleDesc = updatedSettings.frequency === "weekly"
+      ? `WEEKLY (${DAY_NAMES[clampedDay]}) at ${updatedSettings.schedule_time} IST`
+      : `${updatedSettings.frequency.toUpperCase()} at ${updatedSettings.schedule_time} IST`;
+
     return NextResponse.json({
       success: true,
       message: updatedSettings.enabled
-        ? `Automated vendor sync is ACTIVE (${updatedSettings.frequency.toUpperCase()} at ${updatedSettings.schedule_time} IST)`
+        ? `Automated vendor sync is ACTIVE (${scheduleDesc})`
         : "Automated vendor sync is PAUSED (OFF).",
       settings: updatedSettings,
     });

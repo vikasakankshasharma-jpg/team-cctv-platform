@@ -7,11 +7,13 @@
 
 import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
+import { requireAdminApi } from "@/lib/auth-server";
 import {
   classifyCCTVProduct,
   calculateReverseGST,
   analyzePriceDrift,
 } from "@/lib/vendor/cctv-domain-filter";
+import { evaluateVendorSyncSchedule } from "@/lib/vendor/sync-schedule";
 import type { VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 
 export const maxDuration = 60; // 60 seconds maximum execution
@@ -22,12 +24,18 @@ export async function GET(req: Request) {
 
   try {
     const authHeader = req.headers.get("authorization");
-    if (
-      process.env.NODE_ENV === "production" &&
-      process.env.CRON_SECRET &&
-      authHeader !== `Bearer ${process.env.CRON_SECRET}`
-    ) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const isManualTrigger = authHeader === "Bearer manual-admin-trigger";
+
+    if (process.env.NODE_ENV === "production") {
+      if (isManualTrigger) {
+        try {
+          await requireAdminApi();
+        } catch {
+          return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+      } else if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
     }
 
     if (!adminDb) {
@@ -50,27 +58,16 @@ export async function GET(req: Request) {
           notify_on_high_drift: true,
         };
 
-    // If disabled by Admin, immediately exit with 0 compute
-    if (!settings.enabled) {
+    // 2. Evaluate Enabled Flag, Frequency, IST Day-of-Week & Time Window + Idempotency
+    const scheduleCheck = evaluateVendorSyncSchedule(settings, new Date(), isManualTrigger);
+    if (!scheduleCheck.shouldRun) {
       return NextResponse.json({
         success: true,
         status: "skipped",
-        message: "Automated vendor sync is paused by Admin in Settings.",
+        message: scheduleCheck.reason,
+        ist_clock: scheduleCheck.ist,
         settings,
       });
-    }
-
-    // 2. Check Frequency Schedule Guard
-    const today = new Date();
-    if (settings.frequency === "weekly") {
-      const scheduledDay = settings.schedule_day_of_week ?? 0;
-      if (today.getDay() !== scheduledDay) {
-        return NextResponse.json({
-          success: true,
-          status: "skipped",
-          message: `Weekly schedule active (runs on day ${scheduledDay}). Today is day ${today.getDay()}.`,
-        });
-      }
     }
 
     console.log("[Auto Vendor Sync] Starting scheduled CCTV catalog reconciliation...");
@@ -263,7 +260,11 @@ export async function GET(req: Request) {
       completed_at: completedAt,
       duration_ms: durationMs,
       status: highDriftAlerts > 0 ? "warning" : "success",
-      trigger_type: settings.frequency === "daily" ? "cron_daily" : "cron_weekly",
+      trigger_type: isManualTrigger
+        ? "admin_manual"
+        : settings.frequency === "daily"
+        ? "cron_daily"
+        : "cron_weekly",
       summary: {
         total_evaluated: vendorProducts.length,
         cctv_eligible: vendorProducts.length - rejectedClutter,
@@ -287,6 +288,7 @@ export async function GET(req: Request) {
       {
         ...settings,
         last_run_at: completedAt,
+        ...(!isManualTrigger ? { last_run_schedule_key: scheduleCheck.scheduleKey } : {}),
         last_run_status: highDriftAlerts > 0 ? "warning" : "success",
         last_run_summary: {
           total_scraped: vendorProducts.length,

@@ -1542,6 +1542,7 @@ export interface VendorSyncSettings {
   dismissed_vendor_pids: string[]; // List of dismissed PIDs (Never show again)
   dismissed_product_titles: string[]; // List of dismissed titles
   last_run_at?: string;
+  last_run_schedule_key?: string;
   last_run_status?: "success" | "warning" | "error";
   last_run_summary?: {
     total_scraped: number;

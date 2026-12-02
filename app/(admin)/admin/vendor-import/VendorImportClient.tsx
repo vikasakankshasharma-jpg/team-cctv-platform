@@ -1,12 +1,22 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { toast } from "sonner";
 import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, CheckSquare, Square, Plus, Settings, ChevronLeft, ChevronRight, Calendar, Clock, ShieldAlert, Sliders, AlertTriangle, Check, RotateCcw } from "lucide-react";
 import type { VendorCategory, StagedProduct, Vendor, VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 import { guessCategory, guessBrand, guessTechnologies, guessResolution, guessChannels, guessRackUHeight, guessCableLength, guessVoltage, guessAmperage, guessWattage } from "@/lib/vendor/ai-parser";
 import { classifyCCTVProduct } from "@/lib/vendor/cctv-domain-filter";
 import { useTranslation } from "@/hooks/useTranslation";
+
+const WEEKDAY_OPTIONS = [
+  { value: 0, label: "Sunday" },
+  { value: 1, label: "Monday" },
+  { value: 2, label: "Tuesday" },
+  { value: 3, label: "Wednesday" },
+  { value: 4, label: "Thursday" },
+  { value: 5, label: "Friday" },
+  { value: 6, label: "Saturday" },
+];
 
 export default function VendorImportClient() {
   const { t } = useTranslation();
@@ -38,11 +48,38 @@ export default function VendorImportClient() {
 
   // Automation & Schedule State
   const [syncSettings, setSyncSettings] = useState<VendorSyncSettings | null>(null);
+  const [savedSyncSettings, setSavedSyncSettings] = useState<VendorSyncSettings | null>(null);
   const [syncRuns, setSyncRuns] = useState<VendorSyncRunRecord[]>([]);
   const [isLoadingSettings, setIsLoadingSettings] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [isTogglingAutoSync, setIsTogglingAutoSync] = useState(false);
   const [isTriggeringSync, setIsTriggeringSync] = useState(false);
+  const [isRefreshingPanel, setIsRefreshingPanel] = useState(false);
+  const [lastRefreshedLabel, setLastRefreshedLabel] = useState<string>("");
   const [selectedRun, setSelectedRun] = useState<VendorSyncRunRecord | null>(null);
+
+  const hasUnsavedScheduleChanges = useMemo(() => {
+    if (!syncSettings || !savedSyncSettings) return false;
+    return (
+      syncSettings.frequency !== savedSyncSettings.frequency ||
+      syncSettings.schedule_time !== savedSyncSettings.schedule_time ||
+      (syncSettings.schedule_day_of_week ?? 0) !== (savedSyncSettings.schedule_day_of_week ?? 0) ||
+      (syncSettings.drift_threshold_percent ?? 5) !== (savedSyncSettings.drift_threshold_percent ?? 5) ||
+      (syncSettings.auto_apply_safe_updates ?? true) !== (savedSyncSettings.auto_apply_safe_updates ?? true)
+    );
+  }, [syncSettings, savedSyncSettings]);
+
+  const hasUnsavedRef = useRef(false);
+  const activeTabRef = useRef(activeTab);
+  const lastVisibilityRefreshRef = useRef(0);
+
+  useEffect(() => {
+    hasUnsavedRef.current = hasUnsavedScheduleChanges;
+  }, [hasUnsavedScheduleChanges]);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
 
   const filteredStagedProducts = useMemo(() => {
     let filtered = stagedProducts;
@@ -70,9 +107,25 @@ export default function VendorImportClient() {
     setCurrentPage(1);
   }, [stagingCategoryFilter, stagingSearchQuery]);
 
+  const stampRefreshedTime = useCallback(() => {
+    try {
+      setLastRefreshedLabel(
+        new Date().toLocaleTimeString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: true,
+        })
+      );
+    } catch {
+      // Ignore formatting errors
+    }
+  }, []);
+
   useEffect(() => {
     if (activeTab === "automation") {
-      fetchSyncSettings();
+      fetchSyncSettings({ preserveDraft: hasUnsavedRef.current });
     } else {
       fetchData();
       fetchVendors();
@@ -98,17 +151,29 @@ export default function VendorImportClient() {
     return [];
   };
 
-  const fetchSyncSettings = async () => {
+  const fetchSyncSettings = async (options?: { preserveDraft?: boolean }) => {
     setIsLoadingSettings(true);
     try {
       const [settingsRes, runsRes] = await Promise.all([
-        fetch("/api/admin/vendor/sync-settings"),
-        fetch("/api/admin/vendor/sync-runs")
+        fetch("/api/admin/vendor/sync-settings", { cache: "no-store" }),
+        fetch("/api/admin/vendor/sync-runs", { cache: "no-store" })
       ]);
       const settingsData = await settingsRes.json();
       const runsData = await runsRes.json();
-      if (settingsData.success) {
-        setSyncSettings(settingsData.settings);
+      if (settingsData.success && settingsData.settings) {
+        setSavedSyncSettings(settingsData.settings);
+        if (!options?.preserveDraft) {
+          setSyncSettings(settingsData.settings);
+        } else {
+          setSyncSettings(prev => prev ? {
+            ...prev,
+            enabled: settingsData.settings.enabled,
+            dismissed_vendor_pids: settingsData.settings.dismissed_vendor_pids,
+            last_run_at: settingsData.settings.last_run_at,
+            last_run_status: settingsData.settings.last_run_status,
+            last_run_summary: settingsData.settings.last_run_summary,
+          } : settingsData.settings);
+        }
       }
       if (runsData.success) {
         setSyncRuns(runsData.runs || []);
@@ -116,10 +181,45 @@ export default function VendorImportClient() {
           setSelectedRun(runsData.runs[0]);
         }
       }
+      stampRefreshedTime();
     } catch (err) {
       console.error("Failed to load sync settings or runs", err);
     } finally {
       setIsLoadingSettings(false);
+    }
+  };
+
+  const handleToggleAutoSync = async () => {
+    if (!syncSettings || isTogglingAutoSync) return;
+    const prevEnabled = syncSettings.enabled;
+    const nextEnabled = !prevEnabled;
+
+    setIsTogglingAutoSync(true);
+    setSyncSettings(s => s ? { ...s, enabled: nextEnabled } : s);
+    setSavedSyncSettings(s => s ? { ...s, enabled: nextEnabled } : s);
+
+    try {
+      const res = await fetch("/api/admin/vendor/sync-settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: nextEnabled })
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.settings) {
+        setSavedSyncSettings(data.settings);
+        setSyncSettings(prev => prev ? { ...prev, enabled: data.settings.enabled } : data.settings);
+        toast.success(data.message || (nextEnabled ? "Auto-Sync activated." : "Auto-Sync paused."));
+      } else {
+        setSyncSettings(s => s ? { ...s, enabled: prevEnabled } : s);
+        setSavedSyncSettings(s => s ? { ...s, enabled: prevEnabled } : s);
+        toast.error(data.error || "Failed to update Auto-Sync status");
+      }
+    } catch (err: any) {
+      setSyncSettings(s => s ? { ...s, enabled: prevEnabled } : s);
+      setSavedSyncSettings(s => s ? { ...s, enabled: prevEnabled } : s);
+      toast.error(err.message || "Failed to update Auto-Sync status");
+    } finally {
+      setIsTogglingAutoSync(false);
     }
   };
 
@@ -136,6 +236,7 @@ export default function VendorImportClient() {
       if (res.ok && data.success) {
         toast.success(data.message || "Schedule settings saved successfully.");
         setSyncSettings(data.settings);
+        setSavedSyncSettings(data.settings);
       } else {
         toast.error(data.error || "Failed to save settings");
       }
@@ -145,6 +246,76 @@ export default function VendorImportClient() {
       setIsSavingSettings(false);
     }
   };
+
+  const handleRefreshPanel = useCallback(async (silent = false) => {
+    if (isRefreshingPanel) return;
+    setIsRefreshingPanel(true);
+    try {
+      const preserveDraft = hasUnsavedRef.current;
+      await Promise.all([
+        fetchVendors(),
+        fetchSyncSettings({ preserveDraft }),
+        (async () => {
+          const [catRes, stagRes] = await Promise.all([
+            fetch("/api/admin/vendor/categories", { cache: "no-store" }),
+            fetch("/api/admin/vendor/staged-products", { cache: "no-store" }),
+          ]);
+          const catData = await catRes.json();
+          const stagData = await stagRes.json();
+          if (catData.success) setCategories(catData.categories || []);
+          if (stagData.success) setStagedProducts(stagData.products || []);
+        })(),
+      ]);
+      stampRefreshedTime();
+      if (!silent) {
+        if (preserveDraft) {
+          toast.info("Panel refreshed. Unsaved schedule edits kept — click Save Preferences to apply.");
+        } else {
+          toast.success("Vendor panel refreshed with latest database state.");
+        }
+      }
+    } catch (err: any) {
+      if (!silent) {
+        toast.error(err?.message || "Failed to refresh panel");
+      }
+    } finally {
+      setIsRefreshingPanel(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRefreshingPanel, stampRefreshedTime]);
+
+  // Listen for Global Topbar Master Refresh & Window Focus
+  useEffect(() => {
+    const onMasterRefresh = () => {
+      handleRefreshPanel(false);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        const now = Date.now();
+        if (now - lastVisibilityRefreshRef.current > 12000) {
+          lastVisibilityRefreshRef.current = now;
+          handleRefreshPanel(true);
+        }
+      }
+    };
+
+    window.addEventListener("admin:master-refresh", onMasterRefresh);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("admin:master-refresh", onMasterRefresh);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [handleRefreshPanel]);
+
+  // Live poll run history every 30s while on Automation tab and Auto-Sync is active
+  useEffect(() => {
+    if (activeTab !== "automation" || !syncSettings?.enabled) return;
+    const id = setInterval(() => {
+      fetchSyncSettings({ preserveDraft: true });
+    }, 30000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, syncSettings?.enabled]);
 
   const handleTriggerManualSync = async () => {
     setIsTriggeringSync(true);
@@ -158,7 +329,7 @@ export default function VendorImportClient() {
       const data = await res.json();
       if (data.success) {
         toast.success(data.message || "Sync completed successfully!", { id: toastId });
-        fetchSyncSettings();
+        fetchSyncSettings({ preserveDraft: hasUnsavedRef.current });
       } else {
         toast.error(data.error || "Sync completed with warnings", { id: toastId });
       }
@@ -746,6 +917,24 @@ export default function VendorImportClient() {
               <h1 className="text-2xl font-bold tracking-tight whitespace-normal leading-snug">{t("adm_vi_title")}</h1>
               <p className="text-sm text-muted-foreground whitespace-normal leading-snug">{t("adm_vi_sub")}</p>
             </div>
+          </div>
+
+          <div className="flex items-center gap-3 flex-wrap">
+            {lastRefreshedLabel && (
+              <span className="text-xs text-muted-foreground font-mono bg-muted/40 px-2.5 py-1.5 rounded-lg border border-border/70">
+                Updated: {lastRefreshedLabel} IST
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => handleRefreshPanel(false)}
+              disabled={isRefreshingPanel}
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground shadow-sm transition-all disabled:opacity-50"
+              title="Refresh Staging, Vendors, Sync Settings & History from Database"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-indigo-500 ${isRefreshingPanel ? "animate-spin" : ""}`} />
+              {isRefreshingPanel ? "Refreshing..." : "Refresh Panel"}
+            </button>
           </div>
         </div>
 
@@ -1476,7 +1665,9 @@ export default function VendorImportClient() {
                 <div>
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Run Frequency</p>
                   <p className="text-xl font-bold mt-1 capitalize">
-                    {syncSettings?.frequency || "Weekly"} @ {syncSettings?.schedule_time || "03:00"} IST
+                    {syncSettings?.frequency === "weekly"
+                      ? `Weekly (${WEEKDAY_OPTIONS.find(d => d.value === (syncSettings?.schedule_day_of_week ?? 0))?.label?.slice(0, 3) || "Sun"})`
+                      : (syncSettings?.frequency || "Weekly")} @ {syncSettings?.schedule_time || "03:00"} IST
                   </p>
                 </div>
                 <Calendar className="w-8 h-8 text-muted-foreground/30" />
@@ -1507,10 +1698,17 @@ export default function VendorImportClient() {
             <div className="p-6 rounded-2xl border bg-card shadow-sm space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b">
                 <div>
-                  <h3 className="text-lg font-bold">Automated Sync Configuration</h3>
+                  <h3 className="text-lg font-bold flex items-center gap-2.5 flex-wrap">
+                    <span>Automated Sync Configuration</span>
+                    {hasUnsavedScheduleChanges && (
+                      <span className="text-[11px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-2.5 py-0.5 rounded-full">
+                        Unsaved changes — click Save Preferences
+                      </span>
+                    )}
+                  </h3>
                   <p className="text-sm text-muted-foreground">Configure periodic background crawler execution, price drift thresholds, and auto-approval policies.</p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 flex-wrap">
                   <button
                     onClick={handleTriggerManualSync}
                     disabled={isTriggeringSync}
@@ -1522,53 +1720,78 @@ export default function VendorImportClient() {
                   <button
                     onClick={handleSaveSyncSettings}
                     disabled={isSavingSettings}
-                    className="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 text-sm font-semibold shadow-sm transition-all disabled:opacity-50"
+                    className={`flex items-center gap-2 px-5 py-2 rounded-xl text-white text-sm font-semibold shadow-sm transition-all disabled:opacity-50 ${
+                      hasUnsavedScheduleChanges
+                        ? "bg-amber-600 hover:bg-amber-700 ring-2 ring-amber-400/50"
+                        : "bg-indigo-600 hover:bg-indigo-700"
+                    }`}
                   >
                     <Check className="w-4 h-4" />
-                    {isSavingSettings ? "Saving..." : "Save Preferences"}
+                    {isSavingSettings ? "Saving..." : hasUnsavedScheduleChanges ? "Save Preferences *" : "Save Preferences"}
                   </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {/* Switch: Enable / Disable */}
+                {/* Switch: Enable / Disable (Auto-saves immediately) */}
                 <div className="p-4 rounded-xl border bg-muted/20 space-y-3">
                   <div className="flex items-center justify-between">
-                    <label className="text-sm font-bold">Auto-Sync Status</label>
+                    <div className="flex items-center gap-2">
+                      <label className="text-sm font-bold">Auto-Sync Status</label>
+                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                        {isTogglingAutoSync ? "Saving..." : "Auto-saves"}
+                      </span>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => setSyncSettings(s => s ? { ...s, enabled: !s.enabled } : s)}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${syncSettings?.enabled ? "bg-emerald-500" : "bg-muted-foreground/30"}`}
+                      onClick={handleToggleAutoSync}
+                      disabled={isTogglingAutoSync || !syncSettings}
+                      aria-label="Toggle Auto-Sync Status"
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-60 ${syncSettings?.enabled ? "bg-emerald-500" : "bg-muted-foreground/30"}`}
                     >
                       <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${syncSettings?.enabled ? "translate-x-6" : "translate-x-1"}`} />
                     </button>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    When active, the system automatically checks the vendor catalog on the schedule defined below. When paused (OFF), no background requests are made.
+                    Switching ON/OFF saves immediately. When active, background sync runs on the IST schedule beside this card.
                   </p>
                 </div>
 
-                {/* Frequency & Time */}
+                {/* Frequency, Day of Week & Time */}
                 <div className="p-4 rounded-xl border bg-muted/20 space-y-3">
-                  <label className="text-sm font-bold block">Frequency & Timing</label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <label className="text-sm font-bold block">Frequency & Timing (IST)</label>
+                  <div className={`grid gap-2 ${syncSettings?.frequency === "weekly" ? "grid-cols-3" : "grid-cols-2"}`}>
                     <select
                       value={syncSettings?.frequency || "weekly"}
                       onChange={e => setSyncSettings(s => s ? { ...s, frequency: e.target.value as any } : s)}
-                      className="bg-background border rounded-lg px-3 py-1.5 text-sm"
+                      className="bg-background border rounded-lg px-2.5 py-1.5 text-sm"
                     >
                       <option value="daily">Daily</option>
                       <option value="weekly">Weekly</option>
                     </select>
+                    {syncSettings?.frequency === "weekly" && (
+                      <select
+                        value={syncSettings?.schedule_day_of_week ?? 0}
+                        onChange={e => setSyncSettings(s => s ? { ...s, schedule_day_of_week: parseInt(e.target.value, 10) } : s)}
+                        className="bg-background border rounded-lg px-2 py-1.5 text-sm"
+                        aria-label="Day of week"
+                      >
+                        {WEEKDAY_OPTIONS.map(d => (
+                          <option key={d.value} value={d.value}>{d.label}</option>
+                        ))}
+                      </select>
+                    )}
                     <input
                       type="time"
                       value={syncSettings?.schedule_time || "03:00"}
                       onChange={e => setSyncSettings(s => s ? { ...s, schedule_time: e.target.value } : s)}
-                      className="bg-background border rounded-lg px-3 py-1.5 text-sm"
+                      className="bg-background border rounded-lg px-2.5 py-1.5 text-sm"
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Recommended: Weekly on Sunday at 03:00 AM IST (vendor inventory refreshes overnight).
+                    {syncSettings?.frequency === "weekly"
+                      ? `Runs every ${WEEKDAY_OPTIONS.find(d => d.value === (syncSettings?.schedule_day_of_week ?? 0))?.label || "Sunday"} around ${syncSettings?.schedule_time || "03:00"} IST.`
+                      : `Runs every day around ${syncSettings?.schedule_time || "03:00"} IST.`}
                   </p>
                 </div>
 
@@ -1613,7 +1836,7 @@ export default function VendorImportClient() {
                   <p className="text-sm text-muted-foreground">Review recent automatic and manual sync runs, updated items, unchanged inventory, and new CCTV recommendations.</p>
                 </div>
                 <button
-                  onClick={fetchSyncSettings}
+                  onClick={() => fetchSyncSettings({ preserveDraft: hasUnsavedRef.current })}
                   className="p-2 border rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
                   title="Refresh Run History"
                 >
