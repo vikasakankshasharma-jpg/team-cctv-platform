@@ -1,109 +1,147 @@
-import { NextRequest, NextResponse } from "next/server";
-import { adminDb, adminAuth } from "@/lib/firebase-admin";
-import { rateLimit } from "@/lib/rate-limit";
-import { createAuditLog, getRequestMetadata } from "@/lib/audit-logs";
-import { getApiMessage, resolveRequestLocale } from "@/lib/i18n/api-messages";
+import { NextResponse } from "next/server";
+import { adminAuth, adminDb } from "@/lib/firebase-admin";
+import { COLLECTIONS } from "@/lib/constants";
+import { extractErrorMessage } from "@/lib/utils";
 
-/**
- * Staff & Admin Google Sign-In verification endpoint.
- * Strictly enforces an active Firestore allowlist (`admins` / `salespeople`);
- * arbitrary Gmail accounts are never auto-provisioned and receive HTTP 403.
- */
-export async function POST(req: NextRequest) {
-  let locale = resolveRequestLocale(req);
+type StaffPortal = "admin" | "installer" | "partner";
+
+function isActiveRecord(data: FirebaseFirestore.DocumentData): boolean {
+  if (data.kyc_status === "suspended" || data.status === "suspended" || data.status === "rejected") {
+    return false;
+  }
+  if (data.is_active === false) return false;
+  if (data.is_active === true) return true;
+  return data.status === "active" || data.status === "approved";
+}
+
+export async function POST(req: Request) {
   try {
-    const limit = await rateLimit(req, 10, 60_000);
-    if (!limit.success) {
-      return NextResponse.json({ error: getApiMessage(locale, "too_many_attempts") }, { status: 429 });
+    const body = await req.json();
+    const { idToken, portal: rawPortal } = body || {};
+
+    if (!idToken || typeof idToken !== "string") {
+      return NextResponse.json({ error: "Missing Google authentication token." }, { status: 400 });
     }
 
-    const body = await req.json().catch(() => ({}));
-    locale = resolveRequestLocale(req, body);
-    const idToken = typeof body?.idToken === "string" ? body.idToken.trim() : "";
+    const portal: StaffPortal = rawPortal === "installer" || rawPortal === "partner" || rawPortal === "admin"
+      ? rawPortal
+      : rawPortal == null
+        ? "admin"
+        : (() => {
+            throw new Error("UNSUPPORTED_PORTAL");
+          })();
 
-    if (!idToken) {
-      return NextResponse.json({ error: getApiMessage(locale, "missing_fields") }, { status: 400 });
+    const decoded = await adminAuth.verifyIdToken(idToken);
+    const email = decoded.email?.trim().toLowerCase();
+
+    if (!email || !decoded.email_verified) {
+      return NextResponse.json(
+        { error: "Verified Google email address is required for access." },
+        { status: 403 }
+      );
     }
-
-    const decoded = await adminAuth.verifyIdToken(idToken, true);
-    const email = (decoded.email || "").toLowerCase().trim();
-
-    if (!email || decoded.email_verified !== true) {
-      return NextResponse.json({ error: getApiMessage(locale, "forbidden") }, { status: 403 });
-    }
-
-    const { ip, ua } = getRequestMetadata(req);
 
     let role: string | null = null;
-    let permissions: Record<string, any> | null = null;
+    let displayName = decoded.name || "";
+    let matchedRef: FirebaseFirestore.DocumentReference | null = null;
 
-    // 1. Check active Admins & Staff directory
-    const adminSnap = await adminDb
-      .collection("admins")
-      .where("email", "==", email)
-      .where("is_active", "==", true)
-      .limit(1)
-      .get();
-
-    if (!adminSnap.empty) {
-      const adminData = adminSnap.docs[0].data();
-      role = adminData.role || "super_admin";
-      permissions = adminData.permissions || null;
-    }
-
-    // 2. Fallback check active Sales Staff with matching email
-    if (!role) {
-      const spSnap = await adminDb
-        .collection("salespeople")
+    if (portal === "admin") {
+      const adminSnap = await adminDb
+        .collection("admins")
         .where("email", "==", email)
         .where("is_active", "==", true)
         .limit(1)
         .get();
 
-      if (!spSnap.empty) {
-        role = "sales_staff";
-        const spDoc = spSnap.docs[0];
-        if (!spDoc.data().firebase_uid) {
-          await spDoc.ref.update({ firebase_uid: decoded.uid });
+      if (!adminSnap.empty) {
+        const doc = adminSnap.docs[0];
+        const data = doc.data();
+        role = typeof data.role === "string" && data.role ? data.role : "super_admin";
+        displayName = data.name || displayName || "Administrator";
+        matchedRef = doc.ref;
+      } else {
+        const spSnap = await adminDb
+          .collection(COLLECTIONS.SALESPERSONS)
+          .where("email", "==", email)
+          .where("is_active", "==", true)
+          .limit(1)
+          .get();
+
+        if (!spSnap.empty) {
+          const doc = spSnap.docs[0];
+          const data = doc.data();
+          role = "sales_staff";
+          displayName = data.name || displayName || "Sales Professional";
+          matchedRef = doc.ref;
         }
+      }
+    } else if (portal === "installer") {
+      const installerSnap = await adminDb
+        .collection(COLLECTIONS.INSTALLERS)
+        .where("email", "==", email)
+        .limit(5)
+        .get();
+
+      const activeDoc = installerSnap.docs.find((doc) => isActiveRecord(doc.data()));
+      if (activeDoc) {
+        const data = activeDoc.data();
+        role = "installer";
+        displayName = data.name || displayName || "Technician";
+        matchedRef = activeDoc.ref;
+      }
+    } else if (portal === "partner") {
+      const partnerSnap = await adminDb
+        .collection(COLLECTIONS.PROMOTERS)
+        .where("email", "==", email)
+        .limit(5)
+        .get();
+
+      const activeDoc = partnerSnap.docs.find((doc) => isActiveRecord(doc.data()));
+      if (activeDoc) {
+        const data = activeDoc.data();
+        role = "partner";
+        displayName = data.name || displayName || "Partner";
+        matchedRef = activeDoc.ref;
       }
     }
 
-    // 3. Positive Allowlist Enforcement (Default DENY)
-    if (!role) {
-      await createAuditLog({
-        action: "ADMIN_LOGIN_FAILURE",
-        actor_id: decoded.uid,
-        actor_email: email,
-        resource_type: "auth",
-        ip_address: ip,
-        user_agent: ua,
-        metadata: { reason: "Google email not in authorized admin/staff allowlist or inactive", type: "google" },
-      });
+    if (!role || !matchedRef) {
+      const portalLabel =
+        portal === "installer"
+          ? "installer"
+          : portal === "partner"
+            ? "partner"
+            : "staff";
       return NextResponse.json(
-        { error: "Access denied. This Google email is not registered as an active staff/admin account." },
+        {
+          error: `Google account (${email}) is not registered as an active ${portalLabel}. Use WhatsApp or Email OTP backup, or ask Admin to link this Gmail.`,
+        },
         { status: 403 }
       );
     }
 
-    const claims = permissions ? { role, permissions } : { role };
+    await matchedRef.update({ firebase_uid: decoded.uid });
+
+    const claims = { role };
     await adminAuth.setCustomUserClaims(decoded.uid, claims);
     const customToken = await adminAuth.createCustomToken(decoded.uid, claims);
 
-    await createAuditLog({
-      action: "ADMIN_LOGIN",
-      actor_id: decoded.uid,
-      actor_email: email,
-      resource_type: "auth",
-      ip_address: ip,
-      user_agent: ua,
-      metadata: { role, type: "google" },
+    return NextResponse.json({
+      success: true,
+      role,
+      name: displayName,
+      portal,
+      email,
+      customToken,
     });
-
-    return NextResponse.json({ success: true, customToken, role });
   } catch (error: unknown) {
-    console.error("Google staff auth error:", error);
-    const message = error instanceof Error ? error.message : "Authentication failed";
-    return NextResponse.json({ error: message }, { status: 401 });
+    if (error instanceof Error && error.message === "UNSUPPORTED_PORTAL") {
+      return NextResponse.json({ error: "Google Sign-In is only enabled for authorized non-customer portals." }, { status: 400 });
+    }
+    console.error("🔥 [Google Auth Verify] Error:", error);
+    return NextResponse.json(
+      { error: extractErrorMessage(error, "Google sign-in verification failed.") },
+      { status: 401 }
+    );
   }
 }

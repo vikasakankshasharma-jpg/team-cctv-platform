@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     locale = resolveRequestLocale(req, body);
-    const { phone } = body;
+    const { phone, portal } = body;
 
     if (!phone) {
       return NextResponse.json({ error: getApiMessage(locale, "phone_required") }, { status: 400 });
@@ -34,20 +34,68 @@ export async function POST(req: Request) {
 
     let role = "customer";
     let userName = "Valued Customer";
+    let matched = false;
     const normalized = cleanPhone.length === 12 ? cleanPhone.substring(2) : cleanPhone;
 
-    // RBAC Lookup
-    const adminSnap = await adminDb.collection("admins").where("mobile_number", "==", normalized).where("is_active", "==", true).limit(1).get();
-    if (!adminSnap.empty) { role = "super_admin"; userName = adminSnap.docs[0].data().name || "Administrator"; }
-    else {
-      const spSnap = await adminDb.collection("salespeople").where("mobile_number", "==", normalized).where("is_active", "==", true).limit(1).get();
-      if (!spSnap.empty) { role = "sales_staff"; userName = spSnap.docs[0].data().name || "Sales Professional"; }
+    const isAllowedRecord = (data: FirebaseFirestore.DocumentData) =>
+      data.kyc_status !== "suspended" &&
+      data.status !== "suspended" &&
+      data.status !== "rejected" &&
+      data.is_active !== false &&
+      (data.is_active === true || data.status === "active" || data.status === "approved");
+
+    if (portal === "admin") {
+      const adminSnap = await adminDb.collection("admins").where("mobile_number", "==", normalized).where("is_active", "==", true).limit(1).get();
+      if (!adminSnap.empty) {
+        const data = adminSnap.docs[0].data();
+        role = typeof data.role === "string" && data.role ? data.role : "super_admin";
+        userName = data.name || "Administrator";
+        matched = true;
+      } else {
+        const spSnap = await adminDb.collection("salespeople").where("mobile_number", "==", normalized).where("is_active", "==", true).limit(1).get();
+        if (!spSnap.empty) {
+          role = "sales_staff";
+          userName = spSnap.docs[0].data().name || "Sales Professional";
+          matched = true;
+        }
+      }
+      if (!matched) {
+        return NextResponse.json({ error: getApiMessage(locale, "account_not_registered") }, { status: 404 });
+      }
+    } else if (portal === "installer") {
+      const instSnap = await adminDb.collection("installers").where("mobile_number", "==", normalized).limit(5).get();
+      const instDoc = instSnap.docs.find((d) => isAllowedRecord(d.data()));
+      if (!instDoc) {
+        return NextResponse.json({ error: "No active installer account found with this mobile number." }, { status: 404 });
+      }
+      role = "installer";
+      userName = instDoc.data().name || "Installer";
+      matched = true;
+    } else if (portal === "partner") {
+      const partnerSnap = await adminDb.collection("promoters").where("mobile_number", "==", normalized).limit(5).get();
+      const partnerDoc = partnerSnap.docs.find((d) => isAllowedRecord(d.data()));
+      if (!partnerDoc) {
+        return NextResponse.json({ error: getApiMessage(locale, "partner_not_found") }, { status: 404 });
+      }
+      role = "partner";
+      userName = partnerDoc.data().name || "Partner";
+      matched = true;
+    } else {
+      // Customer / default RBAC Lookup
+      const adminSnap = await adminDb.collection("admins").where("mobile_number", "==", normalized).where("is_active", "==", true).limit(1).get();
+      if (!adminSnap.empty) { role = "super_admin"; userName = adminSnap.docs[0].data().name || "Administrator"; }
       else {
-        const partnerSnap = await adminDb.collection("promoters").where("mobile_number", "==", normalized).where("status", "==", "approved").limit(1).get();
-        if (!partnerSnap.empty) { role = "partner"; userName = partnerSnap.docs[0].data().name || "Partner"; }
+        const spSnap = await adminDb.collection("salespeople").where("mobile_number", "==", normalized).where("is_active", "==", true).limit(1).get();
+        if (!spSnap.empty) { role = "sales_staff"; userName = spSnap.docs[0].data().name || "Sales Professional"; }
         else {
-          const instSnap = await adminDb.collection("installers").where("mobile_number", "==", normalized).where("status", "in", ["active", "approved"]).limit(1).get();
-          if (!instSnap.empty) { role = "installer"; userName = instSnap.docs[0].data().name || "Installer"; }
+          const partnerSnap = await adminDb.collection("promoters").where("mobile_number", "==", normalized).limit(5).get();
+          const partnerDoc = partnerSnap.docs.find((d) => isAllowedRecord(d.data()));
+          if (partnerDoc) { role = "partner"; userName = partnerDoc.data().name || "Partner"; }
+          else {
+            const instSnap = await adminDb.collection("installers").where("mobile_number", "==", normalized).limit(5).get();
+            const instDoc = instSnap.docs.find((d) => isAllowedRecord(d.data()));
+            if (instDoc) { role = "installer"; userName = instDoc.data().name || "Installer"; }
+          }
         }
       }
     }
@@ -79,7 +127,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: getApiMessage(locale, "otp_service_error") }, { status: 400 });
     }
 
-    return NextResponse.json({ success: true, message: getApiMessage(locale, "otp_sent_whatsapp") });
+    return NextResponse.json({ success: true, message: getApiMessage(locale, "otp_sent_whatsapp"), userName });
   } catch (error: any) {
     console.error("WhatsApp OTP Error:", error);
     return NextResponse.json({ error: getApiMessage(locale, "internal_error") }, { status: 500 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { signInWithCustomToken, RecaptchaVerifier, signInWithPhoneNumber, GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
+import { signInWithCustomToken, GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase-client";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -82,7 +82,7 @@ export default function AdminLoginForm() {
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirect") || "/admin/leads";
 
-  const [method, setMethod] = useState<"email" | "mobile">("email");
+  const [method, setMethod] = useState<"email" | "mobile">("mobile");
   const [identifier, setIdentifier] = useState("");
   const [step, setStep] = useState<1 | 2>(1);
   const [otp, setOtp] = useState(["", "", "", ""]);
@@ -108,12 +108,6 @@ export default function AdminLoginForm() {
   }, [step, timeLeft]);
 
   useEffect(() => {
-    if (typeof window !== "undefined" && !(window as any).recaptchaVerifier) {
-      (window as any).recaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", {
-        size: "invisible",
-      });
-    }
-
     // Auto-restore session in Desktop / PWA app if Firebase Auth already has active session
     const unsubscribe = auth.onAuthStateChanged(async (currentUser) => {
       if (currentUser && step === 1) {
@@ -167,27 +161,19 @@ export default function AdminLoginForm() {
         const data = await res.json();
         if (!res.ok) throw new Error(extractErrorMessage(data, t("adm_login_err_send", "Failed to send code.")));
       } else {
-        const res = await fetch("/api/auth/otp/mobile", {
+        const res = await fetch("/api/auth/otp/whatsapp", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mobile: identifier }),
+          body: JSON.stringify({ phone: identifier, portal: "admin" }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(extractErrorMessage(data, t("adm_login_err_mob", "Unauthorized mobile number.")));
-        const appVerifier = (window as any).recaptchaVerifier;
-        const confirmationResult = await signInWithPhoneNumber(auth, data.e164Mobile, appVerifier);
-        (window as any).confirmationResult = confirmationResult;
       }
+      setOtp(["", "", "", ""]);
       setStep(2);
       setTimeLeft(120);
     } catch (err: any) {
-      if (err.code === "auth/invalid-app-credential" || err.message?.includes("invalid-app-credential")) {
-        setError(t("adm_login_err_mob_otp", "Mobile OTP unavailable in this environment. Please use Email."));
-      } else if (err.code === "auth/internal-error" || err.message?.includes("internal-error")) {
-        setError(`Firebase error: Ensure '${window.location.hostname}' is in Authorized Domains.`);
-      } else {
-        setError(extractErrorMessage(err, t("adm_login_err_unexpected", "An unexpected error occurred.")));
-      }
+      setError(extractErrorMessage(err, t("adm_login_err_unexpected", "An unexpected error occurred.")));
     } finally {
       setLoading(false);
     }
@@ -205,7 +191,7 @@ export default function AdminLoginForm() {
       const verifyRes = await fetch("/api/auth/google", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
+        body: JSON.stringify({ idToken, portal: "admin" }),
       });
       const verifyData = await verifyRes.json().catch(() => ({}));
       if (!verifyRes.ok) {
@@ -270,17 +256,13 @@ export default function AdminLoginForm() {
         customToken = data.customToken;
         if (customToken !== "mock-custom-token") await signInWithCustomToken(auth, customToken);
       } else {
-        const confirmationResult = (window as any).confirmationResult;
-        if (!confirmationResult) throw new Error(t("adm_login_err_session", "Verification session expired."));
-        const result = await confirmationResult.confirm(code);
-        const idToken = await result.user.getIdToken();
-        const res = await fetch("/api/auth/otp/verify", {
+        const res = await fetch("/api/auth/otp/whatsapp/verify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ identifier, otp: idToken, type: "mobile" }),
+          body: JSON.stringify({ phone: identifier, otp: code }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(extractErrorMessage(data, t("adm_login_err_session", "Verification session expired.")));
+        if (!res.ok) throw new Error(extractErrorMessage(data, t("adm_login_err_code", "Invalid verification code.")));
         customToken = data.customToken;
         if (customToken !== "mock-custom-token") await signInWithCustomToken(auth, customToken);
       }
@@ -486,92 +468,97 @@ export default function AdminLoginForm() {
               </div>
             )}
 
-            <div id="recaptcha-container" />
-
-            {/* STEP 1 — Identifier */}
+            {/* STEP 1 — Google Primary + WhatsApp/Email OTP Backup */}
             {step === 1 && (
-              <form onSubmit={handleSendCode} className="space-y-5">
-                {/* Method Switcher */}
-                <div className="flex p-1.5 bg-slate-100 dark:bg-slate-900/90 rounded-2xl border border-slate-200 dark:border-slate-800">
-                  {(["mobile", "email"] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => { setMethod(m); setIdentifier(""); setError(""); }}
-                      className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-normal leading-snug ${
-                        method === m
-                          ? "bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-sm font-bold"
-                          : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                      }`}
-                    >
-                      {m === "mobile" ? <Smartphone className="w-4 h-4 shrink-0" /> : <Mail className="w-4 h-4 shrink-0" />}
-                      <span>{m === "mobile" ? t("adm_login_m_mobile", "Mobile") : t("adm_login_m_email", "Email")}</span>
-                    </button>
-                  ))}
-                </div>
-
-                {/* Input Field */}
+              <div className="space-y-5">
+                {/* Primary Sign-In: Continue with Google */}
                 <div className="space-y-2">
-                  <label className="text-[11px] font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider ml-1">
-                    {method === "mobile" ? t("adm_login_lbl_mob", "Mobile Number") : t("adm_login_lbl_email", "Email Address")}
-                  </label>
-                  <div className="relative">
-                    {method === "mobile"
-                      ? <Smartphone className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-                      : <Mail className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-                    }
-                    <input
-                      type={method === "mobile" ? "tel" : "email"}
-                      required
-                      value={identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-slate-900/90 border-2 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-600 dark:focus:border-blue-500 focus:bg-white dark:focus:bg-slate-950 focus:ring-4 focus:ring-blue-500/10 text-slate-900 dark:text-white rounded-2xl pl-11 pr-5 py-4 outline-none transition-all text-sm font-semibold placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-sm"
-                      placeholder={method === "mobile" ? "9876543210" : "admin@example.com"}
-                      autoFocus
-                    />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={handleGoogleSignIn}
+                    disabled={loading}
+                    className="group w-full min-h-[3.75rem] py-3.5 px-5 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/90 text-slate-900 dark:text-white border-2 border-blue-600/30 dark:border-blue-500/40 hover:border-blue-600 dark:hover:border-blue-400 font-black text-sm tracking-wide rounded-2xl transition-all shadow-lg shadow-blue-600/10 hover:shadow-xl hover:shadow-blue-600/15 active:scale-[0.99] flex items-center justify-center gap-3 cursor-pointer disabled:opacity-40"
+                  >
+                    <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                      <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.11-2.95l-3.88-3.05c-1.1.74-2.5 1.18-4.23 1.18-3.25 0-6-2.19-6.98-5.14H1.01v3.14C3.05 21.23 7.24 24 12 24Z" />
+                      <path fill="#FBBC05" d="M5.02 14.04A7.18 7.18 0 0 1 4.64 12c0-.71.13-1.4.38-2.04V6.82H1.01A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.01 5.18l4.01-3.14Z" />
+                      <path fill="#EA4335" d="M12 4.82c1.8 0 3.41.62 4.68 1.83l3.51-3.51C18.07 1.19 15.3 0 12 0 7.24 0 3.05 2.77 1.01 6.82l4.01 3.14C6 7.01 8.75 4.82 12 4.82Z" />
+                    </svg>
+                    <span>{t("adm_login_google_btn", "Continue with Google")}</span>
+                  </button>
+                  <p className="text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Primary 1-click sign-in for Authorized Admin & Sales Staff
+                  </p>
                 </div>
 
-                {/* Send Button */}
-                <button
-                  type="submit"
-                  disabled={loading || !identifier}
-                  className="group relative w-full min-h-[3.5rem] h-auto py-3 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-black uppercase text-xs tracking-widest rounded-2xl transition-all shadow-lg shadow-blue-600/25 hover:shadow-xl hover:shadow-blue-600/30 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer whitespace-normal leading-snug text-center"
-                >
-                  {loading ? (
-                    <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  ) : (
-                    <>
-                      <span>{t("adm_login_send_code", "Send Auth Code")}</span>
-                      <ArrowRight className="w-4 h-4 shrink-0 group-hover:translate-x-1 transition-transform" />
-                    </>
-                  )}
-                </button>
-
-                {/* Allowlist-Protected Staff Google Sign-In */}
+                {/* Backup Divider */}
                 <div className="relative flex items-center py-1">
                   <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
                   <span className="shrink mx-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">
-                    {t("adm_login_or", "Or")}
+                    {t("adm_login_backup_or", "Or Backup OTP (WhatsApp / Email)")}
                   </span>
                   <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleGoogleSignIn}
-                  disabled={loading}
-                  className="w-full min-h-[3.25rem] py-2.5 px-4 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border-2 border-slate-200 dark:border-slate-700 font-bold text-xs tracking-wide rounded-2xl transition-all flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-40"
-                >
-                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
-                    <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.11-2.95l-3.88-3.05c-1.1.74-2.5 1.18-4.23 1.18-3.25 0-6-2.19-6.98-5.14H1.01v3.14C3.05 21.23 7.24 24 12 24Z" />
-                    <path fill="#FBBC05" d="M5.02 14.04A7.18 7.18 0 0 1 4.64 12c0-.71.13-1.4.38-2.04V6.82H1.01A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.01 5.18l4.01-3.14Z" />
-                    <path fill="#EA4335" d="M12 4.82c1.8 0 3.41.62 4.68 1.83l3.51-3.51C18.07 1.19 15.3 0 12 0 7.24 0 3.05 2.77 1.01 6.82l4.01 3.14C6 7.01 8.75 4.82 12 4.82Z" />
-                  </svg>
-                  <span>{t("adm_login_google_btn", "Continue with Google (Authorized Staff)")}</span>
-                </button>
-              </form>
+                <form onSubmit={handleSendCode} className="space-y-4">
+                  {/* Backup Method Switcher */}
+                  <div className="flex p-1.5 bg-slate-100 dark:bg-slate-900/90 rounded-2xl border border-slate-200 dark:border-slate-800">
+                    {(["mobile", "email"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => { setMethod(m); setIdentifier(""); setError(""); }}
+                        className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer whitespace-normal leading-snug ${
+                          method === m
+                            ? "bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-sm font-bold"
+                            : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {m === "mobile" ? <Smartphone className="w-4 h-4 shrink-0" /> : <Mail className="w-4 h-4 shrink-0" />}
+                        <span>{m === "mobile" ? t("adm_login_m_whatsapp", "WhatsApp OTP") : t("adm_login_m_email", "Email OTP")}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Input Field */}
+                  <div className="space-y-2">
+                    <label className="text-[11px] font-black text-slate-700 dark:text-slate-300 uppercase tracking-wider ml-1">
+                      {method === "mobile" ? t("adm_login_lbl_mob", "WhatsApp Mobile Number") : t("adm_login_lbl_email", "Email Address")}
+                    </label>
+                    <div className="relative">
+                      {method === "mobile"
+                        ? <Smartphone className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                        : <Mail className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+                      }
+                      <input
+                        type={method === "mobile" ? "tel" : "email"}
+                        required
+                        value={identifier}
+                        onChange={(e) => setIdentifier(e.target.value)}
+                        className="w-full bg-slate-50 dark:bg-slate-900/90 border-2 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-600 dark:focus:border-blue-500 focus:bg-white dark:focus:bg-slate-950 focus:ring-4 focus:ring-blue-500/10 text-slate-900 dark:text-white rounded-2xl pl-11 pr-5 py-3.5 outline-none transition-all text-sm font-semibold placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-sm"
+                        placeholder={method === "mobile" ? "9876543210" : "admin@example.com"}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Send Backup Button */}
+                  <button
+                    type="submit"
+                    disabled={loading || !identifier}
+                    className="group relative w-full min-h-[3.25rem] h-auto py-3 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-black uppercase text-xs tracking-widest rounded-2xl transition-all shadow-lg shadow-blue-600/20 hover:shadow-xl hover:shadow-blue-600/25 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer whitespace-normal leading-snug text-center"
+                  >
+                    {loading ? (
+                      <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    ) : (
+                      <>
+                        <span>{method === "mobile" ? t("adm_login_send_wa", "Send WhatsApp OTP") : t("adm_login_send_email", "Send Email OTP")}</span>
+                        <ArrowRight className="w-4 h-4 shrink-0 group-hover:translate-x-1 transition-transform" />
+                      </>
+                    )}
+                  </button>
+                </form>
+              </div>
             )}
 
             {/* STEP 2 — OTP */}
@@ -585,7 +572,7 @@ export default function AdminLoginForm() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => { setStep(1); setOtp(["", "", "", "", "", ""]); setError(""); }}
+                    onClick={() => { setStep(1); setOtp(["", "", "", ""]); setError(""); }}
                     disabled={timeLeft > 0 || loading}
                     className="text-xs font-black text-blue-600 dark:text-blue-400 uppercase tracking-wider disabled:opacity-40 hover:underline cursor-pointer"
                   >
