@@ -69,6 +69,29 @@ export async function POST(req: NextRequest) {
 
     await adminDb.collection("settings").doc("vendor_sync").set(updatedSettings, { merge: true });
 
+    // Mirror vendor_cctv_sync updates to Central Automation Control Plane registry
+    const mirroredFreq =
+      updatedSettings.frequency === "daily" ||
+      updatedSettings.frequency === "weekly" ||
+      updatedSettings.frequency === "manual"
+        ? updatedSettings.frequency
+        : "weekly";
+    await adminDb.collection("settings").doc("automation_schedules").set(
+      {
+        jobs: {
+          vendor_cctv_sync: {
+            id: "vendor_cctv_sync",
+            enabled: updatedSettings.enabled,
+            frequency: mirroredFreq,
+            schedule_times: [updatedSettings.schedule_time],
+            schedule_day_of_week: clampedDay,
+            quiet_hours_enforced: false,
+          },
+        },
+      },
+      { merge: true }
+    );
+
     const scheduleDesc = updatedSettings.frequency === "weekly"
       ? `WEEKLY (${DAY_NAMES[clampedDay]}) at ${updatedSettings.schedule_time} IST`
       : `${updatedSettings.frequency.toUpperCase()} at ${updatedSettings.schedule_time} IST`;

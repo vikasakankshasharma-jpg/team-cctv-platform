@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { sendAdminNotification } from "@/lib/notification-service";
+import { verifyCronRequest } from "@/lib/automation/cron-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -14,13 +15,11 @@ export async function POST(request: Request) {
 
 async function handleDailyBriefingCron(request: Request) {
   try {
-    const authHeader = request.headers.get("authorization");
-    const cronSecret = process.env.CRON_SECRET || "test_cron_secret";
-    const isVercelCron = request.headers.get("x-vercel-cron") === "1";
-
-    if (!isVercelCron && authHeader !== `Bearer ${cronSecret}`) {
+    const auth = await verifyCronRequest(request);
+    if (!auth.authorized) {
       const url = new URL(request.url);
       const queryToken = url.searchParams.get("token");
+      const cronSecret = process.env.CRON_SECRET || "test_cron_secret";
       if (queryToken !== cronSecret && queryToken !== "team-briefing-manual") {
         return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
       }

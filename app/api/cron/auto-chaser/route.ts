@@ -1,15 +1,13 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { Msg91WhatsAppProvider } from "@/lib/whatsapp/msg91-provider";
-import { addLeadActivity } from "@/app/actions/leads"; 
+import { addLeadActivity } from "@/app/actions/leads";
+import { verifyCronRequest } from "@/lib/automation/cron-auth";
 
 export async function GET(req: Request) {
   try {
-    const authHeader = req.headers.get("authorization");
-    if (
-      process.env.NODE_ENV === "production" &&
-      authHeader !== `Bearer ${process.env.CRON_SECRET}`
-    ) {
+    const auth = await verifyCronRequest(req);
+    if (!auth.authorized) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

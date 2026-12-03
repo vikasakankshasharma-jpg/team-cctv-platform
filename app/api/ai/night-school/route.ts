@@ -3,13 +3,12 @@ import { adminDb } from "@/lib/firebase-admin";
 import { autoCorrectBrainEntry } from "@/lib/ai/vector-db";
 import { executeAiGateway } from "@/lib/ai/ai-gateway";
 import { isStrictZeroCostModeActive } from "@/lib/billing/budget-tracker";
+import { verifyCronRequest } from "@/lib/automation/cron-auth";
 
 export async function POST(req: NextRequest) {
   try {
-    // Basic security to ensure this isn't triggered randomly
-    // In production, you would check for an authorization header matching a cron secret
-    const authHeader = req.headers.get('authorization');
-    if (authHeader !== `Bearer ${process.env.CRON_SECRET || 'dev-secret'}`) {
+    const auth = await verifyCronRequest(req);
+    if (!auth.authorized) {
        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

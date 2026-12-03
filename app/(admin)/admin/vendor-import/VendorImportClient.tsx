@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, CheckSquare, Square, Plus, Settings, ChevronLeft, ChevronRight, Calendar, Clock, ShieldAlert, Sliders, AlertTriangle, Check, RotateCcw } from "lucide-react";
 import type { VendorCategory, StagedProduct, Vendor, VendorSyncSettings, VendorSyncRunRecord } from "@/types";
@@ -1700,6 +1701,12 @@ export default function VendorImportClient() {
                 <div>
                   <h3 className="text-lg font-bold flex items-center gap-2.5 flex-wrap">
                     <span>Automated Sync Configuration</span>
+                    <Link
+                      href="/admin/automation"
+                      className="text-[11px] font-semibold bg-indigo-500/10 text-indigo-500 hover:bg-indigo-500/20 border border-indigo-500/25 px-2.5 py-0.5 rounded-full transition-colors"
+                    >
+                      Central Automation Control (All 8 Jobs) →
+                    </Link>
                     {hasUnsavedScheduleChanges && (
                       <span className="text-[11px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-2.5 py-0.5 rounded-full">
                         Unsaved changes — click Save Preferences

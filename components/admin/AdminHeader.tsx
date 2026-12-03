@@ -48,6 +48,7 @@ const ROUTE_TITLE_MAP: Record<string, [string, string]> = {
   "/admin/finance/billing": ["adm_nav_billing", "Cloud Costs & Budgets"],
   "/admin/reports": ["adm_nav_reports", "All Reports & Export"],
   "/admin/settings": ["adm_nav_settings", "Global Settings"],
+  "/admin/automation": ["adm_nav_automation", "Automation & Schedules"],
   "/admin/staff": ["adm_nav_staff", "Staff & Audit Trail"],
 };
 
@@ -96,8 +97,18 @@ function LiveDate() {
       }
     };
     tick();
-    const id = setInterval(tick, 1000 * 60 * 60); // update every hour
-    return () => clearInterval(id);
+    const id = setInterval(tick, 1000 * 60 * 5); // check every 5 mins
+    const onRefresh = () => tick();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    window.addEventListener("admin:master-refresh", onRefresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("admin:master-refresh", onRefresh);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [locale]);
 
   return (

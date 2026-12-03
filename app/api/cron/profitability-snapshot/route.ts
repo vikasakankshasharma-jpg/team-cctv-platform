@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { calculateDealProfitability, saveProfitabilitySnapshot } from "@/lib/profitability-engine";
+import { verifyCronRequest } from "@/lib/automation/cron-auth";
 
 /**
- * Triggered nightly by GCP Cloud Scheduler.
- * Secures via OIDC token or a simple secure secret.
+ * Triggered nightly by Scheduler or Master Control Plane.
  */
 export async function POST(req: NextRequest) {
-    const authHeader = req.headers.get("authorization");
-    if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    const auth = await verifyCronRequest(req);
+    if (!auth.authorized) {
         return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
     }
 

@@ -15,7 +15,7 @@ import {
   Calendar, IndianRupee, Zap, Link2, Megaphone,
   Grid3x3, PanelLeftClose, PanelLeftOpen, Database, Building2,
   HeartPulse, MapPin, Menu, X, Sparkles, Navigation,
-  FileSpreadsheet, Filter, Search, CreditCard
+  FileSpreadsheet, Filter, Search, CreditCard, Clock
 } from "lucide-react";
 
 // ─── REORGANIZED 7-PILLAR NAVIGATION STRUCTURE ────────────────────────────────
@@ -97,6 +97,7 @@ const NAV_GROUPS = [
       { nameKey: "adm_nav_billing", defaultName: "Cloud Costs & Budgets", href: "/admin/finance/billing", icon: CreditCard },
       { nameKey: "adm_nav_reports", defaultName: "All Reports & Export", href: "/admin/reports", icon: FileBox },
       { nameKey: "adm_nav_settings", defaultName: "Global Settings", href: "/admin/settings", icon: Settings },
+      { nameKey: "adm_nav_automation", defaultName: "Automation & Schedules", href: "/admin/automation", icon: Clock },
       { nameKey: "adm_nav_staff", defaultName: "Staff & Audit Trail", href: "/admin/staff", icon: ShieldCheck },
     ],
   },

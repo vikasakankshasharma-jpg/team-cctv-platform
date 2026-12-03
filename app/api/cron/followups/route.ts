@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { FollowUpTask } from "@/types";
+import { verifyCronRequest } from "@/lib/automation/cron-auth";
 
 // Mocking WhatsApp Delivery Service
 async function sendWhatsAppMessage(leadId: string, _campaign: string): Promise<{ success: boolean; reason?: string }> {
@@ -14,8 +15,8 @@ async function sendWhatsAppMessage(leadId: string, _campaign: string): Promise<{
 
 export async function POST(request: Request) {
   try {
-    const authHeader = request.headers.get("authorization");
-    if (authHeader !== `Bearer ${process.env.CRON_SECRET || 'test_cron_secret'}`) {
+    const auth = await verifyCronRequest(request);
+    if (!auth.authorized) {
        return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
     }
 

@@ -1,16 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb, arrayUnion } from "@/lib/firebase-admin";
 import { COLLECTIONS } from "@/lib/constants";
+import { verifyCronRequest } from "@/lib/automation/cron-auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  // 1. Verify Vercel Cron Secret (if set)
-  const authHeader = request.headers.get("authorization");
-  if (
-    process.env.CRON_SECRET &&
-    authHeader !== `Bearer ${process.env.CRON_SECRET}`
-  ) {
+  // 1. Verify Cron Secret or Authenticated Admin Trigger
+  const auth = await verifyCronRequest(request);
+  if (!auth.authorized) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
 

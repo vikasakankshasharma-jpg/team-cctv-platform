@@ -7,7 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
-import { requireAdminApi } from "@/lib/auth-server";
+import { verifyCronRequest } from "@/lib/automation/cron-auth";
 import {
   classifyCCTVProduct,
   calculateReverseGST,
@@ -23,20 +23,15 @@ export async function GET(req: Request) {
   const startTimeMs = Date.now();
 
   try {
-    const authHeader = req.headers.get("authorization");
-    const isManualTrigger = authHeader === "Bearer manual-admin-trigger";
-
-    if (process.env.NODE_ENV === "production") {
-      if (isManualTrigger) {
-        try {
-          await requireAdminApi();
-        } catch {
-          return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-      } else if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
+    const auth = await verifyCronRequest(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const url = new URL(req.url);
+    const isForceRun = url.searchParams.get("force") === "1" || req.headers.get("x-manual-admin-trigger") === "1";
+    const isMasterDispatched = req.headers.get("x-master-dispatch") === "1";
+    const isManualTrigger = auth.isManualAdmin || isForceRun;
 
     if (!adminDb) {
       return NextResponse.json({ error: "Database not initialized" }, { status: 500 });
@@ -59,7 +54,8 @@ export async function GET(req: Request) {
         };
 
     // 2. Evaluate Enabled Flag, Frequency, IST Day-of-Week & Time Window + Idempotency
-    const scheduleCheck = evaluateVendorSyncSchedule(settings, new Date(), isManualTrigger);
+    // If dispatched by master-dispatch, scheduleCheck has already been validated against central registry.
+    const scheduleCheck = evaluateVendorSyncSchedule(settings, new Date(), isManualTrigger || isMasterDispatched);
     if (!scheduleCheck.shouldRun) {
       return NextResponse.json({
         success: true,
