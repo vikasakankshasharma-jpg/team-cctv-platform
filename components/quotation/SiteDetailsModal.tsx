@@ -25,7 +25,7 @@ export function SiteDetailsModal({ onConfirm, onClose, initialPincode = "" }: Si
   const [areaInfo, setAreaInfo] = useState("");
   const [isFetchingPincode, setIsFetchingPincode] = useState(false);
 
-  const googleMapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "AIzaSyAPRR097NlrXF-8BiJ_sbnzzQw9NQYdtnA";
+  const googleMapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
   const hasValidMapKey = googleMapsApiKey && !googleMapsApiKey.includes("undefined") && googleMapsApiKey.startsWith("AIza");
 
   const { isLoaded, loadError } = useJsApiLoader({

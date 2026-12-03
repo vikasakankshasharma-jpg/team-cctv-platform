@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { signInWithCustomToken, RecaptchaVerifier, signInWithPhoneNumber } from "firebase/auth";
+import { signInWithCustomToken, RecaptchaVerifier, signInWithPhoneNumber, GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase-client";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -187,6 +187,64 @@ export default function AdminLoginForm() {
         setError(`Firebase error: Ensure '${window.location.hostname}' is in Authorized Domains.`);
       } else {
         setError(extractErrorMessage(err, t("adm_login_err_unexpected", "An unexpected error occurred.")));
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      const result = await signInWithPopup(auth, provider);
+      const idToken = await result.user.getIdToken();
+
+      const verifyRes = await fetch("/api/auth/google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      });
+      const verifyData = await verifyRes.json().catch(() => ({}));
+      if (!verifyRes.ok) {
+        await signOut(auth).catch(() => {});
+        throw new Error(extractErrorMessage(verifyData, "Google account is not authorized for staff access."));
+      }
+
+      if (verifyData.customToken) {
+        await signInWithCustomToken(auth, verifyData.customToken);
+      }
+
+      const finalIdToken = await auth.currentUser?.getIdToken(true);
+      const isPwa = typeof window !== "undefined" && (
+        window.matchMedia("(display-mode: standalone)").matches ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone === true
+      );
+
+      const sessionRes = await fetch("/api/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idToken: finalIdToken,
+          clientType: isPwa ? "pwa" : "browser",
+        }),
+      });
+      if (!sessionRes.ok) {
+        const errData = await sessionRes.json().catch(() => ({}));
+        await signOut(auth).catch(() => {});
+        throw new Error(extractErrorMessage(errData, t("adm_login_err_session", "Verification session expired.")));
+      }
+
+      setSuccess(true);
+      setTimeout(() => {
+        router.push(redirectTo);
+        router.refresh();
+      }, 600);
+    } catch (err: any) {
+      if (err?.code !== "auth/popup-closed-by-user" && err?.code !== "auth/cancelled-popup-request") {
+        setError(extractErrorMessage(err, "Google sign-in failed."));
       }
     } finally {
       setLoading(false);
@@ -488,6 +546,30 @@ export default function AdminLoginForm() {
                       <ArrowRight className="w-4 h-4 shrink-0 group-hover:translate-x-1 transition-transform" />
                     </>
                   )}
+                </button>
+
+                {/* Allowlist-Protected Staff Google Sign-In */}
+                <div className="relative flex items-center py-1">
+                  <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+                  <span className="shrink mx-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">
+                    {t("adm_login_or", "Or")}
+                  </span>
+                  <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={loading}
+                  className="w-full min-h-[3.25rem] py-2.5 px-4 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border-2 border-slate-200 dark:border-slate-700 font-bold text-xs tracking-wide rounded-2xl transition-all flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-40"
+                >
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                    <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.11-2.95l-3.88-3.05c-1.1.74-2.5 1.18-4.23 1.18-3.25 0-6-2.19-6.98-5.14H1.01v3.14C3.05 21.23 7.24 24 12 24Z" />
+                    <path fill="#FBBC05" d="M5.02 14.04A7.18 7.18 0 0 1 4.64 12c0-.71.13-1.4.38-2.04V6.82H1.01A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.01 5.18l4.01-3.14Z" />
+                    <path fill="#EA4335" d="M12 4.82c1.8 0 3.41.62 4.68 1.83l3.51-3.51C18.07 1.19 15.3 0 12 0 7.24 0 3.05 2.77 1.01 6.82l4.01 3.14C6 7.01 8.75 4.82 12 4.82Z" />
+                  </svg>
+                  <span>{t("adm_login_google_btn", "Continue with Google (Authorized Staff)")}</span>
                 </button>
               </form>
             )}

@@ -26,12 +26,13 @@ export interface ServiceUsageSummary {
   period: string; // YYYY-MM
   services: {
     gcp_genai_credits: {
-      name: "Vertex AI Search & Conversation (GenAI App Builder Credit)";
+      name: string;
       total_allocated_inr: number;
       used_inr: number;
       remaining_inr: number;
       expiry_date: string;
-      status: "ACTIVE" | "EXPIRED" | "BILLING_SUSPENDED";
+      status: "DECOUPLED_ZERO_COST" | "ACTIVE" | "EXPIRED" | "BILLING_SUSPENDED";
+      project_id?: string;
     };
     gcp_uncredited_spend: {
       name: "Google Cloud Pay-As-You-Go Spend";
@@ -186,12 +187,13 @@ export async function getServiceUsageSummary(): Promise<ServiceUsageSummary> {
     period,
     services: {
       gcp_genai_credits: {
-        name: "Vertex AI Search & Conversation (GenAI App Builder Credit)",
-        total_allocated_inr: 91785.01,
+        name: "Google Cloud Free Trial & Zero-AI Isolation",
+        total_allocated_inr: 25000,
         used_inr: Number(usageData.gcp_genai_credits_used || 0),
-        remaining_inr: 91785.01 - Number(usageData.gcp_genai_credits_used || 0),
-        expiry_date: "2026-12-31",
-        status: "BILLING_SUSPENDED", // Re-activates when billing account is re-opened
+        remaining_inr: 25000 - Number(usageData.gcp_genai_credits_used || 0),
+        expiry_date: "2027-03-03",
+        status: budget.strict_zero_cost_mode ? "DECOUPLED_ZERO_COST" : "ACTIVE",
+        project_id: process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "team-cctv-prod",
       },
       gcp_uncredited_spend: {
         name: "Google Cloud Pay-As-You-Go Spend",

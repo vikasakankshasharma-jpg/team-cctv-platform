@@ -238,37 +238,41 @@ export function BillingDashboardClient() {
         </div>
       </div>
 
-      {/* ─── ROW 1: PROMOTIONAL CREDIT WALLET ─── */}
-      <div className="bg-gradient-to-br from-blue-600/10 via-indigo-600/5 to-purple-600/10 border border-blue-500/30 rounded-2xl p-6 relative overflow-hidden">
+      {/* ─── ROW 1: CLOUD ISOLATION & TRIAL PROTECTION ─── */}
+      <div className="bg-gradient-to-br from-blue-600/10 via-indigo-600/5 to-emerald-600/10 border border-emerald-500/30 rounded-2xl p-6 relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500 text-white uppercase tracking-wider">
-                Enterprise Promotional Pool
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white uppercase tracking-wider">
+                Zero-AI Cloud Isolation
               </span>
-              <span className="text-xs text-muted-foreground font-medium">Valid until Dec 31, 2026</span>
+              <span className="text-xs text-muted-foreground font-medium">
+                Active Project: <strong className="text-foreground">{services.gcp_genai_credits.project_id || "team-cctv-prod"}</strong> • Budget Cap: ₹{budgetSettings.gcp_monthly_limit_inr}
+              </span>
             </div>
             <h2 className="text-2xl font-black text-foreground">
-              ₹{services.gcp_genai_credits.total_allocated_inr.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+              $300 Free Cloud Trial (~₹{services.gcp_genai_credits.total_allocated_inr.toLocaleString("en-IN")})
             </h2>
             <p className="text-xs text-muted-foreground max-w-2xl leading-relaxed">
-              <strong>Trial credit for GenAI App Builder:</strong> Dedicated exclusively to Vertex AI Search and Conversation (Agent Builder). Covers document indexing, manual grounding, and grounded generation queries.
+              <strong>AI APIs Physically Disabled:</strong> <code>generativelanguage.googleapis.com</code> and <code>aiplatform.googleapis.com</code> are turned OFF on this project. Website quotations, PDFs, and customer chats run 100% locally with zero AI billing risk.
             </p>
           </div>
 
-          <div className="bg-card/80 backdrop-blur-md border border-border/80 rounded-xl p-4 min-w-[240px] space-y-2">
+          <div className="bg-card/80 backdrop-blur-md border border-border/80 rounded-xl p-4 min-w-[260px] space-y-2">
             <div className="flex justify-between text-xs">
-              <span className="text-muted-foreground font-medium">Credit Status:</span>
-              <span className="font-bold text-amber-600 dark:text-amber-400">GCP Billing Suspended</span>
+              <span className="text-muted-foreground font-medium">Billing Guard Status:</span>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                {services.gcp_genai_credits.status === "DECOUPLED_ZERO_COST" ? "Active (Zero-AI Locked)" : "Active (Capped)"}
+              </span>
             </div>
             <div className="flex justify-between text-xs">
-              <span className="text-muted-foreground font-medium">Available Balance:</span>
-              <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                ₹{services.gcp_genai_credits.remaining_inr.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+              <span className="text-muted-foreground font-medium">Core Services:</span>
+              <span className="font-bold text-foreground">
+                Firestore • Storage • Maps
               </span>
             </div>
             <p className="text-[11px] text-muted-foreground pt-1 border-t border-border/50">
-              Re-activate by opening your billing account in Google Cloud Console.
+              Trial / Always-Free usage is monitored against your ₹{budgetSettings.gcp_monthly_limit_inr}/mo GCP budget alert.
             </p>
           </div>
         </div>
@@ -316,7 +320,7 @@ export function BillingDashboardClient() {
                 style={{ width: `${Math.min(100, (services.gcp_uncredited_spend.current_month_inr / (services.gcp_uncredited_spend.limit_inr || 1)) * 100)}%` }}
               />
             </div>
-            <p className="text-[11px] text-muted-foreground">Uncredited Pay-As-You-Go cloud resources.</p>
+            <p className="text-[11px] text-muted-foreground">Internal app meter. Verify official invoice in GCP Console.</p>
           </div>
 
           {/* 2. Google Maps API */}
@@ -400,7 +404,7 @@ export function BillingDashboardClient() {
                 style={{ width: `${Math.min(100, (services.msg91_sms.estimated_balance_inr / 500) * 100)}%` }}
               />
             </div>
-            <p className="text-[11px] text-muted-foreground">Customer OTPs & WhatsApp quotation dispatches.</p>
+            <p className="text-[11px] text-muted-foreground">Estimated local tracker (check MSG91 dashboard for exact wallet).</p>
           </div>
 
           {/* 5. Gemini Direct API Calls */}

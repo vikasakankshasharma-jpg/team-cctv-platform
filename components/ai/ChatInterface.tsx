@@ -6,6 +6,8 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { SPEECH_LOCALE_MAP, languageNames } from "@/lib/i18n/mapping";
 import { RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult } from "firebase/auth";
 import { auth } from "@/lib/firebase-client";
+import { useRouter } from "next/navigation";
+import { openWhatsAppChat, SUPPORT_WHATSAPP_NUMBER } from "@/lib/whatsapp";
 
 declare global {
   interface Window {
@@ -20,10 +22,12 @@ interface Message {
   brainId?: string;
   feedbackGiven?: 1 | -1;
   image?: string;
+  quickActions?: { label: string; action: string }[];
 }
 
 export function ChatInterface({ pageContext, initialMessage }: { pageContext?: string, initialMessage?: string }) {
   const { t, locale } = useTranslation();
+  const router = useRouter();
   const [messages, setMessages] = useState<Message[]>([
     { role: "assistant", content: initialMessage || t("welcome", "Hello! I am the website AI. How can I help you today?") }
   ]);
@@ -155,7 +159,8 @@ export function ChatInterface({ pageContext, initialMessage }: { pageContext?: s
           role: "assistant",
           content: data.content,
           isFromStudent: data.isFromStudent,
-          brainId: data.brainId
+          brainId: data.brainId,
+          quickActions: Array.isArray(data.quickActions) ? data.quickActions : undefined
         }]);
       }
     } catch (error) {
@@ -332,6 +337,30 @@ export function ChatInterface({ pageContext, initialMessage }: { pageContext?: s
               <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
               {msg.image && (
                 <img src={msg.image} alt={t("chat_alt_upload", "User upload")} className="mt-2 rounded-lg max-w-full h-auto max-h-48 object-cover" />
+              )}
+              {msg.role === "assistant" && msg.quickActions && msg.quickActions.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mt-2.5">
+                  {msg.quickActions.map((qa, qIdx) => (
+                    <button
+                      key={qIdx}
+                      type="button"
+                      onClick={() => {
+                        if (qa.action === "whatsapp") {
+                          openWhatsAppChat(SUPPORT_WHATSAPP_NUMBER, "Hi TEAM CCTV, I need help from your website assistant.");
+                        } else if (qa.action === "quote") {
+                          router.push("/wizard");
+                        } else if (qa.action === "survey") {
+                          router.push("/book-survey");
+                        } else if (qa.action === "amc") {
+                          router.push("/customer/dashboard");
+                        }
+                      }}
+                      className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors cursor-pointer"
+                    >
+                      {qa.label}
+                    </button>
+                  ))}
+                </div>
               )}
               {msg.role === "assistant" && msg.brainId && (
                 <div className="flex justify-end gap-2 mt-2 pt-2 border-t border-gray-100/10">

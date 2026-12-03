@@ -6,11 +6,14 @@ import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/componen
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/hooks/useTranslation";
 import { SPEECH_LOCALE_MAP, languageNames } from "@/lib/i18n/mapping";
+import { useRouter } from "next/navigation";
+import { openWhatsAppChat, SUPPORT_WHATSAPP_NUMBER } from "@/lib/whatsapp";
 
 export function SupportChatbot() {
   const { t, locale } = useTranslation();
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState<{ role: string; content: string }[]>(() => [
+  const [messages, setMessages] = useState<{ role: string; content: string; quickActions?: { label: string; action: string }[] }[]>(() => [
     { role: "assistant", content: t("sup_bot_welcome") }
   ]);
   const [input, setInput] = useState("");
@@ -102,7 +105,7 @@ export function SupportChatbot() {
 
       const data = await res.json();
       if (res.ok) {
-        setMessages(prev => [...prev, { role: "assistant", content: data.content }]);
+        setMessages(prev => [...prev, { role: "assistant", content: data.content, quickActions: Array.isArray(data.quickActions) ? data.quickActions : undefined }]);
       } else {
         setMessages(prev => [...prev, { role: "assistant", content: t("sup_bot_server_err") }]);
       }
@@ -147,8 +150,32 @@ export function SupportChatbot() {
           <CardContent className="flex-1 overflow-y-auto p-4 space-y-4 bg-muted/20" ref={scrollRef}>
             {messages.map((m, i) => (
               <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${m.role === "user" ? "bg-blue-600 text-white rounded-br-none" : "bg-white dark:bg-zinc-800 border border-border/50 shadow-sm rounded-bl-none"}`}>
+                <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap ${m.role === "user" ? "bg-blue-600 text-white rounded-br-none" : "bg-white dark:bg-zinc-800 border border-border/50 shadow-sm rounded-bl-none"}`}>
                   {m.content}
+                  {m.role === "assistant" && m.quickActions && m.quickActions.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {m.quickActions.map((qa, qIdx) => (
+                        <button
+                          key={qIdx}
+                          type="button"
+                          onClick={() => {
+                            if (qa.action === "whatsapp") {
+                              openWhatsAppChat(SUPPORT_WHATSAPP_NUMBER, "Hi TEAM CCTV, I need support assistance.");
+                            } else if (qa.action === "quote") {
+                              router.push("/wizard");
+                            } else if (qa.action === "survey") {
+                              router.push("/book-survey");
+                            } else if (qa.action === "amc") {
+                              router.push("/customer/dashboard");
+                            }
+                          }}
+                          className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/20 transition-colors cursor-pointer"
+                        >
+                          {qa.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}

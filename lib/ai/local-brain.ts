@@ -116,6 +116,68 @@ export const CANONICAL_KNOWLEDGE: BrainQAPair[] = [
       { label: "Talk to Support", action: "whatsapp" },
     ],
   },
+
+  // ─── 4. PRICING, BOOKING, WIRELESS & INSTALLATION CYCLES ─────────────────────
+  {
+    id: "sales_pricing_quotation",
+    category: "pricing",
+    keywords: [
+      "price", "cost", "rate", "quotation", "quote", "estimate", "package", "budget",
+      "gst", "kitne", "kitna", "kharcha", "4 camera", "8 camera", "2 camera", "cp plus", "hikvision", "dahua",
+    ],
+    question: "How are CCTV packages priced and how do I get a quotation?",
+    answer: "TEAM CCTV generates **instant, transparent quotes** based on your exact hardware choice — **never arbitrary packages**:\n\n• **All Leading Brands Side-by-Side**: Compare CP Plus, Hikvision, Dahua, Trueview, and Prama across 2MP, 3MP, 4MP, 5MP, and 8MP 4K resolutions.\n• **100% GST-Paid Pricing**: Every quoted price already includes **18% GST**, genuine WD Purple / Seagate SkyHawk surveillance storage, **100% Solid Pure Copper cable**, and complete installation.\n• **Custom Mix & Match**: Customize Color Night Vision, Built-in Mic Audio, or Hybrid Wi-Fi cameras individually.\n\nTap **Generate Instant Quote** below to see exact brand-by-brand prices in 30 seconds.",
+    source: "TEAM CCTV Quotation Engine (18% GST-Paid Standard)",
+    quickActions: [
+      { label: "Generate Instant Quote", action: "quote" },
+      { label: "Chat on WhatsApp", action: "whatsapp" },
+    ],
+  },
+  {
+    id: "sales_booking_payment",
+    category: "policy",
+    keywords: [
+      "booking", "advance", "payment", "milestone", "how to book", "500", "refund",
+      "cancel", "upi", "razorpay", "cash", "pay later", "installment",
+    ],
+    question: "How does booking, milestone payment, and refund work?",
+    answer: "Our 3-step milestone payment protects you at every stage:\n\n1. **₹500 Booking Token**: Locks your hardware allocation and technician slot (**100% refundable** anytime before dispatch).\n2. **90% Material Handover**: Paid securely online via Razorpay/UPI when sealed hardware arrives at your premises before fitting starts.\n3. **10% Final Completion**: Paid **only after** installation finishes and you verify live mobile view and recording.\n\nAll refunds automatically include full reverse-GST credit notes.",
+    source: "TEAM CCTV Commercial & Refund Protocol",
+    quickActions: [
+      { label: "Generate Instant Quote", action: "quote" },
+      { label: "Book Free Site Survey", action: "survey" },
+    ],
+  },
+  {
+    id: "sales_wireless_upgrade",
+    category: "specifications",
+    keywords: [
+      "wifi", "wi-fi", "wireless", "4g sim", "solar", "no wiring", "existing dvr",
+      "old dvr", "upgrade", "add camera", "hybrid", "purane dvr", "bina tar",
+    ],
+    question: "Can I install wireless / 4G cameras or expand an existing DVR setup?",
+    answer: "Yes! Both **Zero-Cabling** and **Existing Setup Upgrades** are fully supported:\n\n• **Smart Wi-Fi & 4G SIM Cameras**: Need zero video cable back to a DVR/NVR — they record directly onto dedicated surveillance MicroSD cards with 24×7 mobile app live view.\n• **Expanding an Existing Setup**: Additional wired cameras use spare channels on your current DVR/NVR (reusing compatible 3+1/CAT6 runs), while **Wi-Fi/4G add-on cameras work autonomously** without using DVR ports or forcing an expensive recorder upgrade.",
+    source: "TEAM CCTV Hybrid & Upgrade Architecture",
+    quickActions: [
+      { label: "Calculate Custom Package", action: "quote" },
+      { label: "Chat on WhatsApp", action: "whatsapp" },
+    ],
+  },
+  {
+    id: "sales_installation_survey",
+    category: "policy",
+    keywords: [
+      "installation", "install", "fitting", "time", "how long", "same day",
+      "site survey", "visit", "pincode", "jaipur", "city", "area", "serviceable",
+    ],
+    question: "How long does installation take and where do you provide service?",
+    answer: "• **Same-Day / Next-Day Completion**: Standard 2–8 camera setups are completed in **3 to 6 hours** with neat PVC conduit/clipping and free mobile app setup.\n• **Instant Pincode Check**: Enter your **6-digit PIN code** in our Quote Wizard to verify technician availability, priority dispatch slots, and local hub coverage immediately.\n• **Pre-Installation Site Survey**: Available if you want an engineer to measure cable lengths and camera angles on-site first.",
+    source: "TEAM CCTV Field Operations Guide",
+    quickActions: [
+      { label: "Book Free Site Survey", action: "survey" },
+      { label: "Generate Instant Quote", action: "quote" },
+    ],
+  },
 ];
 
 /**
