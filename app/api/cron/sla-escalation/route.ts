@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { adminDb, arrayUnion } from "@/lib/firebase-admin";
 import { COLLECTIONS } from "@/lib/constants";
 import { verifyCronRequest } from "@/lib/automation/cron-auth";
+import { parseDateSafe } from "@/lib/date-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -23,15 +24,17 @@ export async function GET(request: NextRequest) {
     const notificationPromises: Promise<any>[] = [];
 
     for (const status of statusesToTrack) {
+      // Single-field query on status avoids requiring a 3-field composite index in Firestore
       const leadsSnap = await adminDb
         .collection(COLLECTIONS.LEADS)
         .where("status", "==", status)
-        .where("is_escalated", "==", false)
-        .where("sla_breach_at", "<=", now)
         .get();
 
       leadsSnap.docs.forEach((doc: any) => {
         const lead = doc.data();
+        if (lead.is_escalated !== false) return;
+        const breachAt = parseDateSafe(lead.sla_breach_at);
+        if (!breachAt || breachAt.getTime() > now.getTime()) return;
         const leadRef = doc.ref;
         
         batch.update(leadRef, {

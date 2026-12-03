@@ -243,7 +243,7 @@ export async function recordAutomationRun(params: {
       last_run_status: params.status,
       last_run_message: params.message,
       last_duration_ms: params.durationMs,
-      ...(params.triggerType === "master_heartbeat" && params.slotKey
+      ...(params.triggerType === "master_heartbeat" && params.slotKey && params.status !== "error"
         ? { last_run_slot_key: params.slotKey }
         : {}),
     };

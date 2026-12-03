@@ -22,23 +22,27 @@ export async function POST(request: Request) {
 
     const now = new Date().toISOString();
 
-    // Find eligible tasks (Firestore index required on status + due_at)
-    // For simplicity in emulator without strict composite index upfront, we fetch all pending and filter in memory if needed.
-    // In production, composite index: status (ASC), due_at (ASC)
+    // Query by status only (single-field index, immune to missing composite indexes) and filter due_at in memory
     const pendingSnap = await adminDb.collection("followup_tasks")
       .where("status", "in", ["pending", "retry_pending"])
-      .where("due_at", "<=", now)
-      .limit(10) // batch size
       .get();
 
-    if (pendingSnap.empty) {
+    const dueDocs = pendingSnap.docs
+      .filter((d) => {
+        const due = d.data()?.due_at;
+        return typeof due === "string" ? due <= now : true;
+      })
+      .sort((a, b) => String(a.data()?.due_at || "").localeCompare(String(b.data()?.due_at || "")))
+      .slice(0, 10);
+
+    if (dueDocs.length === 0) {
       return NextResponse.json({ success: true, message: "No tasks to process", processed: 0 });
     }
 
     let processedCount = 0;
 
     // Process each task sequentially to ensure isolated transactions
-    for (const doc of pendingSnap.docs) {
+    for (const doc of dueDocs) {
       const taskId = doc.id;
 
       await adminDb.runTransaction(async (transaction) => {
