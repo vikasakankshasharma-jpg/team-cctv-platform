@@ -28,8 +28,13 @@ export async function POST(req: NextRequest) {
   }
   try {
     const body = await req.json();
+    const normalizedEmail =
+      typeof body.email === "string" && body.email.trim()
+        ? body.email.trim().toLowerCase()
+        : null;
     const ref = await adminDb.collection("salespeople").add({
       ...body,
+      email: normalizedEmail,
       is_active: body.is_active ?? true,
       created_at: FieldValue.serverTimestamp(),
       updated_at: FieldValue.serverTimestamp(),

@@ -1039,7 +1039,8 @@ export interface Salesperson {
   id?: string;
   name: string;
   mobile_number: string;
-  firebase_uid?: string;                 // Set after first OTP login
+  email?: string | null;
+  firebase_uid?: string;                 // Set after first OTP / Google login
   is_active: boolean;
   // Geographic coverage
   assigned_zone_ids?: string[];          // Legacy/Zone IDs from coverage_zones collection

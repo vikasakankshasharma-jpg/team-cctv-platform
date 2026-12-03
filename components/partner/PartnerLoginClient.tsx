@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ShieldCheck, Mail, Smartphone, ArrowRight, ArrowLeft, ShieldAlert, BadgeDollarSign, Target, Activity, Sparkles } from "lucide-react";
 import { auth } from "@/lib/firebase-client";
-import { signInWithCustomToken, GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
+import { signInWithCustomToken } from "firebase/auth";
+import { completeGoogleRedirectForPortal, signInWithGoogleForPortal } from "@/lib/auth/google-client";
 import { extractErrorMessage } from "@/lib/utils";
 import { useTranslation } from "@/hooks/useTranslation";
 
@@ -23,6 +24,23 @@ export function PartnerLoginClient() {
   const [loading, setLoading] = useState(false);
   const [timeLeft, setTimeLeft] = useState(120);
   const [partnerName, setPartnerName] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    completeGoogleRedirectForPortal(auth, "partner")
+      .then((completed) => {
+        if (completed && active) {
+          router.push(redirectTo);
+          router.refresh();
+        }
+      })
+      .catch((err) => {
+        if (active) setError(extractErrorMessage(err, "Google sign-in failed."));
+      });
+    return () => {
+      active = false;
+    };
+  }, [redirectTo, router]);
 
   useEffect(() => {
     if (step === 2 && timeLeft > 0) {
@@ -75,37 +93,8 @@ export function PartnerLoginClient() {
     setError("");
     setLoading(true);
     try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
-      const result = await signInWithPopup(auth, provider);
-      const idToken = await result.user.getIdToken();
-
-      const verifyRes = await fetch("/api/auth/google", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken, portal: "partner" }),
-      });
-      const verifyData = await verifyRes.json().catch(() => ({}));
-      if (!verifyRes.ok) {
-        await signOut(auth).catch(() => {});
-        throw new Error(extractErrorMessage(verifyData, "Google account is not registered as an active partner."));
-      }
-
-      if (verifyData.customToken) {
-        await signInWithCustomToken(auth, verifyData.customToken);
-      }
-
-      const finalIdToken = await auth.currentUser?.getIdToken(true);
-      const sessionRes = await fetch("/api/partner/auth/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken: finalIdToken }),
-      });
-
-      if (!sessionRes.ok) {
-        await signOut(auth).catch(() => {});
-        throw new Error(t("inst_log_sess_create_err", "Failed to create secure session."));
-      }
+      const completed = await signInWithGoogleForPortal(auth, "partner");
+      if (!completed) return;
 
       router.push(redirectTo);
       router.refresh();

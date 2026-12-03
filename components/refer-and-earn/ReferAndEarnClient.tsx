@@ -30,6 +30,7 @@ export default function ReferAndEarnClient() {
   const [step, setStep] = useState<"details" | "otp">("details");
   const [fullName, setFullName] = useState("");
   const [mobileNumber, setMobileNumber] = useState("");
+  const [email, setEmail] = useState("");
   const [otp, setOtp] = useState(["", "", "", ""]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +59,12 @@ export default function ReferAndEarnClient() {
 
     if (fullName.trim().length < 2) {
       setError(t("refp_err_name", "Please enter your full name (at least 2 characters)."));
+      return;
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Please enter a valid Gmail / email address.");
       return;
     }
 
@@ -138,6 +145,7 @@ export default function ReferAndEarnClient() {
         body: JSON.stringify({
           fullName: fullName.trim(),
           mobile: cleanMobile,
+          email: email.trim().toLowerCase() || undefined,
           otp: code,
         }),
       });
@@ -349,6 +357,22 @@ export default function ReferAndEarnClient() {
                       </div>
                       <p className="text-[10px] text-slate-400 dark:text-zinc-500 mt-1.5">
                         {t("refp_send_4d", "We will send a 4-digit code to verify your phone.")}
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-black text-slate-600 dark:text-zinc-400 uppercase tracking-wider block mb-1.5">
+                        Google Email <span className="font-semibold text-blue-600 dark:text-blue-400 normal-case">(Recommended for 1-Click Login)</span>
+                      </label>
+                      <input
+                        type="email"
+                        placeholder="yourname@gmail.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="w-full px-4 py-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-white font-bold text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all placeholder:font-normal placeholder:text-slate-400"
+                      />
+                      <p className="text-[10px] text-slate-400 dark:text-zinc-500 mt-1.5">
+                        Used for instant &ldquo;Continue with Google&rdquo; sign-in &amp; payout notifications.
                       </p>
                     </div>
                   </div>

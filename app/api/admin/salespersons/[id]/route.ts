@@ -9,8 +9,19 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const { id: paramId } = await params;
     const body = await req.json();
     const { id, created_at, ...data } = body;
-    await adminDb.collection("salespeople").doc(paramId).update({
+    const normalizedPatch = {
       ...data,
+      ...(data.email !== undefined
+        ? {
+            email:
+              typeof data.email === "string" && data.email.trim()
+                ? data.email.trim().toLowerCase()
+                : null,
+          }
+        : {}),
+    };
+    await adminDb.collection("salespeople").doc(paramId).update({
+      ...normalizedPatch,
       updated_at: FieldValue.serverTimestamp(),
     });
     return NextResponse.json({ ok: true });

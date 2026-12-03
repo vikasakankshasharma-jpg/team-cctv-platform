@@ -7,7 +7,8 @@ import { getApiMessage, resolveRequestLocale } from "@/lib/i18n/api-messages";
 
 const B2CJoinSchema = z.object({
   name: z.string().min(2),
-  mobile_number: z.string().regex(/^[6-9]\d{9}$/)
+  mobile_number: z.string().regex(/^[6-9]\d{9}$/),
+  email: z.string().email().optional().or(z.literal("")),
 });
 
 async function getUniqueReferralCode(name: string): Promise<string> {
@@ -51,11 +52,13 @@ export async function POST(req: NextRequest) {
     const referralCode = await getUniqueReferralCode(data.name);
 
     const docRef = adminDb.collection("promoters").doc();
+    const cleanEmail = data.email?.trim().toLowerCase() || null;
     await docRef.set({
       id: docRef.id,
       name: data.name,
       business_name: "Individual Partner", // Default for B2C
       mobile_number: data.mobile_number,
+      email: cleanEmail,
       partner_type: "individual", // B2C flag
       referral_code: referralCode,
       is_active: true, // Auto-approve individuals

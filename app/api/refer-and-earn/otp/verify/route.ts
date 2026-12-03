@@ -45,10 +45,15 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     locale = resolveRequestLocale(req, body);
-    const { fullName, mobile, otp } = body;
+    const { fullName, mobile, email, otp } = body;
 
     if (!mobile || !otp) {
       return NextResponse.json({ error: getApiMessage(locale, "phone_otp_required") }, { status: 400 });
+    }
+
+    const cleanEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return NextResponse.json({ error: getApiMessage(locale, "email_invalid") }, { status: 400 });
     }
 
     const cleanPhone = mobile.toString().replace(/\D/g, "").slice(-10);
@@ -125,6 +130,7 @@ export async function POST(req: Request) {
 
       await existingDoc.ref.update({
         firebase_uid: uid,
+        ...(cleanEmail && !existingDoc.data().email ? { email: cleanEmail } : {}),
         updated_at: serverTimestamp(),
       });
     } else {
@@ -138,7 +144,7 @@ export async function POST(req: Request) {
         name: fullName?.trim() || "Individual Partner",
         business_name: `${fullName?.trim() || "Individual"} (Individual)`,
         mobile_number: cleanPhone,
-        email: null,
+        email: cleanEmail || null,
         partner_type: "promoter",
         tier: "b2c", // Flagged as B2C Individual Partner
         referral_code: referralCode,

@@ -184,6 +184,7 @@ export default function SalespersonsClient() {
     return salespersons.filter(s => {
       if (s.name?.toLowerCase().includes(q)) return true;
       if (s.mobile_number?.includes(q)) return true;
+      if (s.email?.toLowerCase().includes(q)) return true;
       const assignedZones = zones.filter(z => (s.assigned_zone_ids || []).includes(z.id!));
       for (const z of assignedZones) {
         if (z.name?.toLowerCase().includes(q)) return true;
@@ -1218,6 +1219,9 @@ export default function SalespersonsClient() {
                   <div>
                     <h4 className="font-semibold text-foreground tracking-tight">{s.name}</h4>
                     <p className="text-xs font-medium text-muted-foreground mt-0.5">{s.mobile_number}</p>
+                    {s.email && (
+                      <p className="text-[11px] font-medium text-blue-600 dark:text-blue-400 mt-0.5">{s.email}</p>
+                    )}
                   </div>
                 </div>
 
@@ -1395,6 +1399,16 @@ export default function SalespersonsClient() {
               </div>
 
               <div>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 block">Google Email (for 1-Click Google Sign-In)</label>
+                <Input 
+                  type="email" 
+                  value={newSalesperson.email || ""} 
+                  onChange={e => setNewSalesperson(prev => ({...prev, email: e.target.value}))}
+                  placeholder="agent@gmail.com"
+                />
+              </div>
+
+              <div>
                 <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 block">Max Discount % (Optional)</label>
                 <Input 
                   type="number" 
@@ -1494,6 +1508,16 @@ export default function SalespersonsClient() {
                   value={editingSalesperson.mobile_number || ""} 
                   onChange={e => setEditingSalesperson(prev => prev ? ({ ...prev, mobile_number: e.target.value }) : null)}
                   placeholder="e.g. 9876543210"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 block">Google Email (for 1-Click Google Sign-In)</label>
+                <Input 
+                  type="email" 
+                  value={editingSalesperson.email || ""} 
+                  onChange={e => setEditingSalesperson(prev => prev ? ({ ...prev, email: e.target.value }) : null)}
+                  placeholder="e.g. agent@gmail.com"
                 />
               </div>
 

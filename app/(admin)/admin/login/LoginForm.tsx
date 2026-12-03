@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { signInWithCustomToken, GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
+import { signInWithCustomToken } from "firebase/auth";
 import { auth } from "@/lib/firebase-client";
+import { completeGoogleRedirectForPortal, signInWithGoogleForPortal } from "@/lib/auth/google-client";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -91,6 +92,27 @@ export default function AdminLoginForm() {
   const [loading, setLoading] = useState(false);
   const [timeLeft, setTimeLeft] = useState(120);
   const [success, setSuccess] = useState(false);
+
+  // Complete Google OAuth redirect login (PWA / popup-blocked fallback)
+  useEffect(() => {
+    let active = true;
+    completeGoogleRedirectForPortal(auth, "admin")
+      .then((completed) => {
+        if (completed && active) {
+          setSuccess(true);
+          setTimeout(() => {
+            router.push(redirectTo);
+            router.refresh();
+          }, 400);
+        }
+      })
+      .catch((err) => {
+        if (active) setError(extractErrorMessage(err, "Google sign-in failed."));
+      });
+    return () => {
+      active = false;
+    };
+  }, [redirectTo, router]);
 
   // Shake animation reset
   useEffect(() => {
@@ -183,45 +205,8 @@ export default function AdminLoginForm() {
     setError("");
     setLoading(true);
     try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: "select_account" });
-      const result = await signInWithPopup(auth, provider);
-      const idToken = await result.user.getIdToken();
-
-      const verifyRes = await fetch("/api/auth/google", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken, portal: "admin" }),
-      });
-      const verifyData = await verifyRes.json().catch(() => ({}));
-      if (!verifyRes.ok) {
-        await signOut(auth).catch(() => {});
-        throw new Error(extractErrorMessage(verifyData, "Google account is not authorized for staff access."));
-      }
-
-      if (verifyData.customToken) {
-        await signInWithCustomToken(auth, verifyData.customToken);
-      }
-
-      const finalIdToken = await auth.currentUser?.getIdToken(true);
-      const isPwa = typeof window !== "undefined" && (
-        window.matchMedia("(display-mode: standalone)").matches ||
-        (window.navigator as unknown as { standalone?: boolean }).standalone === true
-      );
-
-      const sessionRes = await fetch("/api/auth/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          idToken: finalIdToken,
-          clientType: isPwa ? "pwa" : "browser",
-        }),
-      });
-      if (!sessionRes.ok) {
-        const errData = await sessionRes.json().catch(() => ({}));
-        await signOut(auth).catch(() => {});
-        throw new Error(extractErrorMessage(errData, t("adm_login_err_session", "Verification session expired.")));
-      }
+      const completed = await signInWithGoogleForPortal(auth, "admin");
+      if (!completed) return;
 
       setSuccess(true);
       setTimeout(() => {
