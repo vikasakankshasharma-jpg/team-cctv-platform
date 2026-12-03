@@ -1,3 +1,5 @@
+import { inferBrandFromName } from "@/lib/brand-utils";
+
 export function guessCategory(title: string): string {
     const t = title.toLowerCase();
     // CCTV Camera — HD, IP, Wireless (4G, WiFi, Solar)
@@ -27,21 +29,19 @@ export function guessCategory(title: string): string {
     return 'others';
 }
 
-export function guessBrand(title: string): string | null {
+export function guessBrand(title: string, extraRegisteredBrands?: string[]): string | null {
+    const canonical = inferBrandFromName(title);
+    if (canonical) return canonical;
+
     const t = title.toLowerCase();
-    if (t.includes('hikvision')) return 'Hikvision';
-    if (t.includes('cp plus') || t.includes('cp-plus') || t.includes('cpplus')) return 'CP Plus';
-    if (t.includes('dahua')) return 'Dahua';
-    if (t.includes('prama')) return 'Prama';
-    if (t.includes('godrej')) return 'Godrej';
-    if (t.includes('trueview')) return 'Trueview';
-    if (t.includes('consistent')) return 'Consistent';
-    if (t.includes('seagate')) return 'Seagate';
-    if (t.includes('wd ') || t.includes('western digital') || t.includes('wd purple')) return 'WD';
-    if (t.includes('toshiba')) return 'Toshiba';
-    if (t.includes('d-link') || t.includes('dlink')) return 'D-Link';
-    if (t.includes('tp-link') || t.includes('tplink')) return 'TP-Link';
-    if (t.includes('erd')) return 'ERD';
+    if (extraRegisteredBrands && extraRegisteredBrands.length > 0) {
+        for (const brand of extraRegisteredBrands) {
+            const b = brand.trim();
+            if (b.length >= 2 && t.includes(b.toLowerCase())) {
+                return b;
+            }
+        }
+    }
     return null;
 }
 

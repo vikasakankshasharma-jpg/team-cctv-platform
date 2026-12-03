@@ -59,7 +59,18 @@ const CANONICAL_BRAND_NAMES: Record<string, string> = {
   "ranz": "Ranz",
   "cofe": "Cofe",
   "comrack": "Comrack",
+  "consistent": "Consistent",
+  "kingston": "Kingston",
 };
+
+/**
+ * Returns the built-in sorted list of canonical registered brand display names.
+ */
+export function getRegisteredCanonicalBrands(): string[] {
+  return Array.from(new Set(Object.values(CANONICAL_BRAND_NAMES))).sort((a, b) =>
+    a.localeCompare(b)
+  );
+}
 
 /**
  * Returns a normalized string key for brand comparison (lowercase, trimmed, alphanumeric only).
@@ -199,6 +210,16 @@ export function inferBrandFromName(name?: string | null): string | null {
   if (lower.includes("jascom")) return "Jascom";
   if (lower.includes("bungees")) return "Bungees";
   if (lower.includes("ranz")) return "Ranz";
+  if (lower.includes("consistent")) return "Consistent";
+  if (lower.includes("kingston")) return "Kingston";
+  if (lower.includes("godrej")) return "Godrej";
+  if (lower.includes("erd")) return "ERD";
+  if (lower.includes("ezviz")) return "EZVIZ";
+  if (lower.includes("imou")) return "Imou";
+  if (lower.includes("uniview") || /\bunv\b/i.test(name)) return "Uniview";
+  if (lower.includes("honeywell")) return "Honeywell";
+  if (lower.includes("cofe")) return "Cofe";
+  if (lower.includes("comrack")) return "Comrack";
   return null;
 }
 

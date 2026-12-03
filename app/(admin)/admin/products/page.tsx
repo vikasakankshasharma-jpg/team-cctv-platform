@@ -10,6 +10,8 @@ import { BackButton } from "@/components/admin/BackButton";
 import { BulkImportExport } from "@/components/admin/BulkImportExport";
 import { ImageUploader } from "@/components/admin/ImageUploader";
 import { CategoryGroupSelector } from "@/components/admin/CategoryGroupSelector";
+import { BrandSelector } from "@/components/admin/BrandSelector";
+import { getRegisteredCanonicalBrands } from "@/lib/brand-utils";
 import { CatalogSubNav } from "@/components/admin/navigation/AdminSubNav";
 import Link from "next/link";
 import { auth } from "@/lib/firebase-client";
@@ -17,6 +19,7 @@ import { auth } from "@/lib/firebase-client";
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [featureTags, setFeatureTags] = useState<any[]>([]);
+  const [registeredBrands, setRegisteredBrands] = useState<string[]>(() => getRegisteredCanonicalBrands());
   const [isLoading, setIsLoading] = useState(true);
 
   // Helper to extract bearer token for API calls
@@ -66,12 +69,14 @@ export default function AdminProductsPage() {
   const fetchData = async () => {
     try {
       const authHeaders = await getAuthHeaders();
-      const [prodRes, tagRes] = await Promise.all([
+      const [prodRes, tagRes, brandRes] = await Promise.all([
         fetch(`/api/admin/products?_t=${Date.now()}`, { headers: authHeaders }),
-        fetch(`/api/admin/features?_t=${Date.now()}`, { headers: authHeaders })
+        fetch(`/api/admin/features?_t=${Date.now()}`, { headers: authHeaders }),
+        fetch(`/api/admin/brands?_t=${Date.now()}`, { headers: authHeaders })
       ]);
       const prodData = await prodRes.json();
       const tagData = await tagRes.json();
+      const brandData = await brandRes.json().catch(() => ({}));
       
       if (prodRes.status === 401 || prodRes.status === 403 || prodData.error === "Unauthorized") {
         showUnauthorizedToast();
@@ -80,6 +85,9 @@ export default function AdminProductsPage() {
 
       if (prodData.success) setProducts(prodData.products);
       if (tagData.success) setFeatureTags(tagData.tags);
+      if (brandData?.success && Array.isArray(brandData.brands)) {
+        setRegisteredBrands(brandData.brands);
+      }
     } catch (error) {
       console.error("Failed to load data:", error);
       toast.error("Failed to load catalog data");
@@ -676,12 +684,17 @@ export default function AdminProductsPage() {
                       </div>
                       <div className="space-y-1.5">
                         <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider ml-1">Brand</label>
-                        <input 
-                          type="text" 
+                        <BrandSelector
                           value={editingProduct.brand || ""}
-                          onChange={e => setEditingProduct({...editingProduct, brand: e.target.value})}
-                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                          placeholder="e.g. Hikvision"
+                          brands={registeredBrands}
+                          placeholder="-- Select Brand --"
+                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                          onBrandAdded={(b) =>
+                            setRegisteredBrands((prev) =>
+                              Array.from(new Set([...prev, b])).sort((a, b2) => a.localeCompare(b2))
+                            )
+                          }
+                          onChange={(newBrand) => setEditingProduct({ ...editingProduct, brand: newBrand })}
                         />
                       </div>
                     </div>

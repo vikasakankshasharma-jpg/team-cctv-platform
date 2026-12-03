@@ -62,6 +62,8 @@ export interface InventoryLookupContext {
   matchedId?: string;
 }
 
+import { inferBrandFromName } from "@/lib/brand-utils";
+
 export interface CCTVFilterResult {
   is_cctv_eligible: boolean;
   category: CCTVDomainCategory | "rejected";
@@ -470,25 +472,8 @@ export function classifyCCTVProduct(
 export function extractCCTVMetadata(title: string, category?: CCTVDomainCategory): CCTVProductMetadata {
   const t = title.toLowerCase();
 
-  // 1. Brand Extraction
-  let brand: string | null = null;
-  if (t.includes("cp plus") || t.includes("cp-plus") || t.includes("cpplus")) brand = "CP Plus";
-  else if (t.includes("hikvision")) brand = "Hikvision";
-  else if (t.includes("dahua")) brand = "Dahua";
-  else if (t.includes("prama")) brand = "Prama";
-  else if (t.includes("trueview")) brand = "Trueview";
-  else if (t.includes("seagate")) brand = "Seagate";
-  else if (t.includes("western digital") || t.includes("wd ") || t.includes("wd purple")) brand = "WD";
-  else if (t.includes("toshiba")) brand = "Toshiba";
-  else if (t.includes("consistent")) brand = "Consistent";
-  else if (t.includes("d-link") || t.includes("dlink")) brand = "D-Link";
-  else if (t.includes("tp-link") || t.includes("tplink")) brand = "TP-Link";
-  else if (t.includes("securelink") || t.includes("secureye")) brand = "Securelink";
-  else if (t.includes("hi-focus") || t.includes("hifocus")) brand = "Hi-Focus";
-  else if (t.includes("a+ products") || t.includes("apl")) brand = "A+ Products";
-  else if (t.includes("erd")) brand = "ERD";
-  else if (t.includes("kingston")) brand = "Kingston";
-  else if (t.includes("sandisk")) brand = "SanDisk";
+  // 1. Brand Extraction (Unified with canonical brand dictionary)
+  const brand: string | null = inferBrandFromName(title);
 
   // 2. Technology Extraction
   let technology: CCTVProductMetadata["technology"] = null;

@@ -7,6 +7,8 @@ import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, Chec
 import type { VendorCategory, StagedProduct, Vendor, VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 import { guessCategory, guessBrand, guessTechnologies, guessResolution, guessChannels, guessRackUHeight, guessCableLength, guessVoltage, guessAmperage, guessWattage } from "@/lib/vendor/ai-parser";
 import { classifyCCTVProduct } from "@/lib/vendor/cctv-domain-filter";
+import { getRegisteredCanonicalBrands } from "@/lib/brand-utils";
+import { BrandSelector } from "@/components/admin/BrandSelector";
 import { useTranslation } from "@/hooks/useTranslation";
 
 const WEEKDAY_OPTIONS = [
@@ -33,6 +35,7 @@ export default function VendorImportClient() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectedVendorId, setSelectedVendorId] = useState<string>("");
   const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [registeredBrands, setRegisteredBrands] = useState<string[]>(() => getRegisteredCanonicalBrands());
   const [isVendorModalOpen, setIsVendorModalOpen] = useState(false);
   const [newVendorName, setNewVendorName] = useState("");
   const [newVendorPrefix, setNewVendorPrefix] = useState("");
@@ -73,6 +76,43 @@ export default function VendorImportClient() {
   const hasUnsavedRef = useRef(false);
   const activeTabRef = useRef(activeTab);
   const lastVisibilityRefreshRef = useRef(0);
+
+  const fetchRegisteredBrands = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/brands", { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok && data.success && Array.isArray(data.brands)) {
+        setRegisteredBrands(data.brands);
+      }
+    } catch {
+      // Keep built-in canonical brands fallback
+    }
+  }, []);
+
+  const handleAutoFillMissingBrands = () => {
+    let filledCount = 0;
+    const updated = stagedProducts.map((p) => {
+      const cur = (p.brand || "").trim().toLowerCase();
+      if (!cur || cur === "unknown") {
+        const guessed = guessBrand(p.raw_title, registeredBrands);
+        if (guessed) {
+          filledCount++;
+          return { ...p, brand: guessed };
+        }
+      }
+      return p;
+    });
+    setStagedProducts(updated);
+    if (filledCount > 0) {
+      toast.success(`Auto-detected brands for ${filledCount} staged item(s).`);
+    } else {
+      toast.info("No additional known brands matched automatically; use the Brand dropdown or '+ Add New Brand'.");
+    }
+  };
+
+  useEffect(() => {
+    fetchRegisteredBrands();
+  }, [fetchRegisteredBrands]);
 
   useEffect(() => {
     hasUnsavedRef.current = hasUnsavedScheduleChanges;
@@ -305,6 +345,7 @@ export default function VendorImportClient() {
       const preserveDraft = hasUnsavedRef.current;
       await Promise.all([
         fetchVendors(),
+        fetchRegisteredBrands(),
         fetchSyncSettings({ preserveDraft }),
         (async () => {
           const [catRes, stagRes] = await Promise.all([
@@ -1372,6 +1413,16 @@ export default function VendorImportClient() {
                                 <option value="unidentified">{t("adm_cat_opt_unid")} ({stagedProducts.filter(p => p.category === 'unidentified').length})</option>
                              </select>
                          </div>
+                         {stagedProducts.some(p => !p.brand || p.brand.trim().toLowerCase() === "unknown") && (
+                             <button
+                               type="button"
+                               onClick={handleAutoFillMissingBrands}
+                               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/20 text-xs font-semibold transition-colors"
+                             >
+                               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                               Auto-Fill Missing Brands ({stagedProducts.filter(p => !p.brand || p.brand.trim().toLowerCase() === "unknown").length})
+                             </button>
+                         )}
                          {selectedIds.size > 0 && (
                              <button onClick={handleBulkReject} className="flex items-center gap-2 px-4 py-2 bg-destructive/10 text-destructive rounded-lg text-sm font-medium hover:bg-destructive/20 transition-colors">
                                  <Trash2 className="w-4 h-4 shrink-0" /> {t("adm_vi_rej_sel", { count: String(selectedIds.size) })}
@@ -1509,12 +1560,22 @@ export default function VendorImportClient() {
                               </div>
                               <div>
                                  <label className="text-xs text-muted-foreground block mb-1">{t("adm_cat_brand")}</label>
-                                 <input 
-                                    type="text" 
-                                    value={product.brand || ''}
-                                    placeholder={t("adm_cat_unknown")}
-                                    onChange={e => setStagedProducts(stagedProducts.map(p => p.id === product.id ? {...p, brand: e.target.value} : p))}
-                                    className="w-full bg-background border rounded px-2 py-1 text-sm"
+                                 <BrandSelector
+                                    value={product.brand || ""}
+                                    brands={registeredBrands}
+                                    placeholder={t("adm_cat_unknown", "Unknown / Select")}
+                                    onBrandAdded={(b) =>
+                                      setRegisteredBrands((prev) =>
+                                        Array.from(new Set([...prev, b])).sort((a, b2) => a.localeCompare(b2))
+                                      )
+                                    }
+                                    onChange={(newBrand) =>
+                                      setStagedProducts(
+                                        stagedProducts.map((p) =>
+                                          p.id === product.id ? { ...p, brand: newBrand } : p
+                                        )
+                                      )
+                                    }
                                  />
                               </div>
                               <div>
