@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cctvquotation-v16';
+const CACHE_NAME = 'cctvquotation-v17';
 const OFFLINE_URL = '/offline';
 const URLS_TO_CACHE = [
   '/',

@@ -127,6 +127,7 @@ export default function VendorImportClient() {
   useEffect(() => {
     if (activeTab === "automation") {
       fetchSyncSettings({ preserveDraft: hasUnsavedRef.current });
+      fetchStagedCount();
     } else {
       fetchData();
       fetchVendors();
@@ -150,6 +151,55 @@ export default function VendorImportClient() {
       });
     }
     return [];
+  };
+
+  const fetchStagedCount = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/vendor/staged-products", { cache: "no-store" });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.products)) {
+        setStagedProducts(data.products);
+      }
+    } catch {
+      // Non-blocking background count sync
+    }
+  }, []);
+
+  const handleDismissRunRecommendation = async (rec: { pid?: string; title: string }) => {
+    const pid = (rec.pid || "").toUpperCase();
+    try {
+      const res = await fetch("/api/admin/vendor/dismiss-recommendation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          vendorProductId: pid || undefined,
+          title: rec.title,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast.success(data.message || "Recommendation dismissed permanently.");
+        if (pid) {
+          setSyncSettings((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  dismissed_vendor_pids: Array.from(
+                    new Set([...(prev.dismissed_vendor_pids || []), pid])
+                  ),
+                }
+              : prev
+          );
+          setStagedProducts((prev) =>
+            prev.filter((p) => (p.vendor_product_id || "").toUpperCase() !== pid)
+          );
+        }
+      } else {
+        toast.error(data.error || "Failed to dismiss recommendation");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to dismiss recommendation");
+    }
   };
 
   const fetchSyncSettings = async (options?: { preserveDraft?: boolean }) => {
@@ -698,15 +748,14 @@ export default function VendorImportClient() {
   const fetchData = async () => {
     setIsLoading(true);
     try {
-      if (activeTab === "discovery") {
-        const res = await fetch("/api/admin/vendor/categories");
-        const data = await res.json();
-        if (data.success) setCategories(data.categories);
-      } else {
-        const res = await fetch("/api/admin/vendor/staged-products");
-        const data = await res.json();
-        if (data.success) setStagedProducts(data.products);
-      }
+      const [catRes, stagRes] = await Promise.all([
+        fetch("/api/admin/vendor/categories", { cache: "no-store" }),
+        fetch("/api/admin/vendor/staged-products", { cache: "no-store" }),
+      ]);
+      const catData = await catRes.json();
+      const stagData = await stagRes.json();
+      if (catData.success) setCategories(catData.categories || []);
+      if (stagData.success) setStagedProducts(stagData.products || []);
     } catch (err) {
       toast.error(t("adm_vi_err_load"));
     } finally {
@@ -1952,24 +2001,73 @@ export default function VendorImportClient() {
 
                     {/* Recommended Products */}
                     <div className="p-3 rounded-lg border bg-background space-y-2">
-                      <p className="text-xs font-bold text-emerald-600 uppercase tracking-wider">
-                        Recommended Genuine CCTV Products ({selectedRun.recommended_items?.length || 0})
-                      </p>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <p className="text-xs font-bold text-emerald-600 uppercase tracking-wider">
+                          Recommended Genuine CCTV Products ({selectedRun.recommended_items?.length || 0})
+                        </p>
+                        {(selectedRun.recommended_items?.length || 0) > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStagingSearchQuery("");
+                              setActiveTab("staging");
+                            }}
+                            className="text-[11px] font-semibold text-indigo-500 hover:text-indigo-600 hover:underline"
+                          >
+                            Open Staging ({stagedProducts.length}) →
+                          </button>
+                        )}
+                      </div>
                       {(!selectedRun.recommended_items || selectedRun.recommended_items.length === 0) ? (
                         <p className="text-xs text-muted-foreground italic">All vendor CCTV products are already active in inventory.</p>
                       ) : (
-                        <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
-                          {selectedRun.recommended_items.map((rec, idx) => (
-                            <div key={idx} className="p-2 rounded bg-muted/30 border text-xs flex justify-between items-center">
-                              <div className="truncate max-w-[240px]">
-                                <p className="font-semibold truncate">{rec.title}</p>
-                                <p className="text-[10px] text-muted-foreground font-mono">PID: {rec.pid} · ₹{rec.price}</p>
+                        <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
+                          {selectedRun.recommended_items.map((rec, idx) => {
+                            const recPid = (rec.pid || "").toUpperCase();
+                            const isBlacklisted = Boolean(
+                              recPid &&
+                                syncSettings?.dismissed_vendor_pids?.some(
+                                  (p) => p.toUpperCase() === recPid
+                                )
+                            );
+                            return (
+                              <div key={idx} className="p-2 rounded bg-muted/30 border text-xs flex justify-between items-center gap-2">
+                                <div className="truncate flex-1 min-w-0">
+                                  <p className="font-semibold truncate">{rec.title}</p>
+                                  <p className="text-[10px] text-muted-foreground font-mono">
+                                    PID: {rec.pid || "—"} · ₹{rec.price} · <span className="uppercase">{rec.category}</span>
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setStagingSearchQuery(rec.pid || rec.title);
+                                      setActiveTab("staging");
+                                    }}
+                                    className="px-2 py-1 rounded border border-indigo-500/30 text-indigo-500 hover:bg-indigo-500/10 text-[10px] font-semibold"
+                                    title="Inspect & approve this item in Staging Area"
+                                  >
+                                    Review
+                                  </button>
+                                  {isBlacklisted ? (
+                                    <span className="px-2 py-1 rounded bg-muted text-muted-foreground text-[10px] font-mono">
+                                      Blocked
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDismissRunRecommendation(rec)}
+                                      className="px-2 py-1 rounded border border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 text-[10px] font-semibold"
+                                      title="Blacklist permanently so this item is never recommended again"
+                                    >
+                                      Dismiss
+                                    </button>
+                                  )}
+                                </div>
                               </div>
-                              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-muted">
-                                {rec.category}
-                              </span>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </div>
