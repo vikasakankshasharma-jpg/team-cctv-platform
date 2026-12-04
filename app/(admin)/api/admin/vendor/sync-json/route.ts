@@ -147,6 +147,9 @@ export async function POST(request: NextRequest) {
                 if (drift.drift_amount !== 0) {
                     updatePayload.unit_price = targetUnitPrice;
                     updatePayload.base_cost = targetBaseCost;
+                    updatePayload.price_updated_at = serverTimestamp();
+                    updatePayload.price_update_source = "Vendor HTML";
+                    updatePayload.previous_unit_price = currentPrice;
                     updatePayload.last_price_drift_percent = drift.drift_percent;
                     updatePayload.has_significant_price_drift = drift.has_significant_drift;
                     if (drift.has_significant_drift) {

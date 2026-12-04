@@ -17,7 +17,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 
-// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Config Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// â”€â”€â”€ Config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 const MUST_HAVE_CATEGORIES: Record<string, { label: string; icon: any }> = {
   cctv_camera:  { label: "Cameras (IP / HD / Wi-Fi)", icon: Camera },
@@ -51,7 +51,7 @@ function sellingPrice(p: Product): number {
   return 0;
 }
 
-// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Stat Chip Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// â”€â”€â”€ Stat Chip â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function Chip({ label, value, dot }: { label: string; value: number; dot: string }) {
   return (
@@ -65,7 +65,7 @@ function Chip({ label, value, dot }: { label: string; value: number; dot: string
   );
 }
 
-// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ SubCategory Group Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// â”€â”€â”€ SubCategory Group â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 type SortField = "name" | "brand" | "stock" | "price" | "price_updated" | "status" | null;
@@ -177,15 +177,16 @@ function SubCategoryGroup({
 
       {open && (
         <div className="overflow-x-auto">
-          <table className="w-full table-fixed text-left text-sm border-collapse min-w-[900px]">
+          <table className="w-full table-fixed text-left text-sm border-collapse min-w-[980px]">
             <colgroup>
-              <col style={{ width: '25%' }} />
-              <col style={{ width: '15%' }} />
-              <col style={{ width: '15%' }} />
+              <col style={{ width: '22%' }} />
+              <col style={{ width: '12%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '8%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '14%' }} />
               <col style={{ width: '10%' }} />
-              <col style={{ width: '15%' }} />
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '10%' }} />
+              <col style={{ width: '8%' }} />
             </colgroup>
             <thead className="bg-muted/20 border-y border-border">
               <tr className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground select-none">
@@ -382,7 +383,7 @@ function SubCategoryGroup({
                         {/* GST Paid (Inclusive) */}
                         <div className="flex items-center gap-1.5">
                           <span className="text-sm font-bold text-foreground">
-                            â‚¹{Math.round(sellingPrice(p) * (1 + (p.gst_rate ?? 18) / 100)).toLocaleString("en-IN")}
+                            ₹{Math.round(sellingPrice(p) * (1 + (p.gst_rate ?? 18) / 100)).toLocaleString("en-IN")}
                           </span>
                           <span className="text-[9px] font-bold text-blue-700 dark:text-blue-300 bg-blue-100/90 dark:bg-blue-950/70 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800">
                             GST Paid
@@ -390,17 +391,48 @@ function SubCategoryGroup({
                         </div>
                         {/* Pre-GST (Taxable Base) */}
                         <div className="flex items-center gap-1 mt-0.5 text-[11px] font-medium text-muted-foreground">
-                          <span>Pre-GST: â‚¹{sellingPrice(p).toLocaleString("en-IN")}</span>
+                          <span>Pre-GST: ₹{sellingPrice(p).toLocaleString("en-IN")}</span>
                           <span className="text-[9px] font-mono text-zinc-400">({p.gst_rate ?? 18}%)</span>
                         </div>
                         {/* Base Cost & Margin */}
                         <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-muted-foreground">
-                          <span>Cost: â‚¹{Number(p.base_cost || 0).toLocaleString("en-IN")}</span>
+                          <span>Cost: ₹{Number(p.base_cost || 0).toLocaleString("en-IN")}</span>
                           {p.margin_percentage !== undefined && (
                             <span className="font-semibold text-emerald-600 dark:text-emerald-400">+{p.margin_percentage}%</span>
                           )}
                         </div>
                       </div>
+                    </td>
+
+                    <td className="px-4 py-4">
+                      {(() => {
+                        const fresh = formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at);
+                        const pillClass =
+                          fresh.tier === "fresh"
+                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                            : fresh.tier === "aging"
+                            ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                            : fresh.tier === "stale"
+                            ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30"
+                            : "bg-muted text-muted-foreground border-border";
+                        return (
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1 flex-wrap">
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${pillClass}`}>
+                                {fresh.label}
+                              </span>
+                              {p.price_update_source && (
+                                <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                                  {p.price_update_source}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10px] font-mono text-muted-foreground leading-tight">
+                              {fresh.exactIST}
+                            </p>
+                          </div>
+                        );
+                      })()}
                     </td>
 
                     <td className="px-6 py-4 text-center">
@@ -453,37 +485,6 @@ function SubCategoryGroup({
                       </div>
                     </td>
 
-                    <td className="px-4 py-4">
-                      {(() => {
-                        const fresh = formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at);
-                        const pillClass =
-                          fresh.tier === "fresh"
-                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
-                            : fresh.tier === "aging"
-                            ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
-                            : fresh.tier === "stale"
-                            ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30"
-                            : "bg-muted text-muted-foreground border-border";
-                        return (
-                          <div className="space-y-1 min-w-[125px]">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${pillClass}`}>
-                                {fresh.label}
-                              </span>
-                              {p.price_update_source && (
-                                <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                                  {p.price_update_source}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[10px] font-mono text-muted-foreground whitespace-nowrap">
-                              {fresh.exactIST}
-                            </p>
-                          </div>
-                        );
-                      })()}
-                    </td>
-
                     <td className="px-6 py-4 text-center">
                       <div className="flex items-center justify-center gap-1">
                         <button
@@ -515,7 +516,7 @@ function SubCategoryGroup({
   );
 }
 
-// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Category Section Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// â”€â”€â”€ Category Section â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function CategorySection({
   categoryKey,
@@ -671,7 +672,7 @@ function CategorySection({
   );
 }
 
-// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Main Export Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// â”€â”€â”€ Main Export â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 interface ProductInventoryProps {
   products: Product[];
@@ -989,7 +990,7 @@ export function ProductInventory({
   return (
     <div className="space-y-8">
 
-      {/* â”€â”€ Stats bar â”€â”€ */}
+      {/* ── Stats bar ── */}
       <div className="flex flex-wrap gap-4 px-1">
         <Chip label="Total Master Catalog"  value={counts.total}     dot="bg-muted-foreground" />
         <Chip label="Vision Sensors"        value={counts.camera}    dot="bg-primary" />
@@ -998,7 +999,7 @@ export function ProductInventory({
         <Chip label="Active Deployment"     value={counts.active}    dot="bg-success" />
       </div>
 
-      {/* â”€â”€ GST Paid Master Accounting Callout â”€â”€ */}
+      {/* ── GST Paid Master Accounting Callout ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 text-xs">
         <div className="flex items-center gap-2">
           <Badge className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] px-2 py-0.5 shadow-2xs">
@@ -1013,7 +1014,7 @@ export function ProductInventory({
         </span>
       </div>
 
-      {/* â”€â”€ Filter bar â”€â”€ */}
+      {/* ── Filter bar ── */}
       <Card className="p-4 sm:p-5 sticky top-2 z-20 shadow-md backdrop-blur-md bg-card/95 border-border/80 transition-all">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
@@ -1110,8 +1111,8 @@ export function ProductInventory({
             className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <option value="default">Sort: Default</option>
-            <option value="price-asc">Pricing: Low to High (â‚¹ â†‘)</option>
-            <option value="price-desc">Pricing: High to Low (â‚¹ â†“)</option>
+            <option value="price-asc">Pricing: Low to High (₹ ↑)</option>
+            <option value="price-desc">Pricing: High to Low (₹ ↓)</option>
             <option value="price_updated-asc">Price Updated: Oldest First</option>
             <option value="price_updated-desc">Price Updated: Newest First</option>
             <option value="name-asc">Name: A to Z</option>
@@ -1192,7 +1193,7 @@ export function ProductInventory({
         )}
       </Card>
 
-      {/* â”€â”€ Category groups â”€â”€ */}
+      {/* ── Category groups ── */}
       {filtered.length > 0 && (
         <div>
           {hasCoreItems && (
