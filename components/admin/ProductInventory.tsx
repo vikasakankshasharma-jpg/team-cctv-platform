@@ -307,6 +307,15 @@ function SubCategoryGroup({
                             <code className="text-[10px] font-mono text-muted-foreground bg-secondary px-1.5 py-0.5 rounded border border-border">
                               {p.internal_sku ? `SKU: ${p.internal_sku}` : "NO SKU"}
                             </code>
+                            {(p.vendor_product_id || p.vendor_pid) ? (
+                              <span className="inline-flex items-center text-[10px] font-mono font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 px-1.5 py-0.5 rounded border border-indigo-200 dark:border-indigo-800" title="Vendor Product ID (Single Source of Truth)">
+                                PID: {p.vendor_product_id || p.vendor_pid}
+                              </span>
+                            ) : (
+                              <span className="text-[9px] text-zinc-500 bg-zinc-100 dark:bg-zinc-800/60 px-1.5 py-0.5 rounded border border-border" title="No Vendor PID linked — link a Vendor PID for automated price sync">
+                                No Vendor PID
+                              </span>
+                            )}
                             {p.hsn_code ? (
                               <span className="inline-flex items-center text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800" title="Statutory GST HSN Code">
                                 HSN: {p.hsn_code}

@@ -105,9 +105,15 @@ export async function POST(request: NextRequest) {
             existingProduct = liveCatalogByTitle.get(titleKey);
             isAlreadyStaged = stagedCatalogByTitle.has(titleKey);
         } else {
-            // "auto" mode
-            existingProduct = (vendorProductId ? liveCatalog.get(vendorProductId) : undefined) || liveCatalogBySku.get(internalSku);
-            isAlreadyStaged = (vendorProductId ? stagedCatalog.has(vendorProductId) : false) || stagedCatalogBySku.has(internalSku);
+            // "auto" mode: Vendor-PID-Only Truth Rule
+            // When vendorProductId is present, NEVER fall back to internal_sku or title.
+            if (vendorProductId) {
+                existingProduct = liveCatalog.get(vendorProductId);
+                isAlreadyStaged = stagedCatalog.has(vendorProductId);
+            } else {
+                existingProduct = liveCatalogBySku.get(internalSku);
+                isAlreadyStaged = stagedCatalogBySku.has(internalSku);
+            }
         }
 
         // SUPREME GROUND TRUTH INVARIANT:

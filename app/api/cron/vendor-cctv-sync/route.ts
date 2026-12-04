@@ -13,12 +13,28 @@ import {
   calculateReverseGST,
   analyzePriceDrift,
 } from "@/lib/vendor/cctv-domain-filter";
+import { buildCatalogIndexMaps, matchCatalogProductByVendorTruth, normalizeVendorPid } from "@/lib/vendor/pid-matcher";
 import { evaluateVendorSyncSchedule } from "@/lib/vendor/sync-schedule";
 import type { VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 
 export const maxDuration = 60; // 60 seconds maximum execution
 
 export async function GET(req: Request) {
+  return handleVendorSync(req);
+}
+
+export async function POST(req: Request) {
+  let body: any = {};
+  try {
+    body = await req.json();
+  } catch {
+    body = {};
+  }
+  const injectedProducts = Array.isArray(body?.products) ? body.products : undefined;
+  return handleVendorSync(req, injectedProducts);
+}
+
+async function handleVendorSync(req: Request, injectedProducts?: any[]) {
   const startedAt = new Date().toISOString();
   const startTimeMs = Date.now();
 
@@ -68,31 +84,31 @@ export async function GET(req: Request) {
 
     console.log("[Auto Vendor Sync] Starting scheduled CCTV catalog reconciliation...");
 
-    // 3. Load Live Inventory (Catalog Sovereignty)
+    // 3. Load Live Inventory (Catalog Sovereignty + Vendor-PID-Only Truth)
     const liveProductsSnapshot = await adminDb.collection("products").get();
-    const catalogByPid = new Map<string, any>();
-    const catalogByTitle = new Map<string, any>();
-
+    const activeCatalogItems: any[] = [];
     liveProductsSnapshot.forEach((doc) => {
       const d = { id: doc.id, ...doc.data() } as any;
-      if (d.vendor_product_id) catalogByPid.set(d.vendor_product_id.toUpperCase(), d);
-      if (d.vendor_pid) catalogByPid.set(d.vendor_pid.toUpperCase(), d);
-      if (d.internal_sku) catalogByPid.set(d.internal_sku.toUpperCase(), d);
-      if (d.display_name) catalogByTitle.set(d.display_name.trim().toLowerCase(), d);
+      if (d.is_deleted !== true) activeCatalogItems.push(d);
     });
+    const catalogMaps = buildCatalogIndexMaps(activeCatalogItems);
 
     // 4. Load Dismissed/Blacklisted PIDs
     const dismissedPids = new Set((settings.dismissed_vendor_pids || []).map((p) => p.toUpperCase()));
 
-    // 5. Ingest from Active Vendor Snapshot (or live scrape cache)
-    const fs = await import("fs");
-    const path = await import("path");
-    const catalogJsonPath = path.join(process.cwd(), "data/mega-products.generated.json");
-
+    // 5. Ingest from Live POST Payload (if provided) or Active Vendor Snapshot
     let vendorProducts: any[] = [];
-    if (fs.existsSync(catalogJsonPath)) {
-      const raw = JSON.parse(fs.readFileSync(catalogJsonPath, "utf8"));
-      vendorProducts = Array.isArray(raw) ? raw : raw.products || [];
+    const isLivePayload = Array.isArray(injectedProducts) && injectedProducts.length > 0;
+    if (isLivePayload) {
+      vendorProducts = injectedProducts!;
+    } else {
+      const fs = await import("fs");
+      const path = await import("path");
+      const catalogJsonPath = path.join(process.cwd(), "data/mega-products.generated.json");
+      if (fs.existsSync(catalogJsonPath)) {
+        const raw = JSON.parse(fs.readFileSync(catalogJsonPath, "utf8"));
+        vendorProducts = Array.isArray(raw) ? raw : raw.products || [];
+      }
     }
 
     let exactMatches = 0;
@@ -114,8 +130,8 @@ export async function GET(req: Request) {
       const rawTitle = vendorProd.title || vendorProd.display_name || vendorProd.raw_title || "";
       if (!rawTitle) continue;
 
-      const pid = (vendorProd.pid || vendorProd.vendor_product_id || vendorProd.mega_pid || "").toUpperCase();
-      const livePrice = Number(vendorProd.new_unit_price || vendorProd.unit_price || vendorProd.price || 0);
+      const pid = normalizeVendorPid(vendorProd.pid || vendorProd.vendor_product_id || vendorProd.mega_pid);
+      const livePrice = Number(vendorProd.new_unit_price || vendorProd.unit_price || vendorProd.gross_price || vendorProd.price || 0);
       if (livePrice <= 0) continue;
 
       // Check if product is on Admin Dismissed Blacklist
@@ -124,8 +140,11 @@ export async function GET(req: Request) {
         continue;
       }
 
-      // Catalog Sovereignty Lookup: Check if product already exists in platform inventory
-      const existing = (pid ? catalogByPid.get(pid) : undefined) || catalogByTitle.get(rawTitle.trim().toLowerCase());
+      // Vendor-PID-Only Truth Rule: when vendor provides a PID, NEVER fall back to title or internal_sku
+      const { matched: existing } = matchCatalogProductByVendorTruth(
+        { vendorPid: pid, rawTitle, internalSku: vendorProd.internal_sku },
+        catalogMaps
+      );
 
       const cctvClassification = classifyCCTVProduct(
         rawTitle,
@@ -184,7 +203,7 @@ export async function GET(req: Request) {
               price_drift_alert: drift.alert_message || null,
               is_active: inStock,
               price_updated_at: serverTimestamp(),
-              price_update_source: "Vendor Sync",
+              price_update_source: isLivePayload ? "Vendor Live" : "Vendor Sync",
               previous_unit_price: currentPrice,
               updated_at: serverTimestamp(),
             });
