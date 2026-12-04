@@ -5,6 +5,7 @@ import {
   ListFilter, Filter, Wrench, Shield, Tv, Box, Server, Square, CheckSquare, Trash2, X, ArrowUp, ArrowDown, ArrowUpDown
 } from "lucide-react";
 import type { Product } from "@/types";
+import { formatPriceFreshness } from "@/lib/date-utils";
 import { 
   getCanonicalBrandKey, 
   getCanonicalBrandName, 
@@ -16,7 +17,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 
-// â”€â”€â”€ Config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Config Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 const MUST_HAVE_CATEGORIES: Record<string, { label: string; icon: any }> = {
   cctv_camera:  { label: "Cameras (IP / HD / Wi-Fi)", icon: Camera },
@@ -50,7 +51,7 @@ function sellingPrice(p: Product): number {
   return 0;
 }
 
-// â”€â”€â”€ Stat Chip â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Stat Chip Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 function Chip({ label, value, dot }: { label: string; value: number; dot: string }) {
   return (
@@ -64,10 +65,10 @@ function Chip({ label, value, dot }: { label: string; value: number; dot: string
   );
 }
 
-// â”€â”€â”€ SubCategory Group â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ SubCategory Group Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 
-type SortField = "name" | "brand" | "stock" | "price" | "status" | null;
+type SortField = "name" | "brand" | "stock" | "price" | "price_updated" | "status" | null;
 type SortDirection = "asc" | "desc";
 
 function sortProducts(products: Product[], field?: SortField, direction?: SortDirection): Product[] {
@@ -92,6 +93,10 @@ function sortProducts(products: Product[], field?: SortField, direction?: SortDi
       const stockA = typeof a.stock_quantity === "number" ? a.stock_quantity : (a.in_stock ? 100 : -1);
       const stockB = typeof b.stock_quantity === "number" ? b.stock_quantity : (b.in_stock ? 100 : -1);
       cmp = stockA - stockB;
+    } else if (field === "price_updated") {
+      const tsA = formatPriceFreshness(a.price_updated_at || a.updated_at || a.created_at).timestampMs;
+      const tsB = formatPriceFreshness(b.price_updated_at || b.updated_at || b.created_at).timestampMs;
+      cmp = tsA - tsB;
     } else if (field === "status") {
       const statusA = a.is_active ? 1 : 0;
       const statusB = b.is_active ? 1 : 0;
@@ -245,6 +250,20 @@ function SubCategoryGroup({
                   </div>
                 </th>
                 <th 
+                  onClick={() => onToggleSort?.("price_updated")} 
+                  className="px-4 py-3 text-left font-medium cursor-pointer hover:text-foreground transition-colors group/header"
+                  title="Click to sort by Last Price Update"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span>Price Updated</span>
+                    {sortField === "price_updated" ? (
+                      sortDirection === "asc" ? <ArrowUp className="w-3.5 h-3.5 text-primary shrink-0" /> : <ArrowDown className="w-3.5 h-3.5 text-primary shrink-0" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 text-muted-foreground/40 opacity-0 group-hover/header:opacity-100 transition-opacity shrink-0" />
+                    )}
+                  </div>
+                </th>
+                <th 
                   onClick={() => onToggleSort?.("status")} 
                   className="px-6 py-3 text-center font-medium cursor-pointer hover:text-foreground transition-colors group/header"
                   title="Click to sort by Active / Inactive Status"
@@ -363,7 +382,7 @@ function SubCategoryGroup({
                         {/* GST Paid (Inclusive) */}
                         <div className="flex items-center gap-1.5">
                           <span className="text-sm font-bold text-foreground">
-                            ₹{Math.round(sellingPrice(p) * (1 + (p.gst_rate ?? 18) / 100)).toLocaleString("en-IN")}
+                            â‚¹{Math.round(sellingPrice(p) * (1 + (p.gst_rate ?? 18) / 100)).toLocaleString("en-IN")}
                           </span>
                           <span className="text-[9px] font-bold text-blue-700 dark:text-blue-300 bg-blue-100/90 dark:bg-blue-950/70 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800">
                             GST Paid
@@ -371,12 +390,12 @@ function SubCategoryGroup({
                         </div>
                         {/* Pre-GST (Taxable Base) */}
                         <div className="flex items-center gap-1 mt-0.5 text-[11px] font-medium text-muted-foreground">
-                          <span>Pre-GST: ₹{sellingPrice(p).toLocaleString("en-IN")}</span>
+                          <span>Pre-GST: â‚¹{sellingPrice(p).toLocaleString("en-IN")}</span>
                           <span className="text-[9px] font-mono text-zinc-400">({p.gst_rate ?? 18}%)</span>
                         </div>
                         {/* Base Cost & Margin */}
                         <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-muted-foreground">
-                          <span>Cost: ₹{Number(p.base_cost || 0).toLocaleString("en-IN")}</span>
+                          <span>Cost: â‚¹{Number(p.base_cost || 0).toLocaleString("en-IN")}</span>
                           {p.margin_percentage !== undefined && (
                             <span className="font-semibold text-emerald-600 dark:text-emerald-400">+{p.margin_percentage}%</span>
                           )}
@@ -434,6 +453,37 @@ function SubCategoryGroup({
                       </div>
                     </td>
 
+                    <td className="px-4 py-4">
+                      {(() => {
+                        const fresh = formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at);
+                        const pillClass =
+                          fresh.tier === "fresh"
+                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                            : fresh.tier === "aging"
+                            ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                            : fresh.tier === "stale"
+                            ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30"
+                            : "bg-muted text-muted-foreground border-border";
+                        return (
+                          <div className="space-y-1 min-w-[125px]">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${pillClass}`}>
+                                {fresh.label}
+                              </span>
+                              {p.price_update_source && (
+                                <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                                  {p.price_update_source}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10px] font-mono text-muted-foreground whitespace-nowrap">
+                              {fresh.exactIST}
+                            </p>
+                          </div>
+                        );
+                      })()}
+                    </td>
+
                     <td className="px-6 py-4 text-center">
                       <div className="flex items-center justify-center gap-1">
                         <button
@@ -465,7 +515,7 @@ function SubCategoryGroup({
   );
 }
 
-// â”€â”€â”€ Category Section â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Category Section Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 function CategorySection({
   categoryKey,
@@ -621,7 +671,7 @@ function CategorySection({
   );
 }
 
-// â”€â”€â”€ Main Export â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ Main Export Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 interface ProductInventoryProps {
   products: Product[];
@@ -819,7 +869,7 @@ export function ProductInventory({
         const matchSearch = matchesSearch(p, search);
         const matchCat = (p.category || "addon") === newCat;
         const matchBrand = isBrandMatch(p, filterBrand);
-        const matchStatus = filterStatus === "all" || (filterStatus === "active" ? p.is_active : !p.is_active);
+        const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
         const matchTech = matchesTech(p, filterTech);
         return matchSearch && matchCat && matchBrand && matchStatus && matchTech;
       });
@@ -836,7 +886,7 @@ export function ProductInventory({
         const matchSearch = matchesSearch(p, search);
         const matchCat = (p.category || "addon") === filterCat;
         const matchBrand = isBrandMatch(p, newBrand);
-        const matchStatus = filterStatus === "all" || (filterStatus === "active" ? p.is_active : !p.is_active);
+        const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
         const matchTech = matchesTech(p, filterTech);
         return matchCat && matchBrand && matchStatus && matchTech;
       });
@@ -853,7 +903,7 @@ export function ProductInventory({
         const hasProductsInCat = products.some(p => {
           const matchCat = (p.category || "addon") === filterCat;
           const matchTech = matchesTech(p, newTech);
-          const matchStatus = filterStatus === "all" || (filterStatus === "active" ? p.is_active : !p.is_active);
+          const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
           return matchCat && matchTech && matchStatus;
         });
         if (!hasProductsInCat) setFilterCat("all");
@@ -862,7 +912,7 @@ export function ProductInventory({
         const hasProductsInBrand = products.some(p => {
           const matchBrand = isBrandMatch(p, filterBrand);
           const matchTech = matchesTech(p, newTech);
-          const matchStatus = filterStatus === "all" || (filterStatus === "active" ? p.is_active : !p.is_active);
+          const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
           return matchBrand && matchTech && matchStatus;
         });
         if (!hasProductsInBrand) setFilterBrand("all");
@@ -904,7 +954,7 @@ export function ProductInventory({
       const matchSearch = matchesSearch(p, search);
       const matchCat    = filterCat === "all"    || (p.category || "addon") === filterCat;
       const matchTech   = matchesTech(p, filterTech);
-      const matchStatus = filterStatus === "all" || (filterStatus === "active" ? p.is_active : !p.is_active);
+      const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
       const matchBrand  = filterBrand === "all"  || isBrandMatch(p, filterBrand);
       return matchSearch && matchCat && matchTech && matchStatus && matchBrand;
     });
@@ -939,7 +989,7 @@ export function ProductInventory({
   return (
     <div className="space-y-8">
 
-      {/* ── Stats bar ── */}
+      {/* â”€â”€ Stats bar â”€â”€ */}
       <div className="flex flex-wrap gap-4 px-1">
         <Chip label="Total Master Catalog"  value={counts.total}     dot="bg-muted-foreground" />
         <Chip label="Vision Sensors"        value={counts.camera}    dot="bg-primary" />
@@ -948,7 +998,7 @@ export function ProductInventory({
         <Chip label="Active Deployment"     value={counts.active}    dot="bg-success" />
       </div>
 
-      {/* ── GST Paid Master Accounting Callout ── */}
+      {/* â”€â”€ GST Paid Master Accounting Callout â”€â”€ */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60 text-xs">
         <div className="flex items-center gap-2">
           <Badge className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] px-2 py-0.5 shadow-2xs">
@@ -963,7 +1013,7 @@ export function ProductInventory({
         </span>
       </div>
 
-      {/* ── Filter bar ── */}
+      {/* â”€â”€ Filter bar â”€â”€ */}
       <Card className="p-4 sm:p-5 sticky top-2 z-20 shadow-md backdrop-blur-md bg-card/95 border-border/80 transition-all">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
@@ -1042,6 +1092,7 @@ export function ProductInventory({
             <option value="all">All Status ({statusCounts.all})</option>
             <option value="active">Active Deployment ({statusCounts.active})</option>
             <option value="inactive">Off-line / Archive ({statusCounts.inactive})</option>
+            <option value="stale_price">Stale Prices (&gt;30d)</option>
           </select>
 
           <select 
@@ -1059,8 +1110,10 @@ export function ProductInventory({
             className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <option value="default">Sort: Default</option>
-            <option value="price-asc">Pricing: Low to High (₹ ↑)</option>
-            <option value="price-desc">Pricing: High to Low (₹ ↓)</option>
+            <option value="price-asc">Pricing: Low to High (â‚¹ â†‘)</option>
+            <option value="price-desc">Pricing: High to Low (â‚¹ â†“)</option>
+            <option value="price_updated-asc">Price Updated: Oldest First</option>
+            <option value="price_updated-desc">Price Updated: Newest First</option>
             <option value="name-asc">Name: A to Z</option>
             <option value="name-desc">Name: Z to A</option>
             <option value="brand-asc">Manufacturer: A to Z</option>
@@ -1139,7 +1192,7 @@ export function ProductInventory({
         )}
       </Card>
 
-      {/* ── Category groups ── */}
+      {/* â”€â”€ Category groups â”€â”€ */}
       {filtered.length > 0 && (
         <div>
           {hasCoreItems && (

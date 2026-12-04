@@ -115,8 +115,68 @@ export function isPastDateIST(val: any): boolean {
 }
 
 /**
- * Checks whether a scheduled time slot on a given date is already in the past in IST.
+ * Formats a product's last price update timestamp into IST date/time, relative days/time ago,
+ * and freshness tier ("fresh" <= 7d, "aging" 8-30d, "stale" > 30d).
  */
+export function formatPriceFreshness(
+  val: any,
+  now: Date = new Date()
+): {
+  label: string;
+  exactIST: string;
+  daysAgo: number;
+  timestampMs: number;
+  tier: "fresh" | "aging" | "stale" | "unknown";
+} {
+  const d = parseDateSafe(val);
+  if (!d) {
+    return {
+      label: "Unknown",
+      exactIST: "Not recorded",
+      daysAgo: 9999,
+      timestampMs: 0,
+      tier: "unknown",
+    };
+  }
+
+  const diffMs = Math.max(0, now.getTime() - d.getTime());
+  const minsAgo = Math.floor(diffMs / 60000);
+  const hoursAgo = Math.floor(diffMs / 3600000);
+  const daysAgo = Math.floor(diffMs / 86400000);
+
+  let label = `${daysAgo}d ago`;
+  if (minsAgo < 1) label = "Just now";
+  else if (minsAgo < 60) label = `${minsAgo}m ago`;
+  else if (hoursAgo < 24) label = `${hoursAgo}h ago`;
+  else if (daysAgo === 0) label = "Today";
+  else if (daysAgo === 1) label = "1d ago";
+
+  let exactIST = "";
+  try {
+    exactIST =
+      d.toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      }) + " IST";
+  } catch {
+    exactIST = d.toISOString();
+  }
+
+  const tier: "fresh" | "aging" | "stale" =
+    daysAgo <= 7 ? "fresh" : daysAgo <= 30 ? "aging" : "stale";
+
+  return {
+    label,
+    exactIST,
+    daysAgo,
+    timestampMs: d.getTime(),
+    tier,
+  };
+}
 export function isPastSlotIST(dateStr: string, slotStr?: string): boolean {
   if (isPastDateIST(dateStr)) return true;
   if (!dateStr || dateStr !== getTodayIST() || !slotStr) return false;

@@ -79,7 +79,9 @@ export async function POST(req: NextRequest) {
       is_active: body.is_active ?? true,
       is_deleted: body.is_deleted ?? false,
       created_at: new Date(),
-      updated_at: new Date()
+      updated_at: new Date(),
+      price_updated_at: new Date(),
+      price_update_source: body.price_update_source || "Manual"
     };
 
     // Default compression to H.264 for safer side if not specified
@@ -162,11 +164,30 @@ export async function PATCH(req: NextRequest) {
     const prodRef = adminDb.collection("products").doc(id);
     const prodDoc = await prodRef.get();
     if (prodDoc.exists) {
+      const prev = prodDoc.data() || {};
+      const priceChanged =
+        (updates.unit_price !== undefined && Number(updates.unit_price) !== Number(prev.unit_price)) ||
+        (updates.base_cost !== undefined && Number(updates.base_cost) !== Number(prev.base_cost));
+      if (priceChanged) {
+        updates.price_updated_at = new Date();
+        updates.price_update_source = updates.price_update_source || "Manual";
+        if (prev.unit_price !== undefined) {
+          updates.previous_unit_price = Number(prev.unit_price);
+        }
+      }
       await prodRef.update(updates);
     } else {
       const addonRef = adminDb.collection("addons").doc(id);
       const addonDoc = await addonRef.get();
       if (addonDoc.exists) {
+        const prev = addonDoc.data() || {};
+        const priceChanged =
+          (updates.unit_price !== undefined && Number(updates.unit_price) !== Number(prev.unit_price)) ||
+          (updates.base_cost !== undefined && Number(updates.base_cost) !== Number(prev.base_cost));
+        if (priceChanged) {
+          updates.price_updated_at = new Date();
+          updates.price_update_source = updates.price_update_source || "Manual";
+        }
         await addonRef.update(updates);
       } else {
         return NextResponse.json({ success: false, error: "Product not found" }, { status: 404 });

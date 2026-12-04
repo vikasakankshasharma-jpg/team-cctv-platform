@@ -88,6 +88,8 @@ export async function POST(request: Request) {
 
        const liveProductData = {
            display_name,
+           price_updated_at: FieldValue.serverTimestamp(),
+           price_update_source: "Staging",
            technical_name,
            category: updatedProduct.category,
            brand: updatedProduct.brand || null,

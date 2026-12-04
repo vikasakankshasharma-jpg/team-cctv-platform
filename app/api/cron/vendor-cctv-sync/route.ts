@@ -183,6 +183,9 @@ export async function GET(req: Request) {
               has_significant_price_drift: drift.has_significant_drift,
               price_drift_alert: drift.alert_message || null,
               is_active: inStock,
+              price_updated_at: serverTimestamp(),
+              price_update_source: "Vendor Sync",
+              previous_unit_price: currentPrice,
               updated_at: serverTimestamp(),
             });
           }

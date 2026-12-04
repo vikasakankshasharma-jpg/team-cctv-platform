@@ -311,6 +311,11 @@ export interface Product {
   // Brand for premium-tier comparison logic
   brand?: string;
 
+  // Price Freshness & Audit Telemetry
+  price_updated_at?: any;
+  price_update_source?: string;
+  previous_unit_price?: number;
+
   // Resolution in megapixels — used by wizard to dynamically show available options.
   // Set this on every camera product: 2, 4, 5, 6, or 8.
   // Leave undefined for recorders, accessories, cables.
