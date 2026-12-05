@@ -14,7 +14,7 @@ import {
   analyzePriceDrift,
 } from "@/lib/vendor/cctv-domain-filter";
 import { buildCatalogIndexMaps, matchCatalogProductByVendorTruth, normalizeVendorPid } from "@/lib/vendor/pid-matcher";
-import { normalizeVendorUrl, resolveVendorSyncPricing } from "@/lib/vendor/vendor-url";
+import { normalizeVendorUrl, resolveVendorSyncPricing, evaluateMissingVendorProduct } from "@/lib/vendor/vendor-url";
 import { evaluateVendorSyncSchedule } from "@/lib/vendor/sync-schedule";
 import type { VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 
@@ -35,6 +35,8 @@ export async function POST(req: Request) {
   const syncOverrides = {
     source_gst_mode: body?.source_gst_mode as "pre_gst" | "gst_paid" | undefined,
     source_price_role: body?.source_price_role as "customer_selling" | "purchase_cost" | undefined,
+    is_full_crawl: typeof body?.is_full_crawl === "boolean" ? body.is_full_crawl : undefined,
+    single_url: typeof body?.single_url === "string" ? body.single_url : undefined,
   };
   return handleVendorSync(req, injectedProducts, syncOverrides);
 }
@@ -42,7 +44,12 @@ export async function POST(req: Request) {
 async function handleVendorSync(
   req: Request,
   injectedProducts?: any[],
-  syncOverrides?: { source_gst_mode?: "pre_gst" | "gst_paid"; source_price_role?: "customer_selling" | "purchase_cost" }
+  syncOverrides?: {
+    source_gst_mode?: "pre_gst" | "gst_paid";
+    source_price_role?: "customer_selling" | "purchase_cost";
+    is_full_crawl?: boolean;
+    single_url?: string;
+  }
 ) {
   const startedAt = new Date().toISOString();
   const startTimeMs = Date.now();
@@ -127,7 +134,13 @@ async function handleVendorSync(
     let newRecommendations = 0;
     let dismissedSkipped = 0;
     let lockedSkipped = 0;
+    let deactivatedZeroStock = 0;
+    let keptActiveInStock = 0;
     let rejectedClutter = 0;
+
+    const seenProductIds = new Set<string>();
+    const deactivatedItems: NonNullable<VendorSyncRunRecord["deactivated_items"]> = [];
+    const inStockDelistedItems: NonNullable<VendorSyncRunRecord["in_stock_delisted_items"]> = [];
 
     const effectiveSourceGstMode = syncOverrides?.source_gst_mode || settings.source_gst_mode || "pre_gst";
     const effectiveSourcePriceRole = syncOverrides?.source_price_role || settings.source_price_role || "customer_selling";
@@ -167,6 +180,8 @@ async function handleVendorSync(
       );
 
       if (existing) {
+        seenProductIds.add(existing.id);
+
         // Per-Product Auto-Sync Lock: skip price/stock overwrites when admin excluded this SKU
         if (existing.include_in_auto_sync === false) {
           lockedSkipped++;
@@ -209,6 +224,15 @@ async function handleVendorSync(
             productsToUpdate.push({
               id: existing.id,
               vendor_product_url: vendorProductUrl,
+              vendor_missing_streak: 0,
+              vendor_status: "active",
+              updated_at: serverTimestamp(),
+            });
+          } else if (Number(existing.vendor_missing_streak || 0) > 0 || (existing.vendor_status && existing.vendor_status !== "active")) {
+            productsToUpdate.push({
+              id: existing.id,
+              vendor_missing_streak: 0,
+              vendor_status: "active",
               updated_at: serverTimestamp(),
             });
           }
@@ -300,6 +324,82 @@ async function handleVendorSync(
       }
     }
 
+    // Missing-from-Vendor Check (Full Crawl Only + Stock-in-Hand Protection)
+    const isFullVendorCrawl =
+      syncOverrides?.is_full_crawl === true ||
+      (!syncOverrides?.single_url && vendorProducts.length >= 25);
+
+    if (isFullVendorCrawl && (settings.auto_deactivate_missing_zero_stock ?? true)) {
+      const invSnapshot = await adminDb.collection("inventory").get();
+      const invByKey = new Map<string, any>();
+      invSnapshot.docs.forEach((doc) => {
+        const d = doc.data() || {};
+        invByKey.set(doc.id, d);
+        if (d.productId) invByKey.set(String(d.productId), d);
+        if (d.internal_sku) invByKey.set(String(d.internal_sku), d);
+      });
+
+      for (const prod of activeCatalogItems) {
+        if (seenProductIds.has(prod.id)) continue;
+        const prodPid = normalizeVendorPid(prod.vendor_product_id || prod.vendor_pid);
+        const inv =
+          invByKey.get(prod.id) ||
+          (prod.internal_sku ? invByKey.get(String(prod.internal_sku)) : undefined) ||
+          {};
+
+        const decision = evaluateMissingVendorProduct({
+          hasVendorPid: Boolean(prodPid),
+          isActive: prod.is_active === true,
+          isDeleted: prod.is_deleted === true,
+          includeInAutoSync: prod.include_in_auto_sync,
+          stockQuantity: prod.stock_quantity,
+          warehouseAvailableQty: inv.availableQty,
+          warehouseReservedQty: inv.reservedQty,
+          currentMissingStreak: prod.vendor_missing_streak,
+        });
+
+        if (decision.action === "keep_in_stock") {
+          keptActiveInStock++;
+          inStockDelistedItems.push({
+            id: prod.id,
+            pid: prodPid,
+            title: prod.display_name || prod.technical_name || prod.id,
+            stock: decision.stockInHand,
+          });
+          if (prod.vendor_status !== "delisted_in_stock") {
+            productsToUpdate.push({
+              id: prod.id,
+              vendor_status: "delisted_in_stock",
+              vendor_missing_streak: 0,
+              updated_at: serverTimestamp(),
+            });
+          }
+        } else if (decision.action === "increment_streak") {
+          productsToUpdate.push({
+            id: prod.id,
+            vendor_missing_streak: decision.nextStreak,
+            updated_at: serverTimestamp(),
+          });
+        } else if (decision.action === "deactivate_zero_stock") {
+          deactivatedZeroStock++;
+          deactivatedItems.push({
+            id: prod.id,
+            pid: prodPid,
+            title: prod.display_name || prod.technical_name || prod.id,
+            stock: 0,
+          });
+          productsToUpdate.push({
+            id: prod.id,
+            is_active: false,
+            vendor_status: "delisted_deactivated",
+            vendor_missing_streak: decision.nextStreak,
+            price_update_source: "Vendor Missing (0 Stock)",
+            updated_at: serverTimestamp(),
+          });
+        }
+      }
+    }
+
     // Apply Verified Updates
     if (productsToUpdate.length > 0) {
       const batch = adminDb.batch();
@@ -345,11 +445,15 @@ async function handleVendorSync(
         new_recommendations: newRecommendations,
         dismissed_skipped: dismissedSkipped,
         locked_skipped: lockedSkipped,
+        deactivated_zero_stock: deactivatedZeroStock,
+        kept_active_in_stock: keptActiveInStock,
         rejected_clutter: rejectedClutter,
       },
       updated_items: updatedItems.slice(0, 50),
       unchanged_items: unchangedItems.slice(0, 50),
       recommended_items: recommendedItems.slice(0, 50),
+      deactivated_items: deactivatedItems.slice(0, 50),
+      in_stock_delisted_items: inStockDelistedItems.slice(0, 50),
     };
 
     await adminDb.collection("vendor_sync_runs").add(runRecord);

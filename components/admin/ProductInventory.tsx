@@ -474,6 +474,22 @@ function SubCategoryGroup({
                                   🔒 Manual
                                 </span>
                               )}
+                              {p.vendor_status === "delisted_in_stock" && p.is_active && (
+                                <span
+                                  className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/30"
+                                  title="Not currently listed on vendor site, kept Active because stock in hand > 0"
+                                >
+                                  📦 Stock-Only
+                                </span>
+                              )}
+                              {p.vendor_status === "delisted_deactivated" && !p.is_active && (
+                                <span
+                                  className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/30"
+                                  title="Auto-deactivated after missing from vendor with 0 stock in hand"
+                                >
+                                  Vendor Delisted
+                                </span>
+                              )}
                             </div>
                             <p className="text-[10px] font-mono text-muted-foreground leading-tight">
                               {fresh.exactIST}

@@ -844,6 +844,7 @@
 - **Direct Vendor URL & Cache-Busted Live Price Links (`lib/vendor/vendor-url.ts`):** Added `vendor_product_url` across `Product` / `StagedProduct` types, Product Master (`PRICING GST PAID` column & Pricing modal tab directly beside Cost/Customer Price), Vendor Import staging (`Base Cost` row), `scripts/cctv-live-browser-sync.ts`, `/api/cron/vendor-cctv-sync` backfill/staging, staged-product approval, and Product Master CSV export (`Check Live Price ↗` / `Live PID Check ↗` with per-click `_cb=<timestamp>`).
 - **Product Master Price Freshness & Brand Selector:** Added IST `Price Updated` freshness column (`price_updated_at` + `price_update_source`) and registered brand dropdown + inline brand creation (`BrandSelector`).
 - **Auto-Sync Source Price Interpretation & Per-SKU Lock:** Added `price_source_mode` (`retail_public` / `dealer_b2b`), `source_gst_mode` (`pre_gst` / `gst_paid`), and `source_price_role` (`customer_selling` / `purchase_cost`) with live math preview in **Auto Sync & Schedule**, plus an interactive `Auto-Synchronized` / `🔒 Excluded from Auto-Sync` toggle (`include_in_auto_sync`) in **Edit Product → Pricing** and `🔒 Manual` badge in Product Master.
+- **Vendor-Missing Auto-Deactivation (Stock-in-Hand Protected):** Full catalog syncs evaluate active vendor-linked, unlocked SKUs missing from the vendor feed: SKUs with `stock_in_hand > 0` remain Active (`📦 Stock-Only`), while 0-stock SKUs missing across 2 consecutive full syncs are auto-deactivated (`Vendor Delisted`).
 
 ---
 

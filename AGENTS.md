@@ -264,6 +264,10 @@
    - **Auto-Sync Source Price Interpretation & Per-SKU Lock (`settings/vendor_sync`, `include_in_auto_sync`):**
      - `Auto Sync & Schedule` configures `price_source_mode` (`retail_public` vs `dealer_b2b`), `source_gst_mode` (`pre_gst` vs `gst_paid`), and `source_price_role` (`customer_selling` vs `purchase_cost`), normalized via `resolveVendorSyncPricing()` (`lib/vendor/vendor-url.ts`).
      - Each product's **Customer Selling Price** header toggles `include_in_auto_sync` (`Auto-Synchronized` vs `🔒 Excluded from Auto-Sync`); excluded SKUs show a `🔒 Manual` badge and are skipped by `/api/cron/vendor-cctv-sync`.
+   - **Vendor-Missing Auto-Deactivation with Stock-in-Hand Protection (`evaluateMissingVendorProduct`):**
+     - On full catalog crawls (when `auto_deactivate_missing_zero_stock` is enabled), active vendor-linked (`vendor_product_id` present) and unlocked SKUs missing from the vendor feed are checked against `stock_quantity` and warehouse `inventory.availableQty`:
+       - `stockInHand > 0`: kept **Active** and tagged `📦 Stock-Only` (`vendor_status: "delisted_in_stock"`).
+       - `stockInHand <= 0`: increments `vendor_missing_streak` and auto-deactivates (`is_active: false`) after **2 consecutive missing full syncs** (`vendor_status: "delisted_deactivated"`).
 
 
 ## 15. Zero-Cost Universal Indian Postal Hierarchy & Zero "Unknown" Location Invariant (`lib/geo/pincode-resolver.ts`)

@@ -72,6 +72,7 @@ export default function VendorImportClient() {
       (syncSettings.schedule_day_of_week ?? 0) !== (savedSyncSettings.schedule_day_of_week ?? 0) ||
       (syncSettings.drift_threshold_percent ?? 5) !== (savedSyncSettings.drift_threshold_percent ?? 5) ||
       (syncSettings.auto_apply_safe_updates ?? true) !== (savedSyncSettings.auto_apply_safe_updates ?? true) ||
+      (syncSettings.auto_deactivate_missing_zero_stock ?? true) !== (savedSyncSettings.auto_deactivate_missing_zero_stock ?? true) ||
       (syncSettings.price_source_mode || "retail_public") !== (savedSyncSettings.price_source_mode || "retail_public") ||
       (syncSettings.source_gst_mode || "pre_gst") !== (savedSyncSettings.source_gst_mode || "pre_gst") ||
       (syncSettings.source_price_role || "customer_selling") !== (savedSyncSettings.source_price_role || "customer_selling")
@@ -1966,8 +1967,17 @@ export default function VendorImportClient() {
                     />
                     <span className="text-xs font-medium">Auto-apply safe price updates (≤ {syncSettings?.drift_threshold_percent ?? 5}%)</span>
                   </label>
+                  <label className="flex items-center gap-2 cursor-pointer mt-1.5">
+                    <input
+                      type="checkbox"
+                      checked={syncSettings?.auto_deactivate_missing_zero_stock ?? true}
+                      onChange={e => setSyncSettings(s => s ? { ...s, auto_deactivate_missing_zero_stock: e.target.checked } : s)}
+                      className="rounded border-border text-indigo-600 focus:ring-indigo-500 h-4 w-4"
+                    />
+                    <span className="text-xs font-medium">Auto-deactivate vendor-missing SKUs (only when stock = 0)</span>
+                  </label>
                   <p className="text-xs text-muted-foreground">
-                    Price changes larger than ±{syncSettings?.drift_threshold_percent ?? 5}% will be placed in Staging for 1-click admin review.
+                    SKUs with stock in hand (&gt; 0) stay active; 0-stock SKUs missing across 2 full syncs are auto-deactivated.
                   </p>
                 </div>
               </div>
@@ -2194,7 +2204,7 @@ export default function VendorImportClient() {
                           Run Details — {new Date(selectedRun.started_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                         </h4>
                         <p className="text-xs text-muted-foreground font-mono mt-0.5">
-                          Completed in {selectedRun.completed_at ? `${Math.round((new Date(selectedRun.completed_at).getTime() - new Date(selectedRun.started_at).getTime()) / 1000)}s` : "—"} · Evaluated {selectedRun.summary?.total_evaluated ?? 0} · Updated {selectedRun.updated_items?.length ?? 0} · Exact {selectedRun.summary?.exact_matches ?? 0} · Locked Skipped {selectedRun.summary?.locked_skipped ?? 0}
+                          Completed in {selectedRun.completed_at ? `${Math.round((new Date(selectedRun.completed_at).getTime() - new Date(selectedRun.started_at).getTime()) / 1000)}s` : "—"} · Evaluated {selectedRun.summary?.total_evaluated ?? 0} · Updated {selectedRun.updated_items?.length ?? 0} · Exact {selectedRun.summary?.exact_matches ?? 0} · Locked {selectedRun.summary?.locked_skipped ?? 0} · Deactivated (0 Stock) {selectedRun.summary?.deactivated_zero_stock ?? 0} · Kept (In Stock) {selectedRun.summary?.kept_active_in_stock ?? 0}
                         </p>
                       </div>
                       <button

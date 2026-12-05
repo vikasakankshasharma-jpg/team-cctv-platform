@@ -124,3 +124,57 @@ export function resolveVendorSyncPricing(params: {
     base_cost,
   };
 }
+
+export type MissingVendorProductAction =
+  | "skip_inactive"
+  | "skip_unlinked"
+  | "skip_locked"
+  | "keep_in_stock"
+  | "increment_streak"
+  | "deactivate_zero_stock";
+
+/**
+ * Evaluates whether an active product missing from a full vendor crawl should be
+ * kept active (because we have stock in hand) or deactivated (after 2 consecutive
+ * missing full crawls with 0 stock in hand).
+ */
+export function evaluateMissingVendorProduct(params: {
+  hasVendorPid: boolean;
+  isActive: boolean;
+  isDeleted?: boolean;
+  includeInAutoSync?: boolean;
+  stockQuantity?: number;
+  warehouseAvailableQty?: number;
+  warehouseReservedQty?: number;
+  currentMissingStreak?: number;
+}): {
+  action: MissingVendorProductAction;
+  stockInHand: number;
+  nextStreak: number;
+} {
+  if (!params.isActive || params.isDeleted) {
+    return { action: "skip_inactive", stockInHand: 0, nextStreak: Number(params.currentMissingStreak || 0) };
+  }
+  if (!params.hasVendorPid) {
+    return { action: "skip_unlinked", stockInHand: 0, nextStreak: Number(params.currentMissingStreak || 0) };
+  }
+  if (params.includeInAutoSync === false) {
+    return { action: "skip_locked", stockInHand: 0, nextStreak: Number(params.currentMissingStreak || 0) };
+  }
+
+  const warehouseNet = Math.max(
+    0,
+    Number(params.warehouseAvailableQty || 0) - Number(params.warehouseReservedQty || 0)
+  );
+  const stockInHand = Math.max(Number(params.stockQuantity || 0), warehouseNet);
+  if (stockInHand > 0) {
+    return { action: "keep_in_stock", stockInHand, nextStreak: 0 };
+  }
+
+  const nextStreak = Number(params.currentMissingStreak || 0) + 1;
+  return {
+    action: nextStreak >= 2 ? "deactivate_zero_stock" : "increment_streak",
+    stockInHand: 0,
+    nextStreak,
+  };
+}
