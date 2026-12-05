@@ -4,16 +4,51 @@ import { adminDb } from "@/lib/firebase-admin";
 import { StagedProduct } from "@/types";
 import { FieldValue } from "firebase-admin/firestore";
 import { normalizeVendorUrl } from "@/lib/vendor/vendor-url";
+import { normalizeVendorPid } from "@/lib/vendor/pid-matcher";
+
+function toMillis(ts: any): number {
+  if (!ts) return 0;
+  if (typeof ts?.toMillis === "function") return ts.toMillis();
+  if (typeof ts?._seconds === "number") return ts._seconds * 1000;
+  if (typeof ts === "string" || typeof ts === "number") {
+    const parsed = new Date(ts).getTime();
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
 
 export async function GET(request: Request) {
   try {
     const db = adminDb;
     const snapshot = await db.collection("staged_products").where("status", "==", "pending").get();
     
-    const products = snapshot.docs.map(doc => ({
+    const rawProducts: Record<string, any>[] = snapshot.docs.map(doc => ({
       id: doc.id,
-      ...doc.data()
+      ...(doc.data() as Record<string, any>)
     }));
+
+    // Deduplicate pending staged items by normalized Vendor PID (keep newest)
+    const byPid = new Map<string, any>();
+    const unkeyed: any[] = [];
+    for (const item of rawProducts) {
+      const pid = normalizeVendorPid(item.vendor_product_id);
+      if (!pid) {
+        unkeyed.push(item);
+        continue;
+      }
+      const existing = byPid.get(pid);
+      if (!existing) {
+        byPid.set(pid, item);
+      } else {
+        const itemTime = toMillis(item.updated_at) || toMillis(item.created_at);
+        const existingTime = toMillis(existing.updated_at) || toMillis(existing.created_at);
+        if (itemTime >= existingTime) {
+          byPid.set(pid, item);
+        }
+      }
+    }
+
+    const products = [...byPid.values(), ...unkeyed];
 
     return NextResponse.json({ success: true, products });
   } catch (error: any) {

@@ -109,6 +109,21 @@ async function handleVendorSync(
     });
     const catalogMaps = buildCatalogIndexMaps(activeCatalogItems);
 
+    // Load Pending Staged Products for PID-based deduplication & in-place price refresh
+    const stagedPendingSnapshot = await adminDb
+      .collection("staged_products")
+      .where("status", "==", "pending")
+      .get();
+    const pendingStagedByPid = new Map<string, string>();
+    stagedPendingSnapshot.forEach((doc) => {
+      const p = normalizeVendorPid(doc.data()?.vendor_product_id);
+      if (p && !pendingStagedByPid.has(p)) {
+        pendingStagedByPid.set(p, doc.id);
+      }
+    });
+    const seenStagePids = new Set<string>();
+    const stagedToRefresh: { id: string; data: Record<string, any> }[] = [];
+
     // 4. Load Dismissed/Blacklisted PIDs
     const dismissedPids = new Set((settings.dismissed_vendor_pids || []).map((p) => p.toUpperCase()));
 
@@ -283,6 +298,38 @@ async function handleVendorSync(
           continue;
         }
 
+        // Deduplicate within the same sync feed by Vendor PID
+        if (pid && seenStagePids.has(pid)) {
+          continue;
+        }
+        if (pid) seenStagePids.add(pid);
+
+        // Stage or refresh existing pending staged item by Vendor PID
+        const stagedVendorUrl = normalizeVendorUrl(vendorProd.productUrl || vendorProd.product_url || vendorProd.url);
+        const stagedPricing = resolveVendorSyncPricing({
+          rawPrice: livePrice,
+          gstRate: 18,
+          marginPercent: 20,
+          sourceGstMode: effectiveSourceGstMode,
+          sourcePriceRole: effectiveSourcePriceRole,
+        });
+
+        const existingStagedDocId = pid ? pendingStagedByPid.get(pid) : undefined;
+        if (existingStagedDocId) {
+          stagedToRefresh.push({
+            id: existingStagedDocId,
+            data: {
+              raw_title: rawTitle,
+              ...(stagedVendorUrl ? { vendor_product_url: stagedVendorUrl } : {}),
+              unit_price: stagedPricing.unit_price,
+              base_cost: stagedPricing.base_cost,
+              in_stock: vendorProd.in_stock !== false,
+              updated_at: serverTimestamp(),
+            },
+          });
+          continue;
+        }
+
         newRecommendations++;
         recommendedItems.push({
           pid,
@@ -292,16 +339,8 @@ async function handleVendorSync(
           in_stock: vendorProd.in_stock !== false,
         });
 
-        // Stage for Admin Recommendation Approval
-        const stagedVendorUrl = normalizeVendorUrl(vendorProd.productUrl || vendorProd.product_url || vendorProd.url);
-        const stagedPricing = resolveVendorSyncPricing({
-          rawPrice: livePrice,
-          gstRate: 18,
-          marginPercent: 20,
-          sourceGstMode: effectiveSourceGstMode,
-          sourcePriceRole: effectiveSourcePriceRole,
-        });
         productsToStage.push({
+          _docId: pid ? `pid_${pid}` : undefined,
           status: "pending",
           raw_title: rawTitle,
           vendor_product_id: pid,
@@ -410,13 +449,28 @@ async function handleVendorSync(
       await batch.commit();
     }
 
-    // Stage New Recommendations (capped at 50 per run to prevent flood)
+    // Refresh Existing Pending Staged Items In-Place (Zero Duplicate Cards)
+    if (stagedToRefresh.length > 0) {
+      for (let i = 0; i < stagedToRefresh.length; i += 400) {
+        const refreshBatch = adminDb.batch();
+        const chunk = stagedToRefresh.slice(i, i + 400);
+        for (const item of chunk) {
+          refreshBatch.update(adminDb.collection("staged_products").doc(item.id), item.data);
+        }
+        await refreshBatch.commit();
+      }
+    }
+
+    // Stage New Recommendations (capped at 50 per run to prevent flood, deterministic PID doc IDs)
     if (productsToStage.length > 0) {
       const stageBatch = adminDb.batch();
       const cap = Math.min(productsToStage.length, 50);
       for (let i = 0; i < cap; i++) {
-        const ref = adminDb.collection("staged_products").doc();
-        stageBatch.set(ref, productsToStage[i]);
+        const { _docId, ...payload } = productsToStage[i];
+        const ref = _docId
+          ? adminDb.collection("staged_products").doc(_docId)
+          : adminDb.collection("staged_products").doc();
+        stageBatch.set(ref, payload, { merge: true });
       }
       await stageBatch.commit();
     }

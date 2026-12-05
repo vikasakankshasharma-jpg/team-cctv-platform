@@ -61,6 +61,8 @@ export async function GET(req: NextRequest) { console.log('GET /api/admin/produc
 }
 
 import { createAuditLog, getRequestMetadata } from "@/lib/audit-logs";
+import { normalizeVendorPid } from "@/lib/vendor/pid-matcher";
+import { normalizeVendorUrl } from "@/lib/vendor/vendor-url";
 
 /**
  * POST: Create a new product.
@@ -74,8 +76,28 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { ip, ua } = getRequestMetadata(req);
+    const normalizedPid = normalizeVendorPid(body.vendor_product_id || body.vendor_pid);
+    const normalizedVendorUrl = normalizeVendorUrl(body.vendor_product_url);
+
+    // Enforce Vendor PID uniqueness across active catalog products
+    if (normalizedPid) {
+      const existingByPid = await adminDb
+        .collection("products")
+        .where("vendor_product_id", "==", normalizedPid)
+        .get();
+      const hasActiveDuplicate = existingByPid.docs.some((d) => d.data()?.is_deleted !== true);
+      if (hasActiveDuplicate) {
+        return NextResponse.json(
+          { success: false, error: `Duplicate blocked: A product with Vendor PID ${normalizedPid} already exists in the catalog.` },
+          { status: 409 }
+        );
+      }
+    }
+
     const product: Product = {
       ...body,
+      ...(normalizedPid ? { vendor_product_id: normalizedPid } : {}),
+      ...(normalizedVendorUrl ? { vendor_product_url: normalizedVendorUrl } : {}),
       is_active: body.is_active ?? true,
       is_deleted: body.is_deleted ?? false,
       created_at: new Date(),

@@ -4,6 +4,8 @@ import crypto from "crypto";
 import { ApiResponse } from "@/lib/api-response";
 import { guessCategory, guessBrand, guessTechnologies, guessResolution, guessChannels, guessRackUHeight, guessCableLength, guessVoltage, guessAmperage, guessWattage } from "@/lib/vendor/ai-parser";
 import { classifyCCTVProduct, calculateReverseGST, analyzePriceDrift } from "@/lib/vendor/cctv-domain-filter";
+import { buildCatalogIndexMaps, matchCatalogProductByVendorTruth, normalizeVendorPid } from "@/lib/vendor/pid-matcher";
+import { normalizeVendorUrl } from "@/lib/vendor/vendor-url";
 
 
 export async function POST(request: NextRequest) {
@@ -20,39 +22,34 @@ export async function POST(request: NextRequest) {
 
     console.log(`[Smart Sync] Syncing ${products.length} pre-parsed items to DB...`);
 
-    // Fetch Live Catalog
+    // Fetch Live Catalog (Strict Vendor-PID-Only Truth)
     const liveProductsSnapshot = await adminDb.collection('products').get();
-    const liveCatalog = new Map();
-    const liveCatalogBySku = new Map();
-    const liveCatalogByTitle = new Map();
+    const activeLiveProducts: any[] = [];
     liveProductsSnapshot.forEach(doc => {
         const data = doc.data();
-        if (data.vendor_product_id) liveCatalog.set(data.vendor_product_id, { id: doc.id, ...data });
-        if (data.internal_sku) {
-            liveCatalog.set(data.internal_sku, { id: doc.id, ...data });
-            liveCatalogBySku.set(data.internal_sku, { id: doc.id, ...data });
-        }
-        if (data.display_name) {
-            liveCatalogByTitle.set(data.display_name.trim().toLowerCase(), { id: doc.id, ...data });
-        }
+        if (data?.is_deleted === true) return;
+        activeLiveProducts.push({ id: doc.id, ...data });
     });
+    const catalogMaps = buildCatalogIndexMaps(activeLiveProducts);
 
-    // Fetch Staged Catalog for Deduplication
+    // Fetch Staged Catalog for Deduplication (Normalized PID)
     const stagedProductsSnapshot = await adminDb.collection('staged_products').get();
-    const stagedCatalog = new Set();
-    const stagedCatalogBySku = new Set();
-    const stagedCatalogByTitle = new Set();
+    const stagedCatalog = new Set<string>();
+    const stagedCatalogBySku = new Set<string>();
+    const stagedCatalogByTitle = new Set<string>();
     stagedProductsSnapshot.forEach(doc => {
         const data = doc.data();
-        if (data.vendor_product_id) stagedCatalog.add(data.vendor_product_id);
-        if (data.internal_sku) {
-            stagedCatalog.add(data.internal_sku);
-            stagedCatalogBySku.add(data.internal_sku);
+        const normalizedStagedPid = normalizeVendorPid(data.vendor_product_id);
+        if (normalizedStagedPid) stagedCatalog.add(normalizedStagedPid);
+        const normalizedStagedSku = normalizeVendorPid(data.internal_sku);
+        if (normalizedStagedSku) {
+            stagedCatalogBySku.add(normalizedStagedSku);
         }
         if (data.raw_title) {
             stagedCatalogByTitle.add(data.raw_title.trim().toLowerCase());
         }
     });
+    const seenStagePids = new Set<string>();
 
     // Fetch Specification Knowledge Base
     const specKnowledgeSnapshot = await adminDb.collection('specification_knowledge').get();
@@ -89,30 +86,33 @@ export async function POST(request: NextRequest) {
 
         const titleHash = crypto.createHash('md5').update(prod.title).digest('hex').substring(0, 8).toUpperCase();
         const internalSku = (vendorPrefix || "VND") + "-" + titleHash;
-        const vendorProductId = prod.vendorProductId || "";
+        const vendorProductId = normalizeVendorPid(prod.vendorProductId || prod.pid || prod.vendor_product_id);
         
         let existingProduct;
         let isAlreadyStaged = false;
         
         if (matchBy === "vendor_id") {
-            existingProduct = vendorProductId ? liveCatalog.get(vendorProductId) : undefined;
-            isAlreadyStaged = vendorProductId ? stagedCatalog.has(vendorProductId) : false;
+            existingProduct = vendorProductId ? catalogMaps.byVendorPid.get(vendorProductId) : undefined;
+            isAlreadyStaged = vendorProductId ? (stagedCatalog.has(vendorProductId) || seenStagePids.has(vendorProductId)) : false;
         } else if (matchBy === "internal_sku") {
-            existingProduct = liveCatalogBySku.get(internalSku);
-            isAlreadyStaged = stagedCatalogBySku.has(internalSku);
+            existingProduct = catalogMaps.byInternalSku?.get(normalizeVendorPid(internalSku));
+            isAlreadyStaged = stagedCatalogBySku.has(normalizeVendorPid(internalSku));
         } else if (matchBy === "title") {
             const titleKey = prod.title.trim().toLowerCase();
-            existingProduct = liveCatalogByTitle.get(titleKey);
+            existingProduct = catalogMaps.byTitle?.get(titleKey);
             isAlreadyStaged = stagedCatalogByTitle.has(titleKey);
         } else {
             // "auto" mode: Vendor-PID-Only Truth Rule
             // When vendorProductId is present, NEVER fall back to internal_sku or title.
+            const truthMatch = matchCatalogProductByVendorTruth(
+                { vendorPid: vendorProductId, rawTitle: prod.title, internalSku },
+                catalogMaps
+            );
+            existingProduct = truthMatch.matched;
             if (vendorProductId) {
-                existingProduct = liveCatalog.get(vendorProductId);
-                isAlreadyStaged = stagedCatalog.has(vendorProductId);
+                isAlreadyStaged = stagedCatalog.has(vendorProductId) || seenStagePids.has(vendorProductId);
             } else {
-                existingProduct = liveCatalogBySku.get(internalSku);
-                isAlreadyStaged = stagedCatalogBySku.has(internalSku);
+                isAlreadyStaged = stagedCatalogBySku.has(normalizeVendorPid(internalSku));
             }
         }
 
@@ -206,7 +206,7 @@ export async function POST(request: NextRequest) {
             const titleWords = prod.title.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').slice(0, 3).join(' ');
             let learnedCategory = null;
             if (titleWords.length > 5) {
-                for (const liveProd of Array.from(liveCatalog.values())) {
+                for (const liveProd of activeLiveProducts) {
                     if (liveProd.category && liveProd.display_name) {
                         const liveTitleWords = liveProd.display_name.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').slice(0, 3).join(' ');
                         if (titleWords === liveTitleWords) {
@@ -217,6 +217,7 @@ export async function POST(request: NextRequest) {
                 }
             }
 
+            if (vendorProductId) seenStagePids.add(vendorProductId);
             productsToStage.push({
                 prod,
                 internalSku,
@@ -240,11 +241,14 @@ export async function POST(request: NextRequest) {
 
         const gstBreakup = calculateReverseGST(finalUnitPrice);
         const classification = classifyCCTVProduct(item.prod.title, item.prod.sourceUrl || "", overrideCategory || item.learnedCategory);
+        const normalizedStagedUrl = normalizeVendorUrl(item.prod.productUrl || item.prod.product_url || item.prod.url);
 
         return {
+            _docId: item.vendorProductId ? `pid_${item.vendorProductId}` : undefined,
             status: "pending",
             raw_title: item.prod.title,
             vendor_product_id: item.vendorProductId,
+            ...(normalizedStagedUrl ? { vendor_product_url: normalizedStagedUrl } : {}),
             internal_sku: item.internalSku,
             vendor_id: vendorId || null,
             in_stock: item.prod.inStock !== false,
@@ -310,8 +314,11 @@ export async function POST(request: NextRequest) {
         productsToStage.forEach(() => {}); // Removed, processing stagedResults instead
 
         stagedResults.forEach((product) => {
-            const ref = adminDb!.collection('staged_products').doc();
-            writeBatch.set(ref, product);
+            const { _docId, ...payload } = product as any;
+            const ref = _docId
+                ? adminDb!.collection('staged_products').doc(_docId)
+                : adminDb!.collection('staged_products').doc();
+            writeBatch.set(ref, payload, { merge: true });
             writeCount++;
             if (writeCount === 500) {
                 writeBatches.push(writeBatch.commit());
