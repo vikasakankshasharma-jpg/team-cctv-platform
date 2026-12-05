@@ -170,6 +170,38 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Product ID is required" }, { status: 400 });
     }
 
+    // Enforce Vendor PID uniqueness on update (and allow clearing PID cleanly)
+    if (updates.vendor_product_id !== undefined || updates.vendor_pid !== undefined) {
+      const normalizedPid = normalizeVendorPid(updates.vendor_product_id || updates.vendor_pid);
+      if (normalizedPid) {
+        const existingByPid = await adminDb
+          .collection("products")
+          .where("vendor_product_id", "==", normalizedPid)
+          .get();
+        const hasDuplicate = existingByPid.docs.some((d) => d.id !== id && d.data()?.is_deleted !== true);
+        if (hasDuplicate) {
+          return NextResponse.json(
+            { success: false, error: `Duplicate blocked: Another active product already uses Vendor PID ${normalizedPid}.` },
+            { status: 409 }
+          );
+        }
+        updates.vendor_product_id = normalizedPid;
+      } else {
+        const { FieldValue } = await import("firebase-admin/firestore");
+        updates.vendor_product_id = FieldValue.delete();
+        updates.vendor_pid = FieldValue.delete();
+      }
+    }
+    if (updates.vendor_product_url !== undefined) {
+      const normalizedUrl = normalizeVendorUrl(updates.vendor_product_url);
+      if (normalizedUrl) {
+        updates.vendor_product_url = normalizedUrl;
+      } else {
+        const { FieldValue } = await import("firebase-admin/firestore");
+        updates.vendor_product_url = FieldValue.delete();
+      }
+    }
+
     // Re-calculate unit_price if cost/margin is updated
     if (updates.base_cost !== undefined || updates.margin_percentage !== undefined) {
       // We might only be receiving partial updates, so we should fetch the current state to be safe,

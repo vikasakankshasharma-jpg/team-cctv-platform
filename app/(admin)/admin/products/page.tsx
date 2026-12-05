@@ -376,12 +376,16 @@ export default function AdminProductsPage() {
       const normalizedPid = normalizeVendorPid(payload.vendor_product_id || payload.vendor_pid);
       if (normalizedPid) {
         payload.vendor_product_id = normalizedPid;
+      } else if (!isNew) {
+        payload.vendor_product_id = "";
       } else {
         delete payload.vendor_product_id;
       }
       const normalizedVendorUrl = normalizeVendorUrl(payload.vendor_product_url);
       if (normalizedVendorUrl) {
         payload.vendor_product_url = normalizedVendorUrl;
+      } else if (!isNew) {
+        payload.vendor_product_url = "";
       } else {
         delete payload.vendor_product_url;
       }
