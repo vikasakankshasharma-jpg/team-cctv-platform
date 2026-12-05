@@ -276,6 +276,8 @@ export interface Product {
   gst_rate?: number;             // Specific GST rate slab (e.g. 18, 12, 28, 5)
   is_active: boolean;
   vendor_id?: string;
+  vendor_product_id?: string;
+  vendor_product_url?: string;
   internal_sku?: string;
   sku?: string;
   markup_override?: number;
@@ -1289,6 +1291,7 @@ export interface StagedProduct {
   id?: string;
   raw_title: string;
   vendor_product_id: string;
+  vendor_product_url?: string;
   category: VendorCategory;
   base_cost: number;
   technologies: string[];

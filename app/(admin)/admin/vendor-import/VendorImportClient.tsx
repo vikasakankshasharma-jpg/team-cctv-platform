@@ -3,10 +3,11 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, CheckSquare, Square, Plus, Settings, ChevronLeft, ChevronRight, Calendar, Clock, ShieldAlert, Sliders, AlertTriangle, Check, RotateCcw } from "lucide-react";
+import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, CheckSquare, Square, Plus, Settings, ChevronLeft, ChevronRight, Calendar, Clock, ShieldAlert, Sliders, AlertTriangle, Check, RotateCcw, ExternalLink } from "lucide-react";
 import type { VendorCategory, StagedProduct, Vendor, VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 import { guessCategory, guessBrand, guessTechnologies, guessResolution, guessChannels, guessRackUHeight, guessCableLength, guessVoltage, guessAmperage, guessWattage } from "@/lib/vendor/ai-parser";
 import { classifyCCTVProduct } from "@/lib/vendor/cctv-domain-filter";
+import { buildVendorLiveCheckUrl, isDirectVendorProductUrl } from "@/lib/vendor/vendor-url";
 import { getRegisteredCanonicalBrands } from "@/lib/brand-utils";
 import { BrandSelector } from "@/components/admin/BrandSelector";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -1530,6 +1531,27 @@ export default function VendorImportClient() {
                                    }}
                                    className="text-sm bg-transparent border-b border-transparent hover:border-border focus:border-indigo-500 focus:outline-none py-0.5 transition-colors w-full max-w-[200px]"
                                 />
+                                {(() => {
+                                  const liveUrl = buildVendorLiveCheckUrl(product);
+                                  if (!liveUrl) return null;
+                                  const isDirect = isDirectVendorProductUrl(product);
+                                  return (
+                                    <a
+                                      href={liveUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      onClick={(e) => {
+                                        const fresh = buildVendorLiveCheckUrl(product, Date.now());
+                                        if (fresh) e.currentTarget.href = fresh;
+                                      }}
+                                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                                      title={isDirect ? "Open direct MegaCompuWorld product page (cache-busted)" : "Search MegaCompuWorld by Vendor PID (cache-busted)"}
+                                    >
+                                      <span>{isDirect ? "Check Live Price" : "Live PID Check"}</span>
+                                      <ExternalLink className="w-3 h-3" />
+                                    </a>
+                                  );
+                                })()}
                               </div>
                               
                               {product.ai_confidence_score !== undefined && (

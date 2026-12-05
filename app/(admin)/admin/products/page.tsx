@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Product } from "@/types";
-import { Loader2, Plus, Save, X, Package, IndianRupee, BadgeDollarSign, Camera, Info, Settings, Tag, Target, HardDrive, Trash2, Sparkles, ChevronDown } from "lucide-react";
+import { Loader2, Plus, Save, X, Package, IndianRupee, BadgeDollarSign, Camera, Info, Settings, Tag, Target, HardDrive, Trash2, Sparkles, ChevronDown, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { ProductInventory } from "@/components/admin/ProductInventory";
 import { ProductsSkeleton } from "@/components/admin/ProductsSkeleton";
@@ -12,6 +12,8 @@ import { ImageUploader } from "@/components/admin/ImageUploader";
 import { CategoryGroupSelector } from "@/components/admin/CategoryGroupSelector";
 import { BrandSelector } from "@/components/admin/BrandSelector";
 import { getRegisteredCanonicalBrands } from "@/lib/brand-utils";
+import { buildVendorLiveCheckUrl, normalizeVendorUrl } from "@/lib/vendor/vendor-url";
+import { normalizeVendorPid } from "@/lib/vendor/pid-matcher";
 import { CatalogSubNav } from "@/components/admin/navigation/AdminSubNav";
 import Link from "next/link";
 import { auth } from "@/lib/firebase-client";
@@ -371,6 +373,18 @@ export default function AdminProductsPage() {
       
       // Preserve entered unit_price, or auto calc based on cost + margin
       const payload = { ...editingProduct };
+      const normalizedPid = normalizeVendorPid(payload.vendor_product_id || payload.vendor_pid);
+      if (normalizedPid) {
+        payload.vendor_product_id = normalizedPid;
+      } else {
+        delete payload.vendor_product_id;
+      }
+      const normalizedVendorUrl = normalizeVendorUrl(payload.vendor_product_url);
+      if (normalizedVendorUrl) {
+        payload.vendor_product_url = normalizedVendorUrl;
+      } else {
+        delete payload.vendor_product_url;
+      }
       if (payload.unit_price === undefined || payload.unit_price <= 0) {
         if (payload.base_cost !== undefined && payload.margin_percentage !== undefined) {
           payload.unit_price = Math.round(Number(payload.base_cost) + (Number(payload.base_cost) * (Number(payload.margin_percentage) / 100)));
@@ -778,6 +792,62 @@ export default function AdminProductsPage() {
                           placeholder="Current stock level"
                         />
                       </div>
+                    </div>
+
+                    {/* Vendor PID & Direct Live Price Monitoring Link */}
+                    <div className="p-4 bg-indigo-50/40 dark:bg-indigo-950/20 rounded-xl border border-indigo-200/70 dark:border-indigo-900/60 space-y-3">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <label className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
+                          <span>MegaCompuWorld Sync &amp; Live Price Link</span>
+                          <span className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-100/90 dark:bg-indigo-950/80 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800">
+                            PID = Primary Truth
+                          </span>
+                        </label>
+                        {(() => {
+                          const liveUrl = buildVendorLiveCheckUrl(editingProduct);
+                          if (!liveUrl) return null;
+                          return (
+                            <a
+                              href={liveUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => {
+                                const fresh = buildVendorLiveCheckUrl(editingProduct, Date.now());
+                                if (fresh) e.currentTarget.href = fresh;
+                              }}
+                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:underline"
+                            >
+                              <span>Check Live Price</span>
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          );
+                        })()}
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Vendor PID</label>
+                          <input
+                            type="text"
+                            value={editingProduct.vendor_product_id || editingProduct.vendor_pid || ""}
+                            onChange={e => setEditingProduct({ ...editingProduct, vendor_product_id: e.target.value.toUpperCase() })}
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono uppercase ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            placeholder="e.g. P2576"
+                          />
+                        </div>
+                        <div className="md:col-span-2 space-y-1.5">
+                          <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Direct Vendor Product URL (Optional)</label>
+                          <input
+                            type="url"
+                            value={editingProduct.vendor_product_url || ""}
+                            onChange={e => setEditingProduct({ ...editingProduct, vendor_product_url: e.target.value })}
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            placeholder="https://megajaipur.com/... (falls back to PID search if blank)"
+                          />
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Every click on <strong>Check Live Price</strong> appends a fresh cache-buster (<code>_cb</code>) so you always see the live MegaCompuWorld price without stale CDN cache.
+                      </p>
                     </div>
 
                     {/* HSN / SAC Code (Mandatory for Indian GST Invoices) */}

@@ -838,6 +838,14 @@
 
 ---
 
+### Milestone 63: Vendor-PID-Only Truth, Price Freshness & Cache-Busted `vendor_product_url` Monitoring
+- **Date:** December 5, 2026 | **Status:** `VERIFIED & CERTIFIED`
+- **Vendor PID Single Source of Truth (`lib/vendor/pid-matcher.ts`):** When a vendor feed item carries `vendor_product_id`, matching resolves strictly by normalized Vendor PID (no title or `internal_sku` fallback).
+- **Direct Vendor URL & Cache-Busted Live Price Links (`lib/vendor/vendor-url.ts`):** Added `vendor_product_url` across `Product` / `StagedProduct` types, Product Master table & edit modal (`Check Live Price ↗` / `Live PID Check ↗` with per-click `_cb=<timestamp>`), Vendor Import staging cards, `scripts/cctv-live-browser-sync.ts`, `/api/cron/vendor-cctv-sync` backfill/staging, staged-product approval, and Product Master CSV export.
+- **Product Master Price Freshness & Brand Selector:** Added IST `Price Updated` freshness column (`price_updated_at` + `price_update_source`) and registered brand dropdown + inline brand creation (`BrandSelector`).
+
+---
+
 ## 4. Operational Maintenance & Ongoing Runbooks
 
 1. **Disaster Recovery & Backup:** [`docs/devops/disaster-recovery.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/devops/disaster-recovery.md) and [`runbooks/BACKUP_RESTORE.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/runbooks/BACKUP_RESTORE.md).

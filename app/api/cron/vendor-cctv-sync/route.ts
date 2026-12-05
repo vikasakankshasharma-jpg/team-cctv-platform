@@ -14,6 +14,7 @@ import {
   analyzePriceDrift,
 } from "@/lib/vendor/cctv-domain-filter";
 import { buildCatalogIndexMaps, matchCatalogProductByVendorTruth, normalizeVendorPid } from "@/lib/vendor/pid-matcher";
+import { normalizeVendorUrl } from "@/lib/vendor/vendor-url";
 import { evaluateVendorSyncSchedule } from "@/lib/vendor/sync-schedule";
 import type { VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 
@@ -160,6 +161,7 @@ async function handleVendorSync(req: Request, injectedProducts?: any[]) {
         const stockChanged = existing.is_active !== undefined && existing.is_active !== inStock;
 
         const drift = analyzePriceDrift(currentPrice, livePrice, stockChanged);
+        const vendorProductUrl = normalizeVendorUrl(vendorProd.productUrl || vendorProd.product_url || vendorProd.url);
 
         if (drift.status === "NO_CHANGE") {
           exactMatches++;
@@ -169,6 +171,13 @@ async function handleVendorSync(req: Request, injectedProducts?: any[]) {
             title: existing.display_name,
             unit_price: currentPrice,
           });
+          if (vendorProductUrl && !existing.vendor_product_url) {
+            productsToUpdate.push({
+              id: existing.id,
+              vendor_product_url: vendorProductUrl,
+              updated_at: serverTimestamp(),
+            });
+          }
         } else {
           if (drift.status === "SAFE_AUTO_UPDATE") safeUpdates++;
           else if (drift.status === "HIGH_DRIFT_ADMIN_APPROVAL") highDriftAlerts++;
@@ -202,6 +211,7 @@ async function handleVendorSync(req: Request, injectedProducts?: any[]) {
               has_significant_price_drift: drift.has_significant_drift,
               price_drift_alert: drift.alert_message || null,
               is_active: inStock,
+              ...(vendorProductUrl ? { vendor_product_url: vendorProductUrl } : {}),
               price_updated_at: serverTimestamp(),
               price_update_source: isLivePayload ? "Vendor Live" : "Vendor Sync",
               previous_unit_price: currentPrice,
@@ -226,10 +236,12 @@ async function handleVendorSync(req: Request, injectedProducts?: any[]) {
         });
 
         // Stage for Admin Recommendation Approval
+        const stagedVendorUrl = normalizeVendorUrl(vendorProd.productUrl || vendorProd.product_url || vendorProd.url);
         productsToStage.push({
           status: "pending",
           raw_title: rawTitle,
           vendor_product_id: pid,
+          ...(stagedVendorUrl ? { vendor_product_url: stagedVendorUrl } : {}),
           category: cctvClassification.category,
           brand: cctvClassification.metadata.brand || null,
           technology: cctvClassification.metadata.technology || null,

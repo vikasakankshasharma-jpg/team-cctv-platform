@@ -11,6 +11,8 @@ const CSV_COLUMNS: (keyof Product)[] = [
   "display_name",
   "category",
   "internal_sku",
+  "vendor_product_id",
+  "vendor_product_url",
   "hsn_code",
   "gst_rate",
   "technologies",

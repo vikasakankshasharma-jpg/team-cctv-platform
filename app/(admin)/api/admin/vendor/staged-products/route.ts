@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { StagedProduct } from "@/types";
 import { FieldValue } from "firebase-admin/firestore";
+import { normalizeVendorUrl } from "@/lib/vendor/vendor-url";
 
 export async function GET(request: Request) {
   try {
@@ -115,6 +116,7 @@ export async function POST(request: Request) {
            power_amperage_a: updatedProduct.power_amperage_a || null,
            power_wattage_w: updatedProduct.power_wattage_w || null,
            vendor_product_id: updatedProduct.vendor_product_id || null,
+           vendor_product_url: normalizeVendorUrl(updatedProduct.vendor_product_url || stagedDoc.data()?.vendor_product_url) || null,
            vendor_id: updatedProduct.vendor_id || null,
            internal_sku: updatedProduct.internal_sku || null,
            is_active: updatedProduct.in_stock !== false,

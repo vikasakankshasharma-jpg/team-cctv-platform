@@ -54,6 +54,7 @@ export interface ScrapedProductLive {
   gross_price: number;
   in_stock: boolean;
   image_url: string;
+  product_url?: string;
   source_url: string;
   scraped_at_utc: string;
   scraped_at_ist: string;
@@ -163,6 +164,22 @@ export async function scrapeCategoryLive(
         card.querySelector("img");
       const imgUrl = imgEl?.getAttribute("src") || imgEl?.getAttribute("data-src") || "";
 
+      // Direct Product Page URL
+      const linkEl =
+        card.querySelector("a.pcard-img") ||
+        card.querySelector("a.pcard-name") ||
+        card.querySelector(".name a") ||
+        card.querySelector("a[href]");
+      const rawHref = linkEl?.getAttribute("href") || "";
+      let productUrl = "";
+      if (rawHref && !rawHref.startsWith("#") && !rawHref.startsWith("javascript:")) {
+        try {
+          productUrl = new URL(rawHref, window.location.origin).toString();
+        } catch {
+          productUrl = "";
+        }
+      }
+
       return {
         pid,
         itemCode,
@@ -170,6 +187,7 @@ export async function scrapeCategoryLive(
         price,
         inStock,
         imgUrl,
+        productUrl,
       };
     });
   });
@@ -189,6 +207,7 @@ export async function scrapeCategoryLive(
       gross_price: raw.price,
       in_stock: raw.inStock,
       image_url: raw.imgUrl,
+      product_url: raw.productUrl || undefined,
       source_url: target.url,
       scraped_at_utc: nowUTC,
       scraped_at_ist: nowIST,

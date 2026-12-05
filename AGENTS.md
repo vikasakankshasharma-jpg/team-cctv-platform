@@ -257,6 +257,10 @@
    - **Recommendation Blacklist ("Dismiss & Never Show Again"):** Clicking Dismiss on any new recommendation permanently registers the vendor PID in `dismissed_vendor_pids`. The engine permanently blacklists the SKU from future runs, while maintaining an unblock/restore option in the dashboard.
    - **Zero-Cost Architecture:** Pure functional regex evaluation (0 LLM tokens) and minimal Firestore footprint (<0.4% daily quota) guarantee **₹0.00/month** operational cost.
    - **Anti-Staleness & Cloudflare Hybrid Fallback:** Cache-busting headers (`no-cache, no-store`), dynamic query nonces, and React hydration checks guarantee fresh extraction. If Cloudflare blocks serverless cloud IPs, the engine logs a clear notice and activates the 1-click residential desktop sync (`[Run Live Sync Now]`).
+   - **Vendor PID Primary Truth & `vendor_product_url` Live Monitoring (`lib/vendor/pid-matcher.ts`, `lib/vendor/vendor-url.ts`):**
+     - `vendor_product_id` (Vendor PID) is the immutable primary identity key for matching vendor feeds against Firestore `products` (never falling back to title/`internal_sku` when a PID is present).
+     - `vendor_product_url` stores the direct MegaCompuWorld product page URL (extracted automatically by `scripts/cctv-live-browser-sync.ts`, backfilled via `/api/cron/vendor-cctv-sync`, preserved through `staged_products` approval, editable in Product Master, and exported in Product CSV).
+     - 1-click **"Check Live Price ↗"** / **"Live PID Check ↗"** links in Product Master and Vendor Import Staging append a fresh `_cb=<timestamp>` cache-buster on every click (falling back to `https://megajaipur.com/search?q=<PID>` if no direct URL is saved).
 
 
 ## 15. Zero-Cost Universal Indian Postal Hierarchy & Zero "Unknown" Location Invariant (`lib/geo/pincode-resolver.ts`)
