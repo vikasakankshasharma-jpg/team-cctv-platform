@@ -9,29 +9,50 @@ export async function GET(request: Request) {
     let isFromDb = false;
 
     try {
-      const snapshot = await adminDb.collection("inventory").limit(100).get();
-      if (!snapshot.empty) {
-        inventory = snapshot.docs.map(doc => doc.data());
+      const [prodSnapshot, invSnapshot] = await Promise.all([
+        adminDb.collection("products").get(),
+        adminDb.collection("inventory").get(),
+      ]);
+
+      const invByKey = new Map<string, any>();
+      invSnapshot.docs.forEach((doc) => {
+        const data = doc.data() || {};
+        invByKey.set(doc.id, data);
+        if (data.productId) invByKey.set(String(data.productId), data);
+        if (data.internal_sku) invByKey.set(String(data.internal_sku), data);
+      });
+
+      const activeProducts = prodSnapshot.docs.filter((doc) => doc.data()?.is_deleted !== true);
+
+      if (activeProducts.length > 0) {
+        inventory = activeProducts.map((doc) => {
+          const product = doc.data() || {};
+          const inv =
+            invByKey.get(doc.id) ||
+            (product.internal_sku ? invByKey.get(String(product.internal_sku)) : undefined) ||
+            {};
+          const gstRate = product.gst_rate !== undefined ? Number(product.gst_rate) : 18;
+          const preGstCost = Number(product.base_cost ?? inv.costPrice ?? 0);
+          const gstPaidCost = Number.isFinite(preGstCost) && preGstCost > 0
+            ? Math.round(preGstCost * (1 + gstRate / 100))
+            : 0;
+          const availableQty = Number(inv.availableQty ?? product.stock_quantity ?? 0);
+          const reservedQty = Number(inv.reservedQty ?? 0);
+          const minStockLevel = Number(inv.minStockLevel ?? 5);
+
+          return {
+            id: doc.id,
+            displayName: product.display_name || product.technical_name || "Hardware Component",
+            category: product.category || inv.category || "accessories",
+            brand: product.brand || inv.brand || "Standard",
+            availableQty: Number.isFinite(availableQty) ? availableQty : 0,
+            reservedQty: Number.isFinite(reservedQty) ? reservedQty : 0,
+            minStockLevel: Number.isFinite(minStockLevel) ? minStockLevel : 5,
+            costPrice: gstPaidCost,
+          };
+        });
+        inventory.sort((a, b) => a.displayName.localeCompare(b.displayName));
         isFromDb = true;
-      } else {
-        // Try to seed from products collection
-        const prodSnapshot = await adminDb.collection("products").where("is_active", "==", true).limit(50).get();
-        if (!prodSnapshot.empty) {
-          inventory = prodSnapshot.docs.map(doc => {
-            const product = doc.data();
-            return {
-              id: product.id || doc.id,
-              displayName: product.display_name || product.technical_name || "Hardware Component",
-              category: product.category || "camera",
-              brand: product.brand || "Standard",
-              availableQty: Math.floor(Math.random() * 25) + 10,
-              reservedQty: Math.floor(Math.random() * 5),
-              minStockLevel: 5,
-              costPrice: product.base_cost || product.cost_price || 1200
-            };
-          });
-          isFromDb = true;
-        }
       }
     } catch (dbErr) {
       console.warn("⚠️ Firestore inventory lookup throttled or failed, using local seed dump:", dbErr);

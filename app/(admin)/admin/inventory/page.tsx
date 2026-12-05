@@ -33,14 +33,18 @@ export default function InventoryDashboard() {
 
   if (loading) return <div className="p-4 md:p-8">Loading Warehouse...</div>;
 
-  const lowStockItems = inventory.filter(i => i.availableQty <= i.minStockLevel);
-  const outOfStockItems = inventory.filter(i => i.availableQty === 0);
+  const lowStockItems = inventory.filter(i => Number(i.availableQty || 0) <= Number(i.minStockLevel ?? 5));
+  const outOfStockItems = inventory.filter(i => Number(i.availableQty || 0) === 0);
   
-  const totalValue = inventory.reduce((acc, item) => acc + (item.availableQty * item.costPrice), 0);
+  const totalValue = inventory.reduce(
+    (acc, item) => acc + Number(item.availableQty || 0) * Number(item.costPrice || 0),
+    0
+  );
 
   const filtered = inventory.filter(i => 
-    i.displayName.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    i.brand.toLowerCase().includes(searchTerm.toLowerCase())
+    (i.displayName || "").toLowerCase().includes(searchTerm.toLowerCase()) || 
+    (i.brand || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (i.category || "").toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (
@@ -131,27 +135,33 @@ export default function InventoryDashboard() {
                  </tr>
                </thead>
                <tbody>
-                 {filtered.map(item => (
-                   <tr key={item.id} className="border-b hover:bg-gray-50">
-                     <td className="px-4 py-3 font-medium text-gray-900">{item.displayName}</td>
-                     <td className="px-4 py-3">{item.brand}</td>
-                     <td className="px-4 py-3">{item.category}</td>
-                     <td className="px-4 py-3 text-right font-bold">{item.availableQty}</td>
+                 {filtered.map((item, idx) => {
+                   const qty = Number(item.availableQty || 0);
+                   const minLevel = Number(item.minStockLevel ?? 5);
+                   const cost = Number(item.costPrice || 0);
+                   const reserved = Number(item.reservedQty || 0);
+                   return (
+                   <tr key={item.id || idx} className="border-b hover:bg-gray-50">
+                     <td className="px-4 py-3 font-medium text-gray-900">{item.displayName || "—"}</td>
+                     <td className="px-4 py-3">{item.brand || "—"}</td>
+                     <td className="px-4 py-3">{item.category || "—"}</td>
+                     <td className="px-4 py-3 text-right font-bold">{qty}</td>
                       <td className="px-4 py-3 text-right text-muted-foreground font-mono font-medium">
-                        ₹{(item.costPrice || 0).toLocaleString("en-IN")}
+                        ₹{cost.toLocaleString("en-IN")}
                       </td>
-                     <td className="px-4 py-3 text-right text-orange-600">{item.reservedQty}</td>
+                     <td className="px-4 py-3 text-right text-orange-600">{reserved}</td>
                      <td className="px-4 py-3 text-right">
-                        {item.availableQty === 0 ? (
+                        {qty === 0 ? (
                           <Badge variant="destructive">Out of Stock</Badge>
-                        ) : item.availableQty <= item.minStockLevel ? (
+                        ) : qty <= minLevel ? (
                           <Badge variant="outline" className="border-orange-500 text-orange-600 bg-orange-50">Low Stock</Badge>
                         ) : (
                           <Badge variant="outline" className="border-green-500 text-green-600 bg-green-50">Healthy</Badge>
                         )}
                      </td>
                    </tr>
-                 ))}
+                   );
+                 })}
                </tbody>
              </table>
            </div>
