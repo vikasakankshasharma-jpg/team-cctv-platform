@@ -8,17 +8,19 @@ export async function GET() {
   try {
     const session = await requirePartnerSession();
 
-    // Fetch leads where promoter_id matches
+    // Fetch leads where promoter_id matches (bounded for fast portal load)
     const leadsSnap = await adminDb
       .collection(COLLECTIONS.LEADS)
       .where("promoter_id", "==", session.promoterId)
       .orderBy("created_at", "desc")
+      .limit(100)
       .get();
 
     // Also fetch commissions to attach commission amounts to won leads
     const commsSnap = await adminDb
       .collection(COLLECTIONS.COMMISSION_RECORDS)
       .where("promoter_id", "==", session.promoterId)
+      .limit(100)
       .get();
       
     const commissionMap = new Map<string, number>();

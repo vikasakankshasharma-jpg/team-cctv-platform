@@ -69,11 +69,13 @@ export async function GET(
     // 2. Fetch Service Tickets (10.10)
     const ticketsSnapshot = await adminDb.collection("service_tickets")
        .where("customerId", "==", customerId)
+       .limit(100)
        .get();
        
     // 3. Fetch RMA Tickets (10.10)
     const rmasSnapshot = await adminDb.collection("rma_tickets")
        .where("customerId", "==", customerId)
+       .limit(100)
        .get();
        
     // 4. Build Unified History

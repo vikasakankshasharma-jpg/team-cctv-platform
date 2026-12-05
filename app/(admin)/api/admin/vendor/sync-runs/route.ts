@@ -6,16 +6,20 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     if (!adminDb) {
       return NextResponse.json({ success: false, error: "Database not initialized" }, { status: 500 });
     }
 
+    const { searchParams } = new URL(req.url);
+    const rawLimit = parseInt(searchParams.get("limit") || "15", 10);
+    const limitCount = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, rawLimit)) : 15;
+
     const snapshot = await adminDb
       .collection("vendor_sync_runs")
       .orderBy("started_at", "desc")
-      .limit(15)
+      .limit(limitCount)
       .get();
 
     const runs = snapshot.docs.map((d) => ({

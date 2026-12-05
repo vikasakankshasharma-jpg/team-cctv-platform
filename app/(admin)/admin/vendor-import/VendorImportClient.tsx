@@ -73,6 +73,7 @@ export default function VendorImportClient() {
       (syncSettings.drift_threshold_percent ?? 5) !== (savedSyncSettings.drift_threshold_percent ?? 5) ||
       (syncSettings.auto_apply_safe_updates ?? true) !== (savedSyncSettings.auto_apply_safe_updates ?? true) ||
       (syncSettings.auto_deactivate_missing_zero_stock ?? true) !== (savedSyncSettings.auto_deactivate_missing_zero_stock ?? true) ||
+      (syncSettings.history_retention_days || 60) !== (savedSyncSettings.history_retention_days || 60) ||
       (syncSettings.price_source_mode || "retail_public") !== (savedSyncSettings.price_source_mode || "retail_public") ||
       (syncSettings.source_gst_mode || "pre_gst") !== (savedSyncSettings.source_gst_mode || "pre_gst") ||
       (syncSettings.source_price_role || "customer_selling") !== (savedSyncSettings.source_price_role || "customer_selling")
@@ -1979,6 +1980,18 @@ export default function VendorImportClient() {
                   <p className="text-xs text-muted-foreground">
                     SKUs with stock in hand (&gt; 0) stay active; 0-stock SKUs missing across 2 full syncs are auto-deactivated.
                   </p>
+                  <div className="pt-2 border-t flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-muted-foreground">Log Retention (TTL)</label>
+                    <select
+                      value={syncSettings?.history_retention_days || 60}
+                      onChange={e => setSyncSettings(s => s ? { ...s, history_retention_days: Number(e.target.value) } : s)}
+                      className="bg-background border rounded px-2 py-1 text-xs font-semibold"
+                    >
+                      <option value={30}>30 Days</option>
+                      <option value={60}>60 Days (Recommended)</option>
+                      <option value={90}>90 Days</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
@@ -2113,13 +2126,46 @@ export default function VendorImportClient() {
                   <h3 className="text-lg font-bold">Execution History & Audit Trail</h3>
                   <p className="text-sm text-muted-foreground">Review recent automatic and manual sync runs, updated items, unchanged inventory, and new CCTV recommendations.</p>
                 </div>
-                <button
-                  onClick={() => fetchSyncSettings({ preserveDraft: hasUnsavedRef.current })}
-                  className="p-2 border rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                  title="Refresh Run History"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-2">
+                  {syncRuns.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const headers = ["Run Date (IST)", "Trigger", "Status", "Evaluated", "Updated", "Exact Matches", "Recommendations", "Deactivated (0 Stock)", "Kept (In Stock)"];
+                        const rows = syncRuns.map(r => [
+                          `"${new Date(r.started_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}"`,
+                          r.trigger_type || "cron",
+                          r.status,
+                          r.summary?.total_evaluated ?? 0,
+                          r.updated_items?.length ?? 0,
+                          r.summary?.exact_matches ?? 0,
+                          r.summary?.new_recommendations ?? (r.recommended_items?.length ?? 0),
+                          r.summary?.deactivated_zero_stock ?? 0,
+                          r.summary?.kept_active_in_stock ?? 0,
+                        ].join(","));
+                        const csv = [headers.join(","), ...rows].join("\n");
+                        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `vendor-sync-history-${new Date().toISOString().slice(0, 10)}.csv`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="px-3 py-1.5 border rounded-lg hover:bg-muted text-xs font-semibold transition-colors"
+                      title="Export visible sync history to CSV for offline archive"
+                    >
+                      Export CSV
+                    </button>
+                  )}
+                  <button
+                    onClick={() => fetchSyncSettings({ preserveDraft: hasUnsavedRef.current })}
+                    className="p-2 border rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                    title="Refresh Run History"
+                  >
+                    <RefreshCw className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {syncRuns.length === 0 ? (

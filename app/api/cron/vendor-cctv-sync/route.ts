@@ -478,10 +478,16 @@ async function handleVendorSync(
     const completedAt = new Date().toISOString();
     const durationMs = Date.now() - startTimeMs;
 
-    // 6. Record Sync Run History in Firestore
+    // 6. Record Sync Run History in Firestore (Delta-only + TTL expireAt)
+    const retentionDays = [30, 60, 90].includes(Number(settings.history_retention_days))
+      ? Number(settings.history_retention_days)
+      : 60;
+    const expireAt = new Date(Date.now() + retentionDays * 24 * 60 * 60 * 1000);
+
     const runRecord: VendorSyncRunRecord = {
       started_at: startedAt,
       completed_at: completedAt,
+      expireAt,
       duration_ms: durationMs,
       status: highDriftAlerts > 0 ? "warning" : "success",
       trigger_type: isManualTrigger
@@ -504,7 +510,7 @@ async function handleVendorSync(
         rejected_clutter: rejectedClutter,
       },
       updated_items: updatedItems.slice(0, 50),
-      unchanged_items: unchangedItems.slice(0, 50),
+      unchanged_items: [], // Delta-only: omit unchanged item bloat; count is in summary.exact_matches
       recommended_items: recommendedItems.slice(0, 50),
       deactivated_items: deactivatedItems.slice(0, 50),
       in_stock_delisted_items: inStockDelistedItems.slice(0, 50),

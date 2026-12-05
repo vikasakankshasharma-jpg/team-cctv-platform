@@ -1552,6 +1552,7 @@ export interface VendorSyncSettings {
   drift_threshold_percent: number; // default: 5%
   auto_apply_safe_updates: boolean; // default: true for <=5%
   auto_deactivate_missing_zero_stock?: boolean; // default: true (only when stock <= 0)
+  history_retention_days?: number; // 30, 60, or 90 days (default: 60) for Firestore TTL
   price_source_mode?: "retail_public" | "dealer_b2b"; // Public customer vs logged-in dealer
   source_gst_mode?: "pre_gst" | "gst_paid"; // Whether vendor feed price is Ex-GST or 18% GST-Paid
   source_price_role?: "customer_selling" | "purchase_cost"; // Whether vendor feed price is Customer Selling or Our Cost
@@ -1575,6 +1576,7 @@ export interface VendorSyncRunRecord {
   id?: string;
   started_at: string;
   completed_at: string;
+  expireAt?: Date | any; // Firestore TTL auto-prune timestamp
   duration_ms: number;
   status: "success" | "warning" | "error";
   trigger_type: "cron_daily" | "cron_weekly" | "admin_manual" | "batch_cli";
