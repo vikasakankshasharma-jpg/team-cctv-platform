@@ -261,6 +261,9 @@
      - `vendor_product_id` (Vendor PID) is the immutable primary identity key for matching vendor feeds against Firestore `products` (never falling back to title/`internal_sku` when a PID is present).
      - `vendor_product_url` stores the direct MegaCompuWorld product page URL (extracted automatically by `scripts/cctv-live-browser-sync.ts`, backfilled via `/api/cron/vendor-cctv-sync`, preserved through `staged_products` approval, editable in Product Master, and exported in Product CSV).
      - 1-click **"Check Live Price ↗"** / **"Live PID Check ↗"** links are placed directly alongside Cost & Customer Price across Product Master (`PRICING GST PAID` column), the Product Edit **Pricing** tab, and Vendor Import Staging (`Base Cost` row), appending a fresh `_cb=<timestamp>` cache-buster on every click (falling back to `https://megajaipur.com/search?q=<PID>` if no direct URL is saved).
+   - **Auto-Sync Source Price Interpretation & Per-SKU Lock (`settings/vendor_sync`, `include_in_auto_sync`):**
+     - `Auto Sync & Schedule` configures `price_source_mode` (`retail_public` vs `dealer_b2b`), `source_gst_mode` (`pre_gst` vs `gst_paid`), and `source_price_role` (`customer_selling` vs `purchase_cost`), normalized via `resolveVendorSyncPricing()` (`lib/vendor/vendor-url.ts`).
+     - Each product's **Customer Selling Price** header toggles `include_in_auto_sync` (`Auto-Synchronized` vs `🔒 Excluded from Auto-Sync`); excluded SKUs show a `🔒 Manual` badge and are skipped by `/api/cron/vendor-cctv-sync`.
 
 
 ## 15. Zero-Cost Universal Indian Postal Hierarchy & Zero "Unknown" Location Invariant (`lib/geo/pincode-resolver.ts`)

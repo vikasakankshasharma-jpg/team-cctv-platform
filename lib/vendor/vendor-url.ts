@@ -68,3 +68,59 @@ export function buildVendorLiveCheckUrl(
     return target;
   }
 }
+
+export type PriceSourceMode = "retail_public" | "dealer_b2b";
+export type SourceGstMode = "pre_gst" | "gst_paid";
+export type SourcePriceRole = "customer_selling" | "purchase_cost";
+
+export interface ResolvedVendorSyncPrices {
+  raw_vendor_price: number;
+  pre_gst_source: number;
+  unit_price: number;
+  customer_gst_paid: number;
+  base_cost: number;
+}
+
+/**
+ * Converts an incoming vendor price into canonical Pre-GST `unit_price` and `base_cost`
+ * based on the configured `sourceGstMode` (Pre-GST vs GST-Paid) and `sourcePriceRole`
+ * (Customer Selling Price vs Our Purchase Cost).
+ */
+export function resolveVendorSyncPricing(params: {
+  rawPrice: number;
+  gstRate?: number;
+  marginPercent?: number;
+  sourceGstMode?: SourceGstMode;
+  sourcePriceRole?: SourcePriceRole;
+}): ResolvedVendorSyncPrices {
+  const rawPrice = Number(params.rawPrice || 0);
+  const gstRate = params.gstRate !== undefined ? Number(params.gstRate) : 18;
+  const marginPercent = params.marginPercent !== undefined ? Number(params.marginPercent) : 20;
+  const sourceGstMode: SourceGstMode = params.sourceGstMode === "gst_paid" ? "gst_paid" : "pre_gst";
+  const sourcePriceRole: SourcePriceRole = params.sourcePriceRole === "purchase_cost" ? "purchase_cost" : "customer_selling";
+
+  const gstFactor = 1 + gstRate / 100;
+  const marginFactor = 1 + marginPercent / 100;
+
+  const preGstSource = sourceGstMode === "gst_paid"
+    ? Math.round(rawPrice / gstFactor)
+    : Math.round(rawPrice);
+
+  let unit_price = preGstSource;
+  let base_cost = Math.round(preGstSource / marginFactor);
+
+  if (sourcePriceRole === "purchase_cost") {
+    base_cost = preGstSource;
+    unit_price = Math.round(preGstSource * marginFactor);
+  }
+
+  const customer_gst_paid = Math.round(unit_price * gstFactor);
+
+  return {
+    raw_vendor_price: rawPrice,
+    pre_gst_source: preGstSource,
+    unit_price,
+    customer_gst_paid,
+    base_cost,
+  };
+}

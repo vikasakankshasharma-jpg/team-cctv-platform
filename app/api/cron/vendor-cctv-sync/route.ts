@@ -14,7 +14,7 @@ import {
   analyzePriceDrift,
 } from "@/lib/vendor/cctv-domain-filter";
 import { buildCatalogIndexMaps, matchCatalogProductByVendorTruth, normalizeVendorPid } from "@/lib/vendor/pid-matcher";
-import { normalizeVendorUrl } from "@/lib/vendor/vendor-url";
+import { normalizeVendorUrl, resolveVendorSyncPricing } from "@/lib/vendor/vendor-url";
 import { evaluateVendorSyncSchedule } from "@/lib/vendor/sync-schedule";
 import type { VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 
@@ -32,10 +32,18 @@ export async function POST(req: Request) {
     body = {};
   }
   const injectedProducts = Array.isArray(body?.products) ? body.products : undefined;
-  return handleVendorSync(req, injectedProducts);
+  const syncOverrides = {
+    source_gst_mode: body?.source_gst_mode as "pre_gst" | "gst_paid" | undefined,
+    source_price_role: body?.source_price_role as "customer_selling" | "purchase_cost" | undefined,
+  };
+  return handleVendorSync(req, injectedProducts, syncOverrides);
 }
 
-async function handleVendorSync(req: Request, injectedProducts?: any[]) {
+async function handleVendorSync(
+  req: Request,
+  injectedProducts?: any[],
+  syncOverrides?: { source_gst_mode?: "pre_gst" | "gst_paid"; source_price_role?: "customer_selling" | "purchase_cost" }
+) {
   const startedAt = new Date().toISOString();
   const startTimeMs = Date.now();
 
@@ -118,7 +126,11 @@ async function handleVendorSync(req: Request, injectedProducts?: any[]) {
     let stockChanges = 0;
     let newRecommendations = 0;
     let dismissedSkipped = 0;
+    let lockedSkipped = 0;
     let rejectedClutter = 0;
+
+    const effectiveSourceGstMode = syncOverrides?.source_gst_mode || settings.source_gst_mode || "pre_gst";
+    const effectiveSourcePriceRole = syncOverrides?.source_price_role || settings.source_price_role || "customer_selling";
 
     const updatedItems: VendorSyncRunRecord["updated_items"] = [];
     const unchangedItems: VendorSyncRunRecord["unchanged_items"] = [];
@@ -155,12 +167,34 @@ async function handleVendorSync(req: Request, injectedProducts?: any[]) {
       );
 
       if (existing) {
+        // Per-Product Auto-Sync Lock: skip price/stock overwrites when admin excluded this SKU
+        if (existing.include_in_auto_sync === false) {
+          lockedSkipped++;
+          unchangedItems.push({
+            id: existing.id,
+            pid: pid || existing.vendor_product_id || "",
+            title: existing.display_name,
+            unit_price: Number(existing.unit_price || existing.base_cost || 0),
+          });
+          continue;
+        }
+
         // Product already in inventory (Pre-approved Whitelisted Item)
         const currentPrice = Number(existing.unit_price || existing.base_cost || 0);
+        const gstRate = existing.gst_rate !== undefined ? Number(existing.gst_rate) : 18;
+        const margin = Number(existing.margin_percentage || 20);
+        const resolved = resolveVendorSyncPricing({
+          rawPrice: livePrice,
+          gstRate,
+          marginPercent: margin,
+          sourceGstMode: effectiveSourceGstMode,
+          sourcePriceRole: effectiveSourcePriceRole,
+        });
+        const targetUnitPrice = resolved.unit_price;
         const inStock = vendorProd.in_stock !== false;
         const stockChanged = existing.is_active !== undefined && existing.is_active !== inStock;
 
-        const drift = analyzePriceDrift(currentPrice, livePrice, stockChanged);
+        const drift = analyzePriceDrift(currentPrice, targetUnitPrice, stockChanged);
         const vendorProductUrl = normalizeVendorUrl(vendorProd.productUrl || vendorProd.product_url || vendorProd.url);
 
         if (drift.status === "NO_CHANGE") {
@@ -188,7 +222,7 @@ async function handleVendorSync(req: Request, injectedProducts?: any[]) {
             pid: pid || existing.vendor_product_id || "",
             title: existing.display_name,
             old_price: currentPrice,
-            new_price: livePrice,
+            new_price: targetUnitPrice,
             drift_percent: drift.drift_percent,
             drift_status: drift.status,
             taxable_base: drift.reverse_gst.taxable_base,
@@ -197,11 +231,10 @@ async function handleVendorSync(req: Request, injectedProducts?: any[]) {
 
           // Auto-apply if safe update and enabled, otherwise flag for admin review
           if (settings.auto_apply_safe_updates || drift.status === "SAFE_AUTO_UPDATE") {
-            const margin = Number(existing.margin_percentage || 20);
             productsToUpdate.push({
               id: existing.id,
-              unit_price: livePrice,
-              base_cost: Math.round(livePrice / (1 + margin / 100)),
+              unit_price: resolved.unit_price,
+              base_cost: resolved.base_cost,
               taxable_base: drift.reverse_gst.taxable_base,
               cgst_9: drift.reverse_gst.cgst_9,
               sgst_9: drift.reverse_gst.sgst_9,
@@ -237,6 +270,13 @@ async function handleVendorSync(req: Request, injectedProducts?: any[]) {
 
         // Stage for Admin Recommendation Approval
         const stagedVendorUrl = normalizeVendorUrl(vendorProd.productUrl || vendorProd.product_url || vendorProd.url);
+        const stagedPricing = resolveVendorSyncPricing({
+          rawPrice: livePrice,
+          gstRate: 18,
+          marginPercent: 20,
+          sourceGstMode: effectiveSourceGstMode,
+          sourcePriceRole: effectiveSourcePriceRole,
+        });
         productsToStage.push({
           status: "pending",
           raw_title: rawTitle,
@@ -248,8 +288,8 @@ async function handleVendorSync(req: Request, injectedProducts?: any[]) {
           form_factor: cctvClassification.metadata.form_factor || null,
           resolution_mp: cctvClassification.metadata.resolution_mp || null,
           channels: cctvClassification.metadata.channels || null,
-          unit_price: livePrice,
-          base_cost: Math.round(livePrice / 1.2),
+          unit_price: stagedPricing.unit_price,
+          base_cost: stagedPricing.base_cost,
           margin_percentage: 20,
           in_stock: vendorProd.in_stock !== false,
           is_cctv_eligible: true,
@@ -304,6 +344,7 @@ async function handleVendorSync(req: Request, injectedProducts?: any[]) {
         stock_changes: stockChanges,
         new_recommendations: newRecommendations,
         dismissed_skipped: dismissedSkipped,
+        locked_skipped: lockedSkipped,
         rejected_clutter: rejectedClutter,
       },
       updated_items: updatedItems.slice(0, 50),

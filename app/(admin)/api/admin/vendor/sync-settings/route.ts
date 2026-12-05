@@ -17,6 +17,9 @@ const DEFAULT_SETTINGS: VendorSyncSettings = {
   schedule_day_of_week: 0, // Sunday
   drift_threshold_percent: 5,
   auto_apply_safe_updates: true,
+  price_source_mode: "retail_public",
+  source_gst_mode: "pre_gst",
+  source_price_role: "customer_selling",
   dismissed_vendor_pids: [],
   dismissed_product_titles: [],
   notify_on_high_drift: true,
@@ -63,6 +66,9 @@ export async function POST(req: NextRequest) {
       schedule_day_of_week: clampedDay,
       drift_threshold_percent: typeof body.drift_threshold_percent === "number" ? body.drift_threshold_percent : currentData.drift_threshold_percent,
       auto_apply_safe_updates: typeof body.auto_apply_safe_updates === "boolean" ? body.auto_apply_safe_updates : currentData.auto_apply_safe_updates,
+      price_source_mode: body.price_source_mode === "dealer_b2b" ? "dealer_b2b" : (body.price_source_mode === "retail_public" ? "retail_public" : (currentData.price_source_mode || "retail_public")),
+      source_gst_mode: body.source_gst_mode === "gst_paid" ? "gst_paid" : (body.source_gst_mode === "pre_gst" ? "pre_gst" : (currentData.source_gst_mode || "pre_gst")),
+      source_price_role: body.source_price_role === "purchase_cost" ? "purchase_cost" : (body.source_price_role === "customer_selling" ? "customer_selling" : (currentData.source_price_role || "customer_selling")),
       notification_email: body.notification_email ?? currentData.notification_email,
       notify_on_high_drift: typeof body.notify_on_high_drift === "boolean" ? body.notify_on_high_drift : currentData.notify_on_high_drift,
     };

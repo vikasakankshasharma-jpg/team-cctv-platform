@@ -1816,11 +1816,31 @@ export default function AdminProductsPage() {
                       <div className="bg-secondary/40 rounded-2xl p-6 border border-border space-y-4">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-3">
                           <div>
-                            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                            <h3 className="text-sm font-bold text-foreground flex items-center gap-2 flex-wrap">
                               <span>Customer Selling Price</span>
-                              <span className="text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold px-2 py-0.5 rounded-full border border-emerald-500/20">
-                                Auto-Synchronized
-                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingProduct({
+                                    ...editingProduct,
+                                    include_in_auto_sync: editingProduct.include_in_auto_sync === false,
+                                  })
+                                }
+                                title={
+                                  editingProduct.include_in_auto_sync === false
+                                    ? "Excluded from Auto-Sync (price is locked). Click to include in automated vendor sync."
+                                    : "Included in Auto-Sync. Click to exclude & lock this product from automated vendor sync."
+                                }
+                                className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2.5 py-0.5 rounded-full border transition-colors cursor-pointer ${
+                                  editingProduct.include_in_auto_sync === false
+                                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/25"
+                                    : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20"
+                                }`}
+                              >
+                                {editingProduct.include_in_auto_sync === false
+                                  ? "🔒 Excluded from Auto-Sync"
+                                  : "✓ Auto-Synchronized"}
+                              </button>
                             </h3>
                             <p className="text-xs text-muted-foreground">Submit either Pre-GST Price or GST Paid Price — the system calculates and submits the other automatically.</p>
                           </div>

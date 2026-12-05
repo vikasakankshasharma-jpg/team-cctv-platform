@@ -466,6 +466,14 @@ function SubCategoryGroup({
                                   {p.price_update_source}
                                 </span>
                               )}
+                              {p.include_in_auto_sync === false && (
+                                <span
+                                  className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                                  title="Excluded from Automated Vendor Price Sync (Manually Locked)"
+                                >
+                                  🔒 Manual
+                                </span>
+                              )}
                             </div>
                             <p className="text-[10px] font-mono text-muted-foreground leading-tight">
                               {fresh.exactIST}

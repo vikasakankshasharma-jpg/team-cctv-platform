@@ -317,6 +317,7 @@ export interface Product {
   price_updated_at?: any;
   price_update_source?: string;
   previous_unit_price?: number;
+  include_in_auto_sync?: boolean; // Default true; set false to lock price from automated vendor sync
 
   // Resolution in megapixels — used by wizard to dynamically show available options.
   // Set this on every camera product: 2, 4, 5, 6, or 8.
@@ -1548,6 +1549,9 @@ export interface VendorSyncSettings {
   schedule_day_of_week?: number; // 0 = Sunday
   drift_threshold_percent: number; // default: 5%
   auto_apply_safe_updates: boolean; // default: true for <=5%
+  price_source_mode?: "retail_public" | "dealer_b2b"; // Public customer vs logged-in dealer
+  source_gst_mode?: "pre_gst" | "gst_paid"; // Whether vendor feed price is Ex-GST or 18% GST-Paid
+  source_price_role?: "customer_selling" | "purchase_cost"; // Whether vendor feed price is Customer Selling or Our Cost
   dismissed_vendor_pids: string[]; // List of dismissed PIDs (Never show again)
   dismissed_product_titles: string[]; // List of dismissed titles
   last_run_at?: string;
@@ -1580,6 +1584,7 @@ export interface VendorSyncRunRecord {
     stock_changes: number;
     new_recommendations: number;
     dismissed_skipped: number;
+    locked_skipped?: number;
     rejected_clutter: number;
   };
   updated_items: {

@@ -7,7 +7,7 @@ import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, Chec
 import type { VendorCategory, StagedProduct, Vendor, VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 import { guessCategory, guessBrand, guessTechnologies, guessResolution, guessChannels, guessRackUHeight, guessCableLength, guessVoltage, guessAmperage, guessWattage } from "@/lib/vendor/ai-parser";
 import { classifyCCTVProduct } from "@/lib/vendor/cctv-domain-filter";
-import { buildVendorLiveCheckUrl, isDirectVendorProductUrl } from "@/lib/vendor/vendor-url";
+import { buildVendorLiveCheckUrl, isDirectVendorProductUrl, resolveVendorSyncPricing } from "@/lib/vendor/vendor-url";
 import { getRegisteredCanonicalBrands } from "@/lib/brand-utils";
 import { BrandSelector } from "@/components/admin/BrandSelector";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -1966,6 +1966,129 @@ export default function VendorImportClient() {
                     Price changes larger than ±{syncSettings?.drift_threshold_percent ?? 5}% will be placed in Staging for 1-click admin review.
                   </p>
                 </div>
+              </div>
+
+              {/* Source Price Interpretation (Audience, GST Basis, Price Role + Live Math Preview) */}
+              <div className="p-4 rounded-xl border bg-muted/20 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-bold">Source Price Interpretation</h4>
+                    <p className="text-xs text-muted-foreground">
+                      Configure whether incoming vendor feed prices are Public Retail vs Dealer B2B, Pre-GST vs 18% GST-Paid, and Customer Price vs Our Cost.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Source Audience */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Pricing Source Mode</label>
+                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-background border">
+                      <button
+                        type="button"
+                        onClick={() => setSyncSettings(s => s ? { ...s, price_source_mode: "retail_public" } : s)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          (syncSettings?.price_source_mode || "retail_public") === "retail_public"
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Retail (Public)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSyncSettings(s => s ? { ...s, price_source_mode: "dealer_b2b" } : s)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          syncSettings?.price_source_mode === "dealer_b2b"
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Dealer (B2B)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Source Tax Basis */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Source GST Basis</label>
+                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-background border">
+                      <button
+                        type="button"
+                        onClick={() => setSyncSettings(s => s ? { ...s, source_gst_mode: "pre_gst" } : s)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          (syncSettings?.source_gst_mode || "pre_gst") === "pre_gst"
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Pre-GST (Ex-GST)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSyncSettings(s => s ? { ...s, source_gst_mode: "gst_paid" } : s)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          syncSettings?.source_gst_mode === "gst_paid"
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        GST-Paid (18% Inc.)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Source Price Role */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Source Price Meaning</label>
+                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-background border">
+                      <button
+                        type="button"
+                        onClick={() => setSyncSettings(s => s ? { ...s, source_price_role: "customer_selling" } : s)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          (syncSettings?.source_price_role || "customer_selling") === "customer_selling"
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Customer Price
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSyncSettings(s => s ? { ...s, source_price_role: "purchase_cost" } : s)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          syncSettings?.source_price_role === "purchase_cost"
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Our Cost
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {(() => {
+                  const preview = resolveVendorSyncPricing({
+                    rawPrice: 2415,
+                    gstRate: 18,
+                    marginPercent: 15,
+                    sourceGstMode: syncSettings?.source_gst_mode || "pre_gst",
+                    sourcePriceRole: syncSettings?.source_price_role || "customer_selling",
+                  });
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-background/80 border text-xs">
+                      <span className="text-muted-foreground font-medium">
+                        Live Math Preview (if vendor shows <strong>₹2,415</strong> @ 15% margin, 18% GST):
+                      </span>
+                      <div className="flex items-center gap-3 font-mono font-semibold">
+                        <span className="text-muted-foreground">Cost: ₹{preview.base_cost.toLocaleString("en-IN")}</span>
+                        <span className="text-foreground">Pre-GST Selling: ₹{preview.unit_price.toLocaleString("en-IN")}</span>
+                        <span className="text-emerald-600 dark:text-emerald-400">Customer GST-Paid: ₹{preview.customer_gst_paid.toLocaleString("en-IN")}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
