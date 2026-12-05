@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, CheckSquare, Square, Plus, Settings, ChevronLeft, ChevronRight, Calendar, Clock, ShieldAlert, Sliders, AlertTriangle, Check, RotateCcw, ExternalLink } from "lucide-react";
+import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, CheckSquare, Square, Plus, Settings, ChevronLeft, ChevronRight, Calendar, Clock, ShieldAlert, Sliders, AlertTriangle, Check, RotateCcw, ExternalLink, X } from "lucide-react";
 import type { VendorCategory, StagedProduct, Vendor, VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 import { guessCategory, guessBrand, guessTechnologies, guessResolution, guessChannels, guessRackUHeight, guessCableLength, guessVoltage, guessAmperage, guessWattage } from "@/lib/vendor/ai-parser";
 import { classifyCCTVProduct } from "@/lib/vendor/cctv-domain-filter";
@@ -62,6 +62,7 @@ export default function VendorImportClient() {
   const [isRefreshingPanel, setIsRefreshingPanel] = useState(false);
   const [lastRefreshedLabel, setLastRefreshedLabel] = useState<string>("");
   const [selectedRun, setSelectedRun] = useState<VendorSyncRunRecord | null>(null);
+  const [isRunDetailsOpen, setIsRunDetailsOpen] = useState(false);
 
   const hasUnsavedScheduleChanges = useMemo(() => {
     if (!syncSettings || !savedSyncSettings) return false;
@@ -70,7 +71,10 @@ export default function VendorImportClient() {
       syncSettings.schedule_time !== savedSyncSettings.schedule_time ||
       (syncSettings.schedule_day_of_week ?? 0) !== (savedSyncSettings.schedule_day_of_week ?? 0) ||
       (syncSettings.drift_threshold_percent ?? 5) !== (savedSyncSettings.drift_threshold_percent ?? 5) ||
-      (syncSettings.auto_apply_safe_updates ?? true) !== (savedSyncSettings.auto_apply_safe_updates ?? true)
+      (syncSettings.auto_apply_safe_updates ?? true) !== (savedSyncSettings.auto_apply_safe_updates ?? true) ||
+      (syncSettings.price_source_mode || "retail_public") !== (savedSyncSettings.price_source_mode || "retail_public") ||
+      (syncSettings.source_gst_mode || "pre_gst") !== (savedSyncSettings.source_gst_mode || "pre_gst") ||
+      (syncSettings.source_price_role || "customer_selling") !== (savedSyncSettings.source_price_role || "customer_selling")
     );
   }, [syncSettings, savedSyncSettings]);
 
@@ -2157,8 +2161,12 @@ export default function VendorImportClient() {
                           <td className="p-3 text-center font-mono text-emerald-600 font-bold">{run.summary?.new_recommendations ?? (run.recommended_items?.length ?? 0)}</td>
                           <td className="p-3 text-right">
                             <button
-                              onClick={() => setSelectedRun(run)}
-                              className="px-3 py-1 rounded border text-xs font-medium hover:bg-muted transition-colors"
+                              type="button"
+                              onClick={() => {
+                                setSelectedRun(run);
+                                setIsRunDetailsOpen(true);
+                              }}
+                              className="px-3 py-1 rounded border text-xs font-medium hover:bg-indigo-500/10 hover:text-indigo-600 hover:border-indigo-500/40 transition-colors cursor-pointer"
                             >
                               Inspect Details
                             </button>
@@ -2170,114 +2178,170 @@ export default function VendorImportClient() {
                 </div>
               )}
 
-              {/* Selected Run Details Modal / Card */}
-              {selectedRun && (
-                <div className="mt-4 p-5 rounded-xl border bg-muted/10 space-y-4">
-                  <div className="flex items-center justify-between pb-3 border-b">
-                    <h4 className="font-bold text-sm">
-                      Run Details — {new Date(selectedRun.started_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
-                    </h4>
-                    <span className="text-xs text-muted-foreground font-mono">
-                      Completed in {selectedRun.completed_at ? `${Math.round((new Date(selectedRun.completed_at).getTime() - new Date(selectedRun.started_at).getTime()) / 1000)}s` : "—"}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Updated Products List */}
-                    <div className="p-3 rounded-lg border bg-background space-y-2">
-                      <p className="text-xs font-bold text-indigo-500 uppercase tracking-wider">
-                        Updated Products ({selectedRun.updated_items?.length || 0})
-                      </p>
-                      {(!selectedRun.updated_items || selectedRun.updated_items.length === 0) ? (
-                        <p className="text-xs text-muted-foreground italic">No price drifts detected during this run.</p>
-                      ) : (
-                        <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
-                          {selectedRun.updated_items.map((item, idx) => (
-                            <div key={idx} className="p-2 rounded bg-muted/30 border text-xs flex justify-between items-center">
-                              <div className="truncate max-w-[240px]">
-                                <p className="font-semibold truncate">{item.title || item.pid || item.id}</p>
-                                <p className="text-[10px] text-muted-foreground font-mono">{item.pid ? `PID: ${item.pid} · ` : ""}₹{item.old_price} → ₹{item.new_price}</p>
-                              </div>
-                              <span className={`font-mono text-xs font-bold ${item.drift_percent > 0 ? "text-amber-500" : "text-emerald-500"}`}>
-                                {item.drift_percent > 0 ? `+${item.drift_percent.toFixed(1)}%` : `${item.drift_percent.toFixed(1)}%`}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+              {/* Selected Run Details Modal */}
+              {isRunDetailsOpen && selectedRun && (
+                <div
+                  className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+                  onClick={() => setIsRunDetailsOpen(false)}
+                >
+                  <div
+                    className="w-full max-w-4xl max-h-[85vh] flex flex-col rounded-2xl border bg-card shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between gap-3 px-6 py-4 border-b bg-muted/20">
+                      <div>
+                        <h4 className="font-bold text-base">
+                          Run Details — {new Date(selectedRun.started_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                        </h4>
+                        <p className="text-xs text-muted-foreground font-mono mt-0.5">
+                          Completed in {selectedRun.completed_at ? `${Math.round((new Date(selectedRun.completed_at).getTime() - new Date(selectedRun.started_at).getTime()) / 1000)}s` : "—"} · Evaluated {selectedRun.summary?.total_evaluated ?? 0} · Updated {selectedRun.updated_items?.length ?? 0} · Exact {selectedRun.summary?.exact_matches ?? 0} · Locked Skipped {selectedRun.summary?.locked_skipped ?? 0}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsRunDetailsOpen(false)}
+                        className="p-2 rounded-lg border hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                        title="Close Run Details"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
                     </div>
 
-                    {/* Recommended Products */}
-                    <div className="p-3 rounded-lg border bg-background space-y-2">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <p className="text-xs font-bold text-emerald-600 uppercase tracking-wider">
-                          Recommended Genuine CCTV Products ({selectedRun.recommended_items?.length || 0})
+                    <div className="p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {/* Updated Products List */}
+                      <div className="p-3 rounded-lg border bg-background space-y-2">
+                        <p className="text-xs font-bold text-indigo-500 uppercase tracking-wider">
+                          Updated Products ({selectedRun.updated_items?.length || 0})
                         </p>
-                        {(selectedRun.recommended_items?.length || 0) > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setStagingSearchQuery("");
-                              setActiveTab("staging");
-                            }}
-                            className="text-[11px] font-semibold text-indigo-500 hover:text-indigo-600 hover:underline"
-                          >
-                            Open Staging ({stagedProducts.length}) →
-                          </button>
+                        {(!selectedRun.updated_items || selectedRun.updated_items.length === 0) ? (
+                          <p className="text-xs text-muted-foreground italic">No price drifts detected during this run.</p>
+                        ) : (
+                          <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
+                            {selectedRun.updated_items.map((item, idx) => {
+                              const liveUrl = buildVendorLiveCheckUrl({ vendor_product_id: item.pid });
+                              return (
+                                <div key={idx} className="p-2 rounded bg-muted/30 border text-xs flex justify-between items-center gap-2">
+                                  <div className="truncate flex-1 min-w-0">
+                                    <p className="font-semibold truncate">{item.title || item.pid || item.id}</p>
+                                    <div className="flex items-center gap-2 flex-wrap text-[10px] text-muted-foreground font-mono">
+                                      <span>{item.pid ? `PID: ${item.pid} · ` : ""}₹{item.old_price} → ₹{item.new_price}</span>
+                                      {liveUrl && (
+                                        <a
+                                          href={liveUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          onClick={(e) => {
+                                            const fresh = buildVendorLiveCheckUrl({ vendor_product_id: item.pid }, Date.now());
+                                            if (fresh) e.currentTarget.href = fresh;
+                                          }}
+                                          className="inline-flex items-center gap-0.5 font-sans font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                                        >
+                                          <span>Live PID</span>
+                                          <ExternalLink className="w-2.5 h-2.5" />
+                                        </a>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <span className={`font-mono text-xs font-bold shrink-0 ${item.drift_percent > 0 ? "text-amber-500" : "text-emerald-500"}`}>
+                                    {item.drift_percent > 0 ? `+${item.drift_percent.toFixed(1)}%` : `${item.drift_percent.toFixed(1)}%`}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
-                      {(!selectedRun.recommended_items || selectedRun.recommended_items.length === 0) ? (
-                        <p className="text-xs text-muted-foreground italic">All vendor CCTV products are already active in inventory.</p>
-                      ) : (
-                        <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
-                          {selectedRun.recommended_items.map((rec, idx) => {
-                            const recPid = (rec.pid || "").toUpperCase();
-                            const isBlacklisted = Boolean(
-                              recPid &&
-                                syncSettings?.dismissed_vendor_pids?.some(
-                                  (p) => p.toUpperCase() === recPid
-                                )
-                            );
-                            return (
-                              <div key={idx} className="p-2 rounded bg-muted/30 border text-xs flex justify-between items-center gap-2">
-                                <div className="truncate flex-1 min-w-0">
-                                  <p className="font-semibold truncate">{rec.title}</p>
-                                  <p className="text-[10px] text-muted-foreground font-mono">
-                                    PID: {rec.pid || "—"} · ₹{rec.price} · <span className="uppercase">{rec.category}</span>
-                                  </p>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setStagingSearchQuery(rec.pid || rec.title);
-                                      setActiveTab("staging");
-                                    }}
-                                    className="px-2 py-1 rounded border border-indigo-500/30 text-indigo-500 hover:bg-indigo-500/10 text-[10px] font-semibold"
-                                    title="Inspect & approve this item in Staging Area"
-                                  >
-                                    Review
-                                  </button>
-                                  {isBlacklisted ? (
-                                    <span className="px-2 py-1 rounded bg-muted text-muted-foreground text-[10px] font-mono">
-                                      Blocked
-                                    </span>
-                                  ) : (
+
+                      {/* Recommended Products */}
+                      <div className="p-3 rounded-lg border bg-background space-y-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <p className="text-xs font-bold text-emerald-600 uppercase tracking-wider">
+                            Recommended Genuine CCTV Products ({selectedRun.recommended_items?.length || 0})
+                          </p>
+                          {(selectedRun.recommended_items?.length || 0) > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsRunDetailsOpen(false);
+                                setStagingSearchQuery("");
+                                setActiveTab("staging");
+                              }}
+                              className="text-[11px] font-semibold text-indigo-500 hover:text-indigo-600 hover:underline"
+                            >
+                              Open Staging ({stagedProducts.length}) →
+                            </button>
+                          )}
+                        </div>
+                        {(!selectedRun.recommended_items || selectedRun.recommended_items.length === 0) ? (
+                          <p className="text-xs text-muted-foreground italic">All vendor CCTV products are already active in inventory.</p>
+                        ) : (
+                          <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
+                            {selectedRun.recommended_items.map((rec, idx) => {
+                              const recPid = (rec.pid || "").toUpperCase();
+                              const isBlacklisted = Boolean(
+                                recPid &&
+                                  syncSettings?.dismissed_vendor_pids?.some(
+                                    (p) => p.toUpperCase() === recPid
+                                  )
+                              );
+                              const liveUrl = buildVendorLiveCheckUrl({ vendor_product_id: rec.pid });
+                              return (
+                                <div key={idx} className="p-2 rounded bg-muted/30 border text-xs flex justify-between items-center gap-2">
+                                  <div className="truncate flex-1 min-w-0">
+                                    <p className="font-semibold truncate">{rec.title}</p>
+                                    <div className="flex items-center gap-2 flex-wrap text-[10px] text-muted-foreground font-mono">
+                                      <span>PID: {rec.pid || "—"} · ₹{rec.price} · <span className="uppercase">{rec.category}</span></span>
+                                      {liveUrl && (
+                                        <a
+                                          href={liveUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          onClick={(e) => {
+                                            const fresh = buildVendorLiveCheckUrl({ vendor_product_id: rec.pid }, Date.now());
+                                            if (fresh) e.currentTarget.href = fresh;
+                                          }}
+                                          className="inline-flex items-center gap-0.5 font-sans font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                                        >
+                                          <span>Live PID</span>
+                                          <ExternalLink className="w-2.5 h-2.5" />
+                                        </a>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
                                     <button
                                       type="button"
-                                      onClick={() => handleDismissRunRecommendation(rec)}
-                                      className="px-2 py-1 rounded border border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 text-[10px] font-semibold"
-                                      title="Blacklist permanently so this item is never recommended again"
+                                      onClick={() => {
+                                        setIsRunDetailsOpen(false);
+                                        setStagingSearchQuery(rec.pid || rec.title);
+                                        setActiveTab("staging");
+                                      }}
+                                      className="px-2 py-1 rounded border border-indigo-500/30 text-indigo-500 hover:bg-indigo-500/10 text-[10px] font-semibold"
+                                      title="Inspect & approve this item in Staging Area"
                                     >
-                                      Dismiss
+                                      Review
                                     </button>
-                                  )}
+                                    {isBlacklisted ? (
+                                      <span className="px-2 py-1 rounded bg-muted text-muted-foreground text-[10px] font-mono">
+                                        Blocked
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDismissRunRecommendation(rec)}
+                                        className="px-2 py-1 rounded border border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 text-[10px] font-semibold"
+                                        title="Blacklist permanently so this item is never recommended again"
+                                      >
+                                        Dismiss
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
