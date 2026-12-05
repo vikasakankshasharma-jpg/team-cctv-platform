@@ -1531,27 +1531,6 @@ export default function VendorImportClient() {
                                    }}
                                    className="text-sm bg-transparent border-b border-transparent hover:border-border focus:border-indigo-500 focus:outline-none py-0.5 transition-colors w-full max-w-[200px]"
                                 />
-                                {(() => {
-                                  const liveUrl = buildVendorLiveCheckUrl(product);
-                                  if (!liveUrl) return null;
-                                  const isDirect = isDirectVendorProductUrl(product);
-                                  return (
-                                    <a
-                                      href={liveUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      onClick={(e) => {
-                                        const fresh = buildVendorLiveCheckUrl(product, Date.now());
-                                        if (fresh) e.currentTarget.href = fresh;
-                                      }}
-                                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
-                                      title={isDirect ? "Open direct MegaCompuWorld product page (cache-busted)" : "Search MegaCompuWorld by Vendor PID (cache-busted)"}
-                                    >
-                                      <span>{isDirect ? "Check Live Price" : "Live PID Check"}</span>
-                                      <ExternalLink className="w-3 h-3" />
-                                    </a>
-                                  );
-                                })()}
                               </div>
                               
                               {product.ai_confidence_score !== undefined && (
@@ -1601,7 +1580,30 @@ export default function VendorImportClient() {
                                  />
                               </div>
                               <div>
-                                 <label className="text-xs text-muted-foreground block mb-1">{t("adm_cat_base_cost")}</label>
+                                 <div className="flex items-center justify-between gap-2 mb-1">
+                                   <label className="text-xs text-muted-foreground">{t("adm_cat_base_cost")}</label>
+                                   {(() => {
+                                     const liveUrl = buildVendorLiveCheckUrl(product);
+                                     if (!liveUrl) return null;
+                                     const isDirect = isDirectVendorProductUrl(product);
+                                     return (
+                                       <a
+                                         href={liveUrl}
+                                         target="_blank"
+                                         rel="noopener noreferrer"
+                                         onClick={(e) => {
+                                           const fresh = buildVendorLiveCheckUrl(product, Date.now());
+                                           if (fresh) e.currentTarget.href = fresh;
+                                         }}
+                                         className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                                         title={isDirect ? "Open direct MegaCompuWorld product page (cache-busted)" : "Search MegaCompuWorld by Vendor PID (cache-busted)"}
+                                       >
+                                         <span>{isDirect ? "Check Live" : "Live PID"}</span>
+                                         <ExternalLink className="w-2.5 h-2.5" />
+                                       </a>
+                                     );
+                                   })()}
+                                 </div>
                                  <div className="flex items-center gap-1 font-medium text-sm">
                                     ₹
                                     <input 

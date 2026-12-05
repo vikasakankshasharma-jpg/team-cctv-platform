@@ -260,7 +260,7 @@
    - **Vendor PID Primary Truth & `vendor_product_url` Live Monitoring (`lib/vendor/pid-matcher.ts`, `lib/vendor/vendor-url.ts`):**
      - `vendor_product_id` (Vendor PID) is the immutable primary identity key for matching vendor feeds against Firestore `products` (never falling back to title/`internal_sku` when a PID is present).
      - `vendor_product_url` stores the direct MegaCompuWorld product page URL (extracted automatically by `scripts/cctv-live-browser-sync.ts`, backfilled via `/api/cron/vendor-cctv-sync`, preserved through `staged_products` approval, editable in Product Master, and exported in Product CSV).
-     - 1-click **"Check Live Price ↗"** / **"Live PID Check ↗"** links in Product Master and Vendor Import Staging append a fresh `_cb=<timestamp>` cache-buster on every click (falling back to `https://megajaipur.com/search?q=<PID>` if no direct URL is saved).
+     - 1-click **"Check Live Price ↗"** / **"Live PID Check ↗"** links are placed directly alongside Cost & Customer Price across Product Master (`PRICING GST PAID` column), the Product Edit **Pricing** tab, and Vendor Import Staging (`Base Cost` row), appending a fresh `_cb=<timestamp>` cache-buster on every click (falling back to `https://megajaipur.com/search?q=<PID>` if no direct URL is saved).
 
 
 ## 15. Zero-Cost Universal Indian Postal Hierarchy & Zero "Unknown" Location Invariant (`lib/geo/pincode-resolver.ts`)

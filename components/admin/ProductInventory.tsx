@@ -317,36 +317,6 @@ function SubCategoryGroup({
                                 No Vendor PID
                               </span>
                             )}
-                            {(() => {
-                              const liveUrl = buildVendorLiveCheckUrl(p);
-                              if (!liveUrl) return null;
-                              const isDirect = isDirectVendorProductUrl(p);
-                              return (
-                                <a
-                                  href={liveUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    const freshUrl = buildVendorLiveCheckUrl(p, Date.now());
-                                    if (freshUrl) e.currentTarget.href = freshUrl;
-                                  }}
-                                  className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border transition-colors ${
-                                    isDirect
-                                      ? "text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/50 border-sky-200 dark:border-sky-800 hover:bg-sky-100 dark:hover:bg-sky-900/60"
-                                      : "text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
-                                  }`}
-                                  title={
-                                    isDirect
-                                      ? "Open saved MegaCompuWorld product URL with cache-buster (_cb) for real-time price"
-                                      : "Search MegaCompuWorld by Vendor PID with cache-buster (_cb) for real-time price"
-                                  }
-                                >
-                                  <span>{isDirect ? "Check Live Price" : "Live PID Check"}</span>
-                                  <ExternalLink className="w-2.5 h-2.5 shrink-0" />
-                                </a>
-                              );
-                            })()}
                             {p.hsn_code ? (
                               <span className="inline-flex items-center text-[10px] font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800" title="Statutory GST HSN Code">
                                 HSN: {p.hsn_code}
@@ -434,12 +404,42 @@ function SubCategoryGroup({
                           <span>Pre-GST: ₹{sellingPrice(p).toLocaleString("en-IN")}</span>
                           <span className="text-[9px] font-mono text-zinc-400">({p.gst_rate ?? 18}%)</span>
                         </div>
-                        {/* Base Cost & Margin */}
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-muted-foreground">
+                        {/* Base Cost & Margin + Live Vendor Price Link */}
+                        <div className="flex items-center justify-end gap-1.5 mt-0.5 text-[10px] text-muted-foreground flex-wrap">
                           <span>Cost: ₹{Number(p.base_cost || 0).toLocaleString("en-IN")}</span>
                           {p.margin_percentage !== undefined && (
                             <span className="font-semibold text-emerald-600 dark:text-emerald-400">+{p.margin_percentage}%</span>
                           )}
+                          {(() => {
+                            const liveUrl = buildVendorLiveCheckUrl(p);
+                            if (!liveUrl) return null;
+                            const isDirect = isDirectVendorProductUrl(p);
+                            return (
+                              <a
+                                href={liveUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const freshUrl = buildVendorLiveCheckUrl(p, Date.now());
+                                  if (freshUrl) e.currentTarget.href = freshUrl;
+                                }}
+                                className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border transition-colors ${
+                                  isDirect
+                                    ? "text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/50 border-sky-200 dark:border-sky-800 hover:bg-sky-100 dark:hover:bg-sky-900/60"
+                                    : "text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
+                                }`}
+                                title={
+                                  isDirect
+                                    ? "Open saved MegaCompuWorld product URL with cache-buster (_cb) for real-time price"
+                                    : "Search MegaCompuWorld by Vendor PID with cache-buster (_cb) for real-time price"
+                                }
+                              >
+                                <span>{isDirect ? "Check Live Price" : "Live PID Check"}</span>
+                                <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                              </a>
+                            );
+                          })()}
                         </div>
                       </div>
                     </td>

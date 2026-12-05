@@ -1824,9 +1824,31 @@ export default function AdminProductsPage() {
                             </h3>
                             <p className="text-xs text-muted-foreground">Submit either Pre-GST Price or GST Paid Price — the system calculates and submits the other automatically.</p>
                           </div>
-                          <div className="text-right">
-                            <span className="text-[10px] font-bold uppercase text-muted-foreground">Quotation Slab</span>
-                            <div className="text-xs font-mono font-bold text-primary">+{currentGstRate}% GST on Invoices</div>
+                          <div className="flex flex-col sm:items-end gap-1.5">
+                            <div className="text-right">
+                              <span className="text-[10px] font-bold uppercase text-muted-foreground">Quotation Slab</span>
+                              <div className="text-xs font-mono font-bold text-primary">+{currentGstRate}% GST on Invoices</div>
+                            </div>
+                            {(() => {
+                              const liveUrl = buildVendorLiveCheckUrl(editingProduct);
+                              if (!liveUrl) return null;
+                              return (
+                                <a
+                                  href={liveUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => {
+                                    const fresh = buildVendorLiveCheckUrl(editingProduct, Date.now());
+                                    if (fresh) e.currentTarget.href = fresh;
+                                  }}
+                                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 px-2.5 py-1 rounded-lg hover:bg-sky-100 dark:hover:bg-sky-900/60 transition-colors"
+                                  title="Open live MegaCompuWorld page with cache-buster (_cb) to compare cost & customer price"
+                                >
+                                  <span>Check Live Price</span>
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              );
+                            })()}
                           </div>
                         </div>
 
