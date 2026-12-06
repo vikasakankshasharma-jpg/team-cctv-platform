@@ -1,6 +1,6 @@
 # Production Truth & Credential Tracking
 
-> **Last Updated:** November 23, 2026  
+> **Last Updated:** December 7, 2026  
 > **Production Domain:** `https://cctvquotation.com`  
 > **Vercel Project:** `secure-easy` / `team-cctv-platform`  
 > **Rule:** Never mark a credential as `ROTATED` or `VERIFIED` based solely on local files. Evidence from the actual deployment/environment is mandatory.
@@ -339,3 +339,14 @@
 - **Zero LLM Token Expenditure:** All CCTV domain classification, brand matching, and non-CCTV rejection use pure deterministic regex and keyword heuristics—consuming exactly **0 LLM tokens** per run.
 - **Minimal Firestore Footprint:** Scheduled executions operate within Firebase free quotas (1 read/write per modified SKU, append-only sync logs).
 - **Zero Third-Party SaaS Overhead:** Runs via standard Vercel cron, GitHub Actions, or local desktop browser sync, guaranteeing ₹0.00/month recurring automation cost.
+
+### 33. Real-Time Cloud Cost Control, 6h Billing Safety Guard & ₹1,000 Monthly Hard Auto-Stopper (Dec 6, 2026)
+- **Live Cloud Telemetry (`lib/billing/live-telemetry.ts`, `app/api/admin/finance/billing/route.ts`):** Queries live GCP Monitoring (Firestore reads/writes, Cloud Functions MTD), MSG91 wallet balance, Resend counts, and Maps usage into `/admin/finance` (`BillingDashboardClient.tsx`).
+- **Hard Spend Cap & Auto-Stopper (`lib/billing/budget-tracker.ts`, `/api/cron/billing-guard`):** Evaluates monthly INR cost per factor every 6 hours against admin-configurable monthly caps (default `₹1,000`), triggers 80% early-warning alerts, halts discretionary paid crons/outbound alerts when exceeded, and exempts critical Customer Login Auth OTPs (`msg91-provider.ts`).
+
+### 34. Static Regional Pincode Bundle — Rajasthan, Delhi & Haryana (1,416 PINs) (Dec 6, 2026)
+- **Zero-Cost In-Memory Lookup (`lib/geo/regional-pincodes.ts`, `data/rj-dl-hr-pincodes.generated.json`):** Bundles `1,416` verified open-data Rajasthan, Delhi, and Haryana pincodes directly into the server runtime, serving `/api/pincode/[pin]` cleanly with ₹0.00 paid external geocoding charges.
+
+### 35. Retail & Dealer 18% GST-Paid Parity Across Vendor Sync, Product Master, Pricing Board & CSV Exports (Dec 6–7, 2026)
+- **End-to-End GST Transparency (`VendorImportClient.tsx`, `ProductInventory.tsx`, `PricingBoard.tsx`, `app/api/cron/vendor-cctv-sync/route.ts`):** Surfaces both Ex-GST and `18%` GST-Paid values for **Dealer Cost** and **Retail Selling Price** across Staging cards (with inline synced **Margin %** editing), Auto-Sync Live Math Preview, Execution History delta/recommendation logs, Product Master, Pricing Board inline inputs, and `/api/admin/products/export` CSVs (`/api/admin/products/import` strips computed GST columns on re-import).
+- **Sync Mode vs Browser Session Guard:** Flags `dealer_b2b` vs `retail_public` mode on Vendor Staging cards and Execution History because unauthenticated `Live PID ↗` tabs on `megajaipur.com` display public Retail GST-Paid pricing rather than logged-in Dealer portal pricing.

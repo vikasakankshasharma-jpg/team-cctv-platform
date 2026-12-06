@@ -214,6 +214,19 @@ flowchart TD
   - Safe updates ($\le \pm 5\%$ drift) apply automatically if `auto_apply_safe_updates: true`.
   - Significant drift ($> 5\%$) is staged for 1-click admin approval in `/admin/vendor-import`.
 - **Scheduled Governance & Permanent Recommendation Blacklist:**
-  - Configurable schedule in `settings/vendor_sync` (`Daily` / `Weekly` at custom time, e.g. `03:00` AM IST).
+  - Configurable schedule in `settings/vendor_sync` (`Daily` / `Weekly` at custom time, e.g. `03:00` AM IST), plus `price_source_mode` (`retail_public` / `dealer_b2b`), `source_gst_mode` (`pre_gst` / `gst_paid`), `source_price_role` (`customer_selling` / `purchase_cost`), and per-SKU `include_in_auto_sync` locks.
   - Admin can dismiss unwanted recommendation cards via **[Dismiss & Never Show]** (`dismissed_vendor_pids`), permanently blacklisting the vendor PID from future auto-sync runs, with an **[Unblock / Restore]** manager.
+- **Retail & Dealer 18% GST-Paid Parity & Session Guard:**
+  - Vendor Staging cards, Auto-Sync Live Math Preview, Execution History, Product Master, Live Pricing Board, and Product CSV export/import surface both Ex-GST and `18%` GST-Paid values for Dealer Cost and Retail Selling Price alongside inline synced Margin `%` editing and a Sync-Mode vs Browser Session Guard banner (`dealer_b2b` vs `retail_public`).
 - **Zero-Cost Footprint:** Operates at ₹0.00/month (0 LLM tokens, minimal Firestore usage within free tier).
+
+---
+
+### 14. Cloud Cost Control, Real-Time Telemetry & ₹1,000 Monthly Auto-Stopper (`/admin/finance`, `/api/cron/billing-guard`)
+- **Live Cloud Telemetry (`lib/billing/live-telemetry.ts`, `/api/admin/finance/billing`):** Streams live GCP Monitoring data (Firestore daily reads/writes, Cloud Functions MTD, welcome credit utilization), MSG91 prepaid wallet balance, Maps API calls, and Resend email counts into `BillingDashboardClient.tsx`.
+- **6h Billing Safety Guard & Hard Spend Stopper (`lib/billing/budget-tracker.ts`, `/api/cron/billing-guard`):** Computes per-factor INR spend against admin-editable monthly caps (default `₹1,000`), alerts at `80%` threshold, auto-blocks discretionary paid crons/messages when exceeded, and exempts critical Customer Auth OTPs.
+
+---
+
+### 15. Zero-Cost Regional Pincode Prefetch Engine (`/api/pincode/[pin]`, `lib/geo/regional-pincodes.ts`)
+- **Static Regional Bundle:** Resolves `1,416` pre-fetched open-data Rajasthan, Delhi, and Haryana pincodes (`data/rj-dl-hr-pincodes.generated.json`) directly in memory in $<5\text{ ms}$ with ₹0.00 external geocoding cost before falling back cleanly for other states.

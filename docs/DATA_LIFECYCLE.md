@@ -123,16 +123,20 @@
 - **Services Bucket:** Aggregates installation labor (`base_cost_at_quote`), `travel_fee` payout reserve, Paid AMC contracts & Free Promo AMC PM visit obligations (deduplicated against checkout add-ons), and Referral/Salesperson commission deductions.
 - **True Net Pocket Profit (`overheads`):** Deducts Payment Gateway MDR (actual `payment_history.razorpay_fee`, ₹0 on cash/direct transfers, or configured `payment_gateway_fee_percent`), 1st-year warranty visit reserve, job consumables/logistics, and installer bonuses from Gross Profit without modifying customer tax invoices.
 
-### 8. Vendor Ingestion & Price Drift Lifecycle (`vendor_sync_runs`, `staged_vendor_products`)
+### 8. Vendor Ingestion & Price Drift Lifecycle (`vendor_sync_runs`, `staged_products`)
 - **Sync Trigger**: Automated schedule (Vercel Cron / GitHub Actions via `/api/cron/vendor-cctv-sync`) or Admin on-demand click via `/admin/vendor-import`.
 - **Sync Runs (`vendor_sync_runs` collection)**:
-  - Appended on every execution.
-  - Fields: `run_id`, `started_at`, `completed_at`, `duration_ms`, `status` (`SUCCESS` / `FAILED`), `trigger` (`SCHEDULED` / `MANUAL`), `items_evaluated`, `updated_skus`, `unchanged_inventory`, `new_recommendations`, `rejected_clutter`, `errors`.
-- **Staging Products (`staged_vendor_products` collection)**:
-  - Stores high drift updates ($> 5\%$) and newly discovered CCTV hardware recommendations.
-  - Fields: `vendor_pid`, `title`, `vendor_price`, `catalog_price`, `drift_percent`, `status` (`STAGED` / `APPLIED` / `DISMISSED`), `subsystem`, `brand`, `created_at`.
+  - Appended on every execution with configurable `history_retention_days` (`30`/`60`/`90` days) and Firestore TTL (`expireAt`), storing delta-only changes (`unchanged_items: []` to avoid document bloat).
+  - Fields: `started_at`, `completed_at`, `duration_ms`, `status`, `trigger_type`, `price_source_mode`, `source_gst_mode`, `source_price_role`, `summary`, `updated_items` (including `old_gst_paid`, `new_gst_paid`, `new_base_cost`, `new_base_cost_gst_paid`), `recommended_items` (including `dealer_base_cost`, `dealer_gst_paid`, `retail_pre_gst`, `retail_gst_paid`), `deactivated_items`, and `in_stock_delisted_items`.
+- **Staging Products (`staged_products` collection)**:
+  - Upserted deterministically by Vendor PID (`pid_<PID>`) with zero duplicates, holding `base_cost`, `unit_price`, `margin_percentage`, `vendor_product_url`, and CCTV specs for Admin review (with live inline Cost/Margin/Retail synchronization before approval).
 - **Recommendation Dismissal Blacklist (`settings/vendor_sync`)**:
   - Contains `dismissed_vendor_pids: string[]`. When an admin clicks "Dismiss & Never Show", the vendor Product ID is blacklisted and permanently prevented from reappearing in future sync runs.
 - **Production Catalog Mutation (`products` collection)**:
-  - Only applied automatically for safe drift ($\le 5\%$) if `auto_apply_safe_updates: true`, or upon explicit Admin approval in `/admin/vendor-import`. Mutates `unit_price`, `base_cost` (calibrated at 82% of taxable base), and `updated_at`.
+  - Only applied automatically for safe drift ($\le 5\%$) if `auto_apply_safe_updates: true` and `include_in_auto_sync !== false`, or upon explicit Admin approval in `/admin/vendor-import`. Mutates `unit_price`, `base_cost`, reverse-GST breakup fields, and `price_updated_at`.
+
+### 9. Cloud Billing Budget Ledger & Regional Pincode Store (`settings/billing_budget`, `service_usage_monthly`)
+- **Monthly Usage Counters (`service_usage_monthly/{YYYY-MM}`):** Atomically tracks per-factor counts and estimated INR spend across GCP Firestore reads/writes, Cloud Functions, MSG91 WhatsApp messages, Resend emails, and Maps requests via `recordServiceUsage()`.
+- **Admin Configurable Budget Guard (`settings/billing_budget`):** Stores admin-editable monthly caps (default `₹1,000`), `80%` warning state, and hard auto-stop lock status (`auto_stopped`), enforced every 6 hours by `/api/cron/billing-guard` while keeping Customer Auth OTPs exempt.
+- **Static Regional Pincode Dataset (`data/rj-dl-hr-pincodes.generated.json`):** Bundles `1,416` Rajasthan, Delhi, and Haryana pincodes in-memory via `lib/geo/regional-pincodes.ts` to eliminate paid external pincode lookups for core launch states.
 

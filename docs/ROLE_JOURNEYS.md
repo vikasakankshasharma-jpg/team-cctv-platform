@@ -111,7 +111,9 @@ The platform serves distinct personas with strict route boundaries, tailored cap
      - Reviews and authorizes payouts for Installers, B2B Partners, and B2C Referrers based on verified site completion with zero open punch-list items.
      - Tracks maturity days and overdue payout alerts.
   7. **Vendor Catalog Synchronization & Scheduled Governance (`/admin/vendor-import`):**
-     - Configures automated daily or weekly catalog ingestion schedules, sets price drift tolerance thresholds ($\pm 5\%$), reviews staged updates side-by-side, triggers on-demand live crawler runs, and permanently blacklists unwanted recommendation cards (`dismissed_vendor_pids`) with 1-click restore management.
+     - Configures automated daily or weekly catalog ingestion schedules, source price interpretation (`retail_public` vs `dealer_b2b`, `pre_gst` vs `gst_paid`), price drift tolerance thresholds ($\pm 5\%$), per-SKU auto-sync locks, reviews staged updates side-by-side with **Dealer Ex-GST + Dealer 18% GST-Paid**, inline synced **Margin %**, and **Retail Ex-GST + Retail 18% GST-Paid** next to `Live PID ↗` session guards, and permanently blacklists unwanted recommendation cards (`dismissed_vendor_pids`) with 1-click restore management.
+  8. **Cloud Costs, Real-Time Quota Monitor & ₹1,000 Auto-Stopper (`/admin/finance`):**
+     - Monitors live GCP Monitoring telemetry, MSG91 wallet balance, Resend & Maps usage, adjusts monthly INR spend caps inline (`BillingDashboardClient.tsx`), and relies on automated 6h Billing Safety Guard + `₹1,000` hard auto-stopper protection while keeping customer login OTPs uninterrupted.
 
 ---
 

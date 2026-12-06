@@ -43,6 +43,8 @@ export async function POST(req: NextRequest) {
 
         const dataToSave: Record<string, unknown> = { ...prod };
         delete dataToSave.id; // id lives in the document reference, not the data
+        delete dataToSave.dealer_cost_gst_paid; // Computed export-only column
+        delete dataToSave.retail_selling_gst_paid; // Computed export-only column
 
         // Recalculate unit_price if cost + margin are both present
         const cost = Number(dataToSave.base_cost);

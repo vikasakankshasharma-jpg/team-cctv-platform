@@ -5,7 +5,7 @@ import Papa from "papaparse";
 import type { Product } from "@/types";
 
 // Columns to include in the exported CSV (in order)
-const CSV_COLUMNS: (keyof Product)[] = [
+const CSV_COLUMNS: string[] = [
   "id",
   "technical_name",
   "display_name",
@@ -18,8 +18,10 @@ const CSV_COLUMNS: (keyof Product)[] = [
   "technologies",
   "brand",
   "base_cost",
+  "dealer_cost_gst_paid",
   "margin_percentage",
   "unit_price",
+  "retail_selling_gst_paid",
   "unit_price_budget",
   "unit_price_premium",
   "resolution_mp",
@@ -63,11 +65,25 @@ export async function GET(req: NextRequest) {
     const rows: Record<string, unknown>[] = [];
     snap.forEach((doc) => {
       const data = doc.data() as Product;
+      const gstRate = Number(data.gst_rate ?? 18);
+      const gstMultiplier = 1 + gstRate / 100;
       const row: Record<string, unknown> = { id: doc.id };
       // Only output designated columns
       for (const col of CSV_COLUMNS) {
         if (col === "id") continue; // already added
-        const val = data[col];
+        if (col === "dealer_cost_gst_paid") {
+          row[col] = data.base_cost !== undefined && data.base_cost !== null
+            ? Math.round(Number(data.base_cost || 0) * gstMultiplier)
+            : "";
+          continue;
+        }
+        if (col === "retail_selling_gst_paid") {
+          row[col] = data.unit_price !== undefined && data.unit_price !== null
+            ? Math.round(Number(data.unit_price || 0) * gstMultiplier)
+            : "";
+          continue;
+        }
+        const val = (data as Record<string, unknown>)[col];
         row[col] = val !== undefined && val !== null ? val : "";
       }
       rows.push(row);

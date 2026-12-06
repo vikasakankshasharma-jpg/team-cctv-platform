@@ -205,3 +205,11 @@ Never confuse or revert the quotation presentation strategy for this project. Th
    - `components/admin/ActiveSessionsCard.tsx` in Admin Settings (`/admin/settings?tab=security`) provides real-time visibility into all logged-in devices with green `This device` indicator.
    - Empowers users to remotely terminate suspicious or old device sessions individually (`[ 🚪 इस डिवाइस से लॉगआउट करें ]`) or globally (`[ ⚠️ अन्य सभी डिवाइसेज से लॉगआउट करें ]`) with confirmation guards.
    - `lib/auth-server.ts` checks `cctv_session_id` against `user_sessions` status; any revoked session is instantly invalidated across all server components and APIs.
+
+
+## 21. Dual Retail & Dealer 18% GST-Paid Admin Parity & Session Guard Invariant (`VendorImportClient.tsx`, `ProductInventory.tsx`, `PricingBoard.tsx`)
+- **Ex-GST & 18% GST-Paid Parity:** All admin pricing, vendor staging, execution history, and product CSV export views display both Ex-GST and `18%` GST-Paid values for **Dealer Cost** and **Retail Selling Price**, with synchronized Staging **Dealer / Margin % / Retail** editing, a Sync-Mode vs Browser Session Guard (`dealer_b2b` vs `retail_public`), and clean round-trip CSV export/import (`/api/admin/products/export` & `/api/admin/products/import`).
+
+## 22. Zero-Cost Cloud Guardrail, ₹1,000 Hard Auto-Stopper & Static RJ/DL/HR Pincode Prefetch
+- **Real-Time Spend Guard (`lib/billing/budget-tracker.ts`, `lib/billing/live-telemetry.ts`, `/api/cron/billing-guard`):** Live GCP/MSG91/Resend/Maps monitoring with 6h safety checks, Admin inline limit editing (`/admin/finance`), `₹1,000` monthly hard auto-stopper on discretionary spend, and guaranteed exemption for Customer Login Auth OTPs.
+- **Regional Static Pincode Lookup (`lib/geo/regional-pincodes.ts`):** `1,416` RJ/DL/HR pincodes resolved in memory at `₹0.00` external API cost.

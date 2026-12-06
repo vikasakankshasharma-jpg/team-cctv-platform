@@ -163,3 +163,6 @@ This document tracks all API routes, their HTTP methods, the Firestore collectio
 | `/api/admin/vendor/dismiss-recommendation` | POST | settings, staged_vendor_products | VendorImportClient.tsx |
 | `/api/admin/vendor/sync-json` | POST | products, staged_vendor_products | VendorImportClient.tsx |
 | `/api/admin/vendor/staged-products` | GET, POST, DELETE | staged_vendor_products | VendorImportClient.tsx |
+| `/api/admin/products/export` | GET | products | BulkImportExport.tsx (includes `dealer_cost_gst_paid` & `retail_selling_gst_paid`) |
+| `/api/admin/finance/billing` | GET, POST | settings, service_usage_monthly | BillingDashboardClient.tsx |
+| `/api/cron/billing-guard` | GET, POST | settings, service_usage_monthly | Vercel Cron (6h) / BillingDashboardClient.tsx |

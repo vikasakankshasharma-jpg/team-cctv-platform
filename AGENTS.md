@@ -413,3 +413,24 @@
    - `components/admin/ActiveSessionsCard.tsx` in Admin Settings (`/admin/settings?tab=security`) provides real-time visibility into all logged-in devices with green `This device` indicator.
    - Empowers users to remotely terminate suspicious or old device sessions individually (`[ 🚪 इस डिवाइस से लॉगआउट करें ]`) or globally (`[ ⚠️ अन्य सभी डिवाइसेज से लॉगआउट करें ]`) with confirmation guards.
    - `lib/auth-server.ts` checks `cctv_session_id` against `user_sessions` status; any revoked session is instantly invalidated across all server components and APIs.
+
+
+## 21. Dual Retail & Dealer 18% GST-Paid Admin Parity & Session Guard Invariant (`VendorImportClient.tsx`, `ProductInventory.tsx`, `PricingBoard.tsx`)
+
+1. **Both Sides of GST Always Visible (Ex-GST + 18% GST-Paid):**
+   - Admin catalog, pricing, vendor staging, execution history, and product CSV export views must always present **both** `Pre-GST (Ex-GST)` and `18% GST-Paid` numbers for **both** `Dealer / Purchase Cost` and `Retail / Selling Price`.
+   - Never display only `Base Cost` without its `Retail GST-Paid` counterpart beside `Live PID ↗` links, preventing public `megajaipur.com` comparisons (e.g. `A3643`: `₹700` Ex-GST Dealer / `₹826` GST-Paid Dealer / `₹840` Ex-GST Retail / `₹991` GST-Paid Retail) from appearing mismatched.
+2. **Synchronized Staging Triplet (`base_cost` ↔ `margin_percentage` ↔ `unit_price`):**
+   - In Staging cards, editing `Dealer (Ex-GST)` or `Margin %` immediately updates `Retail (Ex-GST)` + both GST-paid pills; editing `Retail (Ex-GST)` recalculates `Margin %`, so `Approve & Import` persists mutually consistent pricing.
+3. **Sync-Mode vs Browser Session Guard & CSV Parity:**
+   - Staging cards explicitly alert Admin when `price_source_mode = "dealer_b2b"` (`Live PID ↗` in an unauthenticated browser opens public Retail pricing rather than Dealer portal pricing).
+   - `/api/admin/products/export` includes `dealer_cost_gst_paid` and `retail_selling_gst_paid` audit columns, which `/api/admin/products/import` strips cleanly on round-trip upload.
+
+## 22. Zero-Cost Cloud Guardrail, Billing Safety Guard, ₹1,000 Monthly Hard Auto-Stopper & Regional Pincode Prefetch (`lib/billing/`, `lib/geo/regional-pincodes.ts`)
+
+1. **Real-Time Multi-Factor Cost Monitor (`/admin/finance`, `lib/billing/live-telemetry.ts`, `lib/billing/budget-tracker.ts`):**
+   - Tracks live GCP Monitoring (Firestore reads/writes, Cloud Functions MTD, welcome credits), MSG91 prepaid wallet, Maps API, and Resend usage alongside Admin-editable INR monthly limits (default `₹1,000`).
+2. **6-Hour Billing Safety Guard & Hard Stopper with Customer OTP Exemption (`/api/cron/billing-guard`):**
+   - Alerts at `80%` quota/budget saturation and automatically blocks discretionary paid crons and marketing messages once the configured monthly spend limit is hit, while **always** exempting critical Customer Login / Auth OTPs (`msg91-provider.ts`).
+3. **Zero-Cost Regional Pincode Bundle (`data/rj-dl-hr-pincodes.generated.json`):**
+   - `1,416` open-data Rajasthan, Delhi, and Haryana pincodes resolve in memory inside `/api/pincode/[pin]` with `₹0.00` external API billing.

@@ -1461,6 +1461,31 @@ export default function VendorImportClient() {
                      </button>
                  </div>
              )}
+
+             {stagedProducts.length > 0 && (() => {
+               const isDealerB2BMode =
+                 (syncSettings?.price_source_mode || "retail_public") === "dealer_b2b" ||
+                 syncSettings?.source_price_role === "purchase_cost";
+               return (
+                 <div
+                   className={`px-4 py-2.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                     isDealerB2BMode
+                       ? "bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300"
+                       : "bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
+                   }`}
+                 >
+                   {isDealerB2BMode ? (
+                     <span>
+                       <strong>⚠️ Dealer B2B Sync Guard:</strong> Auto-Sync treats feed prices as your <strong>Dealer Cost</strong>. Clicking <em>Live PID / Check Live ↗</em> in a logged-out browser shows MegaCompuWorld public <strong>Retail GST-Paid</strong> instead — sign in as a dealer in that tab to compare B2B rates.
+                     </span>
+                   ) : (
+                     <span>
+                       <strong>✓ Retail Web Sync Guard (18% GST Compare):</strong> Match the green <strong>Retail GST-Paid</strong> pill directly against <em>Live PID / Check Live ↗</em> (public MegaCompuWorld price). <strong>Dealer GST-Paid</strong> reflects your purchase cost + 18% GST.
+                     </span>
+                   )}
+                 </div>
+               );
+             })()}
              
              <div className="grid grid-cols-1 gap-6">
              {stagedProducts.length === 0 ? (
@@ -1616,17 +1641,23 @@ export default function VendorImportClient() {
                                             if (fresh) e.currentTarget.href = fresh;
                                           }}
                                           className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
-                                          title={isDirect ? "Open direct MegaCompuWorld product page (cache-busted)" : "Search MegaCompuWorld by Vendor PID (cache-busted)"}
+                                          title={
+                                            isDealerSource
+                                              ? "Public MegaCompuWorld price unless logged in as a dealer in browser (cache-busted)"
+                                              : isDirect
+                                              ? "Open direct MegaCompuWorld product page (cache-busted)"
+                                              : "Search MegaCompuWorld by Vendor PID (cache-busted)"
+                                          }
                                         >
-                                          <span>{isDirect ? "Check Live" : "Live PID"}</span>
+                                          <span>{isDirect ? "Check Live" : "Live PID"}{isDealerSource ? " (Public)" : ""}</span>
                                           <ExternalLink className="w-2.5 h-2.5" />
                                         </a>
                                       )}
                                     </div>
-                                    <div className="grid grid-cols-2 gap-2.5">
+                                    <div className="grid grid-cols-3 gap-2">
                                       <div>
                                         <label className="text-[10px] font-medium text-muted-foreground block mb-1">
-                                          Dealer Cost (Ex-GST)
+                                          Dealer (Ex-GST)
                                         </label>
                                         <div className="flex items-center gap-1 font-medium text-sm">
                                           <span>₹</span>
@@ -1647,7 +1678,7 @@ export default function VendorImportClient() {
                                                 )
                                               );
                                             }}
-                                            className="w-full bg-background border rounded px-2 py-1 text-sm font-mono"
+                                            className="w-full bg-background border rounded px-1.5 py-1 text-xs sm:text-sm font-mono"
                                           />
                                         </div>
                                         <div
@@ -1658,13 +1689,45 @@ export default function VendorImportClient() {
                                           }`}
                                           title="Dealer Purchase Price inclusive of 18% GST"
                                         >
-                                          <span>Dealer GST-Paid: ₹{dealerGstPaid.toLocaleString("en-IN")}</span>
+                                          <span>GST: ₹{dealerGstPaid.toLocaleString("en-IN")}</span>
                                         </div>
                                       </div>
 
                                       <div>
                                         <label className="text-[10px] font-medium text-muted-foreground block mb-1">
-                                          Retail Price (Ex-GST)
+                                          Margin %
+                                        </label>
+                                        <div className="flex items-center gap-1 font-medium text-sm">
+                                          <input
+                                            type="number"
+                                            step="0.5"
+                                            value={Number.isNaN(marginPct) ? "" : marginPct}
+                                            onChange={(e) => {
+                                              const nextMargin = Number.isFinite(parseFloat(e.target.value)) ? parseFloat(e.target.value) : 0;
+                                              setStagedProducts(
+                                                stagedProducts.map((p) => {
+                                                  if (p.id !== product.id) return p;
+                                                  const cost = Number(p.base_cost || 0);
+                                                  return {
+                                                    ...p,
+                                                    margin_percentage: nextMargin,
+                                                    unit_price: cost > 0 ? Math.round(cost * (1 + nextMargin / 100)) : p.unit_price,
+                                                  };
+                                                })
+                                              );
+                                            }}
+                                            className="w-full bg-background border rounded px-1.5 py-1 text-xs sm:text-sm font-mono text-center"
+                                          />
+                                          <span className="text-xs text-muted-foreground">%</span>
+                                        </div>
+                                        <div className="mt-1 text-[10px] text-muted-foreground font-mono text-center">
+                                          +₹{Math.max(0, retailExGst - dealerExGst).toLocaleString("en-IN")}
+                                        </div>
+                                      </div>
+
+                                      <div>
+                                        <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                                          Retail (Ex-GST)
                                         </label>
                                         <div className="flex items-center gap-1 font-medium text-sm">
                                           <span>₹</span>
@@ -1687,7 +1750,7 @@ export default function VendorImportClient() {
                                                 })
                                               );
                                             }}
-                                            className="w-full bg-background border rounded px-2 py-1 text-sm font-mono"
+                                            className="w-full bg-background border rounded px-1.5 py-1 text-xs sm:text-sm font-mono"
                                           />
                                         </div>
                                         <div
@@ -1698,7 +1761,7 @@ export default function VendorImportClient() {
                                           }`}
                                           title="Public Retail Selling Price inclusive of 18% GST"
                                         >
-                                          <span>Retail GST-Paid: ₹{retailGstPaid.toLocaleString("en-IN")}</span>
+                                          <span>GST: ₹{retailGstPaid.toLocaleString("en-IN")}</span>
                                         </div>
                                       </div>
                                     </div>
@@ -2218,10 +2281,12 @@ export default function VendorImportClient() {
                     <button
                       type="button"
                       onClick={() => {
-                        const headers = ["Run Date (IST)", "Trigger", "Status", "Evaluated", "Updated", "Exact Matches", "Recommendations", "Deactivated (0 Stock)", "Kept (In Stock)"];
+                        const headers = ["Run Date (IST)", "Trigger", "Source Mode", "GST Basis", "Status", "Evaluated", "Updated", "Exact Matches", "Recommendations", "Deactivated (0 Stock)", "Kept (In Stock)"];
                         const rows = syncRuns.map(r => [
                           `"${new Date(r.started_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}"`,
                           r.trigger_type || "cron",
+                          r.price_source_mode || syncSettings?.price_source_mode || "retail_public",
+                          r.source_gst_mode || syncSettings?.source_gst_mode || "pre_gst",
                           r.status,
                           r.summary?.total_evaluated ?? 0,
                           r.updated_items?.length ?? 0,

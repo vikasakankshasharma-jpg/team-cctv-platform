@@ -1,6 +1,6 @@
 # TEAM CCTV Platform - Master Project Status & Verification Log
 
-> **Last Updated:** November 23, 2026  
+> **Last Updated:** December 7, 2026  
 > **Production URL:** `https://cctvquotation.com`  
 > **Repository:** `team-cctv-platform` (`master` branch)  
 > **Canonical Plan & Architecture:** [`docs/HARDENING_SPRINT_PLAN.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/HARDENING_SPRINT_PLAN.md) | [`BUSINESS_RULES.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/BUSINESS_RULES.md)
@@ -19,12 +19,13 @@
 | **Salesperson CRM & Lead Assignment** | `VERIFIED` | Atomic dual-pointer synchronization (`assigned_to_salesperson_id` & `assigned_salesperson_id`), margin ceiling enforcement, and competitor price match counter-offer escalation with Sales Manager approval requirement. |
 | **Statutory Tax & CA Auditor Center** | `VERIFIED` | External CA read-only auditor role (`external_ca`), GSTR-1 Monthly/Quarterly Sales Register export, GSTR-3B Tax Summary, Form 26Q TDS Register (Section 194C / 194H), and Field Cash Reconciliation at `/admin/finance/exports`. |
 | **Guided Tours & 11-Language Localization** | `VERIFIED` | Journey-wise micro-tours across 5 personas with mobile compositor motion, GPU translate3d animations, dynamic viewport inversion, body scroll locking, decoupled telemetry, drop-off funnel analytics widget (`/admin/analytics/funnel`), and lazy-loaded 11-language localization. |
-| **Mapping & Geographical Coverage** | `VERIFIED` | 100% Google Maps parity via Mappls GeoAnalytics API + 34-vertex fallback `JAIPUR_METRO_BOUNDARY`; CartoDB Voyager CDN tile engine with sub-50ms latency; automated Leaflet modal resize engine (`ResizeObserver` + staggered `invalidateSize`); 1-click delivery halo toggle (`Halos: ON/OFF`); 1-click `⚡ Auto-Trace Territory` convex hull enclosure; 0 legacy compass labels in Firestore. |
+| **Mapping & Geographical Coverage** | `VERIFIED` | 100% Google Maps parity via Mappls GeoAnalytics API + 34-vertex fallback `JAIPUR_METRO_BOUNDARY`; CartoDB Voyager CDN tile engine with sub-50ms latency; automated Leaflet modal resize engine (`ResizeObserver` + staggered `invalidateSize`); 1-click delivery halo toggle (`Halos: ON/OFF`); 1-click `⚡ Auto-Trace Territory` convex hull enclosure; **1,416 static pre-fetched pincodes across Rajasthan, Delhi & Haryana (`data/rj-dl-hr-pincodes.generated.json`) for ₹0.00 instant lookup**; 0 legacy compass labels in Firestore. |
 | **Referral & Partner Ecosystem** | `VERIFIED` | B2B Partner Portal with QR codes (2% comm / 3% disc); B2C Refer & Earn (₹500 / ₹500) with festive WhatsApp status EDMs; Financial Dashboard payout tracking. |
 | **Customer Journey & Pro Builder** | `VERIFIED` | Compact Dropdown Filter Toolbar (Camera Brand, Retention Days, Storage Drive Brand, Sensor Type) with live match counter & quick reset; Key Difference badging (`key_difference`) explaining price variance per card; WhatsApp OTP lead capture before custom build; Mobile slide-over cart drawer; single-filter auto-collapse; Dynamic inventory-driven feature tags; Resolution vs feature boundary enforcement; Centered non-intrusive modal dialogs; Per-bucket feature independence with zero feature leakage; Intrinsic bullet camera weatherproofing standard; Purpose-driven smart wireless variants with edge storage advisory. |
 | **Checkout & Payment Pathways** | `VERIFIED` | 4 pathways: Pay Full (2% discount), ₹500 3-step token, EMI option, Free Site Visit calendar (future dates only); Webhook + Fallback Verification API. |
 | **Catalog & Inventory Integrity** | `VERIFIED` | Active-only inventory enforcement; zero fake fallback products; Dual-collection (`products` + `addons`) cascade delete and update; Direct row-level trash button in `ProductInventory.tsx`; Edit Modal delete action; 0-orphan clean state; Mega Compu World distributor integration with 99 verified SKUs, wholesale dealer pricing, and statutory HSN/GST rate tags. **Internal Catalog Price Sovereignty Invariant**: Internal catalog database is the sole, immutable ground truth for all hardware rates and prices; zero external speculative price overrides. |
-| **Automated CCTV Vendor Ingestion & Price Governance** | `VERIFIED` | Full automated sync pipeline (`lib/vendor/cctv-domain-filter.ts`, `app/api/cron/vendor-cctv-sync`): Catalog Sovereignty permanent whitelist; Heuristic rejection of non-CCTV clutter; 18% GST-inclusive reverse tax math; Admin customizable schedule (Daily/Weekly/Off) with drift tolerance (±5%); Staged product 1-click "Approve" vs "Dismiss & Never Show Again" PID blacklist; 100% ₹0.00/month operational cost with Cloudflare residential fallback. |
+| **Automated CCTV Vendor Ingestion & Price Governance** | `VERIFIED` | Full automated sync pipeline (`lib/vendor/cctv-domain-filter.ts`, `app/api/cron/vendor-cctv-sync`): Catalog Sovereignty permanent whitelist; Heuristic rejection of non-CCTV clutter; 18% GST-inclusive reverse tax math; Vendor-PID-only truth (`lib/vendor/pid-matcher.ts`); **Dual Retail & Dealer 18% GST-Paid UI parity, inline Margin % editor, and Sync-Mode vs Browser Session Guard** across Staging, Execution History, Product Master, Pricing Board & CSV export/import; Admin schedule & PID blacklist; ₹0.00/month operational cost. |
+| **Cloud Cost Control & ₹1,000 Monthly Hard Auto-Stopper** | `VERIFIED` | Real-time per-factor INR cost monitor (`lib/billing/live-telemetry.ts`, `lib/billing/budget-tracker.ts`) tracking GCP Monitoring, Firestore reads/writes, Cloud Functions, MSG91 prepaid wallet, Maps & Resend; 6-hour automated Billing Safety Guard (`/api/cron/billing-guard`) with 80% alerts; **₹1,000 hard monthly auto-stopper** with Admin inline limit editor (`BillingDashboardClient.tsx`) and uninterrupted customer login OTP dispatch. |
 | **Security & Credential Management** | `VERIFIED` | Hardcoded OTPs removed; exposed test scripts scrubbed; Vercel CLI env var management + CRLF sanitization (`lib/env-utils.ts`); unified MSG91 OTP provider; `extractErrorMessage` (`lib/utils.ts`) zero `[object Object]`; Firestore role-based collection rules; HSTS enforced. |
 | **Localization & Language** | `VERIFIED` | Colloquial everyday terminology (replaced "अनुशंसित" with natural options, "कम"/"ज्यादा"); Language selector modal without underscores. |
 
@@ -847,6 +848,36 @@
 - **Vendor-Missing Auto-Deactivation (Stock-in-Hand Protected):** Full catalog syncs evaluate active vendor-linked, unlocked SKUs missing from the vendor feed: SKUs with `stock_in_hand > 0` remain Active (`📦 Stock-Only`), while 0-stock SKUs missing across 2 consecutive full syncs are auto-deactivated (`Vendor Delisted`).
 - **Zero-Duplicate `staged_products` & Universal PID Uniqueness:** Enforced normalized PID truth across `vendor-cctv-sync`, `sync-json`, `staged-products` GET/approve, and `POST /api/admin/products` (`409` on duplicate active PID), with in-place price refresh (`pid_<PID>` deterministic docs) and cleanup of 250 legacy duplicate staged items (`300 → 50`).
 - **History Retention, Delta Logs & Portal Query Optimization:** Added configurable `history_retention_days` (`30`/`60`/`90` days) with `expireAt` TTL and delta-only `vendor_sync_runs` (omitting `unchanged_items` bloat), `?limit=` pagination + **Export CSV** in Execution History, and bounded `.limit(100)` + batched `adminDb.getAll` lookups in Partner & Customer portal APIs.
+
+---
+
+### Milestone 64: Cloud Cost Observatory, Billing Safety Guard & ₹1,000 Hard Auto-Stopper
+- **Date:** December 6, 2026 | **Status:** `VERIFIED & LIVE`
+- **Live Cloud & Wallet Telemetry (`lib/billing/live-telemetry.ts`, `app/api/admin/finance/billing/route.ts`):** Real-time GCP Monitoring integration (`Firestore` daily reads/writes, Cloud Functions MTD, welcome credit burn), live MSG91 WhatsApp wallet feed, Resend usage, Maps calls, and Local Brain zero-cost counters displayed in `/admin/finance` (`BillingDashboardClient.tsx`).
+- **6-Hour Automated Billing Safety Guard (`/api/cron/billing-guard`, `lib/automation/cron-registry.ts`):** Evaluates free-tier saturation (`80%` early-warning alerts) and persists atomic monthly usage counters via `recordServiceUsage()`.
+- **₹1,000 Monthly Hard Auto-Stopper & Admin Inline Editor (`lib/billing/budget-tracker.ts`):** Tracks per-factor INR spend against configurable monthly limits (default `₹1,000`), automatically blocks discretionary paid crons/messages above cap, lets Admin edit cost limits inline, and explicitly exempts critical Customer Login / Auth OTPs so user access never locks out.
+
+---
+
+### Milestone 65: Zero-Cost Rajasthan, Delhi & Haryana Static Pincode Bundle (1,416 PINs)
+- **Date:** December 6, 2026 | **Status:** `VERIFIED & LIVE`
+- **Regional Static Lookup (`lib/geo/regional-pincodes.ts`, `data/rj-dl-hr-pincodes.generated.json`):** Bundled `1,416` open-data postal codes covering Rajasthan, Delhi, and Haryana directly in the runtime bundle.
+- **Zero External Billing Fallback (`app/api/pincode/[pin]/route.ts`):** Resolves RJ/DL/HR PINs deterministically in memory in $<5\text{ ms}$ with `₹0.00` external API cost before falling back to external lookup for other states.
+
+---
+
+### Milestone 66: Dual Retail & Dealer 18% GST-Paid Parity, Inline Margin Editor & CSV Audit Parity
+- **Date:** December 6–7, 2026 | **Status:** `VERIFIED & LIVE`
+- **Vendor Staging & Execution History (`VendorImportClient.tsx`, `app/api/cron/vendor-cctv-sync/route.ts`, `types/index.ts`):**
+  - Displays editable **Dealer (Ex-GST)**, editable **Margin %**, and editable **Retail (Ex-GST)** side by side with live **18% Dealer GST-Paid** and **18% Retail GST-Paid** badges (matching `megajaipur.com` public prices like `A3643`: `₹700` Ex-GST Dealer / `₹826` GST-Paid Dealer / `₹840` Ex-GST Retail / `₹991` GST-Paid Retail).
+  - Keeps `base_cost`, `margin_percentage`, and `unit_price` synchronized before `Approve & Import`.
+  - Adds a contextual **Sync Mode vs Browser Session Guard** banner warning when `dealer_b2b` mode is active (`Live PID ↗` in an unauthenticated browser shows public Retail pricing rather than Dealer B2B).
+  - Extends `VendorSyncRunRecord` (`price_source_mode`, `source_gst_mode`, `old_gst_paid`, `new_gst_paid`, `new_base_cost`, `new_base_cost_gst_paid`, `recommended_items` Dealer/Retail Ex-GST & GST-Paid breakdown) and Execution History CSV export columns.
+- **Product Master & Live Pricing Board (`ProductInventory.tsx`, `PricingBoard.tsx`):**
+  - Surfaces **`Dealer Cost (Ex-GST)`** + **`GST Paid (18%)`** right beside **`Retail GST Paid`**, `Pre-GST`, and `Check Live Price ↗` / `Live PID Check ↗`.
+  - Shows live-recalculating `18% GST Paid` sub-labels underneath both Dealer Cost and Retail Selling inputs in `PricingBoard.tsx`.
+- **CSV Export / Import Parity (`app/api/admin/products/export/route.ts`, `app/api/admin/products/import/route.ts`):**
+  - Appends `dealer_cost_gst_paid` and `retail_selling_gst_paid` to Product Master CSV exports while stripping computed helper fields during CSV re-import.
 
 ---
 

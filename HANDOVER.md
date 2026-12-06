@@ -1,7 +1,7 @@
 # TEAM CCTV Platform - Master Operational Handover Guide
 
 > **Author:** Antigravity Engineering Pair  
-> **Date:** November 11, 2026  
+> **Date:** December 7, 2026  
 > **Target Environment:** Production (`https://cctvquotation.com`)  
 > **Repository:** `team-cctv-platform` (`master` branch)  
 
@@ -166,6 +166,18 @@ This document serves as the master engineering and operational handover for the 
 - **Configurable Schedule (`settings/vendor_sync`):** Admin can toggle status (`Active` / `Paused`), set frequency (`Daily` or `Weekly`), customize execution time (`03:00` AM IST), adjust drift threshold, and execute manual on-demand syncs.
 - **Permanent Recommendation Blacklist (`dismissed_vendor_pids`):** Clicking **[Dismiss & Never Show]** blacklists vendor PIDs, permanently suppressing unwanted items from future auto-sync runs, with an unblock/restore manager in the dashboard.
 - **Zero Recurring SaaS Costs:** Operates at ₹0.00/month using deterministic regex classification (0 LLM tokens) and lightweight Firestore execution within free tiers.
+
+### 2.21 Dual Retail & Dealer 18% GST-Paid Admin Parity & Session Guard
+- **Complete GST Comparison UI (`VendorImportClient.tsx`, `ProductInventory.tsx`, `PricingBoard.tsx`):** Every admin pricing surface now displays both Ex-GST and `18%` GST-Paid values for **Dealer Cost** and **Retail Selling Price**, plus inline **Margin %** synchronization in Staging cards so `Approve & Import` persists accurate margin, cost, and retail numbers together.
+- **Sync Mode vs Browser Session Guard:** Alerts admins in Staging when `price_source_mode` is `dealer_b2b` vs `retail_public`, since unauthenticated `Live PID ↗` tabs display public Retail GST-Paid on `megajaipur.com`.
+- **CSV Round-Trip Parity:** `/api/admin/products/export` outputs computed `dealer_cost_gst_paid` and `retail_selling_gst_paid` columns for GST audits, while `/api/admin/products/import` strips them cleanly before Firestore merge writes.
+
+### 2.22 Real-Time Cloud Cost Observatory & ₹1,000 Monthly Hard Auto-Stopper
+- **Live Spend & Quota Monitor (`/admin/finance`, `BillingDashboardClient.tsx`):** Displays real-time GCP Monitoring metrics (Firestore reads/writes, Cloud Functions MTD), MSG91 prepaid wallet balance, Maps/Resend usage, and per-factor INR spend estimates (`lib/billing/live-telemetry.ts`, `lib/billing/budget-tracker.ts`).
+- **6h Billing Safety Guard & Hard Cap (`/api/cron/billing-guard`):** Enforces configurable monthly spend limits (default `₹1,000`) with 80% early-warning alerts, admin inline budget editing (`/api/admin/finance/billing`), auto-locking of non-essential outbound spend above cap, and guaranteed Customer Auth OTP exemption.
+
+### 2.23 Zero-Cost Regional Pincode Bundle (RJ, DL & HR — 1,416 PINs)
+- **Instant Local Lookup (`lib/geo/regional-pincodes.ts`, `data/rj-dl-hr-pincodes.generated.json`):** Pre-fetched `1,416` open-data Rajasthan, Delhi, and Haryana pincodes resolve in memory inside `app/api/pincode/[pin]/route.ts` with ₹0.00 external API usage.
 
 ---
 
