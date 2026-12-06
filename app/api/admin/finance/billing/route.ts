@@ -7,6 +7,7 @@ import {
   checkAndNotifyThresholdBreaches,
   getBillingGuardHealth,
   runBillingSafetyGuard,
+  setManualHardStopState,
   ServiceCostBudget,
 } from "@/lib/billing/budget-tracker";
 import { sendAdminNotification } from "@/lib/notification-service";
@@ -82,6 +83,25 @@ export async function POST(req: NextRequest) {
           guardHealth.status === "SAFE"
             ? "Interval Safety Guard passed: all quotas are safely within ₹0 free tier."
             : `Safety Guard status: ${guardHealth.status} (${guardHealth.warnings.length} alert(s))`,
+      });
+    }
+
+    if (action === "TOGGLE_HARD_STOP") {
+      const session = await requireAdmin();
+      const targetActive = Boolean(body.active);
+      const updated = await setManualHardStopState(targetActive, session.user?.email || undefined);
+      const [guardHealth, summary] = await Promise.all([
+        getBillingGuardHealth(),
+        getServiceUsageSummary({ includeLive: true }),
+      ]);
+      return NextResponse.json({
+        success: true,
+        budgetSettings: updated,
+        guardHealth,
+        summary,
+        message: targetActive
+          ? "🛑 Monthly Hard Auto-Stopper ENGAGED. All paid external APIs & bulk WhatsApp are paused."
+          : "✅ Hard Auto-Stopper reset for current billing cycle.",
       });
     }
 

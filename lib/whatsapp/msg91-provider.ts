@@ -1,5 +1,5 @@
 import { cleanEnvVar, cleanPhoneEnvVar } from "../env-utils";
-import { recordServiceUsage } from "../billing/budget-tracker";
+import { recordServiceUsage, isHardStopActiveForCurrentPeriod } from "../billing/budget-tracker";
 
 export interface Msg91QuotePayload {
   phone: string;
@@ -102,6 +102,11 @@ export class Msg91WhatsAppProvider {
 
     if (!authKey || !fromNumber) {
       return { success: false, missingCredentials: true, error: "Missing MSG91 credentials" };
+    }
+
+    const hardStop = await isHardStopActiveForCurrentPeriod();
+    if (hardStop.active) {
+      return { success: false, error: hardStop.reason || "Monthly hard budget cap reached." };
     }
 
     try {

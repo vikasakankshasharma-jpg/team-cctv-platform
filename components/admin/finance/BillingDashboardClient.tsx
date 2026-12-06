@@ -49,6 +49,7 @@ export function BillingDashboardClient() {
   const [testingNotification, setTestingNotification] = useState(false);
   const [evaluatingThresholds, setEvaluatingThresholds] = useState(false);
   const [runningGuard, setRunningGuard] = useState(false);
+  const [togglingHardStop, setTogglingHardStop] = useState(false);
   const [autoLive, setAutoLive] = useState(true);
   const [realtimePushActive, setRealtimePushActive] = useState(false);
 
@@ -122,6 +123,17 @@ export function BillingDashboardClient() {
               const nextLocalBrain = Number(d.local_brain_hits || 0);
               const nextGemini = Number(d.gemini_ai_calls || 0);
               const nextGcpSpend = Number(d.gcp_uncredited_spend || 0);
+              const msg91UnitCost = Number(budgetSettings?.msg91_unit_cost_inr ?? 0.15);
+              const nextMsg91Inr = Math.round(Math.max(Number(d.msg91_sms || 0), nextWhatsapp * msg91UnitCost) * 100) / 100;
+              const nextResendInr = nextResend > 3000 ? 1700 : 0;
+              const nextMapsInr = prev.live_gcp?.status === "connected"
+                ? prev.live_gcp.maps_computed_cost_inr
+                : Math.round(Math.max(0, nextMaps - 10000) * 0.425 * 100) / 100;
+              const nextGeminiInr = Math.round(Math.max(nextGcpSpend, (prev.live_db?.ai_ledger_cost_mtd_inr || 0) + nextGemini * 0.25) * 100) / 100;
+              const firestoreInr = prev.cost_breakdown?.firestore_inr || 0;
+              const cfStorageInr = prev.cost_breakdown?.cloud_functions_storage_inr || 0;
+              const nextTotalInr = Math.round((firestoreInr + cfStorageInr + nextMapsInr + nextGeminiInr + nextMsg91Inr + nextResendInr) * 100) / 100;
+              const capInr = prev.cost_breakdown?.monthly_hard_cap_inr || Number(budgetSettings?.monthly_hard_cap_inr || 1000);
 
               return {
                 ...prev,
@@ -146,6 +158,7 @@ export function BillingDashboardClient() {
                   msg91_sms: {
                     ...prev.services.msg91_sms,
                     messages_sent_mtd: nextWhatsapp,
+                    estimated_spend_inr: nextMsg91Inr,
                   },
                   gemini_ai_calls: {
                     ...prev.services.gemini_ai_calls,
@@ -153,6 +166,16 @@ export function BillingDashboardClient() {
                     local_brain_hits_mtd: nextLocalBrain,
                     is_breached: nextGemini >= prev.services.gemini_ai_calls.limit_calls,
                   },
+                },
+                cost_breakdown: {
+                  ...prev.cost_breakdown,
+                  google_maps_inr: nextMapsInr,
+                  gemini_ai_inr: nextGeminiInr,
+                  msg91_whatsapp_inr: nextMsg91Inr,
+                  resend_email_inr: nextResendInr,
+                  total_cloud_and_api_inr: nextTotalInr,
+                  remaining_to_hard_cap_inr: Math.round(Math.max(0, capInr - nextTotalInr) * 100) / 100,
+                  utilization_percent: Math.round(Math.min(100, (nextTotalInr / Math.max(1, capInr)) * 100) * 100) / 100,
                 },
               };
             });
@@ -315,6 +338,27 @@ export function BillingDashboardClient() {
     }
   };
 
+  const handleToggleHardStop = async (targetActive: boolean) => {
+    setTogglingHardStop(true);
+    try {
+      const res = await fetch("/api/admin/finance/billing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "TOGGLE_HARD_STOP", active: targetActive }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update Hard Stopper");
+      if (data.budgetSettings) setBudgetSettings(data.budgetSettings);
+      if (data.guardHealth) setGuardHealth(data.guardHealth);
+      if (data.summary) setSummary(data.summary);
+      toast.success(data.message);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update Hard Auto-Stopper");
+    } finally {
+      setTogglingHardStop(false);
+    }
+  };
+
   if (loading || !summary || !budgetSettings) {
     return (
       <div className="flex flex-col items-center justify-center p-16 space-y-4">
@@ -324,7 +368,12 @@ export function BillingDashboardClient() {
     );
   }
 
-  const { services, live_gcp, live_db } = summary;
+  const { services, live_gcp, live_db, cost_breakdown } = summary;
+  const hardStopActive = Boolean(cost_breakdown?.hard_stop_active);
+  const totalMtdInr = cost_breakdown?.total_cloud_and_api_inr ?? 0;
+  const hardCapInr = cost_breakdown?.monthly_hard_cap_inr ?? (budgetSettings.monthly_hard_cap_inr || 1000);
+  const remainingCapInr = cost_breakdown?.remaining_to_hard_cap_inr ?? Math.max(0, hardCapInr - totalMtdInr);
+  const capPct = cost_breakdown?.utilization_percent ?? Math.min(100, (totalMtdInr / Math.max(1, hardCapInr)) * 100);
   const readsPct = live_gcp ? Math.min(100, (live_gcp.firestore_reads_today / 50000) * 100) : 0;
   const writesPct = live_gcp ? Math.min(100, (live_gcp.firestore_writes_today / 20000) * 100) : 0;
 
@@ -528,6 +577,116 @@ export function BillingDashboardClient() {
           <ShieldCheck className={`w-4 h-4 text-emerald-600 ${runningGuard ? "animate-pulse" : ""}`} />
           {runningGuard ? "Checking Quotas..." : "Run Safety Check Now"}
         </button>
+      </div>
+
+      {/* ─── ROW 1.8: ₹1,000 MONTHLY HARD AUTO-STOPPER & LIVE COST FACTORS ─── */}
+      <div className={`rounded-2xl border p-6 space-y-5 ${hardStopActive ? "bg-red-500/10 border-red-500/40" : "bg-card border-border/80"}`}>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-border/70">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                  hardStopActive
+                    ? "bg-red-600 text-white"
+                    : capPct >= 80
+                      ? "bg-amber-600 text-white"
+                      : "bg-emerald-600 text-white"
+                }`}
+              >
+                {hardStopActive
+                  ? "🛑 AUTO-STOPPER ENGAGED (ALL PAID APIs HALTED)"
+                  : `AUTO-STOPPER ARMED @ ₹${hardCapInr.toLocaleString("en-IN")}/MO`}
+              </span>
+              <span className="text-xs text-muted-foreground font-medium">
+                Remaining Headroom: <strong className="text-foreground">₹{remainingCapInr.toFixed(2)}</strong>
+              </span>
+            </div>
+            <div className="flex items-baseline gap-3 flex-wrap">
+              <span className="text-3xl font-black text-foreground">₹{totalMtdInr.toFixed(2)}</span>
+              <span className="text-xs font-semibold text-muted-foreground">
+                / ₹{hardCapInr.toLocaleString("en-IN")}.00 Monthly Hard Ceiling ({capPct.toFixed(1)}% used across all cost factors)
+              </span>
+            </div>
+            <div className="w-full max-w-xl bg-secondary rounded-full h-2 overflow-hidden mt-1">
+              <div
+                className={`h-full transition-all ${hardStopActive ? "bg-red-600" : capPct >= 80 ? "bg-amber-500" : "bg-emerald-500"}`}
+                style={{ width: `${Math.max(2, capPct)}%` }}
+              />
+            </div>
+            {cost_breakdown?.hard_stop_reason && (
+              <p className="text-xs font-semibold text-red-600 dark:text-red-400 pt-1">{cost_breakdown.hard_stop_reason}</p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {hardStopActive ? (
+              <button
+                type="button"
+                onClick={() => handleToggleHardStop(false)}
+                disabled={togglingHardStop}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-xs"
+              >
+                {togglingHardStop ? "Updating..." : "Reset Monthly Stopper"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleToggleHardStop(true)}
+                disabled={togglingHardStop}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-red-600/10 hover:bg-red-600/20 text-red-600 dark:text-red-400 border border-red-500/30 transition-all"
+              >
+                {togglingHardStop ? "Stopping..." : "Emergency Stop Now"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* All Cost-Generating Factors Live Grid */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              All Cost-Generating Factors — Live Month-to-Date INR Breakdown
+            </h3>
+            {typeof cost_breakdown?.razorpay_mdr_inr === "number" && (
+              <span className="text-[11px] text-muted-foreground">
+                Razorpay Payment MDR (Revenue Fee MTD, separate):{" "}
+                <strong className="text-foreground">₹{cost_breakdown.razorpay_mdr_inr.toFixed(2)}</strong>
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {(cost_breakdown?.factors || []).map((f) => (
+              <div key={f.id} className="p-3.5 rounded-xl bg-secondary/40 border border-border/60 flex flex-col justify-between gap-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-foreground">{f.label}</p>
+                    <p className="text-[11px] text-muted-foreground">{f.usage_label}</p>
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                      f.status === "STOPPED"
+                        ? "bg-red-600 text-white"
+                        : f.status === "LOCKED"
+                          ? "bg-emerald-600/15 text-emerald-700 dark:text-emerald-400"
+                          : f.status === "BILLABLE"
+                            ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                            : "bg-emerald-500/10 text-emerald-600"
+                    }`}
+                  >
+                    {f.status.replace("_", " ")}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between pt-1 border-t border-border/50">
+                  <span className="text-lg font-black text-foreground">₹{f.cost_inr.toFixed(2)}</span>
+                  <span className="text-[10px] text-muted-foreground truncate max-w-[170px]" title={`${f.free_tier_label} • ${f.note}`}>
+                    {f.note}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* ─── ROW 2: REAL-TIME GOOGLE CLOUD FREE-TIER & DATABASE PULSE ─── */}
@@ -832,16 +991,31 @@ export function BillingDashboardClient() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-foreground">GCP Spend Alert Threshold (₹)</label>
+            <label className="text-xs font-bold text-foreground">Monthly Hard Auto-Stopper Cap (₹)</label>
             <input
               type="number"
-              value={budgetSettings.gcp_monthly_limit_inr}
+              value={budgetSettings.monthly_hard_cap_inr ?? 1000}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                setBudgetSettings({ ...budgetSettings, monthly_hard_cap_inr: val, gcp_monthly_limit_inr: val });
+              }}
+              className="w-full p-2.5 rounded-xl border border-border bg-background text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+            <p className="text-[11px] text-muted-foreground">Auto-stops paid Maps, AI, and bulk WhatsApp when combined bill reaches this INR ceiling.</p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-foreground">MSG91 Est. Cost per Msg (₹)</label>
+            <input
+              type="number"
+              step="0.01"
+              value={budgetSettings.msg91_unit_cost_inr ?? 0.15}
               onChange={(e) =>
-                setBudgetSettings({ ...budgetSettings, gcp_monthly_limit_inr: Number(e.target.value) })
+                setBudgetSettings({ ...budgetSettings, msg91_unit_cost_inr: Number(e.target.value) })
               }
               className="w-full p-2.5 rounded-xl border border-border bg-background text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary"
             />
-            <p className="text-[11px] text-muted-foreground">Alert when uncredited GCP bill exceeds this amount.</p>
+            <p className="text-[11px] text-muted-foreground">Used to compute real-time MSG91 WhatsApp/OTP cost in ₹.</p>
           </div>
 
           <div className="space-y-1.5">

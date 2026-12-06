@@ -7,7 +7,7 @@ import { adminDb } from "../firebase-admin";
 import { COLLECTIONS, SUBCOLLECTIONS } from "../constants";
 import { getCachedAdminSettings } from "../cached-settings";
 import { cleanEnvVar, cleanPhoneEnvVar } from "../env-utils";
-import { recordServiceUsage } from "../billing/budget-tracker";
+import { recordServiceUsage, isHardStopActiveForCurrentPeriod } from "../billing/budget-tracker";
 import { WhatsAppSession } from "../../types/whatsapp";
 import { ConfiguratorSelection, PricingResult } from "../../types";
 import { generateAllCatalogVariations, BrandPriceSummary } from "../quotation/variant-generator";
@@ -795,6 +795,12 @@ function techResolution(quote: PricingResult): string {
 }
 
 async function sendMsg(msg: any) {
+  const hardStop = await isHardStopActiveForCurrentPeriod();
+  if (hardStop.active) {
+    console.warn(`🛑 [Auto-Stopper] Blocked quote-dispatch WhatsApp message: ${hardStop.reason}`);
+    return;
+  }
+
   const whatsappPhoneId = cleanPhoneEnvVar(process.env.WHATSAPP_PHONE_ID || process.env.WA_PHONE_NUMBER_ID);
   const whatsappToken = cleanEnvVar(process.env.WHATSAPP_TOKEN || process.env.WA_ACCESS_TOKEN);
   const msg91AuthKey = cleanEnvVar(process.env.MSG91_AUTH_KEY);

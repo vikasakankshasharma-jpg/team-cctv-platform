@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { FollowUpTask } from "@/types";
 import { verifyCronRequest } from "@/lib/automation/cron-auth";
+import { assertPaidFeatureAllowed } from "@/lib/billing/budget-tracker";
 
 // Mocking WhatsApp Delivery Service
 async function sendWhatsAppMessage(leadId: string, _campaign: string): Promise<{ success: boolean; reason?: string }> {
@@ -18,6 +19,11 @@ export async function POST(request: Request) {
     const auth = await verifyCronRequest(request);
     if (!auth.authorized) {
        return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    }
+
+    const guard = await assertPaidFeatureAllowed("whatsapp_bulk");
+    if (!guard.allowed) {
+      return NextResponse.json({ success: true, skipped: true, reason: guard.reason });
     }
 
     const now = new Date().toISOString();

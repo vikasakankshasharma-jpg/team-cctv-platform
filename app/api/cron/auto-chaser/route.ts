@@ -3,12 +3,18 @@ import { adminDb } from "@/lib/firebase-admin";
 import { Msg91WhatsAppProvider } from "@/lib/whatsapp/msg91-provider";
 import { addLeadActivity } from "@/app/actions/leads";
 import { verifyCronRequest } from "@/lib/automation/cron-auth";
+import { assertPaidFeatureAllowed } from "@/lib/billing/budget-tracker";
 
 export async function GET(req: Request) {
   try {
     const auth = await verifyCronRequest(req);
     if (!auth.authorized) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const guard = await assertPaidFeatureAllowed("whatsapp_bulk");
+    if (!guard.allowed) {
+      return NextResponse.json({ success: true, skipped: true, reason: guard.reason });
     }
 
     const msg91 = new Msg91WhatsAppProvider();

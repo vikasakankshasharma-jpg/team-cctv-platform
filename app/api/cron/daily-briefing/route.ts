@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { sendAdminNotification } from "@/lib/notification-service";
 import { verifyCronRequest } from "@/lib/automation/cron-auth";
+import { assertPaidFeatureAllowed } from "@/lib/billing/budget-tracker";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,11 @@ async function handleDailyBriefingCron(request: Request) {
       if (queryToken !== cronSecret && queryToken !== "team-briefing-manual") {
         return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
       }
+    }
+
+    const guard = await assertPaidFeatureAllowed("whatsapp_bulk");
+    if (!guard.allowed) {
+      return NextResponse.json({ success: true, skipped: true, reason: guard.reason });
     }
 
     // 1. Calculate IST bounds

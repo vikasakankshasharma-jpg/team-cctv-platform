@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 import { isPincodeActiveByDefault, resolveStaticHierarchy } from "@/lib/geo/geoHierarchy";
 import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
-import { recordServiceUsage } from "@/lib/billing/budget-tracker";
+import { recordServiceUsage, assertPaidFeatureAllowed } from "@/lib/billing/budget-tracker";
 
 const formatAreaName = (name: string) => name.replace(/\s+(S\.O|B\.O|H\.O|G\.P\.O\.|S\.O\.|B\.O\.|H\.O\.)(\s+|$)/gi, ' ').replace(/\s*\([^)]*\)/g, '').trim();
 
@@ -147,7 +147,8 @@ export async function GET(
     // 3. If not cached, calculate using Geocoding APIs (Optimized: Single Pincode Geocode First)
     if (!lat || !lng || !radius) {
        const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-       if (apiKey) {
+       const mapsGuard = apiKey ? await assertPaidFeatureAllowed("maps") : { allowed: false };
+       if (apiKey && mapsGuard.allowed) {
           // Primary: 1 single Geocoding call for the whole postal code (Saves 90% Google Maps API quota)
           try {
              await recordServiceUsage("google_maps_api", 1);

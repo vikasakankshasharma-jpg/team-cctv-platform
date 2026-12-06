@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import { msg91 } from "@/lib/whatsapp/msg91-provider";
 import { verifyCronRequest } from "@/lib/automation/cron-auth";
+import { assertPaidFeatureAllowed } from "@/lib/billing/budget-tracker";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,11 @@ export async function GET(request: Request) {
     const auth = await verifyCronRequest(request);
     if (!auth.authorized) {
       return new NextResponse("Unauthorized", { status: 401 });
+    }
+
+    const guard = await assertPaidFeatureAllowed("whatsapp_bulk");
+    if (!guard.allowed) {
+      return NextResponse.json({ success: true, skipped: true, reason: guard.reason });
     }
 
     // 2. Find jobs completed more than 48 hours ago where review_request_sent is false/missing

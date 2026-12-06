@@ -8,7 +8,7 @@
 import { adminDb } from "../firebase-admin";
 import { COLLECTIONS } from "../constants";
 import { cleanEnvVar, cleanPhoneEnvVar } from "../env-utils";
-import { recordServiceUsage } from "../billing/budget-tracker";
+import { recordServiceUsage, isHardStopActiveForCurrentPeriod } from "../billing/budget-tracker";
 import { WhatsAppBotState, WhatsAppSession, WhatsAppIncomingType } from "../../types/whatsapp";
 import { MessageBuilder, WhatsAppMessagePayload } from "./message-builder";
 import { addLeadActivity } from "@/app/actions/leads";
@@ -2826,6 +2826,12 @@ async function processIncomingMessageInternal(
 }
 
 async function sendWhatsAppMessages(messages: WhatsAppMessagePayload[]) {
+  const hardStop = await isHardStopActiveForCurrentPeriod();
+  if (hardStop.active) {
+    console.warn(`🛑 [Auto-Stopper] Blocked ${messages.length} bot WhatsApp message(s): ${hardStop.reason}`);
+    return;
+  }
+
   const whatsappPhoneId = cleanPhoneEnvVar(process.env.WHATSAPP_PHONE_ID || process.env.WA_PHONE_NUMBER_ID);
   const whatsappToken = cleanEnvVar(process.env.WHATSAPP_TOKEN || process.env.WA_ACCESS_TOKEN);
   const msg91AuthKey = cleanEnvVar(process.env.MSG91_AUTH_KEY);
