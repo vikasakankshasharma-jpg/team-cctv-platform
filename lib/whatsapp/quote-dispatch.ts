@@ -832,7 +832,7 @@ async function sendMsg(msg: any) {
       const resText = await res.text();
       console.log(`[MSG91 quote-dispatch Outbound Response]: HTTP ${res.status}`, resText);
       if (res.ok) {
-        void recordServiceUsage("whatsapp_messages", 1);
+        await recordServiceUsage("whatsapp_messages", 1);
       }
     } catch (e) {
       console.error("🔥 Failed to send WhatsApp message via MSG91 in quote-dispatch:", e);

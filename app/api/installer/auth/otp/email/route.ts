@@ -77,7 +77,7 @@ export async function POST(req: Request) {
         `,
       });
       console.log(`✅ [installer OTP] Sent email to ${email}`);
-      void recordServiceUsage("resend_email", 1);
+      await recordServiceUsage("resend_email", 1);
     } else {
       console.warn(`⚠️ [installer OTP] Resend not configured. OTP for ${email}: ${otp}`);
     }

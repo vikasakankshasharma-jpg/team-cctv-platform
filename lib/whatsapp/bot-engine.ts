@@ -2864,7 +2864,7 @@ async function sendWhatsAppMessages(messages: WhatsAppMessagePayload[]) {
         const resText = await res.text();
         console.log(`[MSG91 Outbound Response]: HTTP ${res.status}`, resText);
         if (res.ok) {
-          void recordServiceUsage("whatsapp_messages", 1);
+          await recordServiceUsage("whatsapp_messages", 1);
         }
       } catch (e) {
         console.error("🔥 Failed to send WhatsApp message via MSG91:", e);

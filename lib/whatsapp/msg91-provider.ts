@@ -137,7 +137,7 @@ export class Msg91WhatsAppProvider {
         return { success: false, error: errorDetail };
       }
 
-      void recordServiceUsage("whatsapp_messages", 1);
+      await recordServiceUsage("whatsapp_messages", 1);
 
       return {
         success: true,

@@ -110,7 +110,7 @@ export async function POST(req: Request) {
           console.error("❌ [Resend] API Error:", error);
           throw new Error("Failed to send email via provider.");
         }
-        void recordServiceUsage("resend_email", 1);
+        await recordServiceUsage("resend_email", 1);
 
         console.log(`✅ [Resend] Successfully sent OTP to ${email}`, data);
       } catch (err: any) {
