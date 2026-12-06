@@ -103,24 +103,23 @@ export async function scrapeCategoryLive(
 
   console.log(`🌐 Navigating to [${target.name}] live: ${cacheBusterUrl}`);
 
-  // Hard cache bypass headers
-  await page.setExtraHTTPHeaders({
-    "Cache-Control": "no-cache, no-store, must-revalidate",
-    "Pragma": "no-cache",
-    "Expires": "0",
-  });
-
   await page.goto(cacheBusterUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
 
-  // Wait for React client-side hydration: .pcard or .product-thumb
+  // Detect Cloudflare Bot Challenge immediately — never silently return 0 products or bypass challenges
+  const pageTitle = await page.title();
+  if (pageTitle.includes("Just a moment") || pageTitle.includes("Attention Required")) {
+    throw new Error(`CLOUDFLARE_CHALLENGE: megajaipur.com presented "${pageTitle}" on ${target.name}.`);
+  }
+
+  // Wait for React client-side hydration: .pcard or .product-thumb (do NOT match skeleton/price placeholders early)
   try {
-    await page.waitForSelector(".pcard, .product-thumb, .pcard-price", { timeout: 8000 });
+    await page.waitForSelector(".pcard, .product-thumb", { timeout: 12000 });
   } catch (e) {
     console.log(`   ⚠️ Timeout waiting for .pcard on ${target.name}, attempting fallback extract...`);
   }
 
   // Small delay to allow price hydration
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(1200);
 
   const nowUTC = new Date().toISOString();
   const nowIST = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
@@ -288,6 +287,7 @@ export async function runLiveCCTVBrowserSync(options: {
   singleUrl?: string;
   headless?: boolean;
   postToApi?: boolean;
+  directFirestore?: boolean;
   apiUrl?: string;
   cronSecret?: string;
   isManual?: boolean;
@@ -305,27 +305,49 @@ export async function runLiveCCTVBrowserSync(options: {
   console.log(`   Mode: ${options.mode.toUpperCase()} | PostToAPI: ${Boolean(options.postToApi)} | Cache: HARD BYPASS`);
   console.log("========================================================\n");
 
-  // Fetch live catalog PIDs from API so 100% of active/inactive catalog PIDs are verified
+  // Fetch live catalog PIDs from API (or Firestore fallback) so 100% of active/inactive catalog PIDs are verified
   let targetCatalogPids: string[] = [];
-  if (options.postToApi || cronSecret) {
-    try {
-      const listRes = await fetch(`${apiUrl}?list_pids=1`, {
-        headers: {
-          Authorization: cronSecret ? `Bearer ${cronSecret}` : "Bearer manual-admin-trigger",
-          "x-manual-admin-trigger": "1",
-        },
-      });
-      if (listRes.ok) {
-        const listJson = await listRes.json();
-        if (Array.isArray(listJson.items)) {
-          targetCatalogPids = listJson.items.map((x: any) => String(x.pid || "").toUpperCase()).filter(Boolean);
-          console.log(`📋 Loaded ${targetCatalogPids.length} catalog PIDs from live server for 100% verification.`);
+  if (options.postToApi || options.directFirestore || cronSecret) {
+    if (!options.directFirestore) {
+      try {
+        const listRes = await fetch(`${apiUrl}?list_pids=1`, {
+          headers: {
+            Authorization: cronSecret ? `Bearer ${cronSecret}` : "Bearer manual-admin-trigger",
+            "x-manual-admin-trigger": "1",
+          },
+        });
+        if (listRes.ok) {
+          const listJson = await listRes.json();
+          if (Array.isArray(listJson.items)) {
+            targetCatalogPids = listJson.items.map((x: any) => String(x.pid || "").toUpperCase()).filter(Boolean);
+            console.log(`📋 Loaded ${targetCatalogPids.length} catalog PIDs from live server for 100% verification.`);
+          }
+        } else {
+          console.warn(`⚠️ Could not load catalog PIDs from ${apiUrl}?list_pids=1 (HTTP ${listRes.status})`);
         }
-      } else {
-        console.warn(`⚠️ Could not load catalog PIDs from ${apiUrl}?list_pids=1 (HTTP ${listRes.status})`);
+      } catch (err: any) {
+        console.warn(`⚠️ Failed to fetch catalog PID list from API: ${err.message}`);
       }
-    } catch (err: any) {
-      console.warn(`⚠️ Failed to fetch catalog PID list: ${err.message}`);
+    }
+
+    if (targetCatalogPids.length === 0) {
+      try {
+        const { adminDb } = await import("../lib/firebase-admin");
+        if (adminDb) {
+          const snap = await adminDb.collection("products").get();
+          const pids: string[] = [];
+          snap.forEach((doc) => {
+            const d = doc.data() as any;
+            if (d.is_deleted === true) return;
+            const pid = String(d.vendor_product_id || d.vendor_pid || "").trim().toUpperCase();
+            if (pid) pids.push(pid);
+          });
+          targetCatalogPids = pids;
+          console.log(`📋 Loaded ${targetCatalogPids.length} catalog PIDs directly from Firestore for 100% verification.`);
+        }
+      } catch (err: any) {
+        console.warn(`⚠️ Firestore PID fallback unavailable: ${err.message}`);
+      }
     }
   }
 
@@ -387,6 +409,12 @@ export async function runLiveCCTVBrowserSync(options: {
         dedupedByKey.set(key, p);
       }
     } catch (err: any) {
+      if (String(err?.message || "").includes("CLOUDFLARE_CHALLENGE")) {
+        console.error(`\n🛡️ ${err.message}`);
+        console.error("⛔ Stopping live crawl immediately (Cloudflare anti-bot gate active). Zero Firestore records were modified.");
+        await browser.close();
+        throw err;
+      }
       console.error(`   ❌ Failed to scrape ${target.name}:`, err.message);
     }
   }
@@ -536,8 +564,193 @@ export async function runLiveCCTVBrowserSync(options: {
     console.log(`💾 Refreshed local snapshot: ${catalogPath} (${allScraped.length} items)`);
   }
 
+  // Optional: Direct Firestore Sync (for local CLI execution with .env.local, zero server needed)
+  if (options.directFirestore && allScraped.length > 0) {
+    console.log(`\n🔥 Applying ${allScraped.length} live scraped items directly to Firestore...`);
+    const { adminDb, serverTimestamp } = await import("../lib/firebase-admin");
+    const { buildCatalogIndexMaps, matchCatalogProductByVendorTruth, normalizeVendorPid } = await import("../lib/vendor/pid-matcher");
+    const { normalizeVendorUrl, resolveVendorSyncPricing } = await import("../lib/vendor/vendor-url");
+
+    if (!adminDb) throw new Error("Firebase Admin DB not initialized. Check .env.local.");
+
+    const settingsDoc = await adminDb.collection("settings").doc("vendor_sync").get();
+    const settings: any = settingsDoc.exists ? settingsDoc.data() : {};
+    const dismissedPids = new Set<string>((settings.dismissed_vendor_pids || []).map((p: string) => p.toUpperCase()));
+    const effectiveSourceGstMode = settings.source_gst_mode || "gst_paid";
+    const effectiveSourcePriceRole = settings.source_price_role || "customer_selling";
+
+    const liveSnap = await adminDb.collection("products").get();
+    const activeItems: any[] = [];
+    liveSnap.forEach((doc) => {
+      const d = { id: doc.id, ...doc.data() } as any;
+      if (d.is_deleted !== true) activeItems.push(d);
+    });
+    const catalogMaps = buildCatalogIndexMaps(activeItems);
+
+    const updatedItems: any[] = [];
+    const productsToUpdate: any[] = [];
+    let fsExactMatches = 0;
+    let fsSafeUpdates = 0;
+    let fsHighDrift = 0;
+    let fsStockChanges = 0;
+    let fsLockedSkipped = 0;
+    let fsDismissedSkipped = 0;
+    let fsRejectedClutter = 0;
+    let fsNewRecs = 0;
+    const recommendedItems: any[] = [];
+
+    for (const item of allScraped) {
+      const pid = normalizeVendorPid(item.pid);
+      if (pid && dismissedPids.has(pid)) {
+        fsDismissedSkipped++;
+        continue;
+      }
+
+      const { matched: existing } = matchCatalogProductByVendorTruth(
+        { vendorPid: pid, rawTitle: item.title },
+        catalogMaps
+      );
+
+      if (existing) {
+        if (existing.include_in_auto_sync === false) {
+          fsLockedSkipped++;
+          continue;
+        }
+        const currentPrice = Number(existing.unit_price || existing.base_cost || 0);
+        const gstRate = existing.gst_rate !== undefined ? Number(existing.gst_rate) : 18;
+        const margin = Number(existing.margin_percentage || 20);
+        const resolved = resolveVendorSyncPricing({
+          rawPrice: item.gross_price,
+          gstRate,
+          marginPercent: margin,
+          sourceGstMode: effectiveSourceGstMode,
+          sourcePriceRole: effectiveSourcePriceRole,
+        });
+        const drift = analyzePriceDrift(currentPrice, resolved.unit_price, existing.is_active !== item.in_stock);
+        const vendorUrl = normalizeVendorUrl(item.product_url);
+
+        if (drift.status === "NO_CHANGE") {
+          fsExactMatches++;
+          if (vendorUrl && !existing.vendor_product_url) {
+            productsToUpdate.push({ id: existing.id, vendor_product_url: vendorUrl, vendor_missing_streak: 0, vendor_status: "active", updated_at: serverTimestamp() });
+          }
+        } else {
+          if (drift.status === "SAFE_AUTO_UPDATE") fsSafeUpdates++;
+          else if (drift.status === "HIGH_DRIFT_ADMIN_APPROVAL") fsHighDrift++;
+          else if (drift.status === "STOCK_STATUS_CHANGED") fsStockChanges++;
+
+          updatedItems.push({
+            id: existing.id,
+            pid: pid || existing.vendor_product_id || "",
+            title: existing.display_name,
+            old_price: currentPrice,
+            new_price: resolved.unit_price,
+            old_gst_paid: Math.round(currentPrice * (1 + gstRate / 100)),
+            new_gst_paid: resolved.customer_gst_paid,
+            new_base_cost: resolved.base_cost,
+            drift_percent: drift.drift_percent,
+            drift_status: drift.status,
+            taxable_base: drift.reverse_gst.taxable_base,
+            total_gst: drift.reverse_gst.total_gst,
+          });
+
+          if (settings.auto_apply_safe_updates !== false || drift.status === "SAFE_AUTO_UPDATE") {
+            productsToUpdate.push({
+              id: existing.id,
+              unit_price: resolved.unit_price,
+              base_cost: resolved.base_cost,
+              taxable_base: drift.reverse_gst.taxable_base,
+              cgst_9: drift.reverse_gst.cgst_9,
+              sgst_9: drift.reverse_gst.sgst_9,
+              total_gst: drift.reverse_gst.total_gst,
+              is_gst_reconciled: drift.reverse_gst.is_reconciled,
+              last_price_drift_percent: drift.drift_percent,
+              has_significant_price_drift: drift.has_significant_drift,
+              price_drift_alert: drift.alert_message || null,
+              is_active: item.in_stock,
+              vendor_status: item.in_stock ? "active" : "out_of_stock",
+              vendor_missing_streak: 0,
+              ...(vendorUrl ? { vendor_product_url: vendorUrl } : {}),
+              price_updated_at: serverTimestamp(),
+              price_update_source: "Vendor Live",
+              previous_unit_price: currentPrice,
+              updated_at: serverTimestamp(),
+            });
+          }
+        }
+      } else {
+        if (!item.cctv_classification.is_cctv_eligible) {
+          fsRejectedClutter++;
+          continue;
+        }
+        fsNewRecs++;
+        recommendedItems.push({
+          pid,
+          title: item.title,
+          category: item.cctv_classification.category,
+          price: item.gross_price,
+          in_stock: item.in_stock,
+        });
+      }
+    }
+
+    for (let i = 0; i < productsToUpdate.length; i += 400) {
+      const batch = adminDb.batch();
+      for (const u of productsToUpdate.slice(i, i + 400)) {
+        const { id, ...data } = u;
+        batch.update(adminDb.collection("products").doc(id), data);
+      }
+      await batch.commit();
+    }
+
+    const completedAt = new Date().toISOString();
+    const runRecord = {
+      started_at: executionStartUTC,
+      completed_at: completedAt,
+      duration_ms: Date.now() - new Date(executionStartUTC).getTime(),
+      status: fsHighDrift > 0 ? "warning" : "success",
+      trigger_type: "admin_manual",
+      feed_source: "live_browser",
+      is_stale_snapshot: false,
+      price_source_mode: settings.price_source_mode || "retail_public",
+      source_gst_mode: effectiveSourceGstMode,
+      source_price_role: effectiveSourcePriceRole,
+      summary: {
+        total_evaluated: allScraped.length,
+        cctv_eligible: allScraped.length - fsRejectedClutter,
+        exact_matches: fsExactMatches,
+        safe_updates: fsSafeUpdates,
+        high_drift_alerts: fsHighDrift,
+        stock_changes: fsStockChanges,
+        new_recommendations: fsNewRecs,
+        dismissed_skipped: fsDismissedSkipped,
+        locked_skipped: fsLockedSkipped,
+        rejected_clutter: fsRejectedClutter,
+      },
+      updated_items: updatedItems.slice(0, 50),
+      unchanged_items: [],
+      recommended_items: recommendedItems.slice(0, 50),
+    };
+    await adminDb.collection("vendor_sync_runs").add(runRecord);
+    await adminDb.collection("settings").doc("vendor_sync").set(
+      {
+        last_run_at: completedAt,
+        last_run_status: runRecord.status,
+        last_run_summary: {
+          total_scraped: allScraped.length,
+          updated: updatedItems.length,
+          unchanged: fsExactMatches,
+          recommended: fsNewRecs,
+          rejected_clutter: fsRejectedClutter,
+        },
+      },
+      { merge: true }
+    );
+    console.log(`✅ Direct Firestore Live Sync Complete: ${productsToUpdate.length} product docs updated (${updatedItems.length} price/stock changes, ${fsExactMatches} exact matches, ${fsNewRecs} recommendations).`);
+  }
+
   // Optional: POST live scraped products directly to /api/cron/vendor-cctv-sync
-  if (options.postToApi && allScraped.length > 0) {
+  if (options.postToApi && !options.directFirestore && allScraped.length > 0) {
     console.log(`\n🚀 Posting ${allScraped.length} live scraped items to ${apiUrl}...`);
     const payload = {
       feed_source: "live_browser",
@@ -598,6 +811,7 @@ if (process.argv[1] && process.argv[1].endsWith("cctv-live-browser-sync.ts")) {
   const args = process.argv.slice(2);
   const isApply = args.includes("--apply");
   const isPost = args.includes("--post");
+  const isDirectFirestore = args.includes("--direct-firestore");
   const isManual = args.includes("--manual");
   const isUpdateJson = args.includes("--update-json");
   const singleIdx = args.indexOf("--single");
@@ -608,7 +822,8 @@ if (process.argv[1] && process.argv[1].endsWith("cctv-live-browser-sync.ts")) {
   runLiveCCTVBrowserSync({
     mode: isApply ? "apply" : "audit",
     singleUrl,
-    postToApi: isPost || isApply,
+    postToApi: (isPost || isApply) && !isDirectFirestore,
+    directFirestore: isDirectFirestore,
     isManual: isManual || isApply,
     updateJson: isUpdateJson,
     apiUrl,

@@ -40,4 +40,4 @@ jobs:
             echo "::warning::CRON_SECRET is not configured in GitHub Secrets"
             exit 1
           fi
-          npx ts-node --project tsconfig.scripts.json --transpile-only scripts/cctv-live-browser-sync.ts --apply --post --manual
+          npx ts-node -r tsconfig-paths/register --project tsconfig.scripts.json --transpile-only scripts/cctv-live-browser-sync.ts --apply --post --manual
