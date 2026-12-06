@@ -41,6 +41,8 @@ export default function VendorImportClient() {
   const [newVendorName, setNewVendorName] = useState("");
   const [newVendorPrefix, setNewVendorPrefix] = useState("");
   const [stagingCategoryFilter, setStagingCategoryFilter] = useState<VendorCategory | "all">("all");
+  const [stagingBrandFilter, setStagingBrandFilter] = useState<string>("all");
+  const [stagingStockFilter, setStagingStockFilter] = useState<"all" | "in_stock" | "out_of_stock">("all");
   const [stagingSearchQuery, setStagingSearchQuery] = useState("");
   const [stagingQuickFilter, setStagingQuickFilter] = useState<"all" | "new_discoveries" | "low_margin" | "price_changed" | "missing_brand">("all");
   const [copiedPidKey, setCopiedPidKey] = useState<string | null>(null);
@@ -139,10 +141,39 @@ export default function VendorImportClient() {
     activeTabRef.current = activeTab;
   }, [activeTab]);
 
+  const stagedBrandOptions = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    let missingCount = 0;
+    for (const p of stagedProducts) {
+      const b = (p.brand || "").trim();
+      if (!b || b.toLowerCase() === "unknown") {
+        missingCount++;
+        continue;
+      }
+      const key = b.toLowerCase();
+      const prev = counts.get(key);
+      counts.set(key, { label: prev?.label || b, count: (prev?.count || 0) + 1 });
+    }
+    const list = Array.from(counts.entries())
+      .map(([key, v]) => ({ key, label: v.label, count: v.count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+    return { list, missingCount };
+  }, [stagedProducts]);
+
   const filteredStagedProducts = useMemo(() => {
     let filtered = stagedProducts;
     if (stagingCategoryFilter !== "all") {
       filtered = filtered.filter(p => p.category === stagingCategoryFilter);
+    }
+    if (stagingBrandFilter === "__missing__") {
+      filtered = filtered.filter(p => !p.brand || p.brand.trim().toLowerCase() === "unknown");
+    } else if (stagingBrandFilter !== "all") {
+      filtered = filtered.filter(p => (p.brand || "").trim().toLowerCase() === stagingBrandFilter);
+    }
+    if (stagingStockFilter === "in_stock") {
+      filtered = filtered.filter(p => p.in_stock !== false);
+    } else if (stagingStockFilter === "out_of_stock") {
+      filtered = filtered.filter(p => p.in_stock === false);
     }
     const isRecentDiscovery = (p: any) => {
       if (Boolean(p.ai_reasoning?.includes("Verified Live"))) return true;
@@ -173,7 +204,11 @@ export default function VendorImportClient() {
       );
     }
     return filtered;
-  }, [stagedProducts, stagingCategoryFilter, stagingQuickFilter, stagingSearchQuery]);
+  }, [stagedProducts, stagingCategoryFilter, stagingBrandFilter, stagingStockFilter, stagingQuickFilter, stagingSearchQuery]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [stagingCategoryFilter, stagingBrandFilter, stagingStockFilter, stagingQuickFilter, stagingSearchQuery]);
 
   const paginatedProducts = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
@@ -1699,6 +1734,30 @@ export default function VendorImportClient() {
                                   <option key={c.value} value={c.value}>{c.label} ({stagedProducts.filter(p => p.category === c.value).length})</option>
                                 ))}
                                 <option value="unidentified">{t("adm_cat_opt_unid")} ({stagedProducts.filter(p => p.category === 'unidentified').length})</option>
+                             </select>
+                             <select
+                               value={stagingBrandFilter}
+                               onChange={(e) => setStagingBrandFilter(e.target.value)}
+                               className="bg-background border rounded px-3 py-1.5 text-sm focus:outline-none focus:border-indigo-500"
+                               aria-label="Filter by Brand"
+                             >
+                               <option value="all">All Brands ({stagedProducts.length})</option>
+                               {stagedBrandOptions.list.map(b => (
+                                 <option key={b.key} value={b.key}>{b.label} ({b.count})</option>
+                               ))}
+                               {stagedBrandOptions.missingCount > 0 && (
+                                 <option value="__missing__">Missing Brand ({stagedBrandOptions.missingCount})</option>
+                               )}
+                             </select>
+                             <select
+                               value={stagingStockFilter}
+                               onChange={(e) => setStagingStockFilter(e.target.value as "all" | "in_stock" | "out_of_stock")}
+                               className="bg-background border rounded px-3 py-1.5 text-sm focus:outline-none focus:border-indigo-500"
+                               aria-label="Filter by Stock"
+                             >
+                               <option value="all">All Stock</option>
+                               <option value="in_stock">In Stock ({stagedProducts.filter(p => p.in_stock !== false).length})</option>
+                               <option value="out_of_stock">Out of Stock ({stagedProducts.filter(p => p.in_stock === false).length})</option>
                              </select>
                          </div>
                          <div className="flex items-center gap-1.5 flex-wrap">

@@ -15,6 +15,7 @@ import {
   analyzePriceDrift,
 } from "@/lib/vendor/cctv-domain-filter";
 import { buildCatalogIndexMaps, matchCatalogProductByVendorTruth, normalizeVendorPid } from "@/lib/vendor/pid-matcher";
+import { guessBrand } from "@/lib/vendor/ai-parser";
 import { normalizeVendorUrl, resolveVendorSyncPricing, evaluateMissingVendorProduct } from "@/lib/vendor/vendor-url";
 import { evaluateVendorSyncSchedule } from "@/lib/vendor/sync-schedule";
 import type { VendorSyncSettings, VendorSyncRunRecord } from "@/types";
@@ -394,11 +395,13 @@ async function handleVendorSync(
         if (pid) seenStagePids.add(pid);
 
         // Stage or refresh existing pending staged item by Vendor PID
+        const detectedBrand = cctvClassification.metadata.brand || guessBrand(rawTitle) || null;
         const stagedVendorUrl = normalizeVendorUrl(vendorProd.productUrl || vendorProd.product_url || vendorProd.url);
         const existingStagedDocId = pid ? pendingStagedByPid.get(pid) : undefined;
         if (existingStagedDocId) {
           const refreshPayload: Record<string, any> = {
             raw_title: rawTitle,
+            ...(detectedBrand ? { brand: detectedBrand } : {}),
             ...(stagedVendorUrl ? { vendor_product_url: stagedVendorUrl } : {}),
             in_stock: vendorProd.in_stock !== false,
             ai_reasoning: isLivePayload ? "Verified Live from megajaipur.com" : "Automated CCTV Recommendation from Scheduled Sync",
@@ -452,7 +455,7 @@ async function handleVendorSync(
           vendor_product_id: pid,
           ...(stagedVendorUrl ? { vendor_product_url: stagedVendorUrl } : {}),
           category: cctvClassification.category,
-          brand: cctvClassification.metadata.brand || null,
+          brand: detectedBrand,
           technology: cctvClassification.metadata.technology || null,
           form_factor: cctvClassification.metadata.form_factor || null,
           resolution_mp: cctvClassification.metadata.resolution_mp || null,
