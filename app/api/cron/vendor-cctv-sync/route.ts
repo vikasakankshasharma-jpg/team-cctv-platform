@@ -210,8 +210,9 @@ async function handleVendorSync(
       if (!rawTitle) continue;
 
       const pid = normalizeVendorPid(vendorProd.pid || vendorProd.vendor_product_id || vendorProd.mega_pid);
+      const inStockFlag = vendorProd.in_stock !== false;
       const livePrice = Number(vendorProd.new_unit_price || vendorProd.unit_price || vendorProd.gross_price || vendorProd.price || 0);
-      if (livePrice <= 0) continue;
+      if (livePrice <= 0 && inStockFlag) continue;
 
       // Check if product is on Admin Dismissed Blacklist
       if (pid && dismissedPids.has(pid)) {
@@ -251,6 +252,46 @@ async function handleVendorSync(
         const currentPrice = Number(existing.unit_price || existing.base_cost || 0);
         const gstRate = existing.gst_rate !== undefined ? Number(existing.gst_rate) : 18;
         const margin = Number(existing.margin_percentage || 20);
+        const inStock = vendorProd.in_stock !== false;
+        const stockChanged = (existing.is_active !== undefined && existing.is_active !== inStock) ||
+          (existing.stock_status !== undefined && existing.stock_status !== (inStock ? "in_stock" : "out_of_stock"));
+        const vendorProductUrl = normalizeVendorUrl(vendorProd.productUrl || vendorProd.product_url || vendorProd.url);
+
+        if (livePrice <= 0 && !inStock) {
+          if (stockChanged || existing.vendor_status !== "out_of_stock" || Number(existing.vendor_missing_streak || 0) > 0) {
+            stockChanges++;
+            const oosGstPaid = Math.round(currentPrice * (1 + gstRate / 100));
+            const oosGstBreakup = calculateReverseGST(oosGstPaid);
+            updatedItems.push({
+              id: existing.id,
+              pid: pid || existing.vendor_product_id || "",
+              title: existing.display_name,
+              old_price: currentPrice,
+              new_price: currentPrice,
+              old_gst_paid: oosGstPaid,
+              new_gst_paid: oosGstPaid,
+              drift_percent: 0,
+              drift_status: "STOCK_STATUS_CHANGED",
+              taxable_base: oosGstBreakup.taxable_base,
+              total_gst: oosGstBreakup.total_gst,
+            });
+            productsToUpdate.push({
+              id: existing.id,
+              is_active: false,
+              stock_status: "out_of_stock",
+              vendor_status: "out_of_stock",
+              vendor_missing_streak: 0,
+              ...(vendorProductUrl && !existing.vendor_product_url ? { vendor_product_url: vendorProductUrl } : {}),
+              price_updated_at: serverTimestamp(),
+              price_update_source: isLivePayload ? "Vendor Live" : "Vendor Sync",
+              updated_at: serverTimestamp(),
+            });
+          } else {
+            exactMatches++;
+          }
+          continue;
+        }
+
         const resolved = resolveVendorSyncPricing({
           rawPrice: livePrice,
           gstRate,
@@ -259,11 +300,8 @@ async function handleVendorSync(
           sourcePriceRole: effectiveSourcePriceRole,
         });
         const targetUnitPrice = resolved.unit_price;
-        const inStock = vendorProd.in_stock !== false;
-        const stockChanged = existing.is_active !== undefined && existing.is_active !== inStock;
 
         const drift = analyzePriceDrift(currentPrice, targetUnitPrice, stockChanged, effectiveDriftThreshold);
-        const vendorProductUrl = normalizeVendorUrl(vendorProd.productUrl || vendorProd.product_url || vendorProd.url);
 
         if (drift.status === "NO_CHANGE") {
           exactMatches++;
@@ -273,18 +311,20 @@ async function handleVendorSync(
             title: existing.display_name,
             unit_price: currentPrice,
           });
-          const needsMetaBackfill =
+              const needsMetaBackfill =
             (vendorProductUrl && !existing.vendor_product_url) ||
             existing.price_storage_basis !== "ex_gst" ||
+            existing.stock_status !== (inStock ? "in_stock" : "out_of_stock") ||
             Number(existing.vendor_missing_streak || 0) > 0 ||
-            (existing.vendor_status && existing.vendor_status !== "active");
+            (existing.vendor_status && existing.vendor_status !== (inStock ? "active" : "out_of_stock"));
           if (needsMetaBackfill) {
             productsToUpdate.push({
               id: existing.id,
               ...(vendorProductUrl && !existing.vendor_product_url ? { vendor_product_url: vendorProductUrl } : {}),
               ...(existing.price_storage_basis !== "ex_gst" ? { price_storage_basis: "ex_gst" } : {}),
+              stock_status: inStock ? "in_stock" : "out_of_stock",
               vendor_missing_streak: 0,
-              vendor_status: "active",
+              vendor_status: inStock ? "active" : "out_of_stock",
               updated_at: serverTimestamp(),
             });
           }
@@ -326,6 +366,7 @@ async function handleVendorSync(
               has_significant_price_drift: drift.has_significant_drift,
               price_drift_alert: drift.alert_message || null,
               is_active: inStock,
+              stock_status: inStock ? "in_stock" : "out_of_stock",
               vendor_status: inStock ? "active" : "out_of_stock",
               vendor_missing_streak: 0,
               ...(pid && (!existing.vendor_product_id || !existing.vendor_pid)
@@ -354,6 +395,35 @@ async function handleVendorSync(
 
         // Stage or refresh existing pending staged item by Vendor PID
         const stagedVendorUrl = normalizeVendorUrl(vendorProd.productUrl || vendorProd.product_url || vendorProd.url);
+        const existingStagedDocId = pid ? pendingStagedByPid.get(pid) : undefined;
+        if (existingStagedDocId) {
+          const refreshPayload: Record<string, any> = {
+            raw_title: rawTitle,
+            ...(stagedVendorUrl ? { vendor_product_url: stagedVendorUrl } : {}),
+            in_stock: vendorProd.in_stock !== false,
+            ai_reasoning: isLivePayload ? "Verified Live from megajaipur.com" : "Automated CCTV Recommendation from Scheduled Sync",
+            updated_at: serverTimestamp(),
+          };
+          if (livePrice > 0) {
+            const stagedPricing = resolveVendorSyncPricing({
+              rawPrice: livePrice,
+              gstRate: 18,
+              marginPercent: 20,
+              sourceGstMode: effectiveSourceGstMode,
+              sourcePriceRole: effectiveSourcePriceRole,
+            });
+            refreshPayload.unit_price = stagedPricing.unit_price;
+            refreshPayload.base_cost = stagedPricing.base_cost;
+          }
+          stagedToRefresh.push({
+            id: existingStagedDocId,
+            data: refreshPayload,
+          });
+          continue;
+        }
+
+        if (livePrice <= 0) continue;
+
         const stagedPricing = resolveVendorSyncPricing({
           rawPrice: livePrice,
           gstRate: 18,
@@ -361,22 +431,6 @@ async function handleVendorSync(
           sourceGstMode: effectiveSourceGstMode,
           sourcePriceRole: effectiveSourcePriceRole,
         });
-
-        const existingStagedDocId = pid ? pendingStagedByPid.get(pid) : undefined;
-        if (existingStagedDocId) {
-          stagedToRefresh.push({
-            id: existingStagedDocId,
-            data: {
-              raw_title: rawTitle,
-              ...(stagedVendorUrl ? { vendor_product_url: stagedVendorUrl } : {}),
-              unit_price: stagedPricing.unit_price,
-              base_cost: stagedPricing.base_cost,
-              in_stock: vendorProd.in_stock !== false,
-              updated_at: serverTimestamp(),
-            },
-          });
-          continue;
-        }
 
         newRecommendations++;
         recommendedItems.push({

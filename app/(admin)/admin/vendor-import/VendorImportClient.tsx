@@ -467,14 +467,16 @@ export default function VendorImportClient() {
     setIsCopyingExtractor(true);
     const toastId = toast.loading("Loading catalog PIDs & building live extractor...");
     try {
-      const prodRes = await fetch(`/api/admin/products?_t=${Date.now()}`, { cache: "no-store" });
-      const prodJson = await prodRes.json();
+      const [prodRes, stagedRes] = await Promise.all([
+        fetch(`/api/admin/products?_t=${Date.now()}`, { cache: "no-store" }),
+        fetch(`/api/admin/vendor/staged-products?_t=${Date.now()}`, { cache: "no-store" }),
+      ]);
+      const [prodJson, stagedJson] = await Promise.all([prodRes.json(), stagedRes.json()]);
       const pids: string[] = Array.from(
-        new Set<string>(
-          (prodJson.products || [])
-            .map((p: any) => String(p.vendor_product_id || p.vendor_pid || "").trim().toUpperCase())
-            .filter(Boolean)
-        )
+        new Set<string>([
+          ...(prodJson.products || []).map((p: any) => String(p.vendor_product_id || p.vendor_pid || "").trim().toUpperCase()),
+          ...(stagedJson.products || []).map((p: any) => String(p.vendor_product_id || "").trim().toUpperCase()),
+        ].filter(Boolean))
       );
 
       if (pids.length === 0) {
@@ -518,7 +520,7 @@ export default function VendorImportClient() {
           const href = c.querySelector('a.pcard-img, .pcard-title a, a.pcard-name, .name a, a[href]')?.getAttribute('href') || '';
           const productUrl = href && !href.startsWith('#') ? new URL(href, location.origin).toString() : undefined;
           const imgUrl = c.querySelector('img')?.getAttribute('src') || '';
-          if (title && price > 0) {
+          if (title && (price > 0 || !inStock)) {
             results.push({ pid, vendor_product_id: pid, title, unit_price: price, in_stock: inStock, product_url: productUrl, image_url: imgUrl });
             break;
           }
@@ -526,10 +528,10 @@ export default function VendorImportClient() {
       } catch (e) { console.warn('Failed PID', pid, e); }
       completed++;
       if (msgEl && (completed % 5 === 0 || completed === pids.length)) msgEl.textContent = 'Extracted ' + results.length + ' / ' + pids.length + ' live PIDs...';
-      await new Promise(res => setTimeout(res, 50));
+      await new Promise(res => setTimeout(res, 40));
     }
   }
-  await Promise.all([worker(), worker(), worker()]);
+  await Promise.all([worker(), worker(), worker(), worker()]);
   const out = JSON.stringify(results);
   let autoCopied = false;
   try { await navigator.clipboard.writeText(out); autoCopied = true; } catch {}
@@ -1839,7 +1841,8 @@ export default function VendorImportClient() {
                                 const isDealerSource =
                                   (syncSettings?.price_source_mode || "retail_public") === "dealer_b2b" ||
                                   syncSettings?.source_price_role === "purchase_cost";
-                                const isGstPaidSync = (syncSettings?.source_gst_mode || "pre_gst") === "gst_paid";
+                                const isGstPaidSync = (syncSettings?.source_gst_mode || "gst_paid") === "gst_paid";
+                                const isVerifiedLiveCard = Boolean(product.ai_reasoning?.includes("Verified Live"));
                                 const liveCompareAmount = isDealerSource
                                   ? isGstPaidSync
                                     ? dealerGstPaid
@@ -1862,8 +1865,13 @@ export default function VendorImportClient() {
                                         }`}
                                         title="Matches your active Auto Sync & Schedule Source Price Interpretation setting"
                                       >
-                                        <span>Live Match ({liveCompareLabel}):</span>
+                                        <span>
+                                          {isVerifiedLiveCard ? "Live Verified" : "Vendor Price"} ({liveCompareLabel}):
+                                        </span>
                                         <span className="font-mono">₹{liveCompareAmount.toLocaleString("en-IN")}</span>
+                                        {product.in_stock === false && (
+                                          <span className="text-[10px] font-bold text-red-600 dark:text-red-400">· Out of Stock</span>
+                                        )}
                                       </span>
                                       <div className="flex items-center gap-1.5 flex-wrap">
                                         {product.vendor_product_id && (

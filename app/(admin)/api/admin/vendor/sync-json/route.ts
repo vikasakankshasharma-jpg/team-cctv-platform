@@ -94,7 +94,7 @@ export async function POST(request: NextRequest) {
         const brandLower = (prod.brand || "").toLowerCase();
         const pidLower = (prod.vendorProductId || "").toLowerCase();
         const isProject = titleLower.includes("project") || brandLower.includes("project") || pidLower.includes("project");
-        const isZeroPrice = rawScrapedPrice <= 0;
+        const isZeroPrice = rawScrapedPrice <= 0 && prod.inStock !== false;
 
         if (filterProjectModels && (isProject || isZeroPrice)) {
             filteredProjectCount++;
@@ -194,8 +194,10 @@ export async function POST(request: NextRequest) {
                     needsUpdate = true;
                 }
             }
-            if (prod.inStock !== undefined && existingProduct.is_active !== prod.inStock) {
+            if (prod.inStock !== undefined && (existingProduct.is_active !== prod.inStock || existingProduct.stock_status !== (prod.inStock ? "in_stock" : "out_of_stock"))) {
                 updatePayload.is_active = prod.inStock;
+                updatePayload.stock_status = prod.inStock ? "in_stock" : "out_of_stock";
+                updatePayload.vendor_status = prod.inStock ? "active" : "out_of_stock";
                 needsUpdate = true;
             }
             if (existingProduct.vendor_status === "delisted_deactivated" || Number(existingProduct.vendor_missing_streak || 0) > 0) {
