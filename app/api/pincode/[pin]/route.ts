@@ -5,6 +5,7 @@ export const dynamic = 'force-dynamic';
 
 import { isPincodeActiveByDefault, resolveStaticHierarchy } from "@/lib/geo/geoHierarchy";
 import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
+import { getRegionalPincodeEntry } from "@/lib/geo/regional-pincodes";
 import { recordServiceUsage, assertPaidFeatureAllowed } from "@/lib/billing/budget-tracker";
 
 const formatAreaName = (name: string) => name.replace(/\s+(S\.O|B\.O|H\.O|G\.P\.O\.|S\.O\.|B\.O\.|H\.O\.)(\s+|$)/gi, ' ').replace(/\s*\([^)]*\)/g, '').trim();
@@ -18,16 +19,32 @@ export async function GET(
     let postOffices: any[] = [];
     let firstOffice: any = null;
 
-    // 1. Fetch from postal API
-    try {
-      const postRes = await fetch('https://api.postalpincode.in/pincode/' + pin, { next: { revalidate: 86400 } });
-      const postData = await postRes.json();
-      if (postData && postData[0]?.Status !== "Error" && postData[0]?.PostOffice) {
-        postOffices = postData[0].PostOffice;
-        firstOffice = postOffices[0];
+    // 0. Fast-path: Zero-cost static India Post + OSM dataset for Rajasthan, Delhi & Haryana (1,416 pincodes)
+    const regionalEntry = getRegionalPincodeEntry(pin);
+    if (regionalEntry && regionalEntry.o.length > 0) {
+      postOffices = regionalEntry.o.map((po) => ({
+        Name: po.n,
+        District: regionalEntry.d,
+        State: regionalEntry.s,
+        BranchType: po.t,
+        DeliveryStatus: po.dv === 1 ? "Delivery" : "Non-Delivery",
+        Block: regionalEntry.b,
+      }));
+      firstOffice = postOffices[0];
+    }
+
+    // 1. Fetch from postal API for remaining Indian states (only if not in static regional bundle)
+    if (!firstOffice) {
+      try {
+        const postRes = await fetch('https://api.postalpincode.in/pincode/' + pin, { next: { revalidate: 86400 } });
+        const postData = await postRes.json();
+        if (postData && postData[0]?.Status !== "Error" && postData[0]?.PostOffice) {
+          postOffices = postData[0].PostOffice;
+          firstOffice = postOffices[0];
+        }
+      } catch (e) {
+        // Postal API error or down, fallback below
       }
-    } catch (e) {
-      // Postal API error or down, fallback below
     }
 
     // Fallback if primary postal API doesn't have the pincode (e.g. newly established delivery codes like 302039, 302041)
@@ -144,7 +161,14 @@ export async function GET(
       }
     }
 
-    // 3. If not cached, calculate using Geocoding APIs (Optimized: Single Pincode Geocode First)
+    // 2.5 Apply static RJ/DL/HR coordinates if not already overridden in pincode_cache (0 Maps API calls, 0 Firestore writes)
+    if ((!lat || !lng) && regionalEntry?.lat != null && regionalEntry?.lng != null) {
+      lat = regionalEntry.lat;
+      lng = regionalEntry.lng;
+      radius = radius || 4001;
+    }
+
+    // 3. If not cached and not in regional bundle, calculate using Geocoding APIs (Optimized: Single Pincode Geocode First)
     if (!lat || !lng || !radius) {
        const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
        const mapsGuard = apiKey ? await assertPaidFeatureAllowed("maps") : { allowed: false };
@@ -273,10 +297,13 @@ export async function GET(
         }));
       }
 
-      try {
-        await cacheRef.set({ quadrants }, { merge: true });
-      } catch (saveErr) {
-        // Ignore cache write error
+      // Save newly derived quadrants only when cache doc already exists or outside pre-bundled regions
+      if (!regionalEntry || cacheSnap.exists) {
+        try {
+          await cacheRef.set({ quadrants }, { merge: true });
+        } catch (saveErr) {
+          // Ignore cache write error
+        }
       }
     }
 
