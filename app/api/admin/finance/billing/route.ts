@@ -5,6 +5,8 @@ import {
   updateCostBudgetSettings,
   getServiceUsageSummary,
   checkAndNotifyThresholdBreaches,
+  getBillingGuardHealth,
+  runBillingSafetyGuard,
   ServiceCostBudget,
 } from "@/lib/billing/budget-tracker";
 import { sendAdminNotification } from "@/lib/notification-service";
@@ -15,15 +17,17 @@ export async function GET() {
   try {
     await requireAdmin();
 
-    const [budgetSettings, summary] = await Promise.all([
+    const [budgetSettings, summary, guardHealth] = await Promise.all([
       getCostBudgetSettings(),
       getServiceUsageSummary(),
+      getBillingGuardHealth(),
     ]);
 
     return NextResponse.json({
       success: true,
       budgetSettings,
       summary,
+      guardHealth,
     });
   } catch (error: any) {
     console.error("Admin Billing API GET error:", error);
@@ -60,6 +64,24 @@ export async function POST(req: NextRequest) {
           dispatched.length > 0
             ? `Alert notifications dispatched for: ${dispatched.join(", ")}`
             : "All services are currently within safe thresholds.",
+      });
+    }
+
+    if (action === "RUN_BILLING_GUARD") {
+      const [guardHealth, budgetSettings, summary] = await Promise.all([
+        runBillingSafetyGuard("manual_admin"),
+        getCostBudgetSettings(),
+        getServiceUsageSummary({ includeLive: true }),
+      ]);
+      return NextResponse.json({
+        success: true,
+        guardHealth,
+        budgetSettings,
+        summary,
+        message:
+          guardHealth.status === "SAFE"
+            ? "Interval Safety Guard passed: all quotas are safely within ₹0 free tier."
+            : `Safety Guard status: ${guardHealth.status} (${guardHealth.warnings.length} alert(s))`,
       });
     }
 

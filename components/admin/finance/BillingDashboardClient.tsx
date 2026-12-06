@@ -25,7 +25,7 @@ import {
 import { toast } from "sonner";
 import { doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase-client";
-import { ServiceCostBudget, ServiceUsageSummary } from "@/lib/billing/budget-tracker";
+import { BillingGuardHealth, ServiceCostBudget, ServiceUsageSummary } from "@/lib/billing/budget-tracker";
 
 function formatIstTime(iso?: string): string {
   if (!iso) return "—";
@@ -48,11 +48,13 @@ export function BillingDashboardClient() {
   const [saving, setSaving] = useState(false);
   const [testingNotification, setTestingNotification] = useState(false);
   const [evaluatingThresholds, setEvaluatingThresholds] = useState(false);
+  const [runningGuard, setRunningGuard] = useState(false);
   const [autoLive, setAutoLive] = useState(true);
   const [realtimePushActive, setRealtimePushActive] = useState(false);
 
   const [summary, setSummary] = useState<ServiceUsageSummary | null>(null);
   const [budgetSettings, setBudgetSettings] = useState<ServiceCostBudget | null>(null);
+  const [guardHealth, setGuardHealth] = useState<BillingGuardHealth | null>(null);
   const hasLoadedOnceRef = useRef(false);
 
   const fetchData = useCallback(async (silent: boolean = false) => {
@@ -67,6 +69,7 @@ export function BillingDashboardClient() {
       const data = await res.json();
       setSummary(data.summary);
       setBudgetSettings(data.budgetSettings);
+      if (data.guardHealth) setGuardHealth(data.guardHealth);
       hasLoadedOnceRef.current = true;
     } catch (err: any) {
       if (!silent) {
@@ -100,6 +103,7 @@ export function BillingDashboardClient() {
 
     let unsubUsage: (() => void) | undefined;
     let unsubBudget: (() => void) | undefined;
+    let unsubGuard: (() => void) | undefined;
 
     const attach = () => {
       try {
@@ -167,6 +171,15 @@ export function BillingDashboardClient() {
           },
           () => {}
         );
+
+        unsubGuard = onSnapshot(
+          doc(db, "settings", "billing_guard_health"),
+          (snap) => {
+            if (!snap.exists()) return;
+            setGuardHealth(snap.data() as BillingGuardHealth);
+          },
+          () => {}
+        );
       } catch {
         setRealtimePushActive(false);
       }
@@ -186,6 +199,7 @@ export function BillingDashboardClient() {
       unsubAuth();
       unsubUsage?.();
       unsubBudget?.();
+      unsubGuard?.();
     };
   }, [summary?.period, autoLive]);
 
@@ -273,6 +287,31 @@ export function BillingDashboardClient() {
       toast.error(err.message || "Failed to evaluate thresholds");
     } finally {
       setEvaluatingThresholds(false);
+    }
+  };
+
+  const handleRunGuard = async () => {
+    setRunningGuard(true);
+    try {
+      const res = await fetch("/api/admin/finance/billing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "RUN_BILLING_GUARD" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Safety check failed");
+      if (data.guardHealth) setGuardHealth(data.guardHealth);
+      if (data.summary) setSummary(data.summary);
+      if (data.budgetSettings) setBudgetSettings(data.budgetSettings);
+      if (data.guardHealth?.status === "SAFE") {
+        toast.success(data.message);
+      } else {
+        toast.warning(data.message);
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to run safety check");
+    } finally {
+      setRunningGuard(false);
     }
   };
 
@@ -440,6 +479,55 @@ export function BillingDashboardClient() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* ─── ROW 1.5: AUTOMATED 6-HOUR BILLING SAFETY GUARD ─── */}
+      <div
+        className={`rounded-2xl border p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+          guardHealth?.status === "AUTO_LOCKED"
+            ? "bg-red-500/10 border-red-500/40"
+            : guardHealth?.status === "WARNING"
+              ? "bg-amber-500/10 border-amber-500/40"
+              : "bg-card border-border/80"
+        }`}
+      >
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                guardHealth?.status === "AUTO_LOCKED"
+                  ? "bg-red-600 text-white"
+                  : guardHealth?.status === "WARNING"
+                    ? "bg-amber-600 text-white"
+                    : "bg-emerald-600 text-white"
+              }`}
+            >
+              {guardHealth ? `AUTO GUARD: ${guardHealth.status}` : "AUTO GUARD: 6H SCHEDULE ACTIVE"}
+            </span>
+            <span className="text-xs font-semibold text-muted-foreground">
+              Last Verified:{" "}
+              <strong className="text-foreground">
+                {guardHealth?.checked_at ? `${formatIstTime(guardHealth.checked_at)} IST` : "Awaiting first 6h check"}
+              </strong>
+              {guardHealth?.trigger_source ? ` (${guardHealth.trigger_source})` : ""}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            {guardHealth?.warnings && guardHealth.warnings.length > 0
+              ? guardHealth.warnings.join(" • ")
+              : "Automated interval guard checks Firestore daily 50K reads / 20K writes (80% early alert), Cloud Functions, Maps/Resend quotas, and auto-re-locks Strict ₹0 Mode on any surprise spike."}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleRunGuard}
+          disabled={runningGuard}
+          className="px-4 py-2.5 rounded-xl text-xs font-bold bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-all flex items-center gap-2 shrink-0"
+        >
+          <ShieldCheck className={`w-4 h-4 text-emerald-600 ${runningGuard ? "animate-pulse" : ""}`} />
+          {runningGuard ? "Checking Quotas..." : "Run Safety Check Now"}
+        </button>
       </div>
 
       {/* ─── ROW 2: REAL-TIME GOOGLE CLOUD FREE-TIER & DATABASE PULSE ─── */}

@@ -163,6 +163,20 @@ export const AUTOMATION_JOBS: AutomationJobDefinition[] = [
     defaultDayOfWeek: 0,
     allowedFrequencies: ["daily", "weekly", "manual"],
   },
+  {
+    id: "billing_safety_guard",
+    name: "Billing & Quota Safety Guard",
+    description: "Every 6h inspects GCP daily Firestore reads/writes (80% early alert), Maps, Resend, and auto-locks Strict ₹0 Mode on breaches.",
+    endpoint: "/api/cron/billing-guard",
+    method: "GET",
+    category: "Finance & Analytics",
+    customerFacing: false,
+    defaultEnabled: true,
+    defaultFrequency: "every_6h",
+    defaultTimes: ["00:00", "06:00", "12:00", "18:00"],
+    defaultDayOfWeek: 0,
+    allowedFrequencies: ["every_30m", "hourly", "every_6h", "daily", "manual"],
+  },
 ];
 
 export const AUTOMATION_JOB_MAP = new Map<string, AutomationJobDefinition>(

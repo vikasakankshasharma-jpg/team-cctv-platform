@@ -100,9 +100,31 @@ export const DEFAULT_BUDGET_CONFIG: ServiceCostBudget = {
 };
 
 const BUDGET_DOC_ID = "cost_budgets";
+const GUARD_HEALTH_DOC_ID = "billing_guard_health";
 const USAGE_COLLECTION = "service_usage_monthly";
 const TRIAL_TOTAL_INR = 27732;
 const TRIAL_EXPIRY_DATE = "2027-03-04";
+
+export interface BillingGuardHealth {
+  checked_at: string;
+  status: "SAFE" | "WARNING" | "AUTO_LOCKED";
+  strict_zero_cost_mode: boolean;
+  auto_locked: boolean;
+  trigger_source: string;
+  warnings: string[];
+  dispatched_alerts: string[];
+  metrics: {
+    reads_today: number;
+    writes_today: number;
+    deletes_today: number;
+    maps_mtd: number;
+    cf_mtd: number;
+    resend_mtd: number;
+    whatsapp_mtd: number;
+    gemini_calls_mtd: number;
+    trial_days_remaining: number;
+  };
+}
 
 export type TrackedServiceKey =
   | "gcp_uncredited_spend"
@@ -436,4 +458,153 @@ export async function assertZeroCostCompliance(serviceName: string): Promise<voi
   if (isStrict) {
     throw new Error(`[BILLING_SAFEGUARD] Blocked billable external call to '${serviceName}' because Strict Zero-Cost Mode is ACTIVE.`);
   }
+}
+
+/**
+ * Reads the latest Billing Guard interval check snapshot from Firestore.
+ */
+export async function getBillingGuardHealth(): Promise<BillingGuardHealth | null> {
+  try {
+    const snap = await adminDb.collection("settings").doc(GUARD_HEALTH_DOC_ID).get();
+    return snap.exists ? (snap.data() as BillingGuardHealth) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Periodic Interval Safety Guard:
+ * Checks live GCP daily quotas (80% early warning on 50K reads / 20K writes),
+ * Cloud Functions invocations, Maps/Resend/Gemini counters, trial countdown,
+ * and auto-engages strict_zero_cost_mode if any pay-as-you-go cap is hit.
+ */
+export async function runBillingSafetyGuard(triggerSource: string = "scheduled_interval"): Promise<BillingGuardHealth> {
+  const [budget, summary] = await Promise.all([
+    getCostBudgetSettings(),
+    getServiceUsageSummary({ includeLive: true }),
+  ]);
+
+  const now = new Date();
+  const warnings: string[] = [];
+  let autoLocked = false;
+
+  const readsToday = summary.live_gcp?.firestore_reads_today ?? 0;
+  const writesToday = summary.live_gcp?.firestore_writes_today ?? 0;
+  const deletesToday = summary.live_gcp?.firestore_deletes_today ?? 0;
+  const cfMtd = summary.live_gcp?.cloud_functions_mtd ?? 0;
+  const mapsMtd = summary.services.google_maps_api.requests_count;
+  const resendMtd = summary.services.resend_email.sent_count;
+  const whatsappMtd = summary.services.msg91_sms.messages_sent_mtd;
+  const geminiMtd = summary.services.gemini_ai_calls.calls_count;
+  const daysLeft = summary.services.gcp_genai_credits.days_remaining;
+
+  // 1. Daily Firestore Spark/Always-Free Early Warnings (80% threshold)
+  if (readsToday >= 40000) {
+    warnings.push(`Firestore daily reads at ${readsToday.toLocaleString("en-IN")} / 50,000 free (${Math.round((readsToday / 50000) * 100)}%).`);
+  }
+  if (writesToday >= 16000) {
+    warnings.push(`Firestore daily writes at ${writesToday.toLocaleString("en-IN")} / 20,000 free (${Math.round((writesToday / 20000) * 100)}%).`);
+  }
+  if (deletesToday >= 16000) {
+    warnings.push(`Firestore daily deletes at ${deletesToday.toLocaleString("en-IN")} / 20,000 free.`);
+  }
+
+  // 2. Cloud Functions MTD Early Warning (75% of 2M free)
+  if (cfMtd >= 1500000) {
+    warnings.push(`Cloud Functions invocations reached ${cfMtd.toLocaleString("en-IN")} / 2,000,000 free this month.`);
+  }
+
+  // 3. Auto-Lock Circuit-Breaker if unlocked mode hits AI or GCP spend cap
+  const gcpSpendCapHit = summary.services.gcp_uncredited_spend.is_breached;
+  const geminiCapHit = summary.services.gemini_ai_calls.is_breached;
+  let effectiveStrictMode = budget.strict_zero_cost_mode;
+
+  if (!budget.strict_zero_cost_mode && (gcpSpendCapHit || geminiCapHit)) {
+    await updateCostBudgetSettings({ strict_zero_cost_mode: true });
+    effectiveStrictMode = true;
+    autoLocked = true;
+    warnings.push("AUTO-LOCK ENGAGED: Pay-As-You-Go threshold reached; Strict ₹0 Mode re-locked automatically.");
+
+    try {
+      await adminDb.collection("audit_logs").add({
+        action: "BILLING_GUARD_AUTO_LOCK",
+        trigger_source: triggerSource,
+        gemini_calls_mtd: geminiMtd,
+        gcp_spend_inr: summary.services.gcp_uncredited_spend.current_month_inr,
+        created_at: now.toISOString(),
+      });
+    } catch {
+      // ignore audit failure
+    }
+  } else if (!budget.strict_zero_cost_mode) {
+    warnings.push("Strict ₹0 Mode is OFF — Pay-As-You-Go external calls are currently unlocked.");
+  }
+
+  // 4. Trial Expiration Early Notice (last 14 days before 4 Mar 2027)
+  if (daysLeft <= 14) {
+    warnings.push(`Free Trial ends in ${daysLeft} days (${summary.services.gcp_genai_credits.expiry_date}). Verify daily usage stays within Always-Free limits.`);
+  }
+
+  // 5. Evaluate existing threshold alerts (GCP spend, Maps, Resend, MSG91, Gemini)
+  const dispatchedAlerts = await checkAndNotifyThresholdBreaches(false);
+
+  // Dispatch early warning WhatsApp/Email alert if new quota warnings exist (with 24h cooldown)
+  const lastGuardAlert = budget.last_alerts?.billing_guard_warning
+    ? new Date(budget.last_alerts.billing_guard_warning).getTime()
+    : 0;
+  const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+  if (budget.notifications_enabled && (autoLocked || (warnings.length > 0 && now.getTime() - lastGuardAlert >= ONE_DAY_MS))) {
+    const headline = autoLocked
+      ? "🔒 *EMERGENCY AUTO-LOCK: TEAM BILLING GUARD*"
+      : "🛡️ *BILLING SAFETY CHECK WARNING*";
+    const msg =
+      `${headline}\n\n` +
+      warnings.map((w) => `• ${w}`).join("\n") +
+      `\n\n📊 Today's Firestore: ${readsToday.toLocaleString("en-IN")} reads / ${writesToday.toLocaleString("en-IN")} writes\n` +
+      `🗺️ Maps MTD: ${mapsMtd} | 📧 Resend MTD: ${resendMtd}\n` +
+      `Review: https://cctvquotation.com/admin/finance/billing`;
+
+    try {
+      await sendAdminNotification(msg);
+      dispatchedAlerts.push(autoLocked ? "billing_guard_auto_lock" : "billing_guard_warning");
+      await updateCostBudgetSettings({
+        last_alerts: {
+          ...(budget.last_alerts || {}),
+          billing_guard_warning: now.toISOString(),
+        },
+      });
+    } catch (e) {
+      console.warn("Billing guard WhatsApp notify failed:", e);
+    }
+  }
+
+  const health: BillingGuardHealth = {
+    checked_at: now.toISOString(),
+    status: autoLocked ? "AUTO_LOCKED" : warnings.length > 0 ? "WARNING" : "SAFE",
+    strict_zero_cost_mode: effectiveStrictMode,
+    auto_locked: autoLocked,
+    trigger_source: triggerSource,
+    warnings,
+    dispatched_alerts: dispatchedAlerts,
+    metrics: {
+      reads_today: readsToday,
+      writes_today: writesToday,
+      deletes_today: deletesToday,
+      maps_mtd: mapsMtd,
+      cf_mtd: cfMtd,
+      resend_mtd: resendMtd,
+      whatsapp_mtd: whatsappMtd,
+      gemini_calls_mtd: geminiMtd,
+      trial_days_remaining: daysLeft,
+    },
+  };
+
+  try {
+    await adminDb.collection("settings").doc(GUARD_HEALTH_DOC_ID).set(health);
+  } catch (e) {
+    console.warn("Failed to persist billing_guard_health:", e);
+  }
+
+  return health;
 }
