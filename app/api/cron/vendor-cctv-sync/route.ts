@@ -196,6 +196,7 @@ async function handleVendorSync(
 
     const effectiveSourceGstMode = syncOverrides?.source_gst_mode || settings.source_gst_mode || "gst_paid";
     const effectiveSourcePriceRole = syncOverrides?.source_price_role || settings.source_price_role || "customer_selling";
+    const effectiveDriftThreshold = Math.max(1, Math.min(100, Number(settings.drift_threshold_percent ?? 5)));
 
     const updatedItems: VendorSyncRunRecord["updated_items"] = [];
     const unchangedItems: VendorSyncRunRecord["unchanged_items"] = [];
@@ -261,7 +262,7 @@ async function handleVendorSync(
         const inStock = vendorProd.in_stock !== false;
         const stockChanged = existing.is_active !== undefined && existing.is_active !== inStock;
 
-        const drift = analyzePriceDrift(currentPrice, targetUnitPrice, stockChanged);
+        const drift = analyzePriceDrift(currentPrice, targetUnitPrice, stockChanged, effectiveDriftThreshold);
         const vendorProductUrl = normalizeVendorUrl(vendorProd.productUrl || vendorProd.product_url || vendorProd.url);
 
         if (drift.status === "NO_CHANGE") {

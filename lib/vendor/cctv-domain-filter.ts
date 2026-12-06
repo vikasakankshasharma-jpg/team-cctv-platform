@@ -124,13 +124,15 @@ export function calculateReverseGST(grossPrice: number): ReverseGSTBreakup {
 
 /**
  * Analyzes price drift between current system price and newly scraped vendor price.
- * Flags drift > 5% for mandatory admin approval.
+ * Flags drift > thresholdPercent (default 5%) for mandatory admin approval.
  */
 export function analyzePriceDrift(
   oldPrice: number,
   newPrice: number,
-  stockChanged: boolean = false
+  stockChanged: boolean = false,
+  thresholdPercent: number = 5
 ): PriceDriftAnalysis {
+  const safeThreshold = Math.max(1, Math.min(100, Number.isFinite(Number(thresholdPercent)) ? Number(thresholdPercent) : 5));
   const reverseGst = calculateReverseGST(newPrice);
   const oldP = Math.round(oldPrice * 100) / 100;
   const newP = Math.round(newPrice * 100) / 100;
@@ -150,7 +152,7 @@ export function analyzePriceDrift(
 
   const driftAmount = Math.round((newP - oldP) * 100) / 100;
   const driftPercent = oldP > 0 ? Math.round((Math.abs(driftAmount) / oldP) * 1000) / 10 : 0;
-  const hasSignificantDrift = driftPercent > 5;
+  const hasSignificantDrift = driftPercent > safeThreshold;
 
   let status: PriceDriftAnalysis["status"] = "NO_CHANGE";
   let alertMessage: string | undefined = undefined;
@@ -164,10 +166,10 @@ export function analyzePriceDrift(
     }
   } else if (hasSignificantDrift) {
     status = "HIGH_DRIFT_ADMIN_APPROVAL";
-    alertMessage = `High Price Drift Alert: Cost drifted by ${driftPercent}% (${driftAmount > 0 ? "+" : ""}₹${driftAmount}) from ₹${oldP} to ₹${newP}. Requires Admin Review.`;
+    alertMessage = `High Price Drift Alert: Cost drifted by ${driftPercent}% (${driftAmount > 0 ? "+" : ""}₹${driftAmount}) from ₹${oldP} to ₹${newP} (> ±${safeThreshold}%). Requires Admin Review.`;
   } else {
     status = "SAFE_AUTO_UPDATE";
-    alertMessage = `Minor drift of ${driftPercent}% (${driftAmount > 0 ? "+" : ""}₹${driftAmount}). Within 5% auto-sync tolerance.`;
+    alertMessage = `Minor drift of ${driftPercent}% (${driftAmount > 0 ? "+" : ""}₹${driftAmount}). Within ±${safeThreshold}% auto-sync tolerance.`;
   }
 
   return {

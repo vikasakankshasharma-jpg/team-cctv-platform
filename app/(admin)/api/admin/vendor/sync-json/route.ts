@@ -41,6 +41,7 @@ export async function POST(request: NextRequest) {
       priceSourceMode === "wholesale_postlogin"
         ? "purchase_cost"
         : (syncSettings?.source_price_role === "purchase_cost" ? "purchase_cost" : "customer_selling");
+    const effectiveDriftThreshold = Math.max(1, Math.min(100, Number(syncSettings?.drift_threshold_percent ?? 5)));
 
     // Fetch Staged Catalog for Deduplication (Normalized PID)
     const stagedProductsSnapshot = await adminDb.collection('staged_products').get();
@@ -167,7 +168,7 @@ export async function POST(request: NextRequest) {
                 });
 
                 const currentPrice = Number(existingProduct.unit_price || existingProduct.base_cost || 0);
-                const drift = analyzePriceDrift(currentPrice, resolved.unit_price, prod.inStock !== undefined && existingProduct.is_active !== prod.inStock);
+                const drift = analyzePriceDrift(currentPrice, resolved.unit_price, prod.inStock !== undefined && existingProduct.is_active !== prod.inStock, effectiveDriftThreshold);
 
                 if (drift.drift_amount !== 0 || existingProduct.price_storage_basis !== "ex_gst") {
                     updatePayload.unit_price = resolved.unit_price;

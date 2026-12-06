@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, CheckSquare, Square, Plus, Settings, ChevronLeft, ChevronRight, Calendar, Clock, ShieldAlert, Sliders, AlertTriangle, Check, RotateCcw, ExternalLink, X, Copy } from "lucide-react";
+import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, CheckSquare, Square, Plus, Settings, ChevronLeft, ChevronRight, Calendar, Clock, ShieldAlert, Sliders, AlertTriangle, Check, RotateCcw, ExternalLink, X, Copy, Upload } from "lucide-react";
 import type { VendorCategory, StagedProduct, Vendor, VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 import { guessCategory, guessBrand, guessTechnologies, guessResolution, guessChannels, guessRackUHeight, guessCableLength, guessVoltage, guessAmperage, guessWattage } from "@/lib/vendor/ai-parser";
 import { classifyCCTVProduct } from "@/lib/vendor/cctv-domain-filter";
@@ -69,6 +69,9 @@ export default function VendorImportClient() {
   const [isApplyingLiveBrowserJson, setIsApplyingLiveBrowserJson] = useState(false);
   const [isCopyingExtractor, setIsCopyingExtractor] = useState(false);
   const [isFullLiveSync, setIsFullLiveSync] = useState(false);
+  const [highlightCompanion, setHighlightCompanion] = useState(false);
+  const liveCompanionRef = useRef<HTMLDivElement>(null);
+  const liveJsonFileRef = useRef<HTMLInputElement>(null);
 
   const hasUnsavedScheduleChanges = useMemo(() => {
     if (!syncSettings || !savedSyncSettings) return false;
@@ -431,7 +434,7 @@ export default function VendorImportClient() {
 
   const handleTriggerManualSync = async () => {
     setIsTriggeringSync(true);
-    const toastId = toast.loading("Dispatching real-time browser crawl...");
+    const toastId = toast.loading("Checking live browser automation dispatch...");
     try {
       // 1. Try dispatching real-time Playwright Live Browser Sync (GitHub Actions)
       const dispatchRes = await fetch("/api/admin/vendor/trigger-live-sync", {
@@ -444,28 +447,17 @@ export default function VendorImportClient() {
         return;
       }
 
-      // 2. Honest fallback: do NOT claim stale JSON re-evaluation is a live vendor sync
-      const res = await fetch("/api/cron/vendor-cctv-sync", {
-        headers: {
-          Authorization: "Bearer manual-admin-trigger"
-        }
-      });
-      const data = await res.json();
-      if (data.success) {
-        if (data.is_stale_snapshot || data.feed_source === "static_snapshot") {
-          toast.warning(
-            data.message || "Only cached snapshot was re-evaluated (Cloudflare blocks serverless fetch). Run `npm run vendor:live-sync` for real-time prices.",
-            { id: toastId, duration: 8000 }
-          );
-        } else {
-          toast.success(data.message || "Live sync completed successfully!", { id: toastId });
-        }
-        fetchSyncSettings({ preserveDraft: hasUnsavedRef.current });
-      } else {
-        toast.error(data.error || "Sync completed with warnings", { id: toastId });
-      }
+      // 2. Do NOT run stale cached static_snapshot when live cloud crawl is unavailable;
+      //    guide Admin straight into Cloudflare-Safe Live Browser Companion Sync below.
+      toast.warning(
+        "Serverless Vercel is blocked by MegaCompuWorld Cloudflare & GITHUB_ACTIONS_TOKEN is not set. Use Live Browser Companion Sync below (10s, 100% live from your open megajaipur.com tab).",
+        { id: toastId, duration: 9000 }
+      );
+      setHighlightCompanion(true);
+      liveCompanionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      setTimeout(() => setHighlightCompanion(false), 5000);
     } catch (err: any) {
-      toast.error(err.message || "Sync execution failed", { id: toastId });
+      toast.error(err.message || "Sync dispatch failed", { id: toastId });
     } finally {
       setIsTriggeringSync(false);
     }
@@ -494,50 +486,80 @@ export default function VendorImportClient() {
   if (!location.hostname.includes('megajaipur.com')) { alert('Please open https://megajaipur.com first, then run this script in DevTools Console.'); return; }
   const pids = ${JSON.stringify(pids)};
   const results = [];
-  for (let i = 0; i < pids.length; i++) {
-    const pid = pids[i];
-    try {
-      const r = await fetch('/search?q=' + encodeURIComponent(pid) + '&_cb=' + Date.now(), { credentials: 'same-origin' });
-      const html = await r.text();
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      const cards = Array.from(doc.querySelectorAll('.pcard, .product-thumb'));
-      for (const c of cards) {
-        const txt = c.textContent || '';
-        const pm = txt.match(/PID:\\s*([A-Za-z0-9]+?)(?=\\s*Item|\\s|<|$)/i);
-        const cardPid = pm ? pm[1].toUpperCase() : '';
-        if (cardPid !== pid) continue;
-        const title = c.querySelector('a.pcard-img')?.getAttribute('aria-label') || c.querySelector('.pcard-title, h3, h2, a.pcard-name')?.textContent?.trim() || '';
-        const pTxt = c.querySelector('.pcard-price, .pcard-price-row, .price')?.textContent?.trim() || txt;
-        const pmPrice = pTxt.match(/₹\\s*([\\d,]+)/);
-        const price = pmPrice ? parseFloat(pmPrice[1].replace(/,/g, '')) : 0;
-        const inStock = !(/out of stock|sold out/i.test(txt));
-        const href = c.querySelector('a.pcard-img, a.pcard-name, .name a, a[href]')?.getAttribute('href') || '';
-        const productUrl = href && !href.startsWith('#') ? new URL(href, location.origin).toString() : undefined;
-        const imgUrl = c.querySelector('img')?.getAttribute('src') || '';
-        if (title && price > 0) {
-          results.push({ pid, vendor_product_id: pid, title, unit_price: price, in_stock: inStock, product_url: productUrl, image_url: imgUrl });
-          break;
+  let completed = 0;
+  const old = document.getElementById('team-live-sync-pill'); if (old) old.remove();
+  const pill = document.createElement('div');
+  pill.id = 'team-live-sync-pill';
+  pill.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:2147483647;background:#0f172a;color:#fff;padding:14px 18px;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,0.35);font-family:system-ui,sans-serif;font-size:13px;max-width:340px;border:1px solid #334155;';
+  pill.innerHTML = '<div style="font-weight:700;margin-bottom:6px;">TEAM Live Vendor Sync</div><div id="team-sync-msg">Extracting 0 / ' + pids.length + ' PIDs...</div>';
+  document.body.appendChild(pill);
+  const msgEl = document.getElementById('team-sync-msg');
+  let cursor = 0;
+  async function worker() {
+    while (cursor < pids.length) {
+      const pid = pids[cursor++];
+      try {
+        const r = await fetch('/search?q=' + encodeURIComponent(pid) + '&_cb=' + Date.now(), { credentials: 'same-origin' });
+        const html = await r.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const cards = Array.from(doc.querySelectorAll('.pcard, .product-thumb'));
+        for (const c of cards) {
+          const pidNodeTxt = c.querySelector('.pcard-pid, .pcard-meta')?.textContent || '';
+          const txt = c.textContent || '';
+          const pm = (pidNodeTxt || txt).match(/PID:\\s*([A-Za-z0-9]+?)(?=\\s*Item|\\s|<|$)/i);
+          const cardPid = pm ? pm[1].toUpperCase() : '';
+          if (cardPid !== pid) continue;
+          const title = c.querySelector('.pcard-title a, a.pcard-img')?.getAttribute('aria-label') || c.querySelector('.pcard-title, h3, h2, a.pcard-name')?.textContent?.trim() || '';
+          const pTxt = c.querySelector('.pcard-price, .pcard-price-row, .price')?.textContent?.trim() || txt;
+          const pmPrice = pTxt.match(/₹\\s*([\\d,]+)/);
+          const price = pmPrice ? parseFloat(pmPrice[1].replace(/,/g, '')) : 0;
+          const stockTxt = (c.querySelector('.pcard-stock-inline')?.textContent || txt).toLowerCase();
+          const inStock = !(stockTxt.includes('out of stock') || stockTxt.includes('sold out'));
+          const href = c.querySelector('a.pcard-img, .pcard-title a, a.pcard-name, .name a, a[href]')?.getAttribute('href') || '';
+          const productUrl = href && !href.startsWith('#') ? new URL(href, location.origin).toString() : undefined;
+          const imgUrl = c.querySelector('img')?.getAttribute('src') || '';
+          if (title && price > 0) {
+            results.push({ pid, vendor_product_id: pid, title, unit_price: price, in_stock: inStock, product_url: productUrl, image_url: imgUrl });
+            break;
+          }
         }
-      }
-      if ((i + 1) % 10 === 0 || i === pids.length - 1) console.log('[TEAM Live Sync]', (i + 1) + '/' + pids.length, 'extracted:', results.length);
-      await new Promise(res => setTimeout(res, 120));
-    } catch (e) { console.warn('Failed PID', pid, e); }
+      } catch (e) { console.warn('Failed PID', pid, e); }
+      completed++;
+      if (msgEl && (completed % 5 === 0 || completed === pids.length)) msgEl.textContent = 'Extracted ' + results.length + ' / ' + pids.length + ' live PIDs...';
+      await new Promise(res => setTimeout(res, 50));
+    }
   }
+  await Promise.all([worker(), worker(), worker()]);
   const out = JSON.stringify(results);
-  try { await navigator.clipboard.writeText(out); alert('Copied ' + results.length + ' live MegaCompuWorld items to clipboard! Now return to CCTVQuotation Admin and click Paste & Sync.'); }
-  catch {
+  let autoCopied = false;
+  try { await navigator.clipboard.writeText(out); autoCopied = true; } catch {}
+  pill.style.borderColor = '#10b981';
+  pill.innerHTML = '<div style="font-weight:700;color:#34d399;margin-bottom:6px;">✓ Extracted ' + results.length + ' / ' + pids.length + ' Live Prices</div>'
+    + '<div style="font-size:12px;color:#cbd5e1;margin-bottom:10px;">' + (autoCopied ? 'Copied to clipboard! Return to Admin and click 2. Paste from Clipboard & Sync.' : 'Click Copy below, then return to Admin and click 2. Paste from Clipboard & Sync.') + '</div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
+    + '<button id="team-copy-btn" style="background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;font-weight:700;cursor:pointer;">Copy ' + results.length + ' Live Prices</button>'
+    + '<button id="team-dl-btn" style="background:#334155;color:#fff;border:none;padding:7px 10px;border-radius:8px;font-weight:600;cursor:pointer;">Download JSON</button>'
+    + '<button id="team-close-btn" style="background:transparent;color:#94a3b8;border:none;padding:7px 6px;cursor:pointer;">✕</button>'
+    + '</div>';
+  document.getElementById('team-copy-btn')?.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(out);
+    const btn = document.getElementById('team-copy-btn');
+    if (btn) btn.textContent = '✓ Copied! Go to Admin';
+  });
+  document.getElementById('team-dl-btn')?.addEventListener('click', () => {
     const blob = new Blob([out], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'megacompu_live_' + Date.now() + '.json';
     a.click();
-    console.log('Downloaded JSON fallback (clipboard focus needed). Items:', results.length);
-  }
+  });
+  document.getElementById('team-close-btn')?.addEventListener('click', () => pill.remove());
+  console.log('[TEAM Live Sync] Done:', results.length, 'items ready.');
 })();`;
 
       await navigator.clipboard.writeText(extractorScript);
       toast.success(
-        `Copied live extractor for all ${pids.length} catalog PIDs! Paste it in Console (F12) on your open megajaipur.com tab.`,
+        `Copied live extractor for all ${pids.length} catalog PIDs! Paste in Console (F12) on megajaipur.com, then click "Copy Live Prices" on the green widget.`,
         { id: toastId, duration: 8000 }
       );
     } catch (err: any) {
@@ -2342,10 +2364,13 @@ export default function VendorImportClient() {
                       <input
                         type="number"
                         min="1"
-                        max="25"
+                        max="100"
                         value={syncSettings?.drift_threshold_percent ?? 5}
-                        onChange={e => setSyncSettings(s => s ? { ...s, drift_threshold_percent: parseInt(e.target.value) || 5 } : s)}
-                        className="w-14 bg-background border rounded px-2 py-0.5 text-sm font-bold text-center"
+                        onChange={e => {
+                          const v = parseInt(e.target.value, 10);
+                          setSyncSettings(s => s ? { ...s, drift_threshold_percent: Number.isFinite(v) ? Math.max(1, Math.min(100, v)) : 5 } : s);
+                        }}
+                        className="w-16 bg-background border rounded px-2 py-0.5 text-sm font-bold text-center"
                       />
                       %
                     </div>
@@ -2435,7 +2460,7 @@ export default function VendorImportClient() {
                         type="button"
                         onClick={() => setSyncSettings(s => s ? { ...s, source_gst_mode: "pre_gst" } : s)}
                         className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                          (syncSettings?.source_gst_mode || "pre_gst") === "pre_gst"
+                          (syncSettings?.source_gst_mode || "gst_paid") === "pre_gst"
                             ? "bg-indigo-600 text-white shadow-sm"
                             : "text-muted-foreground hover:text-foreground"
                         }`}
@@ -2491,7 +2516,7 @@ export default function VendorImportClient() {
                     rawPrice: 2415,
                     gstRate: 18,
                     marginPercent: 15,
-                    sourceGstMode: syncSettings?.source_gst_mode || "pre_gst",
+                    sourceGstMode: syncSettings?.source_gst_mode || "gst_paid",
                     sourcePriceRole: syncSettings?.source_price_role || "customer_selling",
                   });
                   return (
@@ -2513,7 +2538,14 @@ export default function VendorImportClient() {
             </div>
 
             {/* Live Browser Companion Sync (Cloudflare-Safe · 100% Real-Time) */}
-            <div className="p-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.03] shadow-sm space-y-4">
+            <div
+              ref={liveCompanionRef}
+              className={`p-6 rounded-2xl border shadow-sm space-y-4 transition-all duration-300 ${
+                highlightCompanion
+                  ? "border-emerald-500 ring-2 ring-emerald-500/60 bg-emerald-500/10"
+                  : "border-emerald-500/30 bg-emerald-500/[0.03]"
+              }`}
+            >
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                   <h3 className="text-base font-bold flex items-center gap-2">
@@ -2522,7 +2554,7 @@ export default function VendorImportClient() {
                   </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
                     When Cloudflare blocks serverless cloud crawlers, run the extractor from your already-open{" "}
-                    <span className="font-mono text-foreground">megajaipur.com</span> browser tab (where you pass Cloudflare normally) to sync 100% of your catalog PIDs in real time.
+                    <span className="font-mono text-foreground">megajaipur.com</span> browser tab (where you pass Cloudflare normally) to sync 100% of your catalog PIDs in real time (~8 sec).
                   </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -2544,10 +2576,10 @@ export default function VendorImportClient() {
                         if (clip.trim().startsWith("[")) {
                           await handleApplyLiveBrowserJson(clip);
                         } else {
-                          toast.info("Clipboard pasted into box — review before syncing.");
+                          toast.info("Clipboard does not look like live JSON — click 'Copy Live Prices' in the megajaipur.com green widget first, or upload the downloaded .json file.");
                         }
                       } catch {
-                        toast.info("Paste JSON into the box below and click Sync Live Browser JSON.");
+                        toast.info("Paste JSON into the box below or upload the downloaded .json file.");
                       }
                     }}
                     disabled={isApplyingLiveBrowserJson}
@@ -2555,6 +2587,30 @@ export default function VendorImportClient() {
                   >
                     <Play className="w-3.5 h-3.5" />
                     {isApplyingLiveBrowserJson ? "Applying..." : "2. Paste from Clipboard & Sync"}
+                  </button>
+                  <input
+                    ref={liveJsonFileRef}
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      const txt = await file.text();
+                      setLiveBrowserJsonText(txt);
+                      await handleApplyLiveBrowserJson(txt);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => liveJsonFileRef.current?.click()}
+                    disabled={isApplyingLiveBrowserJson}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-50"
+                    title="Upload megacompu_live_*.json file downloaded by the extractor"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Upload .json
                   </button>
                 </div>
               </div>
