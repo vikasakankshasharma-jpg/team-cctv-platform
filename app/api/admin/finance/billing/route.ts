@@ -8,8 +8,10 @@ import {
   getBillingGuardHealth,
   runBillingSafetyGuard,
   setManualHardStopState,
+  enforceMonthlyHardStop,
   ServiceCostBudget,
 } from "@/lib/billing/budget-tracker";
+import { adminDb } from "@/lib/firebase-admin";
 import { sendAdminNotification } from "@/lib/notification-service";
 
 export const dynamic = "force-dynamic";
@@ -46,13 +48,65 @@ export async function POST(req: NextRequest) {
     const { action, settings } = body;
 
     if (action === "UPDATE_BUDGETS") {
-      const updated = await updateCostBudgetSettings(settings as Partial<ServiceCostBudget>);
-      const summary = await getServiceUsageSummary();
+      const session = await requireAdmin();
+      const prev = await getCostBudgetSettings();
+      const patch = { ...(settings as Partial<ServiceCostBudget>) };
+
+      if (patch.monthly_hard_cap_inr != null) {
+        const cap = Number(patch.monthly_hard_cap_inr);
+        if (Number.isNaN(cap) || cap < 0) {
+          return NextResponse.json({ error: "Monthly hard cost cap cannot be negative." }, { status: 400 });
+        }
+        patch.monthly_hard_cap_inr = cap;
+        patch.gcp_monthly_limit_inr = cap;
+      }
+
+      const updated = await updateCostBudgetSettings(patch);
+
+      if (
+        patch.monthly_hard_cap_inr != null &&
+        patch.monthly_hard_cap_inr !== prev.monthly_hard_cap_inr
+      ) {
+        await adminDb
+          .collection("audit_logs")
+          .add({
+            action: "COST_LIMIT_UPDATED",
+            previous_cap_inr: prev.monthly_hard_cap_inr,
+            new_cap_inr: patch.monthly_hard_cap_inr,
+            actor_email: session.user?.email || "admin",
+            created_at: new Date().toISOString(),
+          })
+          .catch(() => {});
+      }
+
+      // Immediately reconcile hard_stop_active with current live MTD cost vs updated limit
+      const liveSummary = await getServiceUsageSummary({ includeLive: true });
+      const totalMtdInr = liveSummary.cost_breakdown.total_cloud_and_api_inr;
+      const newCapInr = Number(updated.monthly_hard_cap_inr ?? 1000);
+
+      if (totalMtdInr < newCapInr && updated.hard_stop_active) {
+        await updateCostBudgetSettings({
+          hard_stop_active: false,
+          hard_stop_period: null,
+          hard_stop_reason: null,
+          hard_stop_triggered_at: null,
+        });
+      } else if (totalMtdInr >= newCapInr) {
+        await enforceMonthlyHardStop(liveSummary, "admin_limit_updated");
+      }
+
+      const [guardHealth, finalBudget, finalSummary] = await Promise.all([
+        runBillingSafetyGuard("admin_limit_updated"),
+        getCostBudgetSettings(),
+        getServiceUsageSummary({ includeLive: true }),
+      ]);
+
       return NextResponse.json({
         success: true,
-        message: "Budget limits & safety thresholds updated successfully.",
-        budgetSettings: updated,
-        summary,
+        message: `Cost limit saved (Monthly Hard Cap: ₹${Number(finalBudget.monthly_hard_cap_inr ?? 1000).toLocaleString("en-IN")}).`,
+        budgetSettings: finalBudget,
+        summary: finalSummary,
+        guardHealth,
       });
     }
 

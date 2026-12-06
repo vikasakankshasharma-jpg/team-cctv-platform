@@ -21,6 +21,7 @@ import {
   Database,
   Cloud,
   Radio,
+  Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 import { doc, onSnapshot } from "firebase/firestore";
@@ -50,6 +51,9 @@ export function BillingDashboardClient() {
   const [evaluatingThresholds, setEvaluatingThresholds] = useState(false);
   const [runningGuard, setRunningGuard] = useState(false);
   const [togglingHardStop, setTogglingHardStop] = useState(false);
+  const [editingCap, setEditingCap] = useState(false);
+  const [capDraft, setCapDraft] = useState<string>("1000");
+  const [savingCap, setSavingCap] = useState(false);
   const [autoLive, setAutoLive] = useState(true);
   const [realtimePushActive, setRealtimePushActive] = useState(false);
 
@@ -243,10 +247,45 @@ export function BillingDashboardClient() {
       toast.success(data.message || "Budget limits updated successfully");
       setSummary(data.summary);
       setBudgetSettings(data.budgetSettings);
+      if (data.guardHealth) setGuardHealth(data.guardHealth);
     } catch (err: any) {
       toast.error(err.message || "Failed to save settings");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveQuickCap = async (overrideCap?: number) => {
+    const parsedCap = overrideCap !== undefined ? overrideCap : Number(capDraft);
+    if (Number.isNaN(parsedCap) || parsedCap < 0) {
+      toast.error("Please enter a valid cost limit in INR (₹0 or above).");
+      return;
+    }
+    setSavingCap(true);
+    try {
+      const res = await fetch("/api/admin/finance/billing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "UPDATE_BUDGETS",
+          settings: {
+            monthly_hard_cap_inr: parsedCap,
+            gcp_monthly_limit_inr: parsedCap,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update cost limit");
+      if (data.summary) setSummary(data.summary);
+      if (data.budgetSettings) setBudgetSettings(data.budgetSettings);
+      if (data.guardHealth) setGuardHealth(data.guardHealth);
+      setCapDraft(String(parsedCap));
+      setEditingCap(false);
+      toast.success(data.message || `Monthly cost limit updated to ₹${parsedCap.toLocaleString("en-IN")}.`);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update cost limit");
+    } finally {
+      setSavingCap(false);
     }
   };
 
@@ -619,6 +658,18 @@ export function BillingDashboardClient() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setCapDraft(String(hardCapInr));
+                setEditingCap((prev) => !prev);
+              }}
+              className="px-4 py-2.5 rounded-xl text-xs font-bold bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-all flex items-center gap-1.5"
+            >
+              <Pencil className="w-3.5 h-3.5 text-primary" />
+              Edit Cost Limit
+            </button>
+
             {hardStopActive ? (
               <button
                 type="button"
@@ -640,6 +691,69 @@ export function BillingDashboardClient() {
             )}
           </div>
         </div>
+
+        {/* Inline Cost Limit Editor */}
+        {editingCap && (
+          <div className="p-4 rounded-xl bg-secondary/50 border border-primary/25 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-foreground">Set Monthly Hard Cost Ceiling (INR ₹)</p>
+                <p className="text-[11px] text-muted-foreground">
+                  Platform auto-stops paid Maps, AI, and bulk WhatsApp immediately once monthly cost hits this limit.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[0, 500, 1000, 2500, 5000].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={savingCap}
+                    onClick={() => handleSaveQuickCap(preset)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                      hardCapInr === preset
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-background hover:bg-secondary text-foreground border-border"
+                    }`}
+                  >
+                    {preset === 0 ? "₹0 (Freeze)" : `₹${preset.toLocaleString("en-IN")}`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[180px] max-w-xs">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">₹</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={50}
+                  value={capDraft}
+                  onChange={(e) => setCapDraft(e.target.value)}
+                  className="w-full pl-7 pr-3 py-2 rounded-xl border border-border bg-background text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary"
+                  placeholder="1000"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={savingCap}
+                onClick={() => handleSaveQuickCap()}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-primary hover:bg-primary/90 text-primary-foreground transition-all flex items-center gap-1.5"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {savingCap ? "Applying..." : "Apply Limit"}
+              </button>
+              <button
+                type="button"
+                disabled={savingCap}
+                onClick={() => setEditingCap(false)}
+                className="px-3 py-2 rounded-xl text-xs font-semibold bg-secondary hover:bg-secondary/80 text-muted-foreground"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* All Cost-Generating Factors Live Grid */}
         <div className="space-y-2.5">
@@ -1071,6 +1185,45 @@ export function BillingDashboardClient() {
           </div>
 
           <div className="space-y-1.5">
+            <label className="text-xs font-bold text-foreground">Daily Firestore Reads Alert Cap</label>
+            <input
+              type="number"
+              value={budgetSettings.firestore_daily_reads_alert_limit ?? 40000}
+              onChange={(e) =>
+                setBudgetSettings({ ...budgetSettings, firestore_daily_reads_alert_limit: Number(e.target.value) })
+              }
+              className="w-full p-2.5 rounded-xl border border-border bg-background text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+            <p className="text-[11px] text-muted-foreground">Early warning threshold out of 50,000 daily free reads.</p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-foreground">Daily Firestore Writes Alert Cap</label>
+            <input
+              type="number"
+              value={budgetSettings.firestore_daily_writes_alert_limit ?? 16000}
+              onChange={(e) =>
+                setBudgetSettings({ ...budgetSettings, firestore_daily_writes_alert_limit: Number(e.target.value) })
+              }
+              className="w-full p-2.5 rounded-xl border border-border bg-background text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+            <p className="text-[11px] text-muted-foreground">Early warning threshold out of 20,000 daily free writes.</p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-foreground">Resend Auto-Pause Limit (out of 3,000)</label>
+            <input
+              type="number"
+              value={budgetSettings.resend_hard_stop_limit ?? 2950}
+              onChange={(e) =>
+                setBudgetSettings({ ...budgetSettings, resend_hard_stop_limit: Number(e.target.value) })
+              }
+              className="w-full p-2.5 rounded-xl border border-border bg-background text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+            <p className="text-[11px] text-muted-foreground">Pauses non-critical emails cleanly before hitting $20 paid tier.</p>
+          </div>
+
+          <div className="space-y-1.5">
             <label className="text-xs font-bold text-foreground">Admin WhatsApp Number for Alerts</label>
             <input
               type="text"
@@ -1081,6 +1234,29 @@ export function BillingDashboardClient() {
               className="w-full p-2.5 rounded-xl border border-border bg-background text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary"
             />
             <p className="text-[11px] text-muted-foreground">Receives instant budget threshold alerts with 24h deduplication.</p>
+          </div>
+
+          <div className="md:col-span-2 lg:col-span-3 pt-2 border-t border-border/60 flex items-center justify-between gap-4 flex-wrap">
+            <div>
+              <p className="text-xs font-bold text-foreground">Keep Login WhatsApp OTPs Active During Auto-Stop</p>
+              <p className="text-[11px] text-muted-foreground">
+                When enabled, hitting the monthly hard cost cap pauses marketing, auto-chaser, Maps, and AI — while login OTPs remain usable so customers &amp; staff aren&apos;t locked out.
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-foreground">
+              <input
+                type="checkbox"
+                checked={budgetSettings.allow_critical_auth_otp_during_stop !== false}
+                onChange={(e) =>
+                  setBudgetSettings({
+                    ...budgetSettings,
+                    allow_critical_auth_otp_during_stop: e.target.checked,
+                  })
+                }
+                className="w-4 h-4 accent-primary rounded"
+              />
+              <span>{budgetSettings.allow_critical_auth_otp_during_stop !== false ? "Protected (Allowed)" : "Freeze All"}</span>
+            </label>
           </div>
         </div>
       </div>

@@ -96,7 +96,7 @@ export class Msg91WhatsAppProvider {
     this.fromNumber = cleanPhoneEnvVar(process.env.MSG91_WHATSAPP_NUMBER);
   }
 
-  private async sendMessage(payload: any): Promise<{ success: boolean; messageId?: string; error?: string; missingCredentials?: boolean }> {
+  private async sendMessage(payload: any, options?: { isAuthOtp?: boolean }): Promise<{ success: boolean; messageId?: string; error?: string; missingCredentials?: boolean }> {
     const authKey = this.authKey || cleanEnvVar(process.env.MSG91_AUTH_KEY);
     const fromNumber = this.fromNumber || cleanPhoneEnvVar(process.env.MSG91_WHATSAPP_NUMBER);
 
@@ -104,7 +104,7 @@ export class Msg91WhatsAppProvider {
       return { success: false, missingCredentials: true, error: "Missing MSG91 credentials" };
     }
 
-    const hardStop = await isHardStopActiveForCurrentPeriod();
+    const hardStop = await isHardStopActiveForCurrentPeriod({ isAuthOtp: options?.isAuthOtp });
     if (hardStop.active) {
       return { success: false, error: hardStop.reason || "Monthly hard budget cap reached." };
     }
@@ -172,7 +172,7 @@ export class Msg91WhatsAppProvider {
           }
         ]
       }
-    });
+    }, { isAuthOtp: true });
   }
 
   async sendQuote(payload: Msg91QuotePayload) {

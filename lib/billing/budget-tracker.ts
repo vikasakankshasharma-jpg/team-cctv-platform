@@ -16,12 +16,16 @@ export interface ServiceCostBudget {
   gcp_monthly_limit_inr: number;
   maps_monthly_requests_limit: number;
   resend_monthly_emails_limit: number;
+  resend_hard_stop_limit: number; // Auto-pause non-critical email before 3,000 free ceiling
+  firestore_daily_reads_alert_limit: number; // Default 40,000 / 50,000 daily free
+  firestore_daily_writes_alert_limit: number; // Default 16,000 / 20,000 daily free
   msg91_wallet_min_inr: number;
   msg91_unit_cost_inr: number; // Avg INR per MSG91 WhatsApp dispatch (default ₹0.15)
   gemini_monthly_uncredited_calls_limit: number;
 
   // Safeguards & Hard Auto-Stopper
   strict_zero_cost_mode: boolean;
+  allow_critical_auth_otp_during_stop: boolean;
   hard_stop_active?: boolean;
   hard_stop_period?: string | null;
   hard_stop_reason?: string | null;
@@ -126,10 +130,14 @@ export const DEFAULT_BUDGET_CONFIG: ServiceCostBudget = {
   gcp_monthly_limit_inr: 1000,
   maps_monthly_requests_limit: 20000,
   resend_monthly_emails_limit: 2400, // 80% of 3,000 free tier
+  resend_hard_stop_limit: 2950,
+  firestore_daily_reads_alert_limit: 40000,
+  firestore_daily_writes_alert_limit: 16000,
   msg91_wallet_min_inr: 100,
   msg91_unit_cost_inr: 0.15,
   gemini_monthly_uncredited_calls_limit: 50,
   strict_zero_cost_mode: true, // Default to strict safety
+  allow_critical_auth_otp_during_stop: true,
   hard_stop_active: false,
   hard_stop_period: null,
   hard_stop_reason: null,
@@ -205,11 +213,23 @@ export async function getCostBudgetSettings(): Promise<ServiceCostBudget> {
     const doc = await adminDb.collection("settings").doc(BUDGET_DOC_ID).get();
     if (doc.exists) {
       const merged = { ...DEFAULT_BUDGET_CONFIG, ...(doc.data() as Partial<ServiceCostBudget>) };
-      if (!merged.monthly_hard_cap_inr || merged.monthly_hard_cap_inr <= 0) {
-        merged.monthly_hard_cap_inr = merged.gcp_monthly_limit_inr || 1000;
+      if (merged.monthly_hard_cap_inr == null || Number.isNaN(Number(merged.monthly_hard_cap_inr)) || merged.monthly_hard_cap_inr < 0) {
+        merged.monthly_hard_cap_inr = merged.gcp_monthly_limit_inr ?? 1000;
       }
       if (merged.msg91_unit_cost_inr == null || merged.msg91_unit_cost_inr < 0) {
         merged.msg91_unit_cost_inr = DEFAULT_BUDGET_CONFIG.msg91_unit_cost_inr;
+      }
+      if (!merged.firestore_daily_reads_alert_limit || merged.firestore_daily_reads_alert_limit <= 0) {
+        merged.firestore_daily_reads_alert_limit = DEFAULT_BUDGET_CONFIG.firestore_daily_reads_alert_limit;
+      }
+      if (!merged.firestore_daily_writes_alert_limit || merged.firestore_daily_writes_alert_limit <= 0) {
+        merged.firestore_daily_writes_alert_limit = DEFAULT_BUDGET_CONFIG.firestore_daily_writes_alert_limit;
+      }
+      if (!merged.resend_hard_stop_limit || merged.resend_hard_stop_limit <= 0) {
+        merged.resend_hard_stop_limit = DEFAULT_BUDGET_CONFIG.resend_hard_stop_limit;
+      }
+      if (merged.allow_critical_auth_otp_during_stop === undefined) {
+        merged.allow_critical_auth_otp_during_stop = true;
       }
       return merged;
     }
@@ -244,16 +264,19 @@ export async function updateCostBudgetSettings(
 /**
  * Checks if the ₹1,000 monthly hard auto-stopper is currently engaged for this billing period.
  */
-export async function isHardStopActiveForCurrentPeriod(): Promise<{
+export async function isHardStopActiveForCurrentPeriod(options?: { isAuthOtp?: boolean }): Promise<{
   active: boolean;
   reason?: string;
   capInr: number;
 }> {
   const budget = await getCostBudgetSettings();
-  const capInr = Number(budget.monthly_hard_cap_inr || 1000);
+  const capInr = Number(budget.monthly_hard_cap_inr ?? 1000);
   const period = getCurrentPeriod();
 
   if (budget.hard_stop_active && budget.hard_stop_period === period) {
+    if (options?.isAuthOtp && budget.allow_critical_auth_otp_during_stop !== false) {
+      return { active: false, capInr };
+    }
     return {
       active: true,
       reason: budget.hard_stop_reason || `Monthly hard cost limit ₹${capInr} reached.`,
@@ -357,7 +380,7 @@ export async function getServiceUsageSummary(
   const gcpComputedInr = round2(firestoreInr + cfStorageInr + mapsInr + Math.max(appGcpSpend, geminiInr));
   const totalBillableInr = round2(firestoreInr + cfStorageInr + mapsInr + geminiInr + msg91Inr + resendInr);
 
-  const hardCapInr = Number(budget.monthly_hard_cap_inr || 1000);
+  const hardCapInr = Number(budget.monthly_hard_cap_inr ?? 1000);
   const remainingToCapInr = round2(Math.max(0, hardCapInr - totalBillableInr));
   const utilizationPct = round2(Math.min(100, (totalBillableInr / Math.max(1, hardCapInr)) * 100));
   const hardStopActive = Boolean(budget.hard_stop_active && budget.hard_stop_period === period);
@@ -520,7 +543,7 @@ export async function enforceMonthlyHardStop(
   const summary = precomputedSummary || (await getServiceUsageSummary({ includeLive: false }));
   const period = summary.period;
   const totalInr = summary.cost_breakdown.total_cloud_and_api_inr;
-  const capInr = Number(budget.monthly_hard_cap_inr || 1000);
+  const capInr = Number(budget.monthly_hard_cap_inr ?? 1000);
 
   if (totalInr < capInr) {
     return { triggered: false, summary };
@@ -610,10 +633,11 @@ export async function assertPaidFeatureAllowed(feature: GuardedFeature): Promise
     if (feature === "email_noncritical") {
       const snap = await adminDb.collection(USAGE_COLLECTION).doc(period).get().catch(() => null);
       const sent = Number(snap?.data()?.resend_email || 0);
-      if (sent >= 2950) {
+      const resendStopLimit = Number(budget.resend_hard_stop_limit || 2950);
+      if (sent >= resendStopLimit) {
         return {
           allowed: false,
-          reason: `Resend approaching 3,000/mo free ceiling (${sent} sent). Non-critical email paused to keep ₹0.`,
+          reason: `Resend reached auto-pause ceiling (${sent} / ${resendStopLimit} emails). Non-critical email paused to keep ₹0.`,
         };
       }
     }
@@ -845,11 +869,14 @@ export async function runBillingSafetyGuard(triggerSource: string = "scheduled_i
     warnings.push(`Monthly cost ₹${totalMtdCost.toFixed(2)} exceeded 80% of ₹${hardCapInr} hard cap.`);
   }
 
-  if (readsToday >= 40000) {
-    warnings.push(`Firestore daily reads at ${readsToday.toLocaleString("en-IN")} / 50,000 free (${Math.round((readsToday / 50000) * 100)}%).`);
+  const readsAlertCap = Number(budget.firestore_daily_reads_alert_limit || 40000);
+  const writesAlertCap = Number(budget.firestore_daily_writes_alert_limit || 16000);
+
+  if (readsToday >= readsAlertCap) {
+    warnings.push(`Firestore daily reads at ${readsToday.toLocaleString("en-IN")} / ${readsAlertCap.toLocaleString("en-IN")} alert threshold (50K free).`);
   }
-  if (writesToday >= 16000) {
-    warnings.push(`Firestore daily writes at ${writesToday.toLocaleString("en-IN")} / 20,000 free (${Math.round((writesToday / 20000) * 100)}%).`);
+  if (writesToday >= writesAlertCap) {
+    warnings.push(`Firestore daily writes at ${writesToday.toLocaleString("en-IN")} / ${writesAlertCap.toLocaleString("en-IN")} alert threshold (20K free).`);
   }
   if (deletesToday >= 16000) {
     warnings.push(`Firestore daily deletes at ${deletesToday.toLocaleString("en-IN")} / 20,000 free.`);
