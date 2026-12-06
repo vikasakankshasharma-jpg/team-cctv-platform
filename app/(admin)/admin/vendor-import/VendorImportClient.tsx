@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import Link from "next/link";
 import { toast } from "sonner";
-import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, CheckSquare, Square, Plus, Settings, ChevronLeft, ChevronRight, Calendar, Clock, ShieldAlert, Sliders, AlertTriangle, Check, RotateCcw, ExternalLink, X, Copy, Upload } from "lucide-react";
+import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, CheckSquare, Square, Plus, Settings, ChevronLeft, ChevronRight, ShieldAlert, AlertTriangle, Check, RotateCcw, ExternalLink, X, Copy, Upload } from "lucide-react";
 import type { VendorCategory, StagedProduct, Vendor, VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 import { guessCategory, guessBrand, guessTechnologies, guessResolution, guessChannels, guessRackUHeight, guessCableLength, guessVoltage, guessAmperage, guessWattage } from "@/lib/vendor/ai-parser";
 import { classifyCCTVProduct } from "@/lib/vendor/cctv-domain-filter";
@@ -12,19 +11,9 @@ import { getRegisteredCanonicalBrands } from "@/lib/brand-utils";
 import { BrandSelector } from "@/components/admin/BrandSelector";
 import { useTranslation } from "@/hooks/useTranslation";
 
-const WEEKDAY_OPTIONS = [
-  { value: 0, label: "Sunday" },
-  { value: 1, label: "Monday" },
-  { value: 2, label: "Tuesday" },
-  { value: 3, label: "Wednesday" },
-  { value: 4, label: "Thursday" },
-  { value: 5, label: "Friday" },
-  { value: 6, label: "Saturday" },
-];
-
 export default function VendorImportClient() {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState<"discovery" | "staging" | "automation">("discovery");
+  const [activeTab, setActiveTab] = useState<"discovery" | "staging">("discovery");
   const htmlInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   
@@ -55,14 +44,12 @@ export default function VendorImportClient() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 50;
 
-  // Automation & Schedule State
+  // Live Sync Rules & History State
   const [syncSettings, setSyncSettings] = useState<VendorSyncSettings | null>(null);
   const [savedSyncSettings, setSavedSyncSettings] = useState<VendorSyncSettings | null>(null);
   const [syncRuns, setSyncRuns] = useState<VendorSyncRunRecord[]>([]);
   const [isLoadingSettings, setIsLoadingSettings] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
-  const [isTogglingAutoSync, setIsTogglingAutoSync] = useState(false);
-  const [isTriggeringSync, setIsTriggeringSync] = useState(false);
   const [isRefreshingPanel, setIsRefreshingPanel] = useState(false);
   const [lastRefreshedLabel, setLastRefreshedLabel] = useState<string>("");
   const [selectedRun, setSelectedRun] = useState<VendorSyncRunRecord | null>(null);
@@ -72,20 +59,14 @@ export default function VendorImportClient() {
   const [isCopyingExtractor, setIsCopyingExtractor] = useState(false);
   const [isFullLiveSync, setIsFullLiveSync] = useState(false);
   const [companionDiscoveryMode, setCompanionDiscoveryMode] = useState<"full_discovery" | "fast_pids">("full_discovery");
-  const [highlightCompanion, setHighlightCompanion] = useState(false);
-  const liveCompanionRef = useRef<HTMLDivElement>(null);
   const liveJsonFileRef = useRef<HTMLInputElement>(null);
 
   const hasUnsavedScheduleChanges = useMemo(() => {
     if (!syncSettings || !savedSyncSettings) return false;
     return (
-      syncSettings.frequency !== savedSyncSettings.frequency ||
-      syncSettings.schedule_time !== savedSyncSettings.schedule_time ||
-      (syncSettings.schedule_day_of_week ?? 0) !== (savedSyncSettings.schedule_day_of_week ?? 0) ||
       (syncSettings.drift_threshold_percent ?? 5) !== (savedSyncSettings.drift_threshold_percent ?? 5) ||
       (syncSettings.auto_apply_safe_updates ?? true) !== (savedSyncSettings.auto_apply_safe_updates ?? true) ||
       (syncSettings.auto_deactivate_missing_zero_stock ?? true) !== (savedSyncSettings.auto_deactivate_missing_zero_stock ?? true) ||
-      (syncSettings.history_retention_days || 60) !== (savedSyncSettings.history_retention_days || 60) ||
       (syncSettings.price_source_mode || "retail_public") !== (savedSyncSettings.price_source_mode || "retail_public") ||
       (syncSettings.source_gst_mode || "gst_paid") !== (savedSyncSettings.source_gst_mode || "gst_paid") ||
       (syncSettings.source_price_role || "customer_selling") !== (savedSyncSettings.source_price_role || "customer_selling")
@@ -238,13 +219,9 @@ export default function VendorImportClient() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === "automation") {
-      fetchSyncSettings({ preserveDraft: hasUnsavedRef.current });
-      fetchStagedCount();
-    } else {
-      fetchData();
-      fetchVendors();
-    }
+    fetchData();
+    fetchVendors();
+    fetchSyncSettings({ preserveDraft: hasUnsavedRef.current });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
@@ -353,40 +330,6 @@ export default function VendorImportClient() {
     }
   };
 
-  const handleToggleAutoSync = async () => {
-    if (!syncSettings || isTogglingAutoSync) return;
-    const prevEnabled = syncSettings.enabled;
-    const nextEnabled = !prevEnabled;
-
-    setIsTogglingAutoSync(true);
-    setSyncSettings(s => s ? { ...s, enabled: nextEnabled } : s);
-    setSavedSyncSettings(s => s ? { ...s, enabled: nextEnabled } : s);
-
-    try {
-      const res = await fetch("/api/admin/vendor/sync-settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: nextEnabled })
-      });
-      const data = await res.json();
-      if (res.ok && data.success && data.settings) {
-        setSavedSyncSettings(data.settings);
-        setSyncSettings(prev => prev ? { ...prev, enabled: data.settings.enabled } : data.settings);
-        toast.success(data.message || (nextEnabled ? "Auto-Sync activated." : "Auto-Sync paused."));
-      } else {
-        setSyncSettings(s => s ? { ...s, enabled: prevEnabled } : s);
-        setSavedSyncSettings(s => s ? { ...s, enabled: prevEnabled } : s);
-        toast.error(data.error || "Failed to update Auto-Sync status");
-      }
-    } catch (err: any) {
-      setSyncSettings(s => s ? { ...s, enabled: prevEnabled } : s);
-      setSavedSyncSettings(s => s ? { ...s, enabled: prevEnabled } : s);
-      toast.error(err.message || "Failed to update Auto-Sync status");
-    } finally {
-      setIsTogglingAutoSync(false);
-    }
-  };
-
   const handleSaveSyncSettings = async () => {
     if (!syncSettings) return;
     setIsSavingSettings(true);
@@ -471,47 +414,6 @@ export default function VendorImportClient() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [handleRefreshPanel]);
-
-  // Live poll run history every 30s while on Automation tab and Auto-Sync is active
-  useEffect(() => {
-    if (activeTab !== "automation" || !syncSettings?.enabled) return;
-    const id = setInterval(() => {
-      fetchSyncSettings({ preserveDraft: true });
-    }, 30000);
-    return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, syncSettings?.enabled]);
-
-  const handleTriggerManualSync = async () => {
-    setIsTriggeringSync(true);
-    const toastId = toast.loading("Checking live browser automation dispatch...");
-    try {
-      // 1. Try dispatching real-time Playwright Live Browser Sync (GitHub Actions)
-      const dispatchRes = await fetch("/api/admin/vendor/trigger-live-sync", {
-        method: "POST",
-      });
-      const dispatchData = await dispatchRes.json();
-      if (dispatchRes.ok && dispatchData.dispatched) {
-        toast.success(dispatchData.message, { id: toastId, duration: 7000 });
-        fetchSyncSettings({ preserveDraft: hasUnsavedRef.current });
-        return;
-      }
-
-      // 2. Do NOT run stale cached static_snapshot when live cloud crawl is unavailable;
-      //    guide Admin straight into Cloudflare-Safe Live Browser Companion Sync below.
-      toast.warning(
-        "Serverless Vercel is blocked by MegaCompuWorld Cloudflare & GITHUB_ACTIONS_TOKEN is not set. Use Live Browser Companion Sync below (10s, 100% live from your open megajaipur.com tab).",
-        { id: toastId, duration: 9000 }
-      );
-      setHighlightCompanion(true);
-      liveCompanionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      setTimeout(() => setHighlightCompanion(false), 5000);
-    } catch (err: any) {
-      toast.error(err.message || "Sync dispatch failed", { id: toastId });
-    } finally {
-      setIsTriggeringSync(false);
-    }
-  };
 
   const handleCopyBrowserExtractor = async () => {
     setIsCopyingExtractor(true);
@@ -732,6 +634,7 @@ export default function VendorImportClient() {
         toast.success(data.message || `Synced ${parsed.length} live items!`, { id: toastId, duration: 8000 });
         setLiveBrowserJsonText("");
         fetchSyncSettings({ preserveDraft: hasUnsavedRef.current });
+        fetchData();
       } else {
         toast.error(data.error || "Live JSON sync failed", { id: toastId });
       }
@@ -1357,7 +1260,7 @@ export default function VendorImportClient() {
             onClick={() => setActiveTab("discovery")}
             className={`pb-4 text-sm font-medium border-b-2 transition-colors whitespace-normal leading-snug ${activeTab === "discovery" ? "border-indigo-500 text-indigo-500" : "border-transparent text-muted-foreground hover:text-foreground"}`}
           >
-            {t("adm_vi_tab_disc")}
+            Live Sync &amp; HTML Import
           </button>
           <button
             onClick={() => setActiveTab("staging")}
@@ -1370,13 +1273,6 @@ export default function VendorImportClient() {
               </span>
             )}
           </button>
-          <button
-            onClick={() => setActiveTab("automation")}
-            className={`pb-4 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 whitespace-normal leading-snug ${activeTab === "automation" ? "border-indigo-500 text-indigo-500" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-          >
-            <Clock className="w-4 h-4" />
-            Auto Sync & Schedule
-          </button>
         </div>
       </header>
 
@@ -1384,6 +1280,334 @@ export default function VendorImportClient() {
         {isLoading ? (
           <div className="text-center text-muted-foreground py-10 md:py-20">{t("loading")}</div>
         ) : activeTab === "discovery" ? (
+          <div className="space-y-6">
+            {/* Live Browser Companion Sync (Cloudflare-Safe · 100% Real-Time) */}
+            <div className="p-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.03] shadow-sm space-y-4">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-base font-bold flex items-center gap-2">
+                    <span className="inline-block w-2 h-2 rounded-full bg-emerald-500" />
+                    Live Browser Companion Sync (Cloudflare-Safe · ₹0 Cost)
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    When Cloudflare blocks serverless cloud crawlers, run the extractor from your already-open{" "}
+                    <span className="font-mono text-foreground">megajaipur.com</span> browser tab (where you pass Cloudflare normally) to sync 100% of your catalog PIDs in real time (~8 sec).
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="inline-flex rounded-xl border bg-background p-0.5 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setCompanionDiscoveryMode("full_discovery")}
+                      className={`px-2.5 py-1.5 rounded-lg transition-colors ${
+                        companionDiscoveryMode === "full_discovery"
+                          ? "bg-emerald-600 text-white"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      🔍 Full 15-Cat Discovery (~25s)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCompanionDiscoveryMode("fast_pids")}
+                      className={`px-2.5 py-1.5 rounded-lg transition-colors ${
+                        companionDiscoveryMode === "fast_pids"
+                          ? "bg-emerald-600 text-white"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      ⚡ Known PIDs Only (~8s)
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyBrowserExtractor}
+                    disabled={isCopyingExtractor}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    {isCopyingExtractor ? "Preparing..." : "1. Copy Extractor Script"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const clip = await navigator.clipboard.readText();
+                        setLiveBrowserJsonText(clip);
+                        const trimmed = clip.trim();
+                        if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+                          await handleApplyLiveBrowserJson(clip);
+                        } else {
+                          toast.info("Clipboard does not look like live JSON — click 'Copy Live Items' in the megajaipur.com green widget first, or upload the downloaded .json file.");
+                        }
+                      } catch {
+                        toast.info("Paste JSON into the box below or upload the downloaded .json file.");
+                      }
+                    }}
+                    disabled={isApplyingLiveBrowserJson}
+                    className="flex items-center gap-2 px-4 py-2 rounded-xl border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 text-xs font-semibold transition-colors disabled:opacity-50"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    {isApplyingLiveBrowserJson ? "Applying..." : "2. Paste from Clipboard & Sync"}
+                  </button>
+                  <input
+                    ref={liveJsonFileRef}
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      const txt = await file.text();
+                      setLiveBrowserJsonText(txt);
+                      await handleApplyLiveBrowserJson(txt);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => liveJsonFileRef.current?.click()}
+                    disabled={isApplyingLiveBrowserJson}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-50"
+                    title="Upload megacompu_live_*.json file downloaded by the extractor"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Upload .json
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+                <textarea
+                  value={liveBrowserJsonText}
+                  onChange={(e) => setLiveBrowserJsonText(e.target.value)}
+                  rows={2}
+                  placeholder='Paste JSON extracted from megajaipur.com Console (F12 -> Console -> Paste Step 1 script -> Wait for Alert) or use "2. Paste from Clipboard & Sync"...'
+                  className="lg:col-span-9 w-full bg-background border rounded-xl p-2.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                />
+                <div className="lg:col-span-3 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleApplyLiveBrowserJson()}
+                    disabled={isApplyingLiveBrowserJson || !liveBrowserJsonText.trim()}
+                    className="w-full px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors disabled:opacity-40"
+                  >
+                    {isApplyingLiveBrowserJson ? "Syncing..." : "Sync Pasted JSON"}
+                  </button>
+                  <label className="flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={isFullLiveSync}
+                      onChange={(e) => setIsFullLiveSync(e.target.checked)}
+                      className="rounded border-border h-3.5 w-3.5"
+                    />
+                    Treat as full catalog crawl
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* Sync Rules & Source Price Interpretation */}
+            <div className="p-6 rounded-2xl border bg-card shadow-sm space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b">
+                <div>
+                  <h3 className="text-lg font-bold flex items-center gap-2.5 flex-wrap">
+                    <span>Sync Rules &amp; Source Price Interpretation</span>
+                    {hasUnsavedScheduleChanges && (
+                      <span className="text-[11px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-2.5 py-0.5 rounded-full">
+                        Unsaved changes — click Save Preferences
+                      </span>
+                    )}
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    Configure how incoming MegaCompuWorld prices (Live Browser Sync &amp; HTML Upload) map to Dealer Cost, GST, and drift thresholds.
+                  </p>
+                </div>
+                <button
+                  onClick={handleSaveSyncSettings}
+                  disabled={isSavingSettings}
+                  className={`flex items-center gap-2 px-5 py-2 rounded-xl text-white text-sm font-semibold shadow-sm transition-all disabled:opacity-50 ${
+                    hasUnsavedScheduleChanges
+                      ? "bg-amber-600 hover:bg-amber-700 ring-2 ring-amber-400/50"
+                      : "bg-indigo-600 hover:bg-indigo-700"
+                  }`}
+                >
+                  <Check className="w-4 h-4" />
+                  {isSavingSettings ? "Saving..." : hasUnsavedScheduleChanges ? "Save Preferences *" : "Save Preferences"}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                {/* Drift Threshold & Stock Guardrails (4 cols) */}
+                <div className="lg:col-span-4 p-4 rounded-xl border bg-muted/20 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-bold">Drift &amp; Auto-Approval</label>
+                    <div className="flex items-center gap-1 text-sm font-bold text-indigo-500">
+                      ±
+                      <input
+                        type="number"
+                        min="1"
+                        max="100"
+                        value={syncSettings?.drift_threshold_percent ?? 5}
+                        onChange={e => {
+                          const v = parseInt(e.target.value, 10);
+                          setSyncSettings(s => s ? { ...s, drift_threshold_percent: Number.isFinite(v) ? Math.max(1, Math.min(100, v)) : 5 } : s);
+                        }}
+                        className="w-16 bg-background border rounded px-2 py-0.5 text-sm font-bold text-center"
+                      />
+                      %
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={syncSettings?.auto_apply_safe_updates ?? true}
+                      onChange={e => setSyncSettings(s => s ? { ...s, auto_apply_safe_updates: e.target.checked } : s)}
+                      className="rounded border-border text-indigo-600 focus:ring-indigo-500 h-4 w-4"
+                    />
+                    <span className="text-xs font-medium">Auto-apply safe price updates (≤ {syncSettings?.drift_threshold_percent ?? 5}%)</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={syncSettings?.auto_deactivate_missing_zero_stock ?? true}
+                      onChange={e => setSyncSettings(s => s ? { ...s, auto_deactivate_missing_zero_stock: e.target.checked } : s)}
+                      className="rounded border-border text-indigo-600 focus:ring-indigo-500 h-4 w-4"
+                    />
+                    <span className="text-xs font-medium">Auto-deactivate vendor-missing SKUs (stock = 0)</span>
+                  </label>
+                  <p className="text-[11px] text-muted-foreground">
+                    SKUs with stock in hand (&gt; 0) stay active; 0-stock SKUs missing across 2 full crawls deactivate automatically.
+                  </p>
+                </div>
+
+                {/* Source Price Interpretation (8 cols) */}
+                <div className="lg:col-span-8 p-4 rounded-xl border bg-muted/20 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-bold">Source Price Interpretation</h4>
+                    <p className="text-xs text-muted-foreground">
+                      Configure whether incoming vendor feed prices are Public Retail vs Dealer B2B, Pre-GST vs 18% GST-Paid, and Customer Price vs Our Cost.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Source Audience */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Pricing Source Mode</label>
+                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-background border">
+                      <button
+                        type="button"
+                        onClick={() => setSyncSettings(s => s ? { ...s, price_source_mode: "retail_public" } : s)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          (syncSettings?.price_source_mode || "retail_public") === "retail_public"
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Retail (Public)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSyncSettings(s => s ? { ...s, price_source_mode: "dealer_b2b" } : s)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          syncSettings?.price_source_mode === "dealer_b2b"
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Dealer (B2B)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Source Tax Basis */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Source GST Basis</label>
+                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-background border">
+                      <button
+                        type="button"
+                        onClick={() => setSyncSettings(s => s ? { ...s, source_gst_mode: "pre_gst" } : s)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          (syncSettings?.source_gst_mode || "gst_paid") === "pre_gst"
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Pre-GST (Ex-GST)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSyncSettings(s => s ? { ...s, source_gst_mode: "gst_paid" } : s)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          syncSettings?.source_gst_mode === "gst_paid"
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        GST-Paid (18% Inc.)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Source Price Role */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Source Price Meaning</label>
+                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-background border">
+                      <button
+                        type="button"
+                        onClick={() => setSyncSettings(s => s ? { ...s, source_price_role: "customer_selling" } : s)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          (syncSettings?.source_price_role || "customer_selling") === "customer_selling"
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Customer Price
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSyncSettings(s => s ? { ...s, source_price_role: "purchase_cost" } : s)}
+                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                          syncSettings?.source_price_role === "purchase_cost"
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Our Cost
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {(() => {
+                  const preview = resolveVendorSyncPricing({
+                    rawPrice: 2415,
+                    gstRate: 18,
+                    marginPercent: 15,
+                    sourceGstMode: syncSettings?.source_gst_mode || "gst_paid",
+                    sourcePriceRole: syncSettings?.source_price_role || "customer_selling",
+                  });
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-background/80 border text-xs">
+                      <span className="text-muted-foreground font-medium">
+                        Live Math Preview (if vendor shows <strong>₹2,415</strong> @ 15% margin, 18% GST):
+                      </span>
+                      <div className="flex items-center gap-3 flex-wrap font-mono font-semibold">
+                        <span className="text-muted-foreground">
+                          Dealer Ex-GST: ₹{preview.base_cost.toLocaleString("en-IN")} (GST-Paid: ₹{Math.round(preview.base_cost * 1.18).toLocaleString("en-IN")})
+                        </span>
+                        <span className="text-foreground">Retail Ex-GST: ₹{preview.unit_price.toLocaleString("en-IN")}</span>
+                        <span className="text-emerald-600 dark:text-emerald-400">Retail GST-Paid: ₹{preview.customer_gst_paid.toLocaleString("en-IN")}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
+                </div>
+              </div>
+            </div>
+
           <div className="border rounded-2xl p-5 md:p-6 bg-card shadow-sm">
             <div className="flex justify-between items-center mb-5 pb-3 border-b border-border/70 flex-wrap gap-2">
               <div className="flex items-center gap-2.5">
@@ -1705,7 +1929,168 @@ export default function VendorImportClient() {
               </div>
             </div>
           </div>
-        ) : activeTab === "staging" ? (
+            {/* Past Sync Runs History Table */}
+            <div className="p-6 rounded-2xl border bg-card shadow-sm space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-bold">Execution History & Audit Trail</h3>
+                  <p className="text-sm text-muted-foreground">Review recent automatic and manual sync runs, updated items, unchanged inventory, and new CCTV recommendations.</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {syncRuns.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const headers = ["Run Date (IST)", "Trigger", "Feed Source", "Source Mode", "GST Basis", "Status", "Evaluated", "Updated", "Exact Matches", "Recommendations", "Deactivated (0 Stock)", "Kept (In Stock)"];
+                        const rows = syncRuns.map(r => [
+                          `"${new Date(r.started_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}"`,
+                          r.trigger_type || "cron",
+                          r.feed_source || "static_snapshot",
+                          r.price_source_mode || syncSettings?.price_source_mode || "retail_public",
+                          r.source_gst_mode || syncSettings?.source_gst_mode || "gst_paid",
+                          r.status,
+                          r.summary?.total_evaluated ?? 0,
+                          r.updated_items?.length ?? 0,
+                          r.summary?.exact_matches ?? 0,
+                          r.summary?.new_recommendations ?? (r.recommended_items?.length ?? 0),
+                          r.summary?.deactivated_zero_stock ?? 0,
+                          r.summary?.kept_active_in_stock ?? 0,
+                        ].join(","));
+                        const csv = [headers.join(","), ...rows].join("\n");
+                        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `vendor-sync-history-${new Date().toISOString().slice(0, 10)}.csv`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="px-3 py-1.5 border rounded-lg hover:bg-muted text-xs font-semibold transition-colors"
+                      title="Export visible sync history to CSV for offline archive"
+                    >
+                      Export CSV
+                    </button>
+                  )}
+                  <button
+                    onClick={() => fetchSyncSettings({ preserveDraft: hasUnsavedRef.current })}
+                    className="p-2 border rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                    title="Refresh Run History"
+                  >
+                    <RefreshCw className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {syncRuns.length === 0 ? (
+                <div className="text-center py-12 text-muted-foreground bg-muted/20 rounded-xl border border-dashed">
+                  No sync runs recorded yet. Use Live Browser Companion Sync or Upload Vendor HTML above.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/30 text-xs font-semibold text-muted-foreground">
+                        <th className="p-3">Run Date (IST)</th>
+                        <th className="p-3">Trigger</th>
+                        <th className="p-3">Status</th>
+                        <th className="p-3 text-center">Items Checked</th>
+                        <th className="p-3 text-center">Price Updates</th>
+                        <th className="p-3 text-center">Unchanged</th>
+                        <th className="p-3 text-center">Recommendations</th>
+                        <th className="p-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {syncRuns.map(run => (
+                        <tr key={run.id} className={`hover:bg-muted/10 transition-colors ${selectedRun?.id === run.id ? "bg-indigo-500/5 font-medium" : ""}`}>
+                          <td className="p-3 whitespace-nowrap">
+                            {new Date(run.started_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                          </td>
+                          <td className="p-3 capitalize">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="px-2 py-0.5 rounded text-xs font-mono bg-muted border">
+                                {run.trigger_type ? run.trigger_type.replace('_', ' ') : 'cron'}
+                              </span>
+                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                run.feed_source === "live_browser"
+                                  ? "bg-emerald-500/15 text-emerald-600 border border-emerald-500/30"
+                                  : "bg-amber-500/15 text-amber-600 border border-amber-500/30"
+                              }`}>
+                                {run.feed_source === "live_browser" ? "LIVE" : "CACHED"}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="p-3">
+                            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold ${
+                              run.status === "success" ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/30" :
+                              run.status === "warning" ? "bg-amber-500/10 text-amber-600 border border-amber-500/30" :
+                              "bg-red-500/10 text-red-600 border border-red-500/30"
+                            }`}>
+                              <span className={`w-1.5 h-1.5 rounded-full ${
+                                run.status === "success" ? "bg-emerald-500" :
+                                run.status === "warning" ? "bg-amber-500" : "bg-red-500"
+                              }`} />
+                              {run.status.toUpperCase()}
+                            </span>
+                          </td>
+                          <td className="p-3 text-center font-mono">{run.summary?.total_evaluated ?? 0}</td>
+                          <td className="p-3 text-center font-mono text-indigo-500 font-bold">{run.updated_items?.length ?? 0}</td>
+                          <td className="p-3 text-center font-mono text-muted-foreground">{run.summary?.exact_matches ?? 0}</td>
+                          <td className="p-3 text-center font-mono text-emerald-600 font-bold">{run.summary?.new_recommendations ?? (run.recommended_items?.length ?? 0)}</td>
+                          <td className="p-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedRun(run);
+                                setIsRunDetailsOpen(true);
+                              }}
+                              className="px-3 py-1 rounded border text-xs font-medium hover:bg-indigo-500/10 hover:text-indigo-600 hover:border-indigo-500/40 transition-colors cursor-pointer"
+                            >
+                              Inspect Details
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Dismissed / Blacklisted Products Manager */}
+            <div className="p-6 rounded-2xl border bg-card shadow-sm space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-bold">Dismissed Recommendation Blacklist</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Products permanently hidden from recommendation. They will never appear in staging or automated suggestion alerts.
+                  </p>
+                </div>
+              </div>
+
+              {(!syncSettings?.dismissed_vendor_pids || syncSettings.dismissed_vendor_pids.length === 0) ? (
+                <div className="text-center py-8 text-muted-foreground bg-muted/20 rounded-xl border border-dashed text-xs">
+                  No products have been blacklisted yet. When viewing Staging products, click "Dismiss & Never Show" to block any SKU permanently.
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {syncSettings.dismissed_vendor_pids.map((pid) => (
+                    <div key={pid} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border bg-muted/40 text-xs font-mono">
+                      <span className="font-bold text-foreground">{pid}</span>
+                      <button
+                        onClick={() => handleRestorePid(pid)}
+                        className="text-indigo-500 hover:text-indigo-600 font-sans hover:underline ml-1"
+                        title="Allow this product to be recommended again"
+                      >
+                        Restore
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
           <div className="flex flex-col gap-6">
              {stagedProducts.length > 0 && (
                  <div className="flex justify-between items-center gap-4 flex-wrap bg-muted/30 p-4 rounded-xl border border-dashed">
@@ -2006,7 +2391,7 @@ export default function VendorImportClient() {
                                             ? "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700"
                                             : "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700"
                                         }`}
-                                        title="Matches your active Auto Sync & Schedule Source Price Interpretation setting"
+                                        title="Matches your active Source Price Interpretation setting"
                                       >
                                         <span>
                                           {isVerifiedLiveCard ? "Live Verified" : "Vendor Price"} ({liveCompareLabel}):
@@ -2344,609 +2729,8 @@ export default function VendorImportClient() {
                </div>
              )}
           </div>
-        ) : (
-          <div className="space-y-8">
-            {/* Top Overview Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="p-5 rounded-2xl border bg-card shadow-sm flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Schedule Status</p>
-                  <p className="text-xl font-bold mt-1 flex items-center gap-2">
-                    {syncSettings?.enabled ? (
-                      <span className="text-emerald-500 flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" /> Active ({syncSettings.frequency})
-                      </span>
-                    ) : (
-                      <span className="text-amber-500 flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Paused (OFF)
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <Clock className="w-8 h-8 text-muted-foreground/30" />
-              </div>
-
-              <div className="p-5 rounded-2xl border bg-card shadow-sm flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Run Frequency</p>
-                  <p className="text-xl font-bold mt-1 capitalize">
-                    {syncSettings?.frequency === "weekly"
-                      ? `Weekly (${WEEKDAY_OPTIONS.find(d => d.value === (syncSettings?.schedule_day_of_week ?? 0))?.label?.slice(0, 3) || "Sun"})`
-                      : (syncSettings?.frequency || "Weekly")} @ {syncSettings?.schedule_time || "03:00"} IST
-                  </p>
-                </div>
-                <Calendar className="w-8 h-8 text-muted-foreground/30" />
-              </div>
-
-              <div className="p-5 rounded-2xl border bg-card shadow-sm flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Drift Tolerance</p>
-                  <p className="text-xl font-bold mt-1 text-indigo-500">
-                    ±{syncSettings?.drift_threshold_percent ?? 5}%
-                  </p>
-                </div>
-                <Sliders className="w-8 h-8 text-muted-foreground/30" />
-              </div>
-
-              <div className="p-5 rounded-2xl border bg-card shadow-sm flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Dismissed SKUs</p>
-                  <p className="text-xl font-bold mt-1 text-muted-foreground">
-                    {syncSettings?.dismissed_vendor_pids?.length || 0} Blocked
-                  </p>
-                </div>
-                <ShieldAlert className="w-8 h-8 text-muted-foreground/30" />
-              </div>
-            </div>
-
-            {/* Automation Preferences Form & Action Bar */}
-            <div className="p-6 rounded-2xl border bg-card shadow-sm space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b">
-                <div>
-                  <h3 className="text-lg font-bold flex items-center gap-2.5 flex-wrap">
-                    <span>Automated Sync Configuration</span>
-                    <Link
-                      href="/admin/automation"
-                      className="text-[11px] font-semibold bg-indigo-500/10 text-indigo-500 hover:bg-indigo-500/20 border border-indigo-500/25 px-2.5 py-0.5 rounded-full transition-colors"
-                    >
-                      Central Automation Control (All 8 Jobs) →
-                    </Link>
-                    {hasUnsavedScheduleChanges && (
-                      <span className="text-[11px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-2.5 py-0.5 rounded-full">
-                        Unsaved changes — click Save Preferences
-                      </span>
-                    )}
-                  </h3>
-                  <p className="text-sm text-muted-foreground">Configure periodic background crawler execution, price drift thresholds, and auto-approval policies.</p>
-                </div>
-                <div className="flex items-center gap-3 flex-wrap">
-                  <button
-                    onClick={handleTriggerManualSync}
-                    disabled={isTriggeringSync}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl border border-indigo-500/30 text-indigo-500 hover:bg-indigo-500/10 text-sm font-semibold transition-all disabled:opacity-50"
-                  >
-                    <RefreshCw className={`w-4 h-4 ${isTriggeringSync ? "animate-spin" : ""}`} />
-                    {isTriggeringSync ? "Syncing Vendor..." : "Run Live Sync Now"}
-                  </button>
-                  <button
-                    onClick={handleSaveSyncSettings}
-                    disabled={isSavingSettings}
-                    className={`flex items-center gap-2 px-5 py-2 rounded-xl text-white text-sm font-semibold shadow-sm transition-all disabled:opacity-50 ${
-                      hasUnsavedScheduleChanges
-                        ? "bg-amber-600 hover:bg-amber-700 ring-2 ring-amber-400/50"
-                        : "bg-indigo-600 hover:bg-indigo-700"
-                    }`}
-                  >
-                    <Check className="w-4 h-4" />
-                    {isSavingSettings ? "Saving..." : hasUnsavedScheduleChanges ? "Save Preferences *" : "Save Preferences"}
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {/* Switch: Enable / Disable (Auto-saves immediately) */}
-                <div className="p-4 rounded-xl border bg-muted/20 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <label className="text-sm font-bold">Auto-Sync Status</label>
-                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                        {isTogglingAutoSync ? "Saving..." : "Auto-saves"}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleToggleAutoSync}
-                      disabled={isTogglingAutoSync || !syncSettings}
-                      aria-label="Toggle Auto-Sync Status"
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-60 ${syncSettings?.enabled ? "bg-emerald-500" : "bg-muted-foreground/30"}`}
-                    >
-                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${syncSettings?.enabled ? "translate-x-6" : "translate-x-1"}`} />
-                    </button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Switching ON/OFF saves immediately. When active, background sync runs on the IST schedule beside this card.
-                  </p>
-                </div>
-
-                {/* Frequency, Day of Week & Time */}
-                <div className="p-4 rounded-xl border bg-muted/20 space-y-3">
-                  <label className="text-sm font-bold block">Frequency & Timing (IST)</label>
-                  <div className={`grid gap-2 ${syncSettings?.frequency === "weekly" ? "grid-cols-3" : "grid-cols-2"}`}>
-                    <select
-                      value={syncSettings?.frequency || "weekly"}
-                      onChange={e => setSyncSettings(s => s ? { ...s, frequency: e.target.value as any } : s)}
-                      className="bg-background border rounded-lg px-2.5 py-1.5 text-sm"
-                    >
-                      <option value="daily">Daily</option>
-                      <option value="weekly">Weekly</option>
-                    </select>
-                    {syncSettings?.frequency === "weekly" && (
-                      <select
-                        value={syncSettings?.schedule_day_of_week ?? 0}
-                        onChange={e => setSyncSettings(s => s ? { ...s, schedule_day_of_week: parseInt(e.target.value, 10) } : s)}
-                        className="bg-background border rounded-lg px-2 py-1.5 text-sm"
-                        aria-label="Day of week"
-                      >
-                        {WEEKDAY_OPTIONS.map(d => (
-                          <option key={d.value} value={d.value}>{d.label}</option>
-                        ))}
-                      </select>
-                    )}
-                    <input
-                      type="time"
-                      value={syncSettings?.schedule_time || "03:00"}
-                      onChange={e => setSyncSettings(s => s ? { ...s, schedule_time: e.target.value } : s)}
-                      className="bg-background border rounded-lg px-2.5 py-1.5 text-sm"
-                    />
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {syncSettings?.frequency === "weekly"
-                      ? `Runs every ${WEEKDAY_OPTIONS.find(d => d.value === (syncSettings?.schedule_day_of_week ?? 0))?.label || "Sunday"} around ${syncSettings?.schedule_time || "03:00"} IST.`
-                      : `Runs every day around ${syncSettings?.schedule_time || "03:00"} IST.`}
-                  </p>
-                </div>
-
-                {/* Drift Threshold & Safe Auto-Apply */}
-                <div className="p-4 rounded-xl border bg-muted/20 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <label className="text-sm font-bold">Drift & Auto-Approval</label>
-                    <div className="flex items-center gap-1 text-sm font-bold text-indigo-500">
-                      ±
-                      <input
-                        type="number"
-                        min="1"
-                        max="100"
-                        value={syncSettings?.drift_threshold_percent ?? 5}
-                        onChange={e => {
-                          const v = parseInt(e.target.value, 10);
-                          setSyncSettings(s => s ? { ...s, drift_threshold_percent: Number.isFinite(v) ? Math.max(1, Math.min(100, v)) : 5 } : s);
-                        }}
-                        className="w-16 bg-background border rounded px-2 py-0.5 text-sm font-bold text-center"
-                      />
-                      %
-                    </div>
-                  </div>
-                  <label className="flex items-center gap-2 cursor-pointer mt-2">
-                    <input
-                      type="checkbox"
-                      checked={syncSettings?.auto_apply_safe_updates ?? true}
-                      onChange={e => setSyncSettings(s => s ? { ...s, auto_apply_safe_updates: e.target.checked } : s)}
-                      className="rounded border-border text-indigo-600 focus:ring-indigo-500 h-4 w-4"
-                    />
-                    <span className="text-xs font-medium">Auto-apply safe price updates (≤ {syncSettings?.drift_threshold_percent ?? 5}%)</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer mt-1.5">
-                    <input
-                      type="checkbox"
-                      checked={syncSettings?.auto_deactivate_missing_zero_stock ?? true}
-                      onChange={e => setSyncSettings(s => s ? { ...s, auto_deactivate_missing_zero_stock: e.target.checked } : s)}
-                      className="rounded border-border text-indigo-600 focus:ring-indigo-500 h-4 w-4"
-                    />
-                    <span className="text-xs font-medium">Auto-deactivate vendor-missing SKUs (only when stock = 0)</span>
-                  </label>
-                  <p className="text-xs text-muted-foreground">
-                    SKUs with stock in hand (&gt; 0) stay active; 0-stock SKUs missing across 2 full syncs are auto-deactivated.
-                  </p>
-                  <div className="pt-2 border-t flex items-center justify-between gap-2">
-                    <label className="text-xs font-semibold text-muted-foreground">Log Retention (TTL)</label>
-                    <select
-                      value={syncSettings?.history_retention_days || 60}
-                      onChange={e => setSyncSettings(s => s ? { ...s, history_retention_days: Number(e.target.value) } : s)}
-                      className="bg-background border rounded px-2 py-1 text-xs font-semibold"
-                    >
-                      <option value={30}>30 Days</option>
-                      <option value={60}>60 Days (Recommended)</option>
-                      <option value={90}>90 Days</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Source Price Interpretation (Audience, GST Basis, Price Role + Live Math Preview) */}
-              <div className="p-4 rounded-xl border bg-muted/20 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h4 className="text-sm font-bold">Source Price Interpretation</h4>
-                    <p className="text-xs text-muted-foreground">
-                      Configure whether incoming vendor feed prices are Public Retail vs Dealer B2B, Pre-GST vs 18% GST-Paid, and Customer Price vs Our Cost.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* Source Audience */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Pricing Source Mode</label>
-                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-background border">
-                      <button
-                        type="button"
-                        onClick={() => setSyncSettings(s => s ? { ...s, price_source_mode: "retail_public" } : s)}
-                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                          (syncSettings?.price_source_mode || "retail_public") === "retail_public"
-                            ? "bg-indigo-600 text-white shadow-sm"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        Retail (Public)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSyncSettings(s => s ? { ...s, price_source_mode: "dealer_b2b" } : s)}
-                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                          syncSettings?.price_source_mode === "dealer_b2b"
-                            ? "bg-indigo-600 text-white shadow-sm"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        Dealer (B2B)
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Source Tax Basis */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Source GST Basis</label>
-                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-background border">
-                      <button
-                        type="button"
-                        onClick={() => setSyncSettings(s => s ? { ...s, source_gst_mode: "pre_gst" } : s)}
-                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                          (syncSettings?.source_gst_mode || "gst_paid") === "pre_gst"
-                            ? "bg-indigo-600 text-white shadow-sm"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        Pre-GST (Ex-GST)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSyncSettings(s => s ? { ...s, source_gst_mode: "gst_paid" } : s)}
-                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                          syncSettings?.source_gst_mode === "gst_paid"
-                            ? "bg-indigo-600 text-white shadow-sm"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        GST-Paid (18% Inc.)
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Source Price Role */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Source Price Meaning</label>
-                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-background border">
-                      <button
-                        type="button"
-                        onClick={() => setSyncSettings(s => s ? { ...s, source_price_role: "customer_selling" } : s)}
-                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                          (syncSettings?.source_price_role || "customer_selling") === "customer_selling"
-                            ? "bg-indigo-600 text-white shadow-sm"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        Customer Price
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSyncSettings(s => s ? { ...s, source_price_role: "purchase_cost" } : s)}
-                        className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                          syncSettings?.source_price_role === "purchase_cost"
-                            ? "bg-indigo-600 text-white shadow-sm"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        Our Cost
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {(() => {
-                  const preview = resolveVendorSyncPricing({
-                    rawPrice: 2415,
-                    gstRate: 18,
-                    marginPercent: 15,
-                    sourceGstMode: syncSettings?.source_gst_mode || "gst_paid",
-                    sourcePriceRole: syncSettings?.source_price_role || "customer_selling",
-                  });
-                  return (
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-background/80 border text-xs">
-                      <span className="text-muted-foreground font-medium">
-                        Live Math Preview (if vendor shows <strong>₹2,415</strong> @ 15% margin, 18% GST):
-                      </span>
-                      <div className="flex items-center gap-3 flex-wrap font-mono font-semibold">
-                        <span className="text-muted-foreground">
-                          Dealer Ex-GST: ₹{preview.base_cost.toLocaleString("en-IN")} (GST-Paid: ₹{Math.round(preview.base_cost * 1.18).toLocaleString("en-IN")})
-                        </span>
-                        <span className="text-foreground">Retail Ex-GST: ₹{preview.unit_price.toLocaleString("en-IN")}</span>
-                        <span className="text-emerald-600 dark:text-emerald-400">Retail GST-Paid: ₹{preview.customer_gst_paid.toLocaleString("en-IN")}</span>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-            </div>
-
-            {/* Live Browser Companion Sync (Cloudflare-Safe · 100% Real-Time) */}
-            <div
-              ref={liveCompanionRef}
-              className={`p-6 rounded-2xl border shadow-sm space-y-4 transition-all duration-300 ${
-                highlightCompanion
-                  ? "border-emerald-500 ring-2 ring-emerald-500/60 bg-emerald-500/10"
-                  : "border-emerald-500/30 bg-emerald-500/[0.03]"
-              }`}
-            >
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                  <h3 className="text-base font-bold flex items-center gap-2">
-                    <span className="inline-block w-2 h-2 rounded-full bg-emerald-500" />
-                    Live Browser Companion Sync (Cloudflare-Safe · ₹0 Cost)
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    When Cloudflare blocks serverless cloud crawlers, run the extractor from your already-open{" "}
-                    <span className="font-mono text-foreground">megajaipur.com</span> browser tab (where you pass Cloudflare normally) to sync 100% of your catalog PIDs in real time (~8 sec).
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex rounded-xl border bg-background p-0.5 text-[11px] font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setCompanionDiscoveryMode("full_discovery")}
-                      className={`px-2.5 py-1.5 rounded-lg transition-colors ${
-                        companionDiscoveryMode === "full_discovery"
-                          ? "bg-emerald-600 text-white"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      🔍 Full 15-Cat Discovery (~25s)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCompanionDiscoveryMode("fast_pids")}
-                      className={`px-2.5 py-1.5 rounded-lg transition-colors ${
-                        companionDiscoveryMode === "fast_pids"
-                          ? "bg-emerald-600 text-white"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      ⚡ Known PIDs Only (~8s)
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyBrowserExtractor}
-                    disabled={isCopyingExtractor}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                    {isCopyingExtractor ? "Preparing..." : "1. Copy Extractor Script"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        const clip = await navigator.clipboard.readText();
-                        setLiveBrowserJsonText(clip);
-                        const trimmed = clip.trim();
-                        if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-                          await handleApplyLiveBrowserJson(clip);
-                        } else {
-                          toast.info("Clipboard does not look like live JSON — click 'Copy Live Items' in the megajaipur.com green widget first, or upload the downloaded .json file.");
-                        }
-                      } catch {
-                        toast.info("Paste JSON into the box below or upload the downloaded .json file.");
-                      }
-                    }}
-                    disabled={isApplyingLiveBrowserJson}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 text-xs font-semibold transition-colors disabled:opacity-50"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    {isApplyingLiveBrowserJson ? "Applying..." : "2. Paste from Clipboard & Sync"}
-                  </button>
-                  <input
-                    ref={liveJsonFileRef}
-                    type="file"
-                    accept=".json,application/json"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!file) return;
-                      const txt = await file.text();
-                      setLiveBrowserJsonText(txt);
-                      await handleApplyLiveBrowserJson(txt);
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => liveJsonFileRef.current?.click()}
-                    disabled={isApplyingLiveBrowserJson}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-50"
-                    title="Upload megacompu_live_*.json file downloaded by the extractor"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    Upload .json
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-                <textarea
-                  value={liveBrowserJsonText}
-                  onChange={(e) => setLiveBrowserJsonText(e.target.value)}
-                  rows={2}
-                  placeholder='Paste JSON extracted from megajaipur.com Console (F12 -> Console -> Paste Step 1 script -> Wait for Alert) or use "2. Paste from Clipboard & Sync"...'
-                  className="lg:col-span-9 w-full bg-background border rounded-xl p-2.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
-                />
-                <div className="lg:col-span-3 flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleApplyLiveBrowserJson()}
-                    disabled={isApplyingLiveBrowserJson || !liveBrowserJsonText.trim()}
-                    className="w-full px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors disabled:opacity-40"
-                  >
-                    {isApplyingLiveBrowserJson ? "Syncing..." : "Sync Pasted JSON"}
-                  </button>
-                  <label className="flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={isFullLiveSync}
-                      onChange={(e) => setIsFullLiveSync(e.target.checked)}
-                      className="rounded border-border h-3.5 w-3.5"
-                    />
-                    Treat as full catalog crawl
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            {/* Past Sync Runs History Table */}
-            <div className="p-6 rounded-2xl border bg-card shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-lg font-bold">Execution History & Audit Trail</h3>
-                  <p className="text-sm text-muted-foreground">Review recent automatic and manual sync runs, updated items, unchanged inventory, and new CCTV recommendations.</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  {syncRuns.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const headers = ["Run Date (IST)", "Trigger", "Feed Source", "Source Mode", "GST Basis", "Status", "Evaluated", "Updated", "Exact Matches", "Recommendations", "Deactivated (0 Stock)", "Kept (In Stock)"];
-                        const rows = syncRuns.map(r => [
-                          `"${new Date(r.started_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}"`,
-                          r.trigger_type || "cron",
-                          r.feed_source || "static_snapshot",
-                          r.price_source_mode || syncSettings?.price_source_mode || "retail_public",
-                          r.source_gst_mode || syncSettings?.source_gst_mode || "gst_paid",
-                          r.status,
-                          r.summary?.total_evaluated ?? 0,
-                          r.updated_items?.length ?? 0,
-                          r.summary?.exact_matches ?? 0,
-                          r.summary?.new_recommendations ?? (r.recommended_items?.length ?? 0),
-                          r.summary?.deactivated_zero_stock ?? 0,
-                          r.summary?.kept_active_in_stock ?? 0,
-                        ].join(","));
-                        const csv = [headers.join(","), ...rows].join("\n");
-                        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = `vendor-sync-history-${new Date().toISOString().slice(0, 10)}.csv`;
-                        a.click();
-                        URL.revokeObjectURL(url);
-                      }}
-                      className="px-3 py-1.5 border rounded-lg hover:bg-muted text-xs font-semibold transition-colors"
-                      title="Export visible sync history to CSV for offline archive"
-                    >
-                      Export CSV
-                    </button>
-                  )}
-                  <button
-                    onClick={() => fetchSyncSettings({ preserveDraft: hasUnsavedRef.current })}
-                    className="p-2 border rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                    title="Refresh Run History"
-                  >
-                    <RefreshCw className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              {syncRuns.length === 0 ? (
-                <div className="text-center py-12 text-muted-foreground bg-muted/20 rounded-xl border border-dashed">
-                  No sync runs recorded yet. Click "Run Live Sync Now" above or wait for the scheduled cron to execute.
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr className="border-b bg-muted/30 text-xs font-semibold text-muted-foreground">
-                        <th className="p-3">Run Date (IST)</th>
-                        <th className="p-3">Trigger</th>
-                        <th className="p-3">Status</th>
-                        <th className="p-3 text-center">Items Checked</th>
-                        <th className="p-3 text-center">Price Updates</th>
-                        <th className="p-3 text-center">Unchanged</th>
-                        <th className="p-3 text-center">Recommendations</th>
-                        <th className="p-3 text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {syncRuns.map(run => (
-                        <tr key={run.id} className={`hover:bg-muted/10 transition-colors ${selectedRun?.id === run.id ? "bg-indigo-500/5 font-medium" : ""}`}>
-                          <td className="p-3 whitespace-nowrap">
-                            {new Date(run.started_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
-                          </td>
-                          <td className="p-3 capitalize">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="px-2 py-0.5 rounded text-xs font-mono bg-muted border">
-                                {run.trigger_type ? run.trigger_type.replace('_', ' ') : 'cron'}
-                              </span>
-                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                run.feed_source === "live_browser"
-                                  ? "bg-emerald-500/15 text-emerald-600 border border-emerald-500/30"
-                                  : "bg-amber-500/15 text-amber-600 border border-amber-500/30"
-                              }`}>
-                                {run.feed_source === "live_browser" ? "LIVE" : "CACHED"}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="p-3">
-                            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold ${
-                              run.status === "success" ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/30" :
-                              run.status === "warning" ? "bg-amber-500/10 text-amber-600 border border-amber-500/30" :
-                              "bg-red-500/10 text-red-600 border border-red-500/30"
-                            }`}>
-                              <span className={`w-1.5 h-1.5 rounded-full ${
-                                run.status === "success" ? "bg-emerald-500" :
-                                run.status === "warning" ? "bg-amber-500" : "bg-red-500"
-                              }`} />
-                              {run.status.toUpperCase()}
-                            </span>
-                          </td>
-                          <td className="p-3 text-center font-mono">{run.summary?.total_evaluated ?? 0}</td>
-                          <td className="p-3 text-center font-mono text-indigo-500 font-bold">{run.updated_items?.length ?? 0}</td>
-                          <td className="p-3 text-center font-mono text-muted-foreground">{run.summary?.exact_matches ?? 0}</td>
-                          <td className="p-3 text-center font-mono text-emerald-600 font-bold">{run.summary?.new_recommendations ?? (run.recommended_items?.length ?? 0)}</td>
-                          <td className="p-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedRun(run);
-                                setIsRunDetailsOpen(true);
-                              }}
-                              className="px-3 py-1 rounded border text-xs font-medium hover:bg-indigo-500/10 hover:text-indigo-600 hover:border-indigo-500/40 transition-colors cursor-pointer"
-                            >
-                              Inspect Details
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+        )}
+      </main>
 
               {/* Selected Run Details Modal */}
               {isRunDetailsOpen && selectedRun && (
@@ -3146,43 +2930,6 @@ export default function VendorImportClient() {
                   </div>
                 </div>
               )}
-            </div>
-
-            {/* Dismissed / Blacklisted Products Manager */}
-            <div className="p-6 rounded-2xl border bg-card shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-lg font-bold">Dismissed Recommendation Blacklist</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Products permanently hidden from recommendation. They will never appear in staging or automated suggestion alerts.
-                  </p>
-                </div>
-              </div>
-
-              {(!syncSettings?.dismissed_vendor_pids || syncSettings.dismissed_vendor_pids.length === 0) ? (
-                <div className="text-center py-8 text-muted-foreground bg-muted/20 rounded-xl border border-dashed text-xs">
-                  No products have been blacklisted yet. When viewing Staging products, click "Dismiss & Never Show" to block any SKU permanently.
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {syncSettings.dismissed_vendor_pids.map((pid) => (
-                    <div key={pid} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border bg-muted/40 text-xs font-mono">
-                      <span className="font-bold text-foreground">{pid}</span>
-                      <button
-                        onClick={() => handleRestorePid(pid)}
-                        className="text-indigo-500 hover:text-indigo-600 font-sans hover:underline ml-1"
-                        title="Allow this product to be recommended again"
-                      >
-                        Restore
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </main>
 
       {/* Vendor Management Modal */}
       {isVendorModalOpen && (
