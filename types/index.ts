@@ -1580,6 +1580,9 @@ export interface VendorSyncRunRecord {
   duration_ms: number;
   status: "success" | "warning" | "error";
   trigger_type: "cron_daily" | "cron_weekly" | "admin_manual" | "batch_cli";
+  price_source_mode?: "retail_public" | "dealer_b2b";
+  source_gst_mode?: "pre_gst" | "gst_paid";
+  source_price_role?: "customer_selling" | "purchase_cost";
   summary: {
     total_evaluated: number;
     cctv_eligible: number;
@@ -1600,6 +1603,10 @@ export interface VendorSyncRunRecord {
     title: string;
     old_price: number;
     new_price: number;
+    old_gst_paid?: number;
+    new_gst_paid?: number;
+    new_base_cost?: number;
+    new_base_cost_gst_paid?: number;
     drift_percent: number;
     drift_status: string;
     taxable_base: number;
@@ -1616,6 +1623,10 @@ export interface VendorSyncRunRecord {
     title: string;
     category: string;
     price: number;
+    dealer_base_cost?: number;
+    dealer_gst_paid?: number;
+    retail_pre_gst?: number;
+    retail_gst_paid?: number;
     in_stock: boolean;
   }[];
   deactivated_items?: {

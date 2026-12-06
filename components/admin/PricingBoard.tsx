@@ -208,13 +208,17 @@ export default function PricingBoard({ initialProducts, settings, addons }: Pric
                   <tr>
                     <th className="px-6 py-3 font-semibold">Display Name</th>
                     <th className="px-6 py-3 font-semibold">SKU</th>
-                    <th className="px-6 py-3 font-semibold text-right">Base Cost (₹)</th>
+                    <th className="px-6 py-3 font-semibold text-right">Dealer Cost (Ex-GST)</th>
                     <th className="px-6 py-3 font-semibold text-right">Margin %</th>
-                    <th className="px-6 py-3 font-semibold text-right">Selling Price (₹)</th>
+                    <th className="px-6 py-3 font-semibold text-right">Retail Selling (Ex-GST)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {products.filter(cat.filter).map((product) => (
+                  {products.filter(cat.filter).map((product) => {
+                    const gstMultiplier = 1 + (product.gst_rate ?? 18) / 100;
+                    const dealerGstPaid = Math.round((Number(product.base_cost) || 0) * gstMultiplier);
+                    const retailGstPaid = Math.round((Number(product.unit_price) || 0) * gstMultiplier);
+                    return (
                     <tr key={product.id} className={`group transition-all ${changedIds.has(product.id!) ? "bg-primary/5" : "hover:bg-secondary/50"}`}>
                       <td className="px-6 py-3">
                         <div className="font-medium text-foreground">{product.display_name}</div>
@@ -232,14 +236,19 @@ export default function PricingBoard({ initialProducts, settings, addons }: Pric
                         </span>
                       </td>
                       <td className="px-6 py-3 text-right">
-                        <input 
-                          type="number"
-                          value={product.base_cost || ""}
-                          onChange={(e) => handleInlineChange(product.id!, "base_cost", parseFloat(e.target.value) || 0)}
-                          className={`w-24 bg-transparent text-right font-medium text-sm focus:outline-none focus:ring-0 transition-all ${
-                            changedIds.has(product.id!) ? "text-primary" : "text-muted-foreground"
-                          }`}
-                        />
+                        <div className="flex flex-col items-end">
+                          <input 
+                            type="number"
+                            value={product.base_cost || ""}
+                            onChange={(e) => handleInlineChange(product.id!, "base_cost", parseFloat(e.target.value) || 0)}
+                            className={`w-24 bg-transparent text-right font-medium text-sm focus:outline-none focus:ring-0 transition-all ${
+                              changedIds.has(product.id!) ? "text-primary" : "text-muted-foreground"
+                            }`}
+                          />
+                          <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400">
+                            GST Paid: ₹{dealerGstPaid.toLocaleString("en-IN")}
+                          </span>
+                        </div>
                       </td>
                       <td className="px-6 py-3 text-right">
                         <div className="flex justify-end items-center gap-1">
@@ -255,23 +264,29 @@ export default function PricingBoard({ initialProducts, settings, addons }: Pric
                         </div>
                       </td>
                       <td className="px-6 py-3 text-right">
-                        <div className="flex justify-end items-center gap-3">
-                          {changedIds.has(product.id!) && <AlertCircle className="w-4 h-4 text-primary animate-pulse" />}
-                          <div className="relative group/input">
-                            <input 
-                              type="number"
-                              value={product.unit_price}
-                              onChange={(e) => handleInlineChange(product.id!, "unit_price", parseFloat(e.target.value) || 0)}
-                              className={`w-28 bg-transparent text-right font-semibold text-base focus:outline-none focus:ring-0 transition-all ${
-                                changedIds.has(product.id!) ? "text-primary" : "text-foreground"
-                              }`}
-                            />
-                            <div className="absolute -bottom-1 right-0 w-0 h-0.5 bg-primary group-focus-within/input:w-full transition-all duration-300" />
+                        <div className="flex flex-col items-end">
+                          <div className="flex justify-end items-center gap-3">
+                            {changedIds.has(product.id!) && <AlertCircle className="w-4 h-4 text-primary animate-pulse" />}
+                            <div className="relative group/input">
+                              <input 
+                                type="number"
+                                value={product.unit_price}
+                                onChange={(e) => handleInlineChange(product.id!, "unit_price", parseFloat(e.target.value) || 0)}
+                                className={`w-28 bg-transparent text-right font-semibold text-base focus:outline-none focus:ring-0 transition-all ${
+                                  changedIds.has(product.id!) ? "text-primary" : "text-foreground"
+                                }`}
+                              />
+                              <div className="absolute -bottom-1 right-0 w-0 h-0.5 bg-primary group-focus-within/input:w-full transition-all duration-300" />
+                            </div>
                           </div>
+                          <span className="text-[10px] font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                            GST Paid: ₹{retailGstPaid.toLocaleString("en-IN")}
+                          </span>
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

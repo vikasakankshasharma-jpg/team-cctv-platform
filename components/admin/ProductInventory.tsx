@@ -404,9 +404,12 @@ function SubCategoryGroup({
                           <span>Pre-GST: ₹{sellingPrice(p).toLocaleString("en-IN")}</span>
                           <span className="text-[9px] font-mono text-zinc-400">({p.gst_rate ?? 18}%)</span>
                         </div>
-                        {/* Base Cost & Margin + Live Vendor Price Link */}
+                        {/* Dealer / Base Cost (Ex-GST & GST Paid) & Margin + Live Vendor Price Link */}
                         <div className="flex items-center justify-end gap-1.5 mt-0.5 text-[10px] text-muted-foreground flex-wrap">
-                          <span>Cost: ₹{Number(p.base_cost || 0).toLocaleString("en-IN")}</span>
+                          <span>Dealer Cost: ₹{Number(p.base_cost || 0).toLocaleString("en-IN")}</span>
+                          <span className="text-[9px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/50 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-800">
+                            GST Paid: ₹{Math.round(Number(p.base_cost || 0) * (1 + (p.gst_rate ?? 18) / 100)).toLocaleString("en-IN")}
+                          </span>
                           {p.margin_percentage !== undefined && (
                             <span className="font-semibold text-emerald-600 dark:text-emerald-400">+{p.margin_percentage}%</span>
                           )}

@@ -1552,8 +1552,8 @@ export default function VendorImportClient() {
                               )}
                            </div>
 
-                           <div className="grid grid-cols-2 md:grid-cols-6 gap-4 p-4 bg-muted/30 rounded-lg border">
-                              <div>
+                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4 p-4 bg-muted/30 rounded-lg border">
+                              <div className="lg:col-span-2">
                                  <label className="text-xs text-muted-foreground block mb-1">{t("adm_cat_category")}</label>
                                  <select 
                                    value={product.category}
@@ -1565,7 +1565,7 @@ export default function VendorImportClient() {
                                     ))}
                                  </select>
                               </div>
-                              <div>
+                              <div className="lg:col-span-2">
                                  <label className="text-xs text-muted-foreground block mb-1">{t("adm_cat_brand")}</label>
                                  <BrandSelector
                                     value={product.brand || ""}
@@ -1585,42 +1585,127 @@ export default function VendorImportClient() {
                                     }
                                  />
                               </div>
-                              <div>
-                                 <div className="flex items-center justify-between gap-2 mb-1">
-                                   <label className="text-xs text-muted-foreground">{t("adm_cat_base_cost")}</label>
-                                   {(() => {
-                                     const liveUrl = buildVendorLiveCheckUrl(product);
-                                     if (!liveUrl) return null;
-                                     const isDirect = isDirectVendorProductUrl(product);
-                                     return (
-                                       <a
-                                         href={liveUrl}
-                                         target="_blank"
-                                         rel="noopener noreferrer"
-                                         onClick={(e) => {
-                                           const fresh = buildVendorLiveCheckUrl(product, Date.now());
-                                           if (fresh) e.currentTarget.href = fresh;
-                                         }}
-                                         className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
-                                         title={isDirect ? "Open direct MegaCompuWorld product page (cache-busted)" : "Search MegaCompuWorld by Vendor PID (cache-busted)"}
-                                       >
-                                         <span>{isDirect ? "Check Live" : "Live PID"}</span>
-                                         <ExternalLink className="w-2.5 h-2.5" />
-                                       </a>
-                                     );
-                                   })()}
-                                 </div>
-                                 <div className="flex items-center gap-1 font-medium text-sm">
-                                    ₹
-                                    <input 
-                                       type="number" 
-                                       value={product.base_cost}
-                                       onChange={e => setStagedProducts(stagedProducts.map(p => p.id === product.id ? {...p, base_cost: parseFloat(e.target.value)} : p))}
-                                       className="w-full bg-background border rounded px-2 py-1 text-sm"
-                                    />
-                                 </div>
-                              </div>
-                              <div>
+                              {(() => {
+                                const marginPct = Number(product.margin_percentage ?? 20);
+                                const dealerExGst = Number.isFinite(Number(product.base_cost)) ? Number(product.base_cost) : 0;
+                                const retailExGst =
+                                  Number.isFinite(Number(product.unit_price)) && Number(product.unit_price) > 0
+                                    ? Number(product.unit_price)
+                                    : Math.round(dealerExGst * (1 + marginPct / 100));
+                                const dealerGstPaid = Math.round(dealerExGst * 1.18);
+                                const retailGstPaid = Math.round(retailExGst * 1.18);
+                                const isDealerSource =
+                                  (syncSettings?.price_source_mode || "retail_public") === "dealer_b2b" ||
+                                  syncSettings?.source_price_role === "purchase_cost";
+                                const liveUrl = buildVendorLiveCheckUrl(product);
+                                const isDirect = liveUrl ? isDirectVendorProductUrl(product) : false;
+
+                                return (
+                                  <div className="sm:col-span-2 lg:col-span-4 rounded-lg border bg-background/70 p-2.5 space-y-2">
+                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                        {isDealerSource ? "Dealer B2B Sync" : "Retail Web Sync"} · 18% GST Compare
+                                      </span>
+                                      {liveUrl && (
+                                        <a
+                                          href={liveUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          onClick={(e) => {
+                                            const fresh = buildVendorLiveCheckUrl(product, Date.now());
+                                            if (fresh) e.currentTarget.href = fresh;
+                                          }}
+                                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                                          title={isDirect ? "Open direct MegaCompuWorld product page (cache-busted)" : "Search MegaCompuWorld by Vendor PID (cache-busted)"}
+                                        >
+                                          <span>{isDirect ? "Check Live" : "Live PID"}</span>
+                                          <ExternalLink className="w-2.5 h-2.5" />
+                                        </a>
+                                      )}
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2.5">
+                                      <div>
+                                        <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                                          Dealer Cost (Ex-GST)
+                                        </label>
+                                        <div className="flex items-center gap-1 font-medium text-sm">
+                                          <span>₹</span>
+                                          <input
+                                            type="number"
+                                            value={Number.isNaN(dealerExGst) ? "" : dealerExGst}
+                                            onChange={(e) => {
+                                              const nextCost = Number.isFinite(parseFloat(e.target.value)) ? parseFloat(e.target.value) : 0;
+                                              setStagedProducts(
+                                                stagedProducts.map((p) =>
+                                                  p.id === product.id
+                                                    ? {
+                                                        ...p,
+                                                        base_cost: nextCost,
+                                                        unit_price: Math.round(nextCost * (1 + Number(p.margin_percentage ?? 20) / 100)),
+                                                      }
+                                                    : p
+                                                )
+                                              );
+                                            }}
+                                            className="w-full bg-background border rounded px-2 py-1 text-sm font-mono"
+                                          />
+                                        </div>
+                                        <div
+                                          className={`mt-1 inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+                                            isDealerSource
+                                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
+                                              : "bg-muted text-muted-foreground border-border"
+                                          }`}
+                                          title="Dealer Purchase Price inclusive of 18% GST"
+                                        >
+                                          <span>Dealer GST-Paid: ₹{dealerGstPaid.toLocaleString("en-IN")}</span>
+                                        </div>
+                                      </div>
+
+                                      <div>
+                                        <label className="text-[10px] font-medium text-muted-foreground block mb-1">
+                                          Retail Price (Ex-GST)
+                                        </label>
+                                        <div className="flex items-center gap-1 font-medium text-sm">
+                                          <span>₹</span>
+                                          <input
+                                            type="number"
+                                            value={Number.isNaN(retailExGst) ? "" : retailExGst}
+                                            onChange={(e) => {
+                                              const nextRetail = Number.isFinite(parseFloat(e.target.value)) ? parseFloat(e.target.value) : 0;
+                                              setStagedProducts(
+                                                stagedProducts.map((p) => {
+                                                  if (p.id !== product.id) return p;
+                                                  const cost = Number(p.base_cost || 0);
+                                                  const nextMargin =
+                                                    cost > 0 ? Math.round(((nextRetail - cost) / cost) * 1000) / 10 : Number(p.margin_percentage ?? 20);
+                                                  return {
+                                                    ...p,
+                                                    unit_price: nextRetail,
+                                                    margin_percentage: nextMargin,
+                                                  };
+                                                })
+                                              );
+                                            }}
+                                            className="w-full bg-background border rounded px-2 py-1 text-sm font-mono"
+                                          />
+                                        </div>
+                                        <div
+                                          className={`mt-1 inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                                            !isDealerSource
+                                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                                              : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
+                                          }`}
+                                          title="Public Retail Selling Price inclusive of 18% GST"
+                                        >
+                                          <span>Retail GST-Paid: ₹{retailGstPaid.toLocaleString("en-IN")}</span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })()}
+                              <div className="lg:col-span-2">
                                  <label className="text-xs text-muted-foreground block mb-1">{t("adm_cat_status")}</label>
                                  <button 
                                    onClick={() => setStagedProducts(stagedProducts.map(p => p.id === product.id ? {...p, in_stock: p.in_stock === false ? true : false} : p))}
@@ -1629,7 +1714,7 @@ export default function VendorImportClient() {
                                    {product.in_stock !== false ? t("adm_vi_in_stock") : t("adm_vi_out_stock")}
                                  </button>
                               </div>
-                              <div className="col-span-2">
+                              <div className="sm:col-span-2 lg:col-span-2">
                                  <label className="text-xs text-muted-foreground block flex justify-between gap-2 flex-wrap mb-1">
                                     <span>{t("adm_vi_specs_lbl")}</span>
                                     {product.resolution_mp && <span className="text-amber-500 font-medium">{t("adm_vi_res_short", { mp: String(product.resolution_mp) })}</span>}
@@ -2108,10 +2193,12 @@ export default function VendorImportClient() {
                       <span className="text-muted-foreground font-medium">
                         Live Math Preview (if vendor shows <strong>₹2,415</strong> @ 15% margin, 18% GST):
                       </span>
-                      <div className="flex items-center gap-3 font-mono font-semibold">
-                        <span className="text-muted-foreground">Cost: ₹{preview.base_cost.toLocaleString("en-IN")}</span>
-                        <span className="text-foreground">Pre-GST Selling: ₹{preview.unit_price.toLocaleString("en-IN")}</span>
-                        <span className="text-emerald-600 dark:text-emerald-400">Customer GST-Paid: ₹{preview.customer_gst_paid.toLocaleString("en-IN")}</span>
+                      <div className="flex items-center gap-3 flex-wrap font-mono font-semibold">
+                        <span className="text-muted-foreground">
+                          Dealer Ex-GST: ₹{preview.base_cost.toLocaleString("en-IN")} (GST-Paid: ₹{Math.round(preview.base_cost * 1.18).toLocaleString("en-IN")})
+                        </span>
+                        <span className="text-foreground">Retail Ex-GST: ₹{preview.unit_price.toLocaleString("en-IN")}</span>
+                        <span className="text-emerald-600 dark:text-emerald-400">Retail GST-Paid: ₹{preview.customer_gst_paid.toLocaleString("en-IN")}</span>
                       </div>
                     </div>
                   );
@@ -2275,12 +2362,25 @@ export default function VendorImportClient() {
                           <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
                             {selectedRun.updated_items.map((item, idx) => {
                               const liveUrl = buildVendorLiveCheckUrl({ vendor_product_id: item.pid });
+                              const oldGstPaid = item.old_gst_paid ?? Math.round((item.old_price || 0) * 1.18);
+                              const newGstPaid = item.new_gst_paid ?? Math.round((item.new_price || 0) * 1.18);
+                              const dealerGstPaid =
+                                item.new_base_cost_gst_paid ??
+                                (item.new_base_cost !== undefined ? Math.round(item.new_base_cost * 1.18) : undefined);
                               return (
                                 <div key={idx} className="p-2 rounded bg-muted/30 border text-xs flex justify-between items-center gap-2">
-                                  <div className="truncate flex-1 min-w-0">
+                                  <div className="truncate flex-1 min-w-0 space-y-0.5">
                                     <p className="font-semibold truncate">{item.title || item.pid || item.id}</p>
                                     <div className="flex items-center gap-2 flex-wrap text-[10px] text-muted-foreground font-mono">
-                                      <span>{item.pid ? `PID: ${item.pid} · ` : ""}₹{item.old_price} → ₹{item.new_price}</span>
+                                      <span>{item.pid ? `PID: ${item.pid} · ` : ""}Retail Ex-GST: ₹{item.old_price} → ₹{item.new_price}</span>
+                                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                                        Retail GST-Paid: ₹{oldGstPaid.toLocaleString("en-IN")} → ₹{newGstPaid.toLocaleString("en-IN")}
+                                      </span>
+                                      {item.new_base_cost !== undefined && (
+                                        <span className="text-foreground/80">
+                                          Dealer: ₹{item.new_base_cost.toLocaleString("en-IN")} (GST-Paid: ₹{(dealerGstPaid ?? 0).toLocaleString("en-IN")})
+                                        </span>
+                                      )}
                                       {liveUrl && (
                                         <a
                                           href={liveUrl}
@@ -2341,12 +2441,29 @@ export default function VendorImportClient() {
                                   )
                               );
                               const liveUrl = buildVendorLiveCheckUrl({ vendor_product_id: rec.pid });
+                              const fallbackResolved = resolveVendorSyncPricing({
+                                rawPrice: Number(rec.price || 0),
+                                gstRate: 18,
+                                marginPercent: 20,
+                                sourceGstMode: selectedRun.source_gst_mode || syncSettings?.source_gst_mode || "pre_gst",
+                                sourcePriceRole: selectedRun.source_price_role || syncSettings?.source_price_role || "customer_selling",
+                              });
+                              const retailPreGst = rec.retail_pre_gst ?? fallbackResolved.unit_price;
+                              const retailGstPaid = rec.retail_gst_paid ?? fallbackResolved.customer_gst_paid;
+                              const dealerBase = rec.dealer_base_cost ?? fallbackResolved.base_cost;
+                              const dealerGstPaid = rec.dealer_gst_paid ?? Math.round(dealerBase * 1.18);
                               return (
                                 <div key={idx} className="p-2 rounded bg-muted/30 border text-xs flex justify-between items-center gap-2">
-                                  <div className="truncate flex-1 min-w-0">
+                                  <div className="truncate flex-1 min-w-0 space-y-0.5">
                                     <p className="font-semibold truncate">{rec.title}</p>
                                     <div className="flex items-center gap-2 flex-wrap text-[10px] text-muted-foreground font-mono">
-                                      <span>PID: {rec.pid || "—"} · ₹{rec.price} · <span className="uppercase">{rec.category}</span></span>
+                                      <span>PID: {rec.pid || "—"} · <span className="uppercase">{rec.category}</span></span>
+                                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                                        Retail GST-Paid: ₹{retailGstPaid.toLocaleString("en-IN")} (Ex: ₹{retailPreGst.toLocaleString("en-IN")})
+                                      </span>
+                                      <span className="text-foreground/80">
+                                        Dealer GST-Paid: ₹{dealerGstPaid.toLocaleString("en-IN")} (Ex: ₹{dealerBase.toLocaleString("en-IN")})
+                                      </span>
                                       {liveUrl && (
                                         <a
                                           href={liveUrl}

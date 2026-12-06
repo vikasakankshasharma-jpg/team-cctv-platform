@@ -262,6 +262,10 @@ async function handleVendorSync(
             title: existing.display_name,
             old_price: currentPrice,
             new_price: targetUnitPrice,
+            old_gst_paid: Math.round(currentPrice * (1 + gstRate / 100)),
+            new_gst_paid: resolved.customer_gst_paid,
+            new_base_cost: resolved.base_cost,
+            new_base_cost_gst_paid: Math.round(resolved.base_cost * (1 + gstRate / 100)),
             drift_percent: drift.drift_percent,
             drift_status: drift.status,
             taxable_base: drift.reverse_gst.taxable_base,
@@ -336,6 +340,10 @@ async function handleVendorSync(
           title: rawTitle,
           category: cctvClassification.category,
           price: livePrice,
+          dealer_base_cost: stagedPricing.base_cost,
+          dealer_gst_paid: Math.round(stagedPricing.base_cost * 1.18),
+          retail_pre_gst: stagedPricing.unit_price,
+          retail_gst_paid: stagedPricing.customer_gst_paid,
           in_stock: vendorProd.in_stock !== false,
         });
 
@@ -495,6 +503,9 @@ async function handleVendorSync(
         : settings.frequency === "daily"
         ? "cron_daily"
         : "cron_weekly",
+      price_source_mode: settings.price_source_mode || "retail_public",
+      source_gst_mode: effectiveSourceGstMode,
+      source_price_role: effectiveSourcePriceRole,
       summary: {
         total_evaluated: vendorProducts.length,
         cctv_eligible: vendorProducts.length - rejectedClutter,
