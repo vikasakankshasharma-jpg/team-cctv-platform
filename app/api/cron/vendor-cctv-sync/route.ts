@@ -577,10 +577,10 @@ async function handleVendorSync(
       }
     }
 
-    // Stage New Recommendations (capped at 50 per run to prevent flood, deterministic PID doc IDs)
+    // Stage New Recommendations (capped at 100 per run to prevent flood, deterministic PID doc IDs)
     if (productsToStage.length > 0) {
       const stageBatch = adminDb.batch();
-      const cap = Math.min(productsToStage.length, 50);
+      const cap = Math.min(productsToStage.length, 100);
       for (let i = 0; i < cap; i++) {
         const { _docId, ...payload } = productsToStage[i];
         const ref = _docId

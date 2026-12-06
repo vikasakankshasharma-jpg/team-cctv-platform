@@ -42,7 +42,7 @@ export default function VendorImportClient() {
   const [newVendorPrefix, setNewVendorPrefix] = useState("");
   const [stagingCategoryFilter, setStagingCategoryFilter] = useState<VendorCategory | "all">("all");
   const [stagingSearchQuery, setStagingSearchQuery] = useState("");
-  const [stagingQuickFilter, setStagingQuickFilter] = useState<"all" | "low_margin" | "price_changed" | "missing_brand">("all");
+  const [stagingQuickFilter, setStagingQuickFilter] = useState<"all" | "new_discoveries" | "low_margin" | "price_changed" | "missing_brand">("all");
   const [copiedPidKey, setCopiedPidKey] = useState<string | null>(null);
   const [priceSourceMode, setPriceSourceMode] = useState<"retail_prelogin" | "wholesale_postlogin">("retail_prelogin");
   const [filterProjectModels, setFilterProjectModels] = useState<boolean>(true);
@@ -69,6 +69,7 @@ export default function VendorImportClient() {
   const [isApplyingLiveBrowserJson, setIsApplyingLiveBrowserJson] = useState(false);
   const [isCopyingExtractor, setIsCopyingExtractor] = useState(false);
   const [isFullLiveSync, setIsFullLiveSync] = useState(false);
+  const [companionDiscoveryMode, setCompanionDiscoveryMode] = useState<"full_discovery" | "fast_pids">("full_discovery");
   const [highlightCompanion, setHighlightCompanion] = useState(false);
   const liveCompanionRef = useRef<HTMLDivElement>(null);
   const liveJsonFileRef = useRef<HTMLInputElement>(null);
@@ -143,7 +144,21 @@ export default function VendorImportClient() {
     if (stagingCategoryFilter !== "all") {
       filtered = filtered.filter(p => p.category === stagingCategoryFilter);
     }
-    if (stagingQuickFilter === "low_margin") {
+    const isRecentDiscovery = (p: any) => {
+      if (Boolean(p.ai_reasoning?.includes("Verified Live"))) return true;
+      const ts = p.updated_at || p.created_at;
+      const ms = typeof ts?.toMillis === "function"
+        ? ts.toMillis()
+        : typeof ts?._seconds === "number"
+        ? ts._seconds * 1000
+        : ts
+        ? new Date(ts).getTime()
+        : 0;
+      return Number.isFinite(ms) && ms >= Date.now() - 48 * 3600 * 1000;
+    };
+    if (stagingQuickFilter === "new_discoveries") {
+      filtered = filtered.filter(isRecentDiscovery);
+    } else if (stagingQuickFilter === "low_margin") {
       filtered = filtered.filter(p => Number(p.margin_percentage ?? 20) < 20);
     } else if (stagingQuickFilter === "price_changed") {
       filtered = filtered.filter(p => Boolean(p.has_significant_price_drift || p.previous_unit_price !== undefined));
@@ -484,62 +499,117 @@ export default function VendorImportClient() {
         return;
       }
 
+      const categoryPaths = companionDiscoveryMode === "full_discovery" ? [
+        "/data-storage/surveillance-hard-disk?sort=price-low",
+        "/data-storage/sd-%2Dmicro-sd-cards?f=227&sort=price-low",
+        "/security/hd-camera-dvr?sort=price-low",
+        "/security/hd-dvr?sort=price-low",
+        "/security/ip-camera?sort=price-low",
+        "/security/ip-nvr?sort=price-low",
+        "/security/ptz-pt-4g-wifi-camera?sort=price-low",
+        "/networking/poe-switch?f=629%2C630%2C631&sort=price-low",
+        "/security/power-supply-adapter?f=714%2C715%2C716&sort=price-low",
+        "/cables2/31-cctv-cables?sort=price-low",
+        "/cables2/lan-cables-cat6?f=821%2C672%2C674&sort=price-low",
+        "/networking/point-to-point-p2p?sort=price-low",
+        "/security/rack-and-accessories-security?f=657%2C659%2C660%2C661%2C662&sort=price-low",
+        "/accessories-cctv-%2Dnetworking?f=1069%2C1062%2C1068&sort=price-low",
+        "/display/led-monitor?f=1151%2C1162%2C997&sort=price-low",
+      ] : [];
+
       const extractorScript = `(async () => {
   if (!location.hostname.includes('megajaipur.com')) { alert('Please open https://megajaipur.com first, then run this script in DevTools Console.'); return; }
   const pids = ${JSON.stringify(pids)};
-  const results = [];
-  let completed = 0;
+  const categories = ${JSON.stringify(categoryPaths)};
+  const isFullDiscovery = categories.length > 0;
+  const byKey = new Map();
+  let vendorLoggedIn = !/You are not logged in/i.test(document.body?.innerText || '');
   const old = document.getElementById('team-live-sync-pill'); if (old) old.remove();
   const pill = document.createElement('div');
   pill.id = 'team-live-sync-pill';
-  pill.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:2147483647;background:#0f172a;color:#fff;padding:14px 18px;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,0.35);font-family:system-ui,sans-serif;font-size:13px;max-width:340px;border:1px solid #334155;';
-  pill.innerHTML = '<div style="font-weight:700;margin-bottom:6px;">TEAM Live Vendor Sync</div><div id="team-sync-msg">Extracting 0 / ' + pids.length + ' PIDs...</div>';
+  pill.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:2147483647;background:#0f172a;color:#fff;padding:14px 18px;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,0.35);font-family:system-ui,sans-serif;font-size:13px;max-width:360px;border:1px solid #334155;';
+  pill.innerHTML = '<div style="font-weight:700;margin-bottom:4px;">TEAM Live Vendor Sync ' + (vendorLoggedIn ? '· Dealer Logged In ✓' : '· Public Mode') + '</div><div id="team-sync-msg">Starting...</div>';
   document.body.appendChild(pill);
   const msgEl = document.getElementById('team-sync-msg');
-  let cursor = 0;
+  function extractCards(doc, sourceUrl) {
+    const cards = Array.from(doc.querySelectorAll('.pcard, .product-thumb'));
+    const out = [];
+    for (const c of cards) {
+      const pidNodeTxt = c.querySelector('.pcard-pid, .pcard-meta')?.textContent || '';
+      const txt = c.textContent || '';
+      const pm = (pidNodeTxt || txt).match(/PID:\\s*([A-Za-z0-9]+?)(?=\\s*Item|\\s|<|$)/i);
+      const cardPid = pm ? pm[1].toUpperCase() : '';
+      const title = c.querySelector('.pcard-title a, a.pcard-img')?.getAttribute('aria-label') || c.querySelector('.pcard-title, h3, h2, a.pcard-name')?.textContent?.trim() || '';
+      const pTxt = c.querySelector('.pcard-price, .pcard-price-row, .price')?.textContent?.trim() || txt;
+      const pmPrice = pTxt.match(/₹\\s*([\\d,]+)/);
+      const price = pmPrice ? parseFloat(pmPrice[1].replace(/,/g, '')) : 0;
+      const stockTxt = (c.querySelector('.pcard-stock-inline')?.textContent || txt).toLowerCase();
+      const inStock = !(stockTxt.includes('out of stock') || stockTxt.includes('sold out'));
+      const href = c.querySelector('a.pcard-img, .pcard-title a, a.pcard-name, .name a, a[href]')?.getAttribute('href') || '';
+      const productUrl = href && !href.startsWith('#') ? new URL(href, location.origin).toString() : undefined;
+      const imgUrl = c.querySelector('img')?.getAttribute('src') || '';
+      if (title && (price > 0 || !inStock)) {
+        out.push({ pid: cardPid || undefined, vendor_product_id: cardPid || undefined, title, unit_price: price, in_stock: inStock, product_url: productUrl, image_url: imgUrl, sourceUrl });
+      }
+    }
+    return out;
+  }
+  if (isFullDiscovery) {
+    for (let ci = 0; ci < categories.length; ci++) {
+      const catPath = categories[ci];
+      for (let pg = 1; pg <= 5; pg++) {
+        try {
+          const u = catPath + (catPath.includes('?') ? '&' : '?') + (pg > 1 ? 'page=' + pg + '&' : '') + '_cb=' + Date.now();
+          const r = await fetch(u, { credentials: 'same-origin' });
+          const html = await r.text();
+          if (pg === 1 && ci === 0) vendorLoggedIn = !/You are not logged in/i.test(html);
+          const doc = new DOMParser().parseFromString(html, 'text/html');
+          const items = extractCards(doc, location.origin + catPath);
+          if (items.length === 0) break;
+          let added = 0;
+          for (const it of items) {
+            const k = it.pid ? ('PID:' + it.pid) : ('T:' + it.title.toLowerCase());
+            if (!byKey.has(k)) { byKey.set(k, it); added++; }
+          }
+          if (msgEl) msgEl.textContent = 'Scanning category ' + (ci + 1) + '/' + categories.length + ' (P' + pg + ') · ' + byKey.size + ' found...';
+          if (added === 0) break;
+        } catch (e) { console.warn('Cat scan failed', catPath, pg, e); break; }
+        await new Promise(res => setTimeout(res, 50));
+      }
+    }
+  }
+  const remainingPids = pids.filter(pid => !byKey.has('PID:' + pid));
+  let cursor = 0, completed = 0;
   async function worker() {
-    while (cursor < pids.length) {
-      const pid = pids[cursor++];
+    while (cursor < remainingPids.length) {
+      const pid = remainingPids[cursor++];
       try {
         const r = await fetch('/search?q=' + encodeURIComponent(pid) + '&_cb=' + Date.now(), { credentials: 'same-origin' });
         const html = await r.text();
+        if (completed === 0 && !isFullDiscovery) vendorLoggedIn = !/You are not logged in/i.test(html);
         const doc = new DOMParser().parseFromString(html, 'text/html');
-        const cards = Array.from(doc.querySelectorAll('.pcard, .product-thumb'));
-        for (const c of cards) {
-          const pidNodeTxt = c.querySelector('.pcard-pid, .pcard-meta')?.textContent || '';
-          const txt = c.textContent || '';
-          const pm = (pidNodeTxt || txt).match(/PID:\\s*([A-Za-z0-9]+?)(?=\\s*Item|\\s|<|$)/i);
-          const cardPid = pm ? pm[1].toUpperCase() : '';
-          if (cardPid !== pid) continue;
-          const title = c.querySelector('.pcard-title a, a.pcard-img')?.getAttribute('aria-label') || c.querySelector('.pcard-title, h3, h2, a.pcard-name')?.textContent?.trim() || '';
-          const pTxt = c.querySelector('.pcard-price, .pcard-price-row, .price')?.textContent?.trim() || txt;
-          const pmPrice = pTxt.match(/₹\\s*([\\d,]+)/);
-          const price = pmPrice ? parseFloat(pmPrice[1].replace(/,/g, '')) : 0;
-          const stockTxt = (c.querySelector('.pcard-stock-inline')?.textContent || txt).toLowerCase();
-          const inStock = !(stockTxt.includes('out of stock') || stockTxt.includes('sold out'));
-          const href = c.querySelector('a.pcard-img, .pcard-title a, a.pcard-name, .name a, a[href]')?.getAttribute('href') || '';
-          const productUrl = href && !href.startsWith('#') ? new URL(href, location.origin).toString() : undefined;
-          const imgUrl = c.querySelector('img')?.getAttribute('src') || '';
-          if (title && (price > 0 || !inStock)) {
-            results.push({ pid, vendor_product_id: pid, title, unit_price: price, in_stock: inStock, product_url: productUrl, image_url: imgUrl });
-            break;
-          }
+        const items = extractCards(doc, location.origin + '/search?q=' + encodeURIComponent(pid));
+        for (const it of items) {
+          if (it.pid === pid) { byKey.set('PID:' + pid, it); break; }
         }
       } catch (e) { console.warn('Failed PID', pid, e); }
       completed++;
-      if (msgEl && (completed % 5 === 0 || completed === pids.length)) msgEl.textContent = 'Extracted ' + results.length + ' / ' + pids.length + ' live PIDs...';
+      if (msgEl && (completed % 5 === 0 || completed === remainingPids.length)) {
+        msgEl.textContent = 'Checking remaining PIDs ' + completed + '/' + remainingPids.length + ' · Total: ' + byKey.size;
+      }
       await new Promise(res => setTimeout(res, 40));
     }
   }
-  await Promise.all([worker(), worker(), worker(), worker()]);
-  const out = JSON.stringify(results);
+  if (remainingPids.length > 0) await Promise.all([worker(), worker(), worker(), worker()]);
+  const results = Array.from(byKey.values());
+  const out = JSON.stringify({ meta: { vendor_logged_in: vendorLoggedIn, mode: isFullDiscovery ? 'full_discovery' : 'fast_pids', extracted_count: results.length, scanned_at: new Date().toISOString() }, products: results });
   let autoCopied = false;
   try { await navigator.clipboard.writeText(out); autoCopied = true; } catch {}
   pill.style.borderColor = '#10b981';
-  pill.innerHTML = '<div style="font-weight:700;color:#34d399;margin-bottom:6px;">✓ Extracted ' + results.length + ' / ' + pids.length + ' Live Prices</div>'
+  pill.innerHTML = '<div style="font-weight:700;color:#34d399;margin-bottom:4px;">✓ Extracted ' + results.length + ' Live Items (' + (vendorLoggedIn ? 'Dealer Logged In ✓' : 'Public Prices') + ')</div>'
     + '<div style="font-size:12px;color:#cbd5e1;margin-bottom:10px;">' + (autoCopied ? 'Copied to clipboard! Return to Admin and click 2. Paste from Clipboard & Sync.' : 'Click Copy below, then return to Admin and click 2. Paste from Clipboard & Sync.') + '</div>'
     + '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
-    + '<button id="team-copy-btn" style="background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;font-weight:700;cursor:pointer;">Copy ' + results.length + ' Live Prices</button>'
+    + '<button id="team-copy-btn" style="background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;font-weight:700;cursor:pointer;">Copy ' + results.length + ' Live Items</button>'
     + '<button id="team-dl-btn" style="background:#334155;color:#fff;border:none;padding:7px 10px;border-radius:8px;font-weight:600;cursor:pointer;">Download JSON</button>'
     + '<button id="team-close-btn" style="background:transparent;color:#94a3b8;border:none;padding:7px 6px;cursor:pointer;">✕</button>'
     + '</div>';
@@ -556,7 +626,7 @@ export default function VendorImportClient() {
     a.click();
   });
   document.getElementById('team-close-btn')?.addEventListener('click', () => pill.remove());
-  console.log('[TEAM Live Sync] Done:', results.length, 'items ready.');
+  console.log('[TEAM Live Sync] Done:', results.length, 'items ready. Logged in:', vendorLoggedIn);
 })();`;
 
       await navigator.clipboard.writeText(extractorScript);
@@ -578,8 +648,10 @@ export default function VendorImportClient() {
       return;
     }
     let parsed: any[];
+    let meta: any = null;
     try {
       const json = JSON.parse(raw);
+      meta = !Array.isArray(json) ? json?.meta : null;
       parsed = Array.isArray(json) ? json : (Array.isArray(json?.products) ? json.products : []);
     } catch {
       toast.error("Invalid JSON format. Make sure you pasted the complete output from the extractor.");
@@ -590,6 +662,17 @@ export default function VendorImportClient() {
       return;
     }
 
+    const expectsDealerLogin =
+      syncSettings?.price_source_mode === "dealer_b2b" ||
+      syncSettings?.source_price_role === "purchase_cost";
+    if (expectsDealerLogin && meta?.vendor_logged_in === false) {
+      const proceed = window.confirm(
+        "⚠️ Dealer Session Not Logged In!\n\nYour Admin Source Price Interpretation is set to Dealer (B2B) / Our Cost, but megajaipur.com was NOT logged in when this JSON was extracted.\n\nSyncing public retail prices as Dealer Cost will miscalculate your margins. Please log in to your Dealer account on megajaipur.com first.\n\nClick Cancel to abort, or OK to force-sync anyway."
+      );
+      if (!proceed) return;
+    }
+
+    const effectiveFullCrawl = meta?.mode === "full_discovery" ? true : isFullLiveSync;
     setIsApplyingLiveBrowserJson(true);
     const toastId = toast.loading(`Applying ${parsed.length} live MegaCompuWorld items...`);
     try {
@@ -604,7 +687,7 @@ export default function VendorImportClient() {
         body: JSON.stringify({
           products: parsed,
           feed_source: "live_browser",
-          is_full_crawl: isFullLiveSync,
+          is_full_crawl: effectiveFullCrawl,
           source_gst_mode: syncSettings?.source_gst_mode || "gst_paid",
           source_price_role: syncSettings?.source_price_role || "customer_selling",
         }),
@@ -1621,6 +1704,7 @@ export default function VendorImportClient() {
                          <div className="flex items-center gap-1.5 flex-wrap">
                              {([
                                { key: "all", label: `All (${stagedProducts.length})` },
+                                { key: "new_discoveries", label: `🆕 New Discoveries` },
                                { key: "low_margin", label: `Margin < 20% (${stagedProducts.filter(p => Number(p.margin_percentage ?? 20) < 20).length})` },
                                { key: "price_changed", label: `Price Drift (${stagedProducts.filter(p => Boolean(p.has_significant_price_drift || p.previous_unit_price !== undefined)).length})` },
                                { key: "missing_brand", label: `Missing Brand (${stagedProducts.filter(p => !p.brand || p.brand.trim().toLowerCase() === "unknown").length})` },
@@ -2566,6 +2650,30 @@ export default function VendorImportClient() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
+                  <div className="inline-flex rounded-xl border bg-background p-0.5 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setCompanionDiscoveryMode("full_discovery")}
+                      className={`px-2.5 py-1.5 rounded-lg transition-colors ${
+                        companionDiscoveryMode === "full_discovery"
+                          ? "bg-emerald-600 text-white"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      🔍 Full 15-Cat Discovery (~25s)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCompanionDiscoveryMode("fast_pids")}
+                      className={`px-2.5 py-1.5 rounded-lg transition-colors ${
+                        companionDiscoveryMode === "fast_pids"
+                          ? "bg-emerald-600 text-white"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      ⚡ Known PIDs Only (~8s)
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={handleCopyBrowserExtractor}
@@ -2581,10 +2689,11 @@ export default function VendorImportClient() {
                       try {
                         const clip = await navigator.clipboard.readText();
                         setLiveBrowserJsonText(clip);
-                        if (clip.trim().startsWith("[")) {
+                        const trimmed = clip.trim();
+                        if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
                           await handleApplyLiveBrowserJson(clip);
                         } else {
-                          toast.info("Clipboard does not look like live JSON — click 'Copy Live Prices' in the megajaipur.com green widget first, or upload the downloaded .json file.");
+                          toast.info("Clipboard does not look like live JSON — click 'Copy Live Items' in the megajaipur.com green widget first, or upload the downloaded .json file.");
                         }
                       } catch {
                         toast.info("Paste JSON into the box below or upload the downloaded .json file.");

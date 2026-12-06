@@ -197,7 +197,7 @@ export async function scrapeCategoryLive(
   const processed: ScrapedProductLive[] = [];
 
   for (const raw of rawProducts) {
-    if (!raw.title || raw.price <= 0) continue;
+    if (!raw.title || (raw.price <= 0 && raw.inStock)) continue;
 
     const classification = classifyCCTVProduct(raw.title, target.url, target.cat);
     classification.reverse_gst = calculateReverseGST(raw.price);
