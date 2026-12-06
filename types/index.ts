@@ -1580,6 +1580,8 @@ export interface VendorSyncRunRecord {
   duration_ms: number;
   status: "success" | "warning" | "error";
   trigger_type: "cron_daily" | "cron_weekly" | "admin_manual" | "batch_cli";
+  feed_source?: "live_browser" | "static_snapshot";
+  is_stale_snapshot?: boolean;
   price_source_mode?: "retail_public" | "dealer_b2b";
   source_gst_mode?: "pre_gst" | "gst_paid";
   source_price_role?: "customer_selling" | "purchase_cost";

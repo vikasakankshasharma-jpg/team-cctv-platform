@@ -1,0 +1,43 @@
+name: Live Vendor Browser Sync (MegaCompuWorld)
+
+on:
+  schedule:
+    # Runs daily at 03:00 AM IST (21:30 UTC) at ₹0/month on GitHub Actions
+    - cron: "30 21 * * *"
+  workflow_dispatch:
+    inputs:
+      is_manual:
+        description: "Triggered manually by Admin"
+        required: false
+        default: "true"
+
+jobs:
+  live-vendor-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium
+
+      - name: Execute Real-Time Browser Crawl & Sync to Production
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          VENDOR_SYNC_API_URL: https://cctvquotation.com/api/cron/vendor-cctv-sync
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::warning::CRON_SECRET is not configured in GitHub Secrets"
+            exit 1
+          fi
+          npx ts-node --project tsconfig.scripts.json --transpile-only scripts/cctv-live-browser-sync.ts --apply --post --manual

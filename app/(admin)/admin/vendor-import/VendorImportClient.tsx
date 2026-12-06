@@ -427,8 +427,20 @@ export default function VendorImportClient() {
 
   const handleTriggerManualSync = async () => {
     setIsTriggeringSync(true);
-    const toastId = toast.loading("Executing live vendor sync...");
+    const toastId = toast.loading("Dispatching real-time browser crawl...");
     try {
+      // 1. Try dispatching real-time Playwright Live Browser Sync (GitHub Actions)
+      const dispatchRes = await fetch("/api/admin/vendor/trigger-live-sync", {
+        method: "POST",
+      });
+      const dispatchData = await dispatchRes.json();
+      if (dispatchRes.ok && dispatchData.dispatched) {
+        toast.success(dispatchData.message, { id: toastId, duration: 7000 });
+        fetchSyncSettings({ preserveDraft: hasUnsavedRef.current });
+        return;
+      }
+
+      // 2. Honest fallback: do NOT claim stale JSON re-evaluation is a live vendor sync
       const res = await fetch("/api/cron/vendor-cctv-sync", {
         headers: {
           Authorization: "Bearer manual-admin-trigger"
@@ -436,7 +448,14 @@ export default function VendorImportClient() {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(data.message || "Sync completed successfully!", { id: toastId });
+        if (data.is_stale_snapshot || data.feed_source === "static_snapshot") {
+          toast.warning(
+            data.message || "Only cached snapshot was re-evaluated (Cloudflare blocks serverless fetch). Run `npm run vendor:live-sync` for real-time prices.",
+            { id: toastId, duration: 8000 }
+          );
+        } else {
+          toast.success(data.message || "Live sync completed successfully!", { id: toastId });
+        }
         fetchSyncSettings({ preserveDraft: hasUnsavedRef.current });
       } else {
         toast.error(data.error || "Sync completed with warnings", { id: toastId });
@@ -2424,9 +2443,18 @@ export default function VendorImportClient() {
                             {new Date(run.started_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                           </td>
                           <td className="p-3 capitalize">
-                            <span className="px-2 py-0.5 rounded text-xs font-mono bg-muted border">
-                              {run.trigger_type ? run.trigger_type.replace('_', ' ') : 'cron'}
-                            </span>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="px-2 py-0.5 rounded text-xs font-mono bg-muted border">
+                                {run.trigger_type ? run.trigger_type.replace('_', ' ') : 'cron'}
+                              </span>
+                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                run.feed_source === "live_browser"
+                                  ? "bg-emerald-500/15 text-emerald-600 border border-emerald-500/30"
+                                  : "bg-amber-500/15 text-amber-600 border border-amber-500/30"
+                              }`}>
+                                {run.feed_source === "live_browser" ? "LIVE" : "CACHED"}
+                              </span>
+                            </div>
                           </td>
                           <td className="p-3">
                             <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold ${

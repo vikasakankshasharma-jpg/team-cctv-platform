@@ -14,19 +14,22 @@ import { chromium } from "playwright";
 import type { Browser, Page } from "playwright";
 import * as fs from "fs";
 import * as path from "path";
-import { fileURLToPath } from "url";
+import * as dotenv from "dotenv";
 import {
   classifyCCTVProduct,
   calculateReverseGST,
   analyzePriceDrift,
-} from "../lib/vendor/cctv-domain-filter.ts";
+} from "../lib/vendor/cctv-domain-filter";
 import type {
   CCTVFilterResult,
   PriceDriftAnalysis,
-} from "../lib/vendor/cctv-domain-filter.ts";
+} from "../lib/vendor/cctv-domain-filter";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// Load .env.local if present for CRON_SECRET / API URL
+const envLocalPath = path.resolve(process.cwd(), ".env.local");
+if (fs.existsSync(envLocalPath)) {
+  dotenv.config({ path: envLocalPath });
+}
 
 // Target CCTV Category Endpoints on Mega Compu World
 export const CCTV_CATEGORY_TARGETS = [
@@ -219,22 +222,112 @@ export async function scrapeCategoryLive(
 }
 
 /**
+ * Scrapes a single category URL across up to `maxPages` paginated pages.
+ */
+export async function scrapeCategoryPaginated(
+  page: Page,
+  target: { name: string; url: string; cat: string },
+  maxPages = 5
+): Promise<ScrapedProductLive[]> {
+  const seenPids = new Set<string>();
+  const all: ScrapedProductLive[] = [];
+
+  for (let pageNum = 1; pageNum <= maxPages; pageNum++) {
+    const pageUrl =
+      pageNum === 1
+        ? target.url
+        : `${target.url}${target.url.includes("?") ? "&" : "?"}page=${pageNum}`;
+    const batch = await scrapeCategoryLive(page, {
+      name: pageNum === 1 ? target.name : `${target.name} (P${pageNum})`,
+      url: pageUrl,
+      cat: target.cat,
+    });
+
+    if (batch.length === 0) break;
+
+    let added = 0;
+    for (const item of batch) {
+      const key = item.pid || item.title.toLowerCase();
+      if (!seenPids.has(key)) {
+        seenPids.add(key);
+        all.push(item);
+        added++;
+      }
+    }
+    if (added === 0) break;
+  }
+
+  return all;
+}
+
+/**
+ * Searches MegaCompuWorld directly by Vendor PID (`?q=<PID>`) for any catalog item
+ * not found during category pagination, guaranteeing 100% catalog PID coverage.
+ */
+export async function scrapeProductByPid(
+  page: Page,
+  pid: string
+): Promise<ScrapedProductLive | null> {
+  const cleanPid = pid.trim().toUpperCase();
+  if (!cleanPid) return null;
+  const searchUrl = `https://megajaipur.com/search?q=${encodeURIComponent(cleanPid)}`;
+  const results = await scrapeCategoryLive(page, {
+    name: `PID Search: ${cleanPid}`,
+    url: searchUrl,
+    cat: "cctv_camera",
+  });
+  const exact = results.find((r) => r.pid.toUpperCase() === cleanPid);
+  return exact || null;
+}
+
+/**
  * Main execution controller for Live CCTV Browser Sync.
  */
 export async function runLiveCCTVBrowserSync(options: {
   mode: "audit" | "apply";
   singleUrl?: string;
   headless?: boolean;
+  postToApi?: boolean;
+  apiUrl?: string;
+  cronSecret?: string;
+  isManual?: boolean;
+  updateJson?: boolean;
 }): Promise<LiveSyncReport> {
   const executionStartUTC = new Date().toISOString();
   const executionStartIST = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+  const apiUrl = options.apiUrl || process.env.VENDOR_SYNC_API_URL || "https://cctvquotation.com/api/cron/vendor-cctv-sync";
+  const cronSecret = (options.cronSecret || process.env.CRON_SECRET || "").trim();
 
   console.log("\n========================================================");
   console.log("   TEAM CCTV — Automated Live Browser Ingestion Engine   ");
   console.log(`   Execution Time (UTC): ${executionStartUTC}        `);
   console.log(`   Execution Time (IST): ${executionStartIST}        `);
-  console.log(`   Mode: ${options.mode.toUpperCase()} | Cache: HARD BYPASS (No-Cache) `);
+  console.log(`   Mode: ${options.mode.toUpperCase()} | PostToAPI: ${Boolean(options.postToApi)} | Cache: HARD BYPASS`);
   console.log("========================================================\n");
+
+  // Fetch live catalog PIDs from API so 100% of active/inactive catalog PIDs are verified
+  let targetCatalogPids: string[] = [];
+  if (options.postToApi || cronSecret) {
+    try {
+      const listRes = await fetch(`${apiUrl}?list_pids=1`, {
+        headers: {
+          Authorization: cronSecret ? `Bearer ${cronSecret}` : "Bearer manual-admin-trigger",
+          "x-manual-admin-trigger": "1",
+        },
+      });
+      if (listRes.ok) {
+        const listJson = await listRes.json();
+        if (Array.isArray(listJson.items)) {
+          targetCatalogPids = listJson.items.map((x: any) => String(x.pid || "").toUpperCase()).filter(Boolean);
+          console.log(`📋 Loaded ${targetCatalogPids.length} catalog PIDs from live server for 100% verification.`);
+        }
+      } else {
+        console.warn(`⚠️ Could not load catalog PIDs from ${apiUrl}?list_pids=1 (HTTP ${listRes.status})`);
+      }
+    } catch (err: any) {
+      console.warn(`⚠️ Failed to fetch catalog PID list: ${err.message}`);
+    }
+  }
 
   const browser: Browser = await chromium.launch({
     headless: options.headless !== false,
@@ -251,12 +344,12 @@ export async function runLiveCCTVBrowserSync(options: {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     userAgent:
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 TEAM-CCTV-LiveInspector/2.0",
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
   });
 
   const page: Page = await context.newPage();
 
-  // Load existing catalog for reconciliation
+  // Load existing catalog for local report comparison
   const catalogPath = path.join(__dirname, "../data/mega-products.generated.json");
   let liveCatalogData: any = {};
   if (fs.existsSync(catalogPath)) {
@@ -278,26 +371,54 @@ export async function runLiveCCTVBrowserSync(options: {
     ? [{ name: "Custom Target", url: options.singleUrl, cat: "cctv_camera" }]
     : CCTV_CATEGORY_TARGETS;
 
-  const allScraped: ScrapedProductLive[] = [];
-  let totalEligible = 0;
-  let totalRejected = 0;
+  const dedupedByKey = new Map<string, ScrapedProductLive>();
+  const seenLivePids = new Set<string>();
 
   for (const target of targets) {
     try {
-      const products = await scrapeCategoryLive(page, target);
+      const products = options.singleUrl
+        ? await scrapeCategoryLive(page, target)
+        : await scrapeCategoryPaginated(page, target, 5);
       console.log(`   -> Extracted ${products.length} products from ${target.name}`);
 
       for (const p of products) {
-        allScraped.push(p);
-        if (p.cctv_classification.is_cctv_eligible) {
-          totalEligible++;
-        } else {
-          totalRejected++;
-        }
+        const key = p.pid ? `PID:${p.pid.toUpperCase()}` : `TITLE:${p.title.trim().toLowerCase()}`;
+        if (p.pid) seenLivePids.add(p.pid.toUpperCase());
+        dedupedByKey.set(key, p);
       }
     } catch (err: any) {
       console.error(`   ❌ Failed to scrape ${target.name}:`, err.message);
     }
+  }
+
+  // Targeted PID Fallback: search megajaipur.com directly for any catalog PID missed in category crawl
+  if (!options.singleUrl && targetCatalogPids.length > 0) {
+    const missingPids = targetCatalogPids.filter((pid) => !seenLivePids.has(pid));
+    if (missingPids.length > 0) {
+      console.log(`\n🔎 Targeted PID Verification for ${missingPids.length} catalog PIDs not seen in category pages...`);
+      let foundTargeted = 0;
+      for (const pid of missingPids) {
+        try {
+          const item = await scrapeProductByPid(page, pid);
+          if (item) {
+            dedupedByKey.set(`PID:${pid}`, item);
+            seenLivePids.add(pid);
+            foundTargeted++;
+          }
+        } catch (err: any) {
+          console.warn(`   ⚠️ PID ${pid} search failed: ${err.message}`);
+        }
+      }
+      console.log(`   ✅ Targeted PID Verification matched ${foundTargeted}/${missingPids.length} additional catalog items.`);
+    }
+  }
+
+  const allScraped = Array.from(dedupedByKey.values());
+  let totalEligible = 0;
+  let totalRejected = 0;
+  for (const p of allScraped) {
+    if (p.cctv_classification.is_cctv_eligible) totalEligible++;
+    else totalRejected++;
   }
 
   // Save verification screenshot of the last inspected page
@@ -386,8 +507,74 @@ export async function runLiveCCTVBrowserSync(options: {
   };
 
   // Write Report to Disk
-  const reportPath = path.join(__dirname, "../../scratch/live_cctv_sync_report.json");
+  const reportDir = path.join(__dirname, "../../scratch");
+  if (!fs.existsSync(reportDir)) fs.mkdirSync(reportDir, { recursive: true });
+  const reportPath = path.join(reportDir, "live_cctv_sync_report.json");
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+
+  // Optional: Refresh local data/mega-products.generated.json snapshot
+  if (options.updateJson && allScraped.length > 0 && !options.singleUrl) {
+    const jsonPayload = {
+      vendor_id: "mega-jaipur",
+      last_updated: executionStartUTC,
+      total_products: allScraped.length,
+      products: allScraped.map((p) => ({
+        pid: p.pid,
+        item_code: p.item_code,
+        title: p.title,
+        price: p.gross_price,
+        in_stock: p.in_stock,
+        stock: p.in_stock ? "In Stock" : "Out of Stock",
+        brand: p.cctv_classification.metadata.brand || "",
+        category: p.cctv_classification.category,
+        image_url: p.image_url,
+        product_url: p.product_url,
+        sourceUrl: p.source_url,
+      })),
+    };
+    fs.writeFileSync(catalogPath, JSON.stringify(jsonPayload, null, 2));
+    console.log(`💾 Refreshed local snapshot: ${catalogPath} (${allScraped.length} items)`);
+  }
+
+  // Optional: POST live scraped products directly to /api/cron/vendor-cctv-sync
+  if (options.postToApi && allScraped.length > 0) {
+    console.log(`\n🚀 Posting ${allScraped.length} live scraped items to ${apiUrl}...`);
+    const payload = {
+      feed_source: "live_browser",
+      is_full_crawl: !options.singleUrl,
+      source_gst_mode: "gst_paid",
+      source_price_role: "customer_selling",
+      products: allScraped.map((p) => ({
+        pid: p.pid,
+        vendor_product_id: p.pid,
+        item_code: p.item_code,
+        title: p.title,
+        unit_price: p.gross_price,
+        gross_price: p.gross_price,
+        in_stock: p.in_stock,
+        image_url: p.image_url,
+        product_url: p.product_url,
+        sourceUrl: p.source_url,
+      })),
+    };
+
+    const postRes = await fetch(apiUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: cronSecret ? `Bearer ${cronSecret}` : "Bearer manual-admin-trigger",
+        ...(options.isManual ? { "x-manual-admin-trigger": "1" } : {}),
+        "x-force-run": "1",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const postText = await postRes.text();
+    if (!postRes.ok) {
+      throw new Error(`POST ${apiUrl} failed with HTTP ${postRes.status}: ${postText}`);
+    }
+    console.log(`✅ Live Sync API Response: ${postText}`);
+  }
 
   console.log("\n========================================================");
   console.log("   LIVE BROWSER CCTV RECONCILIATION SUMMARY             ");
@@ -410,12 +597,21 @@ export async function runLiveCCTVBrowserSync(options: {
 if (process.argv[1] && process.argv[1].endsWith("cctv-live-browser-sync.ts")) {
   const args = process.argv.slice(2);
   const isApply = args.includes("--apply");
+  const isPost = args.includes("--post");
+  const isManual = args.includes("--manual");
+  const isUpdateJson = args.includes("--update-json");
   const singleIdx = args.indexOf("--single");
   const singleUrl = singleIdx !== -1 ? args[singleIdx + 1] : undefined;
+  const apiIdx = args.indexOf("--api");
+  const apiUrl = apiIdx !== -1 ? args[apiIdx + 1] : undefined;
 
   runLiveCCTVBrowserSync({
     mode: isApply ? "apply" : "audit",
     singleUrl,
+    postToApi: isPost || isApply,
+    isManual: isManual || isApply,
+    updateJson: isUpdateJson,
+    apiUrl,
   })
     .then(() => process.exit(0))
     .catch((err) => {

@@ -37,6 +37,7 @@ export async function POST(req: Request) {
     source_price_role: body?.source_price_role as "customer_selling" | "purchase_cost" | undefined,
     is_full_crawl: typeof body?.is_full_crawl === "boolean" ? body.is_full_crawl : undefined,
     single_url: typeof body?.single_url === "string" ? body.single_url : undefined,
+    feed_source: (body?.feed_source === "live_browser" ? "live_browser" : undefined) as "live_browser" | "static_snapshot" | undefined,
   };
   return handleVendorSync(req, injectedProducts, syncOverrides);
 }
@@ -49,6 +50,7 @@ async function handleVendorSync(
     source_price_role?: "customer_selling" | "purchase_cost";
     is_full_crawl?: boolean;
     single_url?: string;
+    feed_source?: "live_browser" | "static_snapshot";
   }
 ) {
   const startedAt = new Date().toISOString();
@@ -67,6 +69,35 @@ async function handleVendorSync(
 
     if (!adminDb) {
       return NextResponse.json({ error: "Database not initialized" }, { status: 500 });
+    }
+
+    // 0. Optional: Return catalog PID list for Live Browser Crawler (authenticated by verifyCronRequest)
+    if (url.searchParams.get("list_pids") === "1") {
+      const prodSnap = await adminDb.collection("products").get();
+      const catalogPids: Array<{
+        id: string;
+        pid: string;
+        display_name: string;
+        is_active: boolean;
+        include_in_auto_sync: boolean;
+        vendor_product_url: string | null;
+      }> = [];
+      prodSnap.forEach((doc) => {
+        const d = doc.data() as any;
+        if (d.is_deleted === true) return;
+        const pid = normalizeVendorPid(d.vendor_product_id || d.vendor_pid);
+        if (pid) {
+          catalogPids.push({
+            id: doc.id,
+            pid,
+            display_name: d.display_name || d.technical_name || doc.id,
+            is_active: d.is_active !== false,
+            include_in_auto_sync: d.include_in_auto_sync !== false,
+            vendor_product_url: d.vendor_product_url || null,
+          });
+        }
+      });
+      return NextResponse.json({ success: true, count: catalogPids.length, items: catalogPids });
     }
 
     // 1. Check Admin Sync Settings
@@ -130,6 +161,11 @@ async function handleVendorSync(
     // 5. Ingest from Live POST Payload (if provided) or Active Vendor Snapshot
     let vendorProducts: any[] = [];
     const isLivePayload = Array.isArray(injectedProducts) && injectedProducts.length > 0;
+    const feedSource: "live_browser" | "static_snapshot" = isLivePayload
+      ? (syncOverrides?.feed_source || "live_browser")
+      : "static_snapshot";
+    const isStaleSnapshot = feedSource === "static_snapshot";
+
     if (isLivePayload) {
       vendorProducts = injectedProducts!;
     } else {
@@ -157,7 +193,7 @@ async function handleVendorSync(
     const deactivatedItems: NonNullable<VendorSyncRunRecord["deactivated_items"]> = [];
     const inStockDelistedItems: NonNullable<VendorSyncRunRecord["in_stock_delisted_items"]> = [];
 
-    const effectiveSourceGstMode = syncOverrides?.source_gst_mode || settings.source_gst_mode || "pre_gst";
+    const effectiveSourceGstMode = syncOverrides?.source_gst_mode || settings.source_gst_mode || "gst_paid";
     const effectiveSourcePriceRole = syncOverrides?.source_price_role || settings.source_price_role || "customer_selling";
 
     const updatedItems: VendorSyncRunRecord["updated_items"] = [];
@@ -371,10 +407,12 @@ async function handleVendorSync(
       }
     }
 
-    // Missing-from-Vendor Check (Full Crawl Only + Stock-in-Hand Protection)
+    // Missing-from-Vendor Check (Live Full Crawl Only + Stock-in-Hand Protection)
+    // NEVER deactivate products based on a stale static JSON snapshot.
     const isFullVendorCrawl =
-      syncOverrides?.is_full_crawl === true ||
-      (!syncOverrides?.single_url && vendorProducts.length >= 25);
+      feedSource === "live_browser" &&
+      (syncOverrides?.is_full_crawl === true ||
+        (!syncOverrides?.single_url && vendorProducts.length >= 25));
 
     if (isFullVendorCrawl && (settings.auto_deactivate_missing_zero_stock ?? true)) {
       const invSnapshot = await adminDb.collection("inventory").get();
@@ -492,17 +530,22 @@ async function handleVendorSync(
       : 60;
     const expireAt = new Date(Date.now() + retentionDays * 24 * 60 * 60 * 1000);
 
+    const runStatus: "success" | "warning" | "error" =
+      isStaleSnapshot || highDriftAlerts > 0 ? "warning" : "success";
+
     const runRecord: VendorSyncRunRecord = {
       started_at: startedAt,
       completed_at: completedAt,
       expireAt,
       duration_ms: durationMs,
-      status: highDriftAlerts > 0 ? "warning" : "success",
+      status: runStatus,
       trigger_type: isManualTrigger
         ? "admin_manual"
         : settings.frequency === "daily"
         ? "cron_daily"
         : "cron_weekly",
+      feed_source: feedSource,
+      is_stale_snapshot: isStaleSnapshot,
       price_source_mode: settings.price_source_mode || "retail_public",
       source_gst_mode: effectiveSourceGstMode,
       source_price_role: effectiveSourcePriceRole,
@@ -535,7 +578,7 @@ async function handleVendorSync(
         ...settings,
         last_run_at: completedAt,
         ...(!isManualTrigger ? { last_run_schedule_key: scheduleCheck.scheduleKey } : {}),
-        last_run_status: highDriftAlerts > 0 ? "warning" : "success",
+        last_run_status: runStatus,
         last_run_summary: {
           total_scraped: vendorProducts.length,
           updated: updatedItems.length,
@@ -549,10 +592,14 @@ async function handleVendorSync(
 
     return NextResponse.json({
       success: true,
+      feed_source: feedSource,
+      is_stale_snapshot: isStaleSnapshot,
       duration_ms: durationMs,
       summary: runRecord.summary,
       high_drift_alerts: highDriftAlerts,
-      message: `Completed automated sync: ${updatedItems.length} updated, ${exactMatches} unchanged, ${newRecommendations} recommended, ${rejectedClutter} clutter rejected.`,
+      message: isStaleSnapshot
+        ? `Re-evaluated cached snapshot (${vendorProducts.length} items, ${updatedItems.length} updated). Note: Serverless GET cannot bypass vendor Cloudflare protection directly; run Live Browser Sync for real-time megajaipur.com prices.`
+        : `Completed live browser sync: ${updatedItems.length} updated, ${exactMatches} unchanged, ${newRecommendations} recommended, ${rejectedClutter} clutter rejected.`,
     });
   } catch (err: any) {
     console.error("[Auto Vendor Sync Error]:", err);
