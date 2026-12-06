@@ -316,6 +316,7 @@ export interface Product {
   // Price Freshness & Audit Telemetry
   price_updated_at?: any;
   price_update_source?: string;
+  price_storage_basis?: "ex_gst" | "gst_paid";
   previous_unit_price?: number;
   include_in_auto_sync?: boolean; // Default true; set false to lock price from automated vendor sync
   vendor_missing_streak?: number;

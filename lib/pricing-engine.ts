@@ -58,6 +58,34 @@ export interface PricingEngineParams {
 }
 
 /**
+ * Boundary normalizer for Milestone 66 Admin Ex-GST products:
+ * Converts items explicitly stored with `price_storage_basis === "ex_gst"` into
+ * GST-inclusive amounts before running the certified reverse-GST pricing engine.
+ * Idempotent: returns `price_storage_basis: "gst_paid"` on scaled copies, and passes
+ * legacy / certification fixture items through untouched.
+ */
+function normalizeExGstItemToGstPaid<T extends Record<string, any>>(item: T, defaultGstRate = 18): T {
+  if (!item || item.price_storage_basis !== "ex_gst") return item;
+  const gstRate = normalizeGstPercent(item.gst_rate, defaultGstRate);
+  if (gstRate <= 0) return item;
+  const factor = 1 + gstRate / 100;
+  const scale = (v: unknown) =>
+    typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v * factor) : v;
+
+  return {
+    ...item,
+    unit_price: scale(item.unit_price),
+    base_cost: scale(item.base_cost),
+    price: scale(item.price),
+    bulk_unit_price: scale(item.bulk_unit_price),
+    unit_price_budget: scale(item.unit_price_budget),
+    unit_price_premium: scale(item.unit_price_premium),
+    per_meter_price: scale(item.per_meter_price),
+    price_storage_basis: "gst_paid",
+  };
+}
+
+/**
  * Main entry point for pricing calculation.
  */
 export function calculatePricing(params: PricingEngineParams): PricingResult {
@@ -76,8 +104,9 @@ export function calculatePricing(params: PricingEngineParams): PricingResult {
     site_surcharge_flags
   } = params;
 
-  const products = rawProducts || [];
-  const addons = rawAddons || [];
+  const settingsGstRate = normalizeGstPercent(settings?.gst_rate, 18);
+  const products = (rawProducts || []).map((p) => normalizeExGstItemToGstPaid(p, settingsGstRate));
+  const addons = (rawAddons || []).map((a) => normalizeExGstItemToGstPaid(a, settingsGstRate));
 
   // Clone selection to guarantee input immutability
   const selection: ConfiguratorSelection = { ...rawSelection };
@@ -2891,14 +2920,44 @@ function resolveUnitPrice(product: Product, qty: number) {
 export function generatePricingSnapshot(
   resolvedSystem: ResolvedSystem,
   req: CCTVRequirement,
-  addons: any[] = [],
+  rawAddons: any[] = [],
   selectedAddonIds: string[] = [],
   settings: AppSettings,
   activeOffer?: any,
   referralDiscountPercent: number = 0,
   referralDiscountFlat: number = 0,
-  products: Product[] = []
+  rawProducts: Product[] = []
 ): QuoteDelivery {
+  const engineGst = normalizeGstPercent(settings?.gst_rate, 18);
+  const addons = (rawAddons || []).map((a) => normalizeExGstItemToGstPaid(a, engineGst));
+  const products = (rawProducts || []).map((p) => normalizeExGstItemToGstPaid(p, engineGst));
+  const normalizedSystem: ResolvedSystem = resolvedSystem
+    ? {
+        ...resolvedSystem,
+        cameras: (resolvedSystem.cameras || []).map((c: any) => ({
+          ...c,
+          product: normalizeExGstItemToGstPaid(c.product, engineGst),
+        })),
+        recorder: resolvedSystem.recorder
+          ? normalizeExGstItemToGstPaid(resolvedSystem.recorder, engineGst)
+          : resolvedSystem.recorder,
+        storage: resolvedSystem.storage
+          ? normalizeExGstItemToGstPaid(resolvedSystem.storage, engineGst)
+          : resolvedSystem.storage,
+        power: resolvedSystem.power
+          ? normalizeExGstItemToGstPaid(resolvedSystem.power, engineGst)
+          : resolvedSystem.power,
+        cables: (resolvedSystem.cables || []).map((c: any) => ({
+          ...c,
+          product: normalizeExGstItemToGstPaid(c.product, engineGst),
+        })),
+        accessories: (resolvedSystem.accessories || []).map((a: any) => ({
+          ...a,
+          product: normalizeExGstItemToGstPaid(a.product, engineGst),
+        })),
+      }
+    : resolvedSystem;
+  resolvedSystem = normalizedSystem;
   const rawReqCount = req?.camera_count;
   const resolvedCameraCount = Array.isArray(resolvedSystem?.cameras)
     ? resolvedSystem.cameras.reduce((sum, cam) => sum + (Number(cam?.qty) || 0), 0)

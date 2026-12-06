@@ -96,8 +96,9 @@ export async function POST(req: NextRequest) {
 
     const product: Product = {
       ...body,
-      ...(normalizedPid ? { vendor_product_id: normalizedPid } : {}),
+      ...(normalizedPid ? { vendor_product_id: normalizedPid, vendor_pid: normalizedPid } : {}),
       ...(normalizedVendorUrl ? { vendor_product_url: normalizedVendorUrl } : {}),
+      price_storage_basis: body.price_storage_basis || "ex_gst",
       is_active: body.is_active ?? true,
       is_deleted: body.is_deleted ?? false,
       created_at: new Date(),
@@ -145,6 +146,8 @@ export async function POST(req: NextRequest) {
 
     // @ts-ignore
     revalidateTag("catalog");
+    // @ts-ignore
+    revalidateTag("products");
     return NextResponse.json({ success: true, product });
   } catch (error) {
     console.error("Error creating product:", error);
@@ -186,6 +189,7 @@ export async function PATCH(req: NextRequest) {
           );
         }
         updates.vendor_product_id = normalizedPid;
+        updates.vendor_pid = normalizedPid;
       } else {
         const { FieldValue } = await import("firebase-admin/firestore");
         updates.vendor_product_id = FieldValue.delete();
@@ -225,6 +229,7 @@ export async function PATCH(req: NextRequest) {
       if (priceChanged) {
         updates.price_updated_at = new Date();
         updates.price_update_source = updates.price_update_source || "Manual";
+        updates.price_storage_basis = updates.price_storage_basis || "ex_gst";
         if (prev.unit_price !== undefined) {
           updates.previous_unit_price = Number(prev.unit_price);
         }
@@ -262,6 +267,8 @@ export async function PATCH(req: NextRequest) {
 
       // @ts-ignore
       revalidateTag("catalog");
+      // @ts-ignore
+      revalidateTag("products");
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error updating product:", error);

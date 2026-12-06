@@ -1,11 +1,11 @@
 "use server";
 
 import { adminDb } from "@/lib/firebase-admin";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 
 import { requireAdmin } from "@/lib/auth-server";
 
-export async function updateProductPrices(changes: { id: string, unit_price: number }[]) {
+export async function updateProductPrices(changes: { id: string, unit_price: number, base_cost?: number, margin_percentage?: number }[]) {
   const session = await requireAdmin();
   const adminEmail = session.user?.email || "unknown_admin";
 
@@ -17,10 +17,16 @@ export async function updateProductPrices(changes: { id: string, unit_price: num
     const productDoc = await productRef.get();
     const oldData = productDoc.data();
 
-    if (oldData && oldData.unit_price !== change.unit_price) {
+    if (oldData && (oldData.unit_price !== change.unit_price || (change.base_cost !== undefined && oldData.base_cost !== change.base_cost))) {
       // Update product
-      batch.update(productRef, { 
+      batch.update(productRef, {
         unit_price: change.unit_price,
+        ...(change.base_cost !== undefined ? { base_cost: change.base_cost } : {}),
+        ...(change.margin_percentage !== undefined ? { margin_percentage: change.margin_percentage } : {}),
+        price_storage_basis: "ex_gst",
+        price_updated_at: new Date(),
+        price_update_source: "Pricing Board",
+        previous_unit_price: oldData.unit_price,
         updated_at: new Date()
       });
 
@@ -39,5 +45,11 @@ export async function updateProductPrices(changes: { id: string, unit_price: num
 
   await batch.commit();
   revalidatePath("/admin/pricing");
+  try {
+    // @ts-ignore
+    revalidateTag("catalog");
+    // @ts-ignore
+    revalidateTag("products");
+  } catch {}
   return { success: true };
 }

@@ -1,11 +1,12 @@
 import { NextRequest } from "next/server";
+import { revalidateTag } from "next/cache";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import crypto from "crypto";
 import { ApiResponse } from "@/lib/api-response";
 import { guessCategory, guessBrand, guessTechnologies, guessResolution, guessChannels, guessRackUHeight, guessCableLength, guessVoltage, guessAmperage, guessWattage } from "@/lib/vendor/ai-parser";
 import { classifyCCTVProduct, calculateReverseGST, analyzePriceDrift } from "@/lib/vendor/cctv-domain-filter";
 import { buildCatalogIndexMaps, matchCatalogProductByVendorTruth, normalizeVendorPid } from "@/lib/vendor/pid-matcher";
-import { normalizeVendorUrl } from "@/lib/vendor/vendor-url";
+import { normalizeVendorUrl, resolveVendorSyncPricing } from "@/lib/vendor/vendor-url";
 
 
 export async function POST(request: NextRequest) {
@@ -32,15 +33,30 @@ export async function POST(request: NextRequest) {
     });
     const catalogMaps = buildCatalogIndexMaps(activeLiveProducts);
 
+    // Load Admin Vendor Sync Source Interpretation Settings (default: public retail GST-paid)
+    const syncSettingsDoc = await adminDb.collection('settings').doc('vendor_sync').get();
+    const syncSettings: any = syncSettingsDoc.exists ? syncSettingsDoc.data() : {};
+    const effectiveSourceGstMode: "pre_gst" | "gst_paid" = syncSettings?.source_gst_mode === "pre_gst" ? "pre_gst" : "gst_paid";
+    const effectiveSourcePriceRole: "customer_selling" | "purchase_cost" =
+      priceSourceMode === "wholesale_postlogin"
+        ? "purchase_cost"
+        : (syncSettings?.source_price_role === "purchase_cost" ? "purchase_cost" : "customer_selling");
+
     // Fetch Staged Catalog for Deduplication (Normalized PID)
     const stagedProductsSnapshot = await adminDb.collection('staged_products').get();
     const stagedCatalog = new Set<string>();
+    const pendingStagedByPid = new Map<string, string>();
     const stagedCatalogBySku = new Set<string>();
     const stagedCatalogByTitle = new Set<string>();
     stagedProductsSnapshot.forEach(doc => {
         const data = doc.data();
         const normalizedStagedPid = normalizeVendorPid(data.vendor_product_id);
-        if (normalizedStagedPid) stagedCatalog.add(normalizedStagedPid);
+        if (normalizedStagedPid) {
+          stagedCatalog.add(normalizedStagedPid);
+          if (data.status === "pending" && !pendingStagedByPid.has(normalizedStagedPid)) {
+            pendingStagedByPid.set(normalizedStagedPid, doc.id);
+          }
+        }
         const normalizedStagedSku = normalizeVendorPid(data.internal_sku);
         if (normalizedStagedSku) {
             stagedCatalogBySku.add(normalizedStagedSku);
@@ -132,27 +148,31 @@ export async function POST(request: NextRequest) {
         
         if (existingProduct) {
             if (syncMode === 'new_only') continue;
+            if (existingProduct.include_in_auto_sync === false) continue;
 
             let needsUpdate = false;
             const updatePayload: any = {};
             const liveVendorPrice = Number(prod.baseCost || 0);
+            const normalizedUrl = normalizeVendorUrl(prod.productUrl || prod.product_url || prod.url);
 
             if (liveVendorPrice > 0) {
                 const margin = Number(existingProduct.margin_percentage || 20);
-                let targetUnitPrice = liveVendorPrice;
-                let targetBaseCost = Math.round(liveVendorPrice / (1 + margin / 100));
-
-                if (priceSourceMode === "wholesale_postlogin") {
-                    targetBaseCost = liveVendorPrice;
-                    targetUnitPrice = Math.round(liveVendorPrice * (1 + margin / 100));
-                }
+                const gstRate = existingProduct.gst_rate !== undefined ? Number(existingProduct.gst_rate) : 18;
+                const resolved = resolveVendorSyncPricing({
+                    rawPrice: liveVendorPrice,
+                    gstRate,
+                    marginPercent: margin,
+                    sourceGstMode: effectiveSourceGstMode,
+                    sourcePriceRole: effectiveSourcePriceRole,
+                });
 
                 const currentPrice = Number(existingProduct.unit_price || existingProduct.base_cost || 0);
-                const drift = analyzePriceDrift(currentPrice, targetUnitPrice, prod.inStock !== undefined && existingProduct.is_active !== prod.inStock);
+                const drift = analyzePriceDrift(currentPrice, resolved.unit_price, prod.inStock !== undefined && existingProduct.is_active !== prod.inStock);
 
-                if (drift.drift_amount !== 0) {
-                    updatePayload.unit_price = targetUnitPrice;
-                    updatePayload.base_cost = targetBaseCost;
+                if (drift.drift_amount !== 0 || existingProduct.price_storage_basis !== "ex_gst") {
+                    updatePayload.unit_price = resolved.unit_price;
+                    updatePayload.base_cost = resolved.base_cost;
+                    updatePayload.price_storage_basis = "ex_gst";
                     updatePayload.price_updated_at = serverTimestamp();
                     updatePayload.price_update_source = "Vendor HTML";
                     updatePayload.previous_unit_price = currentPrice;
@@ -162,18 +182,28 @@ export async function POST(request: NextRequest) {
                         updatePayload.price_drift_alert = drift.alert_message;
                     }
 
-                    // Statutory Reverse GST (18% inclusive standard) on customer selling price
-                    updatePayload.taxable_base = drift.reverse_gst.taxable_base;
-                    updatePayload.cgst_9 = drift.reverse_gst.cgst_9;
-                    updatePayload.sgst_9 = drift.reverse_gst.sgst_9;
-                    updatePayload.total_gst = drift.reverse_gst.total_gst;
-                    updatePayload.is_gst_reconciled = drift.reverse_gst.is_reconciled;
+                    // Statutory Reverse GST breakup on GST-Paid retail customer price
+                    const gstBreakup = calculateReverseGST(resolved.customer_gst_paid);
+                    updatePayload.taxable_base = gstBreakup.taxable_base;
+                    updatePayload.cgst_9 = gstBreakup.cgst_9;
+                    updatePayload.sgst_9 = gstBreakup.sgst_9;
+                    updatePayload.total_gst = gstBreakup.total_gst;
+                    updatePayload.is_gst_reconciled = gstBreakup.is_reconciled;
 
                     needsUpdate = true;
                 }
             }
             if (prod.inStock !== undefined && existingProduct.is_active !== prod.inStock) {
                 updatePayload.is_active = prod.inStock;
+                needsUpdate = true;
+            }
+            if (existingProduct.vendor_status === "delisted_deactivated" || Number(existingProduct.vendor_missing_streak || 0) > 0) {
+                updatePayload.vendor_status = prod.inStock === false ? "out_of_stock" : "active";
+                updatePayload.vendor_missing_streak = 0;
+                needsUpdate = true;
+            }
+            if (normalizedUrl && !existingProduct.vendor_product_url) {
+                updatePayload.vendor_product_url = normalizedUrl;
                 needsUpdate = true;
             }
             if (vendorId && existingProduct.vendor_id !== vendorId) {
@@ -184,8 +214,9 @@ export async function POST(request: NextRequest) {
                 updatePayload.internal_sku = internalSku;
                 needsUpdate = true;
             }
-            if (!existingProduct.vendor_product_id && prod.vendorProductId) {
-                updatePayload.vendor_product_id = prod.vendorProductId;
+            if ((!existingProduct.vendor_product_id || !existingProduct.vendor_pid) && vendorProductId) {
+                updatePayload.vendor_product_id = vendorProductId;
+                updatePayload.vendor_pid = vendorProductId;
                 needsUpdate = true;
             }
             
@@ -231,15 +262,17 @@ export async function POST(request: NextRequest) {
     const stagedResults = productsToStage.map((item) => {
         const rawPrice = Number(item.prod.baseCost || 0);
         const margin = 20;
-        let finalUnitPrice = rawPrice;
-        let finalBaseCost = Math.round(rawPrice / (1 + margin / 100));
+        const resolved = resolveVendorSyncPricing({
+            rawPrice,
+            gstRate: 18,
+            marginPercent: margin,
+            sourceGstMode: effectiveSourceGstMode,
+            sourcePriceRole: effectiveSourcePriceRole,
+        });
+        const finalUnitPrice = resolved.unit_price;
+        const finalBaseCost = resolved.base_cost;
 
-        if (priceSourceMode === "wholesale_postlogin") {
-            finalBaseCost = rawPrice;
-            finalUnitPrice = Math.round(rawPrice * (1 + margin / 100));
-        }
-
-        const gstBreakup = calculateReverseGST(finalUnitPrice);
+        const gstBreakup = calculateReverseGST(resolved.customer_gst_paid);
         const classification = classifyCCTVProduct(item.prod.title, item.prod.sourceUrl || "", overrideCategory || item.learnedCategory);
         const normalizedStagedUrl = normalizeVendorUrl(item.prod.productUrl || item.prod.product_url || item.prod.url);
 
@@ -328,6 +361,15 @@ export async function POST(request: NextRequest) {
         });
         if (writeCount > 0) writeBatches.push(writeBatch.commit());
         await Promise.all(writeBatches);
+    }
+
+    if (productsToUpdate.length > 0 || productsToStage.length > 0) {
+        try {
+            // @ts-ignore
+            revalidateTag("catalog");
+            // @ts-ignore
+            revalidateTag("products");
+        } catch {}
     }
 
     return ApiResponse.success({

@@ -1,5 +1,6 @@
 // Force rebuild
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { adminDb } from "@/lib/firebase-admin";
 import { StagedProduct } from "@/types";
 import { FieldValue } from "firebase-admin/firestore";
@@ -110,22 +111,25 @@ export async function POST(request: Request) {
                }
            }
 
-       // Commercial Accounting Invariant: All prices are GST-PAID (18% inclusive standard)
+       // Milestone 66 Canonical Ex-GST Storage -> Derive 18% GST-Paid retail breakdown cleanly
        const unit_price = Number(updatedProduct.unit_price || updatedProduct.base_cost || 0);
        const margin_percentage = Number(updatedProduct.margin_percentage || 20);
        const base_cost = updatedProduct.base_cost && updatedProduct.base_cost < unit_price
            ? Number(updatedProduct.base_cost)
            : Math.round(unit_price / (1 + margin_percentage / 100));
 
-       const taxable_base = Math.round((unit_price / 1.18) * 100) / 100;
-       const total_gst = Math.round((unit_price - taxable_base) * 100) / 100;
+       const retailGstPaid = Math.round(unit_price * 1.18);
+       const taxable_base = unit_price;
+       const total_gst = Math.round((retailGstPaid - taxable_base) * 100) / 100;
        const cgst_9 = Math.round((total_gst / 2) * 100) / 100;
        const sgst_9 = Math.round((total_gst - cgst_9) * 100) / 100;
+       const normalizedPid = normalizeVendorPid(updatedProduct.vendor_product_id);
 
        const liveProductData = {
            display_name,
            price_updated_at: FieldValue.serverTimestamp(),
            price_update_source: "Staging",
+           price_storage_basis: "ex_gst",
            technical_name,
            category: updatedProduct.category,
            brand: updatedProduct.brand || null,
@@ -138,7 +142,7 @@ export async function POST(request: Request) {
            cgst_9,
            sgst_9,
            total_gst,
-           is_gst_reconciled: Math.abs(taxable_base + total_gst - unit_price) < 0.01,
+           is_gst_reconciled: Math.abs(taxable_base + total_gst - retailGstPaid) < 0.01,
            image_url: updatedProduct.image_url || "",
            resolution_mp: updatedProduct.resolution_mp || null,
            channels: updatedProduct.channels || null,
@@ -150,7 +154,8 @@ export async function POST(request: Request) {
            power_voltage_v: updatedProduct.power_voltage_v || null,
            power_amperage_a: updatedProduct.power_amperage_a || null,
            power_wattage_w: updatedProduct.power_wattage_w || null,
-           vendor_product_id: updatedProduct.vendor_product_id || null,
+           vendor_product_id: normalizedPid || null,
+           vendor_pid: normalizedPid || null,
            vendor_product_url: normalizeVendorUrl(updatedProduct.vendor_product_url || stagedDoc.data()?.vendor_product_url) || null,
            vendor_id: updatedProduct.vendor_id || null,
            internal_sku: updatedProduct.internal_sku || null,
@@ -181,6 +186,13 @@ export async function POST(request: Request) {
 
        // Mark staged as approved
        await db.collection("staged_products").doc(id).update({ status: "approved" });
+
+       try {
+         // @ts-ignore
+         revalidateTag("catalog");
+         // @ts-ignore
+         revalidateTag("products");
+       } catch {}
 
        return NextResponse.json({ success: true, liveId: liveRef.id });
     } else if (action === "reject") {

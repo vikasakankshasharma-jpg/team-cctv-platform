@@ -6,6 +6,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import { verifyCronRequest } from "@/lib/automation/cron-auth";
 import {
@@ -271,17 +272,16 @@ async function handleVendorSync(
             title: existing.display_name,
             unit_price: currentPrice,
           });
-          if (vendorProductUrl && !existing.vendor_product_url) {
+          const needsMetaBackfill =
+            (vendorProductUrl && !existing.vendor_product_url) ||
+            existing.price_storage_basis !== "ex_gst" ||
+            Number(existing.vendor_missing_streak || 0) > 0 ||
+            (existing.vendor_status && existing.vendor_status !== "active");
+          if (needsMetaBackfill) {
             productsToUpdate.push({
               id: existing.id,
-              vendor_product_url: vendorProductUrl,
-              vendor_missing_streak: 0,
-              vendor_status: "active",
-              updated_at: serverTimestamp(),
-            });
-          } else if (Number(existing.vendor_missing_streak || 0) > 0 || (existing.vendor_status && existing.vendor_status !== "active")) {
-            productsToUpdate.push({
-              id: existing.id,
+              ...(vendorProductUrl && !existing.vendor_product_url ? { vendor_product_url: vendorProductUrl } : {}),
+              ...(existing.price_storage_basis !== "ex_gst" ? { price_storage_basis: "ex_gst" } : {}),
               vendor_missing_streak: 0,
               vendor_status: "active",
               updated_at: serverTimestamp(),
@@ -292,6 +292,7 @@ async function handleVendorSync(
           else if (drift.status === "HIGH_DRIFT_ADMIN_APPROVAL") highDriftAlerts++;
           else if (drift.status === "STOCK_STATUS_CHANGED") stockChanges++;
 
+          const retailGstBreakup = calculateReverseGST(resolved.customer_gst_paid);
           updatedItems.push({
             id: existing.id,
             pid: pid || existing.vendor_product_id || "",
@@ -304,8 +305,8 @@ async function handleVendorSync(
             new_base_cost_gst_paid: Math.round(resolved.base_cost * (1 + gstRate / 100)),
             drift_percent: drift.drift_percent,
             drift_status: drift.status,
-            taxable_base: drift.reverse_gst.taxable_base,
-            total_gst: drift.reverse_gst.total_gst,
+            taxable_base: retailGstBreakup.taxable_base,
+            total_gst: retailGstBreakup.total_gst,
           });
 
           // Auto-apply if safe update and enabled, otherwise flag for admin review
@@ -314,15 +315,21 @@ async function handleVendorSync(
               id: existing.id,
               unit_price: resolved.unit_price,
               base_cost: resolved.base_cost,
-              taxable_base: drift.reverse_gst.taxable_base,
-              cgst_9: drift.reverse_gst.cgst_9,
-              sgst_9: drift.reverse_gst.sgst_9,
-              total_gst: drift.reverse_gst.total_gst,
-              is_gst_reconciled: drift.reverse_gst.is_reconciled,
+              price_storage_basis: "ex_gst",
+              taxable_base: retailGstBreakup.taxable_base,
+              cgst_9: retailGstBreakup.cgst_9,
+              sgst_9: retailGstBreakup.sgst_9,
+              total_gst: retailGstBreakup.total_gst,
+              is_gst_reconciled: retailGstBreakup.is_reconciled,
               last_price_drift_percent: drift.drift_percent,
               has_significant_price_drift: drift.has_significant_drift,
               price_drift_alert: drift.alert_message || null,
               is_active: inStock,
+              vendor_status: inStock ? "active" : "out_of_stock",
+              vendor_missing_streak: 0,
+              ...(pid && (!existing.vendor_product_id || !existing.vendor_pid)
+                ? { vendor_product_id: pid, vendor_pid: pid }
+                : {}),
               ...(vendorProductUrl ? { vendor_product_url: vendorProductUrl } : {}),
               price_updated_at: serverTimestamp(),
               price_update_source: isLivePayload ? "Vendor Live" : "Vendor Sync",
@@ -485,14 +492,22 @@ async function handleVendorSync(
       }
     }
 
-    // Apply Verified Updates
+    // Apply Verified Updates (chunked safely for Firestore 500-write batch limit)
     if (productsToUpdate.length > 0) {
-      const batch = adminDb.batch();
-      for (const item of productsToUpdate) {
-        const { id, ...data } = item;
-        batch.update(adminDb.collection("products").doc(id), data);
+      for (let i = 0; i < productsToUpdate.length; i += 400) {
+        const batch = adminDb.batch();
+        for (const item of productsToUpdate.slice(i, i + 400)) {
+          const { id, ...data } = item;
+          batch.update(adminDb.collection("products").doc(id), data);
+        }
+        await batch.commit();
       }
-      await batch.commit();
+      try {
+        // @ts-ignore
+        revalidateTag("catalog");
+        // @ts-ignore
+        revalidateTag("products");
+      } catch {}
     }
 
     // Refresh Existing Pending Staged Items In-Place (Zero Duplicate Cards)

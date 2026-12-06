@@ -213,3 +213,8 @@ Never confuse or revert the quotation presentation strategy for this project. Th
 ## 22. Zero-Cost Cloud Guardrail, ₹1,000 Hard Auto-Stopper & Static RJ/DL/HR Pincode Prefetch
 - **Real-Time Spend Guard (`lib/billing/budget-tracker.ts`, `lib/billing/live-telemetry.ts`, `/api/cron/billing-guard`):** Live GCP/MSG91/Resend/Maps monitoring with 6h safety checks, Admin inline limit editing (`/admin/finance`), `₹1,000` monthly hard auto-stopper on discretionary spend, and guaranteed exemption for Customer Login Auth OTPs.
 - **Regional Static Pincode Lookup (`lib/geo/regional-pincodes.ts`):** `1,416` RJ/DL/HR pincodes resolved in memory at `₹0.00` external API cost.
+
+## 23. Unified Ex-GST -> GST-Paid Wizard Parity, Stale-Snapshot Protection & Live Browser Companion Sync
+- **Full Quote & Admin Parity (`price_storage_basis: "ex_gst"`):** Canonical Ex-GST Firestore `unit_price`/`base_cost` (Milestone 66) is scaled via idempotent `normalizeExGstItemToGstPaid` inside `calculatePricing()` & `generatePricingSnapshot()`, aligning Guided Setup Wizard, Pro Builder, Product Master, and live vendor retail prices at `₹0.00` discrepancy without disturbing frozen `TEAM-CCTV-CERT-V1` fixtures.
+- **Unified HTML + Cron GST Pipeline & Instant Cache Purge:** Both `sync-json` and `vendor-cctv-sync` apply `resolveVendorSyncPricing()` (defaulting `source_gst_mode: "gst_paid"`), block missing-from-vendor deactivations on `static_snapshot` runs, surface `LIVE` vs `CACHED` badges, and call `revalidateTag("catalog" | "products")`.
+- **Cloudflare-Safe Companion Sync (`VendorImportClient.tsx`):** Enables 1-click live `.pcard` PID extraction directly from the Admin's verified `megajaipur.com` browser tab at `₹0.00/month` cost.

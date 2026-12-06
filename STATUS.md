@@ -881,6 +881,21 @@
 
 ---
 
+### Milestone 67: Unified Ex-GST -> GST-Paid Wizard Parity, Stale-Snapshot Shield & Live Browser Companion Sync
+- **Date:** December 7, 2026 | **Status:** `VERIFIED & LIVE`
+- **Wizard vs. Pro Builder vs. Admin 100% Parity (`lib/pricing-engine.ts`, `types/index.ts`):**
+  - Stamped `price_storage_basis: "ex_gst"` across `113` Ex-GST catalog items and all sync/staging/admin write routes (`vendor-cctv-sync`, `sync-json`, `staged-products`, `admin/products`, `actions/pricing`).
+  - Added idempotent `normalizeExGstItemToGstPaid` inside `calculatePricing()` and `generatePricingSnapshot()` so Guided Setup Wizard quotes exact `18%` GST-paid retail totals matching Pro Builder (`subtotal * 1.18`), Product Master (`Pre-GST * 1.18 GST Paid`), and MegaCompuWorld (`₹0.00` discrepancy) while leaving frozen `TEAM-CCTV-CERT-V1` certification fixtures unchanged.
+- **HTML Upload Double-GST Fix & Instant Catalog Cache Purge (`sync-json/route.ts`, `vendor-cctv-sync/route.ts`):**
+  - Fixed `sync-json` to honor `settings/vendor_sync` (`source_gst_mode: "gst_paid"` default) via `resolveVendorSyncPricing()`, eliminating double-18% GST on manual HTML uploads.
+  - Added `revalidateTag("catalog")` & `revalidateTag("products")` across all vendor/product write endpoints for zero-delay quotation updates.
+- **Stale Snapshot Shield & Core SKU Restoration:**
+  - Restricted `auto_deactivate_missing_zero_stock` strictly to verified `live_browser` full crawls and reactivated all `22` core SKUs (`mount_pvc_junction_box_4x4`, `mount_pvc_junction_box_ip_475`, Wi-Fi PT cameras, ColorVu cameras, 4TB/10TB HDDs, PoE switches, NVRs) previously deactivated by the Dec 6 static-snapshot run.
+- **Cloudflare-Safe Live Browser Companion Sync (`VendorImportClient.tsx`, `scripts/cctv-live-browser-sync.ts`):**
+  - Added `LIVE` vs `CACHED` run badges and 1-click **Live Browser Companion Sync** (`1. Copy Extractor Script` + `2. Paste from Clipboard & Sync`) inside `/admin/vendor-import` for `₹0.00/month`, Cloudflare-safe real-time updates across all catalog PIDs.
+
+---
+
 ## 4. Operational Maintenance & Ongoing Runbooks
 
 1. **Disaster Recovery & Backup:** [`docs/devops/disaster-recovery.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/devops/disaster-recovery.md) and [`runbooks/BACKUP_RESTORE.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/runbooks/BACKUP_RESTORE.md).

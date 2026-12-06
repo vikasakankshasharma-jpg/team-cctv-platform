@@ -286,6 +286,7 @@ export async function runLiveCCTVBrowserSync(options: {
   mode: "audit" | "apply";
   singleUrl?: string;
   headless?: boolean;
+  channel?: "msedge" | "chrome";
   postToApi?: boolean;
   directFirestore?: boolean;
   apiUrl?: string;
@@ -353,6 +354,7 @@ export async function runLiveCCTVBrowserSync(options: {
 
   const browser: Browser = await chromium.launch({
     headless: options.headless !== false,
+    ...(options.channel ? { channel: options.channel } : {}),
     args: [
       "--disable-cache",
       "--disable-application-cache",
@@ -648,6 +650,7 @@ export async function runLiveCCTVBrowserSync(options: {
             old_gst_paid: Math.round(currentPrice * (1 + gstRate / 100)),
             new_gst_paid: resolved.customer_gst_paid,
             new_base_cost: resolved.base_cost,
+            new_base_cost_gst_paid: Math.round(resolved.base_cost * (1 + gstRate / 100)),
             drift_percent: drift.drift_percent,
             drift_status: drift.status,
             taxable_base: drift.reverse_gst.taxable_base,
@@ -655,21 +658,26 @@ export async function runLiveCCTVBrowserSync(options: {
           });
 
           if (settings.auto_apply_safe_updates !== false || drift.status === "SAFE_AUTO_UPDATE") {
+            const retailGstBreakup = calculateReverseGST(resolved.customer_gst_paid);
             productsToUpdate.push({
               id: existing.id,
               unit_price: resolved.unit_price,
               base_cost: resolved.base_cost,
-              taxable_base: drift.reverse_gst.taxable_base,
-              cgst_9: drift.reverse_gst.cgst_9,
-              sgst_9: drift.reverse_gst.sgst_9,
-              total_gst: drift.reverse_gst.total_gst,
-              is_gst_reconciled: drift.reverse_gst.is_reconciled,
+              price_storage_basis: "ex_gst",
+              taxable_base: retailGstBreakup.taxable_base,
+              cgst_9: retailGstBreakup.cgst_9,
+              sgst_9: retailGstBreakup.sgst_9,
+              total_gst: retailGstBreakup.total_gst,
+              is_gst_reconciled: retailGstBreakup.is_reconciled,
               last_price_drift_percent: drift.drift_percent,
               has_significant_price_drift: drift.has_significant_drift,
               price_drift_alert: drift.alert_message || null,
               is_active: item.in_stock,
               vendor_status: item.in_stock ? "active" : "out_of_stock",
               vendor_missing_streak: 0,
+              ...(pid && (!existing.vendor_product_id || !existing.vendor_pid)
+                ? { vendor_product_id: pid, vendor_pid: pid }
+                : {}),
               ...(vendorUrl ? { vendor_product_url: vendorUrl } : {}),
               price_updated_at: serverTimestamp(),
               price_update_source: "Vendor Live",
@@ -814,6 +822,8 @@ if (process.argv[1] && process.argv[1].endsWith("cctv-live-browser-sync.ts")) {
   const isDirectFirestore = args.includes("--direct-firestore");
   const isManual = args.includes("--manual");
   const isUpdateJson = args.includes("--update-json");
+  const isHeaded = args.includes("--headed");
+  const isEdge = args.includes("--edge");
   const singleIdx = args.indexOf("--single");
   const singleUrl = singleIdx !== -1 ? args[singleIdx + 1] : undefined;
   const apiIdx = args.indexOf("--api");
@@ -822,6 +832,8 @@ if (process.argv[1] && process.argv[1].endsWith("cctv-live-browser-sync.ts")) {
   runLiveCCTVBrowserSync({
     mode: isApply ? "apply" : "audit",
     singleUrl,
+    headless: isHeaded ? false : true,
+    channel: isEdge ? "msedge" : undefined,
     postToApi: (isPost || isApply) && !isDirectFirestore,
     directFirestore: isDirectFirestore,
     isManual: isManual || isApply,
