@@ -1622,14 +1622,31 @@ export default function VendorImportClient() {
                                 const isDealerSource =
                                   (syncSettings?.price_source_mode || "retail_public") === "dealer_b2b" ||
                                   syncSettings?.source_price_role === "purchase_cost";
+                                const isGstPaidSync = (syncSettings?.source_gst_mode || "pre_gst") === "gst_paid";
+                                const liveCompareAmount = isDealerSource
+                                  ? isGstPaidSync
+                                    ? dealerGstPaid
+                                    : dealerExGst
+                                  : isGstPaidSync
+                                  ? retailGstPaid
+                                  : retailExGst;
+                                const liveCompareLabel = `${isDealerSource ? "Dealer" : "Retail"} ${isGstPaidSync ? "GST-Paid" : "Ex-GST"}`;
                                 const liveUrl = buildVendorLiveCheckUrl(product);
                                 const isDirect = liveUrl ? isDirectVendorProductUrl(product) : false;
 
                                 return (
-                                  <div className="sm:col-span-2 lg:col-span-4 rounded-lg border bg-background/70 p-2.5 space-y-2">
+                                  <div className="sm:col-span-2 lg:col-span-4 rounded-lg border bg-background/80 p-2.5 space-y-2">
                                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                                        {isDealerSource ? "Dealer B2B Sync" : "Retail Web Sync"} · 18% GST Compare
+                                      <span
+                                        className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md border ${
+                                          isDealerSource
+                                            ? "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700"
+                                            : "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700"
+                                        }`}
+                                        title="Matches your active Auto Sync & Schedule Source Price Interpretation setting"
+                                      >
+                                        <span>Live Match ({liveCompareLabel}):</span>
+                                        <span className="font-mono">₹{liveCompareAmount.toLocaleString("en-IN")}</span>
                                       </span>
                                       {liveUrl && (
                                         <a
@@ -1640,7 +1657,7 @@ export default function VendorImportClient() {
                                             const fresh = buildVendorLiveCheckUrl(product, Date.now());
                                             if (fresh) e.currentTarget.href = fresh;
                                           }}
-                                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                                          className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800 hover:bg-sky-100 dark:hover:bg-sky-900/60 transition-colors"
                                           title={
                                             isDealerSource
                                               ? "Public MegaCompuWorld price unless logged in as a dealer in browser (cache-busted)"
@@ -1684,12 +1701,12 @@ export default function VendorImportClient() {
                                         <div
                                           className={`mt-1 inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
                                             isDealerSource
-                                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30"
-                                              : "bg-muted text-muted-foreground border-border"
+                                              ? "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700"
+                                              : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700"
                                           }`}
                                           title="Dealer Purchase Price inclusive of 18% GST"
                                         >
-                                          <span>GST: ₹{dealerGstPaid.toLocaleString("en-IN")}</span>
+                                          <span>GST Paid: ₹{dealerGstPaid.toLocaleString("en-IN")}</span>
                                         </div>
                                       </div>
 
@@ -1716,7 +1733,9 @@ export default function VendorImportClient() {
                                                 })
                                               );
                                             }}
-                                            className="w-full bg-background border rounded px-1.5 py-1 text-xs sm:text-sm font-mono text-center"
+                                            className={`w-full bg-background border rounded px-1.5 py-1 text-xs sm:text-sm font-mono text-center ${
+                                              marginPct < 15 ? "border-amber-500 text-amber-700 dark:text-amber-300" : ""
+                                            }`}
                                           />
                                           <span className="text-xs text-muted-foreground">%</span>
                                         </div>
@@ -1756,12 +1775,12 @@ export default function VendorImportClient() {
                                         <div
                                           className={`mt-1 inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded border ${
                                             !isDealerSource
-                                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                                              : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
+                                              ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700"
+                                              : "bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 border-blue-300 dark:border-blue-700"
                                           }`}
                                           title="Public Retail Selling Price inclusive of 18% GST"
                                         >
-                                          <span>GST: ₹{retailGstPaid.toLocaleString("en-IN")}</span>
+                                          <span>GST Paid: ₹{retailGstPaid.toLocaleString("en-IN")}</span>
                                         </div>
                                       </div>
                                     </div>
