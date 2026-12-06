@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, CheckSquare, Square, Plus, Settings, ChevronLeft, ChevronRight, Calendar, Clock, ShieldAlert, Sliders, AlertTriangle, Check, RotateCcw, ExternalLink, X } from "lucide-react";
+import { FolderTree, Inbox, Play, CheckCircle2, XCircle, RefreshCw, Trash2, CheckSquare, Square, Plus, Settings, ChevronLeft, ChevronRight, Calendar, Clock, ShieldAlert, Sliders, AlertTriangle, Check, RotateCcw, ExternalLink, X, Copy } from "lucide-react";
 import type { VendorCategory, StagedProduct, Vendor, VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 import { guessCategory, guessBrand, guessTechnologies, guessResolution, guessChannels, guessRackUHeight, guessCableLength, guessVoltage, guessAmperage, guessWattage } from "@/lib/vendor/ai-parser";
 import { classifyCCTVProduct } from "@/lib/vendor/cctv-domain-filter";
@@ -42,6 +42,8 @@ export default function VendorImportClient() {
   const [newVendorPrefix, setNewVendorPrefix] = useState("");
   const [stagingCategoryFilter, setStagingCategoryFilter] = useState<VendorCategory | "all">("all");
   const [stagingSearchQuery, setStagingSearchQuery] = useState("");
+  const [stagingQuickFilter, setStagingQuickFilter] = useState<"all" | "low_margin" | "price_changed" | "missing_brand">("all");
+  const [copiedPidKey, setCopiedPidKey] = useState<string | null>(null);
   const [priceSourceMode, setPriceSourceMode] = useState<"retail_prelogin" | "wholesale_postlogin">("retail_prelogin");
   const [filterProjectModels, setFilterProjectModels] = useState<boolean>(true);
   const [syncMode, setSyncMode] = useState<"all" | "new_only" | "updates_only">("all");
@@ -134,6 +136,13 @@ export default function VendorImportClient() {
     if (stagingCategoryFilter !== "all") {
       filtered = filtered.filter(p => p.category === stagingCategoryFilter);
     }
+    if (stagingQuickFilter === "low_margin") {
+      filtered = filtered.filter(p => Number(p.margin_percentage ?? 20) < 20);
+    } else if (stagingQuickFilter === "price_changed") {
+      filtered = filtered.filter(p => Boolean(p.has_significant_price_drift || p.previous_unit_price !== undefined));
+    } else if (stagingQuickFilter === "missing_brand") {
+      filtered = filtered.filter(p => !p.brand || p.brand.trim().toLowerCase() === "unknown");
+    }
     if (stagingSearchQuery.trim() !== "") {
       const q = stagingSearchQuery.toLowerCase();
       filtered = filtered.filter(p => 
@@ -142,7 +151,7 @@ export default function VendorImportClient() {
       );
     }
     return filtered;
-  }, [stagedProducts, stagingCategoryFilter, stagingSearchQuery]);
+  }, [stagedProducts, stagingCategoryFilter, stagingQuickFilter, stagingSearchQuery]);
 
   const paginatedProducts = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
@@ -1420,6 +1429,27 @@ export default function VendorImportClient() {
                                 <option value="unidentified">{t("adm_cat_opt_unid")} ({stagedProducts.filter(p => p.category === 'unidentified').length})</option>
                              </select>
                          </div>
+                         <div className="flex items-center gap-1.5 flex-wrap">
+                             {([
+                               { key: "all", label: `All (${stagedProducts.length})` },
+                               { key: "low_margin", label: `Margin < 20% (${stagedProducts.filter(p => Number(p.margin_percentage ?? 20) < 20).length})` },
+                               { key: "price_changed", label: `Price Drift (${stagedProducts.filter(p => Boolean(p.has_significant_price_drift || p.previous_unit_price !== undefined)).length})` },
+                               { key: "missing_brand", label: `Missing Brand (${stagedProducts.filter(p => !p.brand || p.brand.trim().toLowerCase() === "unknown").length})` },
+                             ] as const).map((pill) => (
+                               <button
+                                 key={pill.key}
+                                 type="button"
+                                 onClick={() => setStagingQuickFilter(pill.key)}
+                                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                                   stagingQuickFilter === pill.key
+                                     ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                                     : "bg-background text-muted-foreground border-border hover:text-foreground"
+                                 }`}
+                               >
+                                 {pill.label}
+                               </button>
+                             ))}
+                         </div>
                          {stagedProducts.some(p => !p.brand || p.brand.trim().toLowerCase() === "unknown") && (
                              <button
                                type="button"
@@ -1648,28 +1678,57 @@ export default function VendorImportClient() {
                                         <span>Live Match ({liveCompareLabel}):</span>
                                         <span className="font-mono">₹{liveCompareAmount.toLocaleString("en-IN")}</span>
                                       </span>
-                                      {liveUrl && (
-                                        <a
-                                          href={liveUrl}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          onClick={(e) => {
-                                            const fresh = buildVendorLiveCheckUrl(product, Date.now());
-                                            if (fresh) e.currentTarget.href = fresh;
-                                          }}
-                                          className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800 hover:bg-sky-100 dark:hover:bg-sky-900/60 transition-colors"
-                                          title={
-                                            isDealerSource
-                                              ? "Public MegaCompuWorld price unless logged in as a dealer in browser (cache-busted)"
-                                              : isDirect
-                                              ? "Open direct MegaCompuWorld product page (cache-busted)"
-                                              : "Search MegaCompuWorld by Vendor PID (cache-busted)"
-                                          }
-                                        >
-                                          <span>{isDirect ? "Check Live" : "Live PID"}{isDealerSource ? " (Public)" : ""}</span>
-                                          <ExternalLink className="w-2.5 h-2.5" />
-                                        </a>
-                                      )}
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        {product.vendor_product_id && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const pidText = String(product.vendor_product_id || "").trim();
+                                              if (!pidText) return;
+                                              navigator.clipboard?.writeText(pidText);
+                                              setCopiedPidKey(product.id || pidText);
+                                              toast.success(`Copied PID: ${pidText}`);
+                                              setTimeout(() => setCopiedPidKey((cur) => (cur === (product.id || pidText) ? null : cur)), 1600);
+                                            }}
+                                            className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-background text-foreground/80 border-border hover:bg-muted transition-colors"
+                                            title="Copy Vendor PID"
+                                          >
+                                            {copiedPidKey === (product.id || product.vendor_product_id) ? (
+                                              <>
+                                                <Check className="w-2.5 h-2.5 text-emerald-600" />
+                                                <span className="text-emerald-600">Copied</span>
+                                              </>
+                                            ) : (
+                                              <>
+                                                <Copy className="w-2.5 h-2.5" />
+                                                <span>Copy PID</span>
+                                              </>
+                                            )}
+                                          </button>
+                                        )}
+                                        {liveUrl && (
+                                          <a
+                                            href={liveUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            onClick={(e) => {
+                                              const fresh = buildVendorLiveCheckUrl(product, Date.now());
+                                              if (fresh) e.currentTarget.href = fresh;
+                                            }}
+                                            className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800 hover:bg-sky-100 dark:hover:bg-sky-900/60 transition-colors"
+                                            title={
+                                              isDealerSource
+                                                ? "Public MegaCompuWorld price unless logged in as a dealer in browser (cache-busted)"
+                                                : isDirect
+                                                ? "Open direct MegaCompuWorld product page (cache-busted)"
+                                                : "Search MegaCompuWorld by Vendor PID (cache-busted)"
+                                            }
+                                          >
+                                            <span>{isDirect ? "Check Live" : "Live PID"}{isDealerSource ? " (Public)" : ""}</span>
+                                            <ExternalLink className="w-2.5 h-2.5" />
+                                          </a>
+                                        )}
+                                      </div>
                                     </div>
                                     <div className="grid grid-cols-3 gap-2">
                                       <div>

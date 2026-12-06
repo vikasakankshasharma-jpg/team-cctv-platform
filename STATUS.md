@@ -869,7 +869,7 @@
 ### Milestone 66: Dual Retail & Dealer 18% GST-Paid Parity, Inline Margin Editor & CSV Audit Parity
 - **Date:** December 6–7, 2026 | **Status:** `VERIFIED & LIVE`
 - **Vendor Staging & Execution History (`VendorImportClient.tsx`, `app/api/cron/vendor-cctv-sync/route.ts`, `types/index.ts`):**
-  - Displays editable **Dealer (Ex-GST)**, editable **Margin %**, and editable **Retail (Ex-GST)** side by side with live **18% Dealer GST-Paid** and **18% Retail GST-Paid** badges (matching `megajaipur.com` public prices like `A3643`: `₹700` Ex-GST Dealer / `₹826` GST-Paid Dealer / `₹840` Ex-GST Retail / `₹991` GST-Paid Retail).
+  - Displays editable **Dealer (Ex-GST)**, editable **Margin %**, and editable **Retail (Ex-GST)** side by side with high-contrast **18% Dealer GST-Paid** and **18% Retail GST-Paid** badges plus a dynamic **`Live Match (...)`** pill matching the active Auto-Sync source mode/GST setting, a 1-click **`Copy PID`** button beside `Live PID ↗`, and Staging quick-filter pills (`All`, `Margin < 20%`, `Price Drift`, `Missing Brand`) (matching `megajaipur.com` public prices like `A3643`: `₹700` Ex-GST Dealer / `₹826` GST-Paid Dealer / `₹840` Ex-GST Retail / `₹991` GST-Paid Retail).
   - Keeps `base_cost`, `margin_percentage`, and `unit_price` synchronized before `Approve & Import`.
   - Adds a contextual **Sync Mode vs Browser Session Guard** banner warning when `dealer_b2b` mode is active (`Live PID ↗` in an unauthenticated browser shows public Retail pricing rather than Dealer B2B).
   - Extends `VendorSyncRunRecord` (`price_source_mode`, `source_gst_mode`, `old_gst_paid`, `new_gst_paid`, `new_base_cost`, `new_base_cost_gst_paid`, `recommended_items` Dealer/Retail Ex-GST & GST-Paid breakdown) and Execution History CSV export columns.

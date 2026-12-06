@@ -168,7 +168,7 @@ This document serves as the master engineering and operational handover for the 
 - **Zero Recurring SaaS Costs:** Operates at ₹0.00/month using deterministic regex classification (0 LLM tokens) and lightweight Firestore execution within free tiers.
 
 ### 2.21 Dual Retail & Dealer 18% GST-Paid Admin Parity & Session Guard
-- **Complete GST Comparison UI (`VendorImportClient.tsx`, `ProductInventory.tsx`, `PricingBoard.tsx`):** Every admin pricing surface now displays both Ex-GST and `18%` GST-Paid values for **Dealer Cost** and **Retail Selling Price**, plus inline **Margin %** synchronization in Staging cards so `Approve & Import` persists accurate margin, cost, and retail numbers together.
+- **Complete GST Comparison UI (`VendorImportClient.tsx`, `ProductInventory.tsx`, `PricingBoard.tsx`):** Every admin pricing surface now displays both Ex-GST and `18%` GST-Paid values for **Dealer Cost** and **Retail Selling Price**, plus a dynamic **`Live Match (...)`** pill matching active Auto-Sync settings, inline **Margin %** synchronization, 1-click **`Copy PID`** beside `Live PID ↗`, and Staging quick-filter pills (`Margin < 20%`, `Price Drift`, `Missing Brand`) so `Approve & Import` persists accurate margin, cost, and retail numbers together.
 - **Sync Mode vs Browser Session Guard:** Alerts admins in Staging when `price_source_mode` is `dealer_b2b` vs `retail_public`, since unauthenticated `Live PID ↗` tabs display public Retail GST-Paid on `megajaipur.com`.
 - **CSV Round-Trip Parity:** `/api/admin/products/export` outputs computed `dealer_cost_gst_paid` and `retail_selling_gst_paid` columns for GST audits, while `/api/admin/products/import` strips them cleanly before Firestore merge writes.
 

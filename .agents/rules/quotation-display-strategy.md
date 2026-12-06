@@ -208,7 +208,7 @@ Never confuse or revert the quotation presentation strategy for this project. Th
 
 
 ## 21. Dual Retail & Dealer 18% GST-Paid Admin Parity & Session Guard Invariant (`VendorImportClient.tsx`, `ProductInventory.tsx`, `PricingBoard.tsx`)
-- **Ex-GST & 18% GST-Paid Parity:** All admin pricing, vendor staging, execution history, and product CSV export views display both Ex-GST and `18%` GST-Paid values for **Dealer Cost** and **Retail Selling Price**, with synchronized Staging **Dealer / Margin % / Retail** editing, a Sync-Mode vs Browser Session Guard (`dealer_b2b` vs `retail_public`), and clean round-trip CSV export/import (`/api/admin/products/export` & `/api/admin/products/import`).
+- **Ex-GST & 18% GST-Paid Parity:** All admin pricing, vendor staging, execution history, and product CSV export views display both Ex-GST and `18%` GST-Paid values for **Dealer Cost** and **Retail Selling Price**, with a dynamic `Live Match (...)` pill, 1-click `Copy PID`, Staging quick-filter pills (`Margin < 20%`, `Price Drift`, `Missing Brand`), synchronized Staging **Dealer / Margin % / Retail** editing, a Sync-Mode vs Browser Session Guard (`dealer_b2b` vs `retail_public`), and clean round-trip CSV export/import (`/api/admin/products/export` & `/api/admin/products/import`).
 
 ## 22. Zero-Cost Cloud Guardrail, ₹1,000 Hard Auto-Stopper & Static RJ/DL/HR Pincode Prefetch
 - **Real-Time Spend Guard (`lib/billing/budget-tracker.ts`, `lib/billing/live-telemetry.ts`, `/api/cron/billing-guard`):** Live GCP/MSG91/Resend/Maps monitoring with 6h safety checks, Admin inline limit editing (`/admin/finance`), `₹1,000` monthly hard auto-stopper on discretionary spend, and guaranteed exemption for Customer Login Auth OTPs.

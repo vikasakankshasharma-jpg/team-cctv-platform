@@ -422,8 +422,8 @@
    - Never display only `Base Cost` without its `Retail GST-Paid` counterpart beside `Live PID ↗` links, preventing public `megajaipur.com` comparisons (e.g. `A3643`: `₹700` Ex-GST Dealer / `₹826` GST-Paid Dealer / `₹840` Ex-GST Retail / `₹991` GST-Paid Retail) from appearing mismatched.
 2. **Synchronized Staging Triplet (`base_cost` ↔ `margin_percentage` ↔ `unit_price`):**
    - In Staging cards, editing `Dealer (Ex-GST)` or `Margin %` immediately updates `Retail (Ex-GST)` + both GST-paid pills; editing `Retail (Ex-GST)` recalculates `Margin %`, so `Approve & Import` persists mutually consistent pricing.
-3. **Sync-Mode vs Browser Session Guard & CSV Parity:**
-   - Staging cards explicitly alert Admin when `price_source_mode = "dealer_b2b"` (`Live PID ↗` in an unauthenticated browser opens public Retail pricing rather than Dealer portal pricing).
+3. **Sync-Mode vs Browser Session Guard, Quick Filters & CSV Parity:**
+   - Staging cards explicitly display a dynamic `Live Match (...)` pill matching the active Auto-Sync source mode/GST setting, a 1-click `Copy PID` button beside `Live PID ↗`, quick-filter pills (`Margin < 20%`, `Price Drift`, `Missing Brand`), and alert Admin when `price_source_mode = "dealer_b2b"` (`Live PID ↗` in an unauthenticated browser opens public Retail pricing rather than Dealer portal pricing).
    - `/api/admin/products/export` includes `dealer_cost_gst_paid` and `retail_selling_gst_paid` audit columns, which `/api/admin/products/import` strips cleanly on round-trip upload.
 
 ## 22. Zero-Cost Cloud Guardrail, Billing Safety Guard, ₹1,000 Monthly Hard Auto-Stopper & Regional Pincode Prefetch (`lib/billing/`, `lib/geo/regional-pincodes.ts`)
