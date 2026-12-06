@@ -1,4 +1,5 @@
 import { cleanEnvVar, cleanPhoneEnvVar } from "../env-utils";
+import { recordServiceUsage } from "../billing/budget-tracker";
 
 export interface Msg91QuotePayload {
   phone: string;
@@ -135,6 +136,8 @@ export class Msg91WhatsAppProvider {
           `HTTP ${response.status}`;
         return { success: false, error: errorDetail };
       }
+
+      void recordServiceUsage("whatsapp_messages", 1);
 
       return {
         success: true,

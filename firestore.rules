@@ -119,6 +119,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /service_usage_monthly/{periodId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /ai_usage_ledger/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // Default Fallback
     match /{document=**} {
       allow read, write: if false;

@@ -6,6 +6,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { createAuditLog, getRequestMetadata } from "@/lib/audit-logs";
 import { getApiMessage, resolveRequestLocale } from "@/lib/i18n/api-messages";
 import { cleanEnvVar } from "@/lib/env-utils";
+import { recordServiceUsage } from "@/lib/billing/budget-tracker";
 const resendApiKey = cleanEnvVar(process.env.RESEND_API_KEY);
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
 
@@ -109,6 +110,7 @@ export async function POST(req: Request) {
           console.error("❌ [Resend] API Error:", error);
           throw new Error("Failed to send email via provider.");
         }
+        void recordServiceUsage("resend_email", 1);
 
         console.log(`✅ [Resend] Successfully sent OTP to ${email}`, data);
       } catch (err: any) {

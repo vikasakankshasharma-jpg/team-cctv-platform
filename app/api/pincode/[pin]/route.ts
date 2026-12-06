@@ -5,6 +5,7 @@ export const dynamic = 'force-dynamic';
 
 import { isPincodeActiveByDefault, resolveStaticHierarchy } from "@/lib/geo/geoHierarchy";
 import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
+import { recordServiceUsage } from "@/lib/billing/budget-tracker";
 
 const formatAreaName = (name: string) => name.replace(/\s+(S\.O|B\.O|H\.O|G\.P\.O\.|S\.O\.|B\.O\.|H\.O\.)(\s+|$)/gi, ' ').replace(/\s*\([^)]*\)/g, '').trim();
 
@@ -149,6 +150,7 @@ export async function GET(
        if (apiKey) {
           // Primary: 1 single Geocoding call for the whole postal code (Saves 90% Google Maps API quota)
           try {
+             void recordServiceUsage("google_maps_api", 1);
              const geoRes = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?components=postal_code:${pin}|country:IN&key=${apiKey}`);
              const geoData = await geoRes.json();
              if (geoData.status === "OK" && geoData.results[0]) {
@@ -167,6 +169,7 @@ export async function GET(
              
              await Promise.all(sampleAreas.map(async (area: string) => {
                 try {
+                   void recordServiceUsage("google_maps_api", 1);
                    const geoRes = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(area + ', India')}&components=postal_code:${pin}|country:IN&key=${apiKey}`);
                    const geoData = await geoRes.json();
                    if (geoData.status === "OK" && geoData.results[0]) {

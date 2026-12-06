@@ -5,6 +5,7 @@ import { generateOtp, otpExpiresAt } from "@/lib/auth-partner";
 import { Resend } from "resend";
 import { getApiMessage, resolveRequestLocale } from "@/lib/i18n/api-messages";
 import { cleanEnvVar } from "@/lib/env-utils";
+import { recordServiceUsage } from "@/lib/billing/budget-tracker";
 
 const resendApiKey = cleanEnvVar(process.env.RESEND_API_KEY);
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
@@ -80,6 +81,7 @@ export async function POST(req: Request) {
         `,
       });
       console.log(`✅ [Partner OTP] Sent email to ${email}`);
+      void recordServiceUsage("resend_email", 1);
     } else {
       console.warn(`⚠️ [Partner OTP] Resend not configured. OTP for ${email}: ${otp}`);
     }

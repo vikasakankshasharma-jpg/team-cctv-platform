@@ -1,7 +1,14 @@
 import { adminDb } from "@/lib/firebase-admin";
+import { FieldValue } from "firebase-admin/firestore";
 import { sendAdminNotification } from "@/lib/notification-service";
 import { Resend } from "resend";
 import { cleanEnvVar, cleanPhoneEnvVar } from "@/lib/env-utils";
+import {
+  fetchLiveBillingTelemetry,
+  LiveDatabasePulse,
+  LiveGcpTelemetry,
+  LiveMsg91Telemetry,
+} from "@/lib/billing/live-telemetry";
 
 export interface ServiceCostBudget {
   // Budget Limits
@@ -24,6 +31,7 @@ export interface ServiceCostBudget {
 
 export interface ServiceUsageSummary {
   period: string; // YYYY-MM
+  synced_at: string;
   services: {
     gcp_genai_credits: {
       name: string;
@@ -31,6 +39,7 @@ export interface ServiceUsageSummary {
       used_inr: number;
       remaining_inr: number;
       expiry_date: string;
+      days_remaining: number;
       status: "DECOUPLED_ZERO_COST" | "ACTIVE" | "EXPIRED" | "BILLING_SUSPENDED";
       project_id?: string;
     };
@@ -59,14 +68,21 @@ export interface ServiceUsageSummary {
       estimated_balance_inr: number;
       min_threshold_inr: number;
       is_low: boolean;
+      messages_sent_mtd: number;
+      live_connected: boolean;
+      plan_status?: string | null;
     };
     gemini_ai_calls: {
       name: "Uncredited Gemini Direct API Calls";
       calls_count: number;
       limit_calls: number;
       is_breached: boolean;
+      local_brain_hits_mtd: number;
     };
   };
+  live_gcp?: LiveGcpTelemetry;
+  live_msg91?: LiveMsg91Telemetry;
+  live_db?: LiveDatabasePulse;
   strict_zero_cost_mode: boolean;
 }
 
@@ -85,12 +101,29 @@ export const DEFAULT_BUDGET_CONFIG: ServiceCostBudget = {
 
 const BUDGET_DOC_ID = "cost_budgets";
 const USAGE_COLLECTION = "service_usage_monthly";
+const TRIAL_TOTAL_INR = 27732;
+const TRIAL_EXPIRY_DATE = "2027-03-04";
 
-function getCurrentPeriod(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
+export type TrackedServiceKey =
+  | "gcp_uncredited_spend"
+  | "google_maps_api"
+  | "resend_email"
+  | "msg91_sms"
+  | "whatsapp_messages"
+  | "local_brain_hits"
+  | "gemini_ai_calls";
+
+export function getCurrentPeriod(): string {
+  const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  const year = istNow.getUTCFullYear();
+  const month = String(istNow.getUTCMonth() + 1).padStart(2, "0");
   return `${year}-${month}`;
+}
+
+function getTrialDaysRemaining(expiryIsoDate: string): number {
+  const expiryMs = new Date(`${expiryIsoDate}T23:59:59+05:30`).getTime();
+  if (Number.isNaN(expiryMs)) return 0;
+  return Math.max(0, Math.ceil((expiryMs - Date.now()) / (24 * 60 * 60 * 1000)));
 }
 
 /**
@@ -131,39 +164,48 @@ export async function updateCostBudgetSettings(
 }
 
 /**
- * Records usage event for a specific chargeable service.
+ * Records usage event for a specific chargeable service using atomic FieldValue.increment.
  */
 export async function recordServiceUsage(
-  service: "gcp_uncredited_spend" | "google_maps_api" | "resend_email" | "msg91_sms" | "gemini_ai_calls",
+  service: TrackedServiceKey,
   units: number = 1
 ): Promise<void> {
+  if (!units || units <= 0) return;
   const period = getCurrentPeriod();
   const ref = adminDb.collection(USAGE_COLLECTION).doc(period);
 
   try {
-    await adminDb.runTransaction(async (t) => {
-      const snap = await t.get(ref);
-      const current = snap.exists ? snap.data() || {} : {};
-      const currentVal = Number(current[service] || 0);
-      t.set(ref, {
-        [service]: currentVal + units,
+    await ref.set(
+      {
+        [service]: FieldValue.increment(units),
         updated_at: new Date().toISOString(),
-      }, { merge: true });
-    });
-
-    // Check thresholds asynchronously
-    checkAndNotifyThresholdBreaches().catch((e) =>
-      console.error("Threshold check error:", e)
+      },
+      { merge: true }
     );
+
+    if (
+      service === "gcp_uncredited_spend" ||
+      service === "google_maps_api" ||
+      service === "resend_email" ||
+      service === "gemini_ai_calls"
+    ) {
+      checkAndNotifyThresholdBreaches().catch((e) =>
+        console.error("Threshold check error:", e)
+      );
+    }
   } catch (err) {
     console.error(`Failed to record usage for ${service}:`, err);
   }
 }
 
 /**
- * Retrieves aggregated service usage for the current billing period.
+ * Retrieves aggregated service usage for the current billing period,
+ * optionally enriched with live Cloud Monitoring, MSG91 balance, and Firestore counts.
  */
-export async function getServiceUsageSummary(): Promise<ServiceUsageSummary> {
+export async function getServiceUsageSummary(
+  options: { includeLive?: boolean } = {}
+): Promise<ServiceUsageSummary> {
+  const includeLive = options.includeLive !== false;
   const period = getCurrentPeriod();
   const budget = await getCostBudgetSettings();
 
@@ -177,23 +219,40 @@ export async function getServiceUsageSummary(): Promise<ServiceUsageSummary> {
     console.warn("Failed to fetch monthly usage:", err);
   }
 
+  const liveBundle = includeLive ? await fetchLiveBillingTelemetry().catch(() => null) : null;
+
   const gcpSpend = Number(usageData.gcp_uncredited_spend || 0);
-  const mapsReqs = Number(usageData.google_maps_api || 0);
+  const appMapsReqs = Number(usageData.google_maps_api || 0);
+  const mapsReqs = Math.max(appMapsReqs, liveBundle?.gcp.maps_requests_mtd || 0);
   const resendEmails = Number(usageData.resend_email || 0);
   const msg91Spend = Number(usageData.msg91_sms || 0);
+  const whatsappMessagesMtd = Number(usageData.whatsapp_messages || 0);
+  const localBrainHitsMtd = Number(usageData.local_brain_hits || 0);
   const geminiCalls = Number(usageData.gemini_ai_calls || 0);
+
+  const liveMsg91Balance = liveBundle?.msg91.connected ? liveBundle.msg91.prepaid_balance_inr : null;
+  const effectiveMsg91Balance =
+    liveMsg91Balance !== null ? liveMsg91Balance : Math.max(0, 500 - msg91Spend);
+
+  const trialUsed = Number(usageData.gcp_genai_credits_used || 0);
+  const projectId =
+    cleanEnvVar(process.env.FIREBASE_PROJECT_ID) ||
+    cleanEnvVar(process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID) ||
+    "team-cctv-prod";
 
   return {
     period,
+    synced_at: new Date().toISOString(),
     services: {
       gcp_genai_credits: {
         name: "Google Cloud Free Trial & Zero-AI Isolation",
-        total_allocated_inr: 25000,
-        used_inr: Number(usageData.gcp_genai_credits_used || 0),
-        remaining_inr: 25000 - Number(usageData.gcp_genai_credits_used || 0),
-        expiry_date: "2027-03-03",
+        total_allocated_inr: TRIAL_TOTAL_INR,
+        used_inr: trialUsed,
+        remaining_inr: Math.max(0, TRIAL_TOTAL_INR - trialUsed),
+        expiry_date: TRIAL_EXPIRY_DATE,
+        days_remaining: getTrialDaysRemaining(TRIAL_EXPIRY_DATE),
         status: budget.strict_zero_cost_mode ? "DECOUPLED_ZERO_COST" : "ACTIVE",
-        project_id: process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "team-cctv-prod",
+        project_id: projectId,
       },
       gcp_uncredited_spend: {
         name: "Google Cloud Pay-As-You-Go Spend",
@@ -204,7 +263,7 @@ export async function getServiceUsageSummary(): Promise<ServiceUsageSummary> {
       google_maps_api: {
         name: "Google Maps Geocoding & Routing API",
         requests_count: mapsReqs,
-        free_tier_allowance: 28500, // Approx $200 free tier
+        free_tier_allowance: 28500,
         limit_requests: budget.maps_monthly_requests_limit,
         is_breached: mapsReqs >= budget.maps_monthly_requests_limit,
       },
@@ -217,17 +276,22 @@ export async function getServiceUsageSummary(): Promise<ServiceUsageSummary> {
       },
       msg91_sms: {
         name: "MSG91 & Fast2SMS / WhatsApp Credits",
-        estimated_balance_inr: Math.max(0, 500 - msg91Spend),
+        estimated_balance_inr: effectiveMsg91Balance,
         min_threshold_inr: budget.msg91_wallet_min_inr,
-        is_low: (500 - msg91Spend) <= budget.msg91_wallet_min_inr,
+        is_low: effectiveMsg91Balance <= budget.msg91_wallet_min_inr,
+        messages_sent_mtd: whatsappMessagesMtd,
+        live_connected: Boolean(liveBundle?.msg91.connected),
+        plan_status: liveBundle?.msg91.plan_status ?? null,
       },
       gemini_ai_calls: {
         name: "Uncredited Gemini Direct API Calls",
         calls_count: geminiCalls,
         limit_calls: budget.gemini_monthly_uncredited_calls_limit,
         is_breached: geminiCalls >= budget.gemini_monthly_uncredited_calls_limit,
+        local_brain_hits_mtd: localBrainHitsMtd,
       },
     },
+    ...(liveBundle ? { live_gcp: liveBundle.gcp, live_msg91: liveBundle.msg91, live_db: liveBundle.db } : {}),
     strict_zero_cost_mode: budget.strict_zero_cost_mode,
   };
 }
@@ -240,10 +304,9 @@ export async function checkAndNotifyThresholdBreaches(force: boolean = false): P
   const budget = await getCostBudgetSettings();
   if (!budget.notifications_enabled && !force) return [];
 
-  const summary = await getServiceUsageSummary();
+  const summary = await getServiceUsageSummary({ includeLive: force });
   const breaches: { service: string; message: string; current: string; limit: string }[] = [];
 
-  // 1. GCP Spend
   if (summary.services.gcp_uncredited_spend.is_breached) {
     breaches.push({
       service: "gcp_uncredited_spend",
@@ -253,7 +316,6 @@ export async function checkAndNotifyThresholdBreaches(force: boolean = false): P
     });
   }
 
-  // 2. Maps API
   if (summary.services.google_maps_api.is_breached) {
     breaches.push({
       service: "google_maps_api",
@@ -263,7 +325,6 @@ export async function checkAndNotifyThresholdBreaches(force: boolean = false): P
     });
   }
 
-  // 3. Resend Emails
   if (summary.services.resend_email.is_breached) {
     breaches.push({
       service: "resend_email",
@@ -273,17 +334,15 @@ export async function checkAndNotifyThresholdBreaches(force: boolean = false): P
     });
   }
 
-  // 4. MSG91 / SMS Wallet Low
-  if (summary.services.msg91_sms.is_low) {
+  if (summary.services.msg91_sms.is_low && summary.services.msg91_sms.live_connected) {
     breaches.push({
       service: "msg91_sms",
-      message: `MSG91 / WhatsApp wallet balance is estimated at ₹${summary.services.msg91_sms.estimated_balance_inr.toFixed(2)}, below the minimum safety threshold of ₹${budget.msg91_wallet_min_inr}.`,
+      message: `MSG91 / WhatsApp prepaid balance is ₹${summary.services.msg91_sms.estimated_balance_inr.toFixed(2)}, at or below minimum floor ₹${budget.msg91_wallet_min_inr}.`,
       current: `₹${summary.services.msg91_sms.estimated_balance_inr.toFixed(2)}`,
       limit: `₹${budget.msg91_wallet_min_inr}`,
     });
   }
 
-  // 5. Gemini Direct API Calls
   if (summary.services.gemini_ai_calls.is_breached) {
     breaches.push({
       service: "gemini_ai_calls",
@@ -305,38 +364,34 @@ export async function checkAndNotifyThresholdBreaches(force: boolean = false): P
       ? new Date(updatedLastAlerts[b.service]).getTime()
       : 0;
 
-    // Check 24-hr cooldown unless force is true
     if (!force && now.getTime() - lastAlertTime < ONE_DAY_MS) {
-      console.log(`⏳ Cooldown active for service alert: ${b.service}`);
       continue;
     }
 
-    const alertText = `🚨 *TEAM CCTV — BUDGET ALERT*\n\nService: *${b.service.toUpperCase()}*\nCurrent: *${b.current}* | Limit: *${b.limit}*\n\n${b.message}\n\nPlease check your Admin Cost Monitor: https://teamcctv.com/admin/finance/billing`;
+    const alertText = `🚨 *TEAM CCTV — BUDGET ALERT*\n\nService: *${b.service.toUpperCase()}*\nCurrent: *${b.current}* | Limit: *${b.limit}*\n\n${b.message}\n\nCheck Admin Cost Monitor: https://cctvquotation.com/admin/finance/billing`;
 
-    // 1. Send WhatsApp Alert to Admin
     try {
       await sendAdminNotification(alertText);
     } catch (e) {
       console.error(`Failed to send WhatsApp alert for ${b.service}:`, e);
     }
 
-    // 2. Send Email Alert via Resend
     const resendApiKey = cleanEnvVar(process.env.RESEND_API_KEY);
     if (resendApiKey && budget.admin_alert_email) {
       try {
         const resend = new Resend(resendApiKey);
         await resend.emails.send({
-          from: "TEAM CCTV Alerts <alerts@teamcctv.com>",
+          from: "TEAM CCTV Alerts <alerts@cctvquotation.com>",
           to: budget.admin_alert_email,
           subject: `⚠️ Budget Threshold Exceeded: ${b.service}`,
           text: alertText,
         });
+        await recordServiceUsage("resend_email", 1);
       } catch (e) {
         console.warn(`Resend alert email failed:`, e);
       }
     }
 
-    // 3. Record in Admin Audit Log
     try {
       await adminDb.collection("audit_logs").add({
         action: "BUDGET_THRESHOLD_BREACHED",
@@ -363,14 +418,13 @@ export async function checkAndNotifyThresholdBreaches(force: boolean = false): P
 
 /**
  * Fast fail-safe check to determine if Strict Zero-Cost Mode is active.
- * When true, billable external AI/GCP API calls are strictly blocked across the entire platform.
  */
 export async function isStrictZeroCostModeActive(): Promise<boolean> {
   try {
     const budget = await getCostBudgetSettings();
     return Boolean(budget.strict_zero_cost_mode);
   } catch {
-    return true; // Fail-closed: default to zero-cost safety
+    return true;
   }
 }
 
@@ -383,4 +437,3 @@ export async function assertZeroCostCompliance(serviceName: string): Promise<voi
     throw new Error(`[BILLING_SAFEGUARD] Blocked billable external call to '${serviceName}' because Strict Zero-Cost Mode is ACTIVE.`);
   }
 }
-

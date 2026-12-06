@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
     // 2. Query Local Autonomous Brain First (100% Free, Zero Google Calls)
     const localMatch = await queryLocalBrain(latestMessage, locale);
     if (localMatch.matched && localMatch.answer) {
+      void recordServiceUsage("local_brain_hits", 1);
       const answerContent = isNonEnglish
         ? `${localMatch.answer}\n\n_${chatUi.localNoteFooter}_`
         : localMatch.answer;

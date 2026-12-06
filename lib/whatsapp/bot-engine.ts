@@ -8,6 +8,7 @@
 import { adminDb } from "../firebase-admin";
 import { COLLECTIONS } from "../constants";
 import { cleanEnvVar, cleanPhoneEnvVar } from "../env-utils";
+import { recordServiceUsage } from "../billing/budget-tracker";
 import { WhatsAppBotState, WhatsAppSession, WhatsAppIncomingType } from "../../types/whatsapp";
 import { MessageBuilder, WhatsAppMessagePayload } from "./message-builder";
 import { addLeadActivity } from "@/app/actions/leads";
@@ -2862,6 +2863,9 @@ async function sendWhatsAppMessages(messages: WhatsAppMessagePayload[]) {
         });
         const resText = await res.text();
         console.log(`[MSG91 Outbound Response]: HTTP ${res.status}`, resText);
+        if (res.ok) {
+          void recordServiceUsage("whatsapp_messages", 1);
+        }
       } catch (e) {
         console.error("🔥 Failed to send WhatsApp message via MSG91:", e);
       }

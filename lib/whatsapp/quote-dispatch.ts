@@ -5,7 +5,9 @@
 
 import { adminDb } from "../firebase-admin";
 import { COLLECTIONS, SUBCOLLECTIONS } from "../constants";
+import { getCachedAdminSettings } from "../cached-settings";
 import { cleanEnvVar, cleanPhoneEnvVar } from "../env-utils";
+import { recordServiceUsage } from "../billing/budget-tracker";
 import { WhatsAppSession } from "../../types/whatsapp";
 import { ConfiguratorSelection, PricingResult } from "../../types";
 import { generateAllCatalogVariations, BrandPriceSummary } from "../quotation/variant-generator";
@@ -583,6 +585,8 @@ export async function finalizeAndSendQuote(phone: string, session: WhatsAppSessi
     }
 
     // Create quote record in Firestore subcollection
+    const settings = await getCachedAdminSettings();
+    const validityDays = Math.max(1, Number(settings?.quote_validity_days || 3));
     const quoteRef = adminDb.collection(COLLECTIONS.LEADS).doc(leadId).collection(SUBCOLLECTIONS.QUOTES).doc();
     const customerLang = session.language || "en";
     const newQuote = {
@@ -592,7 +596,7 @@ export async function finalizeAndSendQuote(phone: string, session: WhatsAppSessi
       preferred_language: customerLang,
       status: "DRAFT",
       created_at: new Date(),
-      validUntil: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // 7 days validity
+      validUntil: new Date(Date.now() + validityDays * 24 * 60 * 60 * 1000).toISOString(), // Configurable quote validity (default 3 days)
     };
     await quoteRef.set(newQuote);
 
@@ -827,6 +831,9 @@ async function sendMsg(msg: any) {
       });
       const resText = await res.text();
       console.log(`[MSG91 quote-dispatch Outbound Response]: HTTP ${res.status}`, resText);
+      if (res.ok) {
+        void recordServiceUsage("whatsapp_messages", 1);
+      }
     } catch (e) {
       console.error("🔥 Failed to send WhatsApp message via MSG91 in quote-dispatch:", e);
     }
