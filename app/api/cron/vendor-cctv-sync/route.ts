@@ -8,6 +8,7 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
+import { extractPackSize } from "@/lib/vendor/pack-pricing";
 import { verifyCronRequest } from "@/lib/automation/cron-auth";
 import {
   classifyCCTVProduct,
@@ -547,11 +548,13 @@ async function handleVendorSync(
           in_stock: vendorProd.in_stock !== false,
         });
 
+        const detectedPackSize = extractPackSize(rawTitle);
         productsToStage.push({
           _docId: pid ? (syncVendorId ? `pid_${syncVendorId}_${pid}` : `pid_${pid}`) : undefined,
           status: "pending",
           raw_title: rawTitle,
           vendor_product_id: pid,
+          ...(detectedPackSize ? { pack_size: detectedPackSize } : {}),
           vendor_id: syncVendorId || null,
           vendor_name: syncVendorName,
           model_code: modelCode,

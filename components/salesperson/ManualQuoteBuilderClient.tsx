@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Plus, Trash2, ArrowRight, Check, User, Phone, MapPin, Search, Copy, MessageSquare, AlertTriangle, Image as ImageIcon, ShoppingCart, Percent } from "lucide-react";
 import type { Product, VendorCategory } from "@/types";
+import { extractPackSize, resolvePackLoosePricing } from "@/lib/vendor/pack-pricing";
 import { useTranslation } from "@/hooks/useTranslation";
 
 interface CartItem extends Product {
@@ -128,12 +129,23 @@ const QtyInput = ({ qty, onUpdate, className = "" }: { qty: number, onUpdate: (q
   };
 
   const handleAddToCart = (prod: Product) => {
+    const packSize = extractPackSize(prod);
+    const resolved = packSize && packSize > 1 ? resolvePackLoosePricing(prod) : null;
+    const effectiveProd = resolved
+      ? {
+          ...prod,
+          display_name: `${prod.display_name} (Per Piece from Pack of ${packSize})`,
+          unit_price: Math.max(1, Math.round(resolved.looseUnitPrice * (prod.price_storage_basis === "ex_gst" ? 1.18 : 1))),
+          base_cost: resolved.looseBaseCost,
+        }
+      : prod;
+
     setCart(prev => {
-      const exists = prev.find(i => i.id === prod.id);
+      const exists = prev.find(i => i.id === effectiveProd.id);
       if (exists) {
-        return prev.map(i => i.id === prod.id ? { ...i, quantity: i.quantity + 1 } : i);
+        return prev.map(i => i.id === effectiveProd.id ? { ...i, quantity: i.quantity + 1 } : i);
       }
-      return [...prev, { ...prod, quantity: 1 }];
+      return [...prev, { ...effectiveProd, quantity: 1 }];
     });
   };
 

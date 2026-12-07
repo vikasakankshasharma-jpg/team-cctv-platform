@@ -13,7 +13,10 @@ import { WhatsAppOtpNotice } from "@/components/shared/WhatsAppOtpNotice";
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/lib/utils";
 import { getUniqueCanonicalBrands, isBrandMatch } from "@/lib/brand-utils";
+import { calculateRequiredRj45Count } from "@/lib/vendor/pack-pricing";
 import { useTranslation } from "@/hooks/useTranslation";
+import { upsertPartialOtpLeadAction } from "@/app/actions/lead";
+import { trackEvent } from "@/components/shared/TrackingProvider";
 
 function FilterSelect({
   value,
@@ -178,6 +181,7 @@ const isWirelessItem = (item: any) => {
   const router = useRouter();
   const searchParams = useSearchParams();
   const existingLeadId = searchParams.get("leadId");
+  const [partialLeadId, setPartialLeadId] = useState<string | null>(existingLeadId);
   const [isLeadCaptured, setIsLeadCaptured] = useState(!!existingLeadId);
 
   const { technology, items, addItem, removeItem, updateQty, clearCart, setTechnology, getTotal, getCameraCount } = useCartStore();
@@ -654,7 +658,7 @@ const isWirelessItem = (item: any) => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          leadId: existingLeadId || undefined,
+          leadId: partialLeadId || existingLeadId || undefined,
           customer_name: checkoutName || "Pro Builder Client",
           customer_mobile: cleanedPhone,
           requirementSnapshot: {
@@ -682,6 +686,12 @@ const isWirelessItem = (item: any) => {
 
       const data = await res.json();
       if (data.success) {
+        trackEvent("view_quote", {
+          lead_id: data.leadId || partialLeadId,
+          property_type: "custom_build",
+          technology: technology || "IP",
+          estimated_value: getTotal(),
+        });
         router.push(data.leadId ? `/quote/${data.leadId}/review/${data.quoteId}` : `/quote/review/${data.quoteId}`);
       } else {
         alert(data.message || t("pb_err_gen_quote", "Failed to generate quotation."));
@@ -792,12 +802,20 @@ const isWirelessItem = (item: any) => {
       }
     }
 
-    // 5. Connectors (for wired cameras)
+    // 5. Connectors (for wired cameras + NVR + PoE switches + network devices)
     const hasConnectors = items.some(i => (i.id || "").toLowerCase().includes("conn"));
     if (!hasConnectors && wiredCamCount > 0) {
       if (tech === "IP") {
+        const poeCount = items.filter(i => (i.display_name || "").toLowerCase().includes("poe")).reduce((s, i) => s + (i.qty || 1), 0) || 1;
+        const rj45Qty = calculateRequiredRj45Count({
+          ipCameraCount: wiredCamCount,
+          poeSwitchCount: poeCount,
+          hasNvr: true,
+          hasCoreSwitch: poeCount >= 3,
+          networkAddonItems: items.filter(i => i.category === "network" || /router|extender|repeater|p2p|cpe|bridge/i.test(i.display_name || "")),
+        });
         const rj45 = products.find(p => (p.sku || "").includes("RJ45") || (p.display_name || "").includes("RJ45"));
-        if (rj45) addItem(rj45, (wiredCamCount * 2) + 2);
+        if (rj45) addItem(rj45, rj45Qty);
       } else {
         const bnc = products.find(p => (p.sku || "").includes("BNC") || (p.display_name || "").includes("BNC"));
         const dc = products.find(p => (p.sku || "").includes("DC") || (p.display_name || "").includes("DC"));
@@ -897,6 +915,16 @@ const isWirelessItem = (item: any) => {
         setOtpSent(true);
         setCountdown(30);
         setOtp(["", "", "", ""]);
+
+        upsertPartialOtpLeadAction({
+          customer_name: checkoutName,
+          mobile_number: cleanedPhone,
+          pincode: checkoutPincode,
+          technology_choice: technology || "IP",
+          source: "pro_builder_otp_pending",
+        }).then((r) => {
+          if (r?.success && r.id) setPartialLeadId(r.id);
+        }).catch(() => {});
       } catch (error: any) {
         setPhoneError(extractErrorMessage(error, t("pb_err_otp_retry", "Failed to send OTP. Please try again.")));
       } finally {
@@ -927,6 +955,13 @@ const isWirelessItem = (item: any) => {
         }
         
         setIsLeadCaptured(true);
+        trackEvent("generate_lead", {
+          lead_id: partialLeadId || existingLeadId || undefined,
+          property_type: "custom_build",
+          technology_choice: technology || "IP",
+          pincode: checkoutPincode,
+          source: "pro_builder",
+        });
       } catch (error: any) {
         setPhoneError(extractErrorMessage(error, t("pb_err_otp_invalid", "Invalid OTP code.")));
         setOtp(["", "", "", ""]); // Reset OTP on failure
@@ -1022,13 +1057,23 @@ const isWirelessItem = (item: any) => {
                     </button>
                   </div>
                   
-                  <div className="text-center mt-2">
+                  <div className="text-center mt-2 space-y-2">
                     <button 
                       onClick={() => { setOtpSent(false); setPhoneError(""); }}
                       className="text-sm font-semibold text-gray-500 hover:text-gray-700"
                     >
                       {t("pb_change_mobile", "Change Mobile Number")}
                     </button>
+                    <div className="pt-2 border-t border-gray-100">
+                      <a
+                        href="/wa/WEBOTP"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 hover:underline"
+                      >
+                        <span>{t("wz_otp_wa_fallback", "OTP not received? Get your quotation directly on WhatsApp →")}</span>
+                      </a>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1745,8 +1790,18 @@ const isWirelessItem = (item: any) => {
                          autoQty = effectiveWiredCams;
                          autoQtyLabel = t("pb_qty_pairs", "{qty} pairs (1 per wired camera)", { qty: String(effectiveWiredCams) });
                       } else if (name.includes("RJ45")) {
-                         autoQty = (effectiveWiredCams * 2) + 2;
-                         autoQtyLabel = t("pb_qty_rj45_uplink", "{qty} units (2/wired cam + 2 uplink)", { qty: String(autoQty) });
+                         const poeInCart = items.filter(i => (i.display_name || "").toLowerCase().includes("poe")).reduce((s, i) => s + (i.qty || 1), 0);
+                         const netAddonsInCart = items.filter(i => i.category === "network" || /router|extender|repeater|p2p|cpe|bridge/i.test(i.display_name || ""));
+                         const isOnlineDvr = effectiveWiredCams > 0 && technology === "HD" && netAddonsInCart.length > 0;
+                         autoQty = calculateRequiredRj45Count({
+                           ipCameraCount: technology === "IP" ? effectiveWiredCams : 0,
+                           poeSwitchCount: technology === "IP" ? Math.max(1, poeInCart) : 0,
+                           hasNvr: technology === "IP" && effectiveWiredCams > 0,
+                           hasCoreSwitch: poeInCart >= 3,
+                           hasOnlineDvr: isOnlineDvr,
+                           networkAddonItems: netAddonsInCart,
+                         });
+                         autoQtyLabel = t("pb_qty_rj45_uplink", "{qty} units (2/cam + PoE + NVR + network)", { qty: String(autoQty) });
                       } else if (name.includes("BNC")) {
                          autoQty = effectiveWiredCams * 2;
                          autoQtyLabel = t("pb_qty_wired_units2", "{qty} units (2 per wired camera)", { qty: String(effectiveWiredCams * 2) });

@@ -9,6 +9,8 @@ import { resolveProducts } from "@/lib/product-resolver";
 import { generatePricingSnapshot } from "@/lib/pricing-engine";
 import { MarginEngine, DEFAULT_MARGIN_POLICY } from "@/lib/margin-engine";
 import { getApiMessage, resolveRequestLocale } from "@/lib/i18n/api-messages";
+import { extractPackSize, resolvePackLoosePricing } from "@/lib/vendor/pack-pricing";
+import { normalizeGstPercent } from "@/lib/gst-utils";
 
 export async function POST(request: Request) {
   let locale = resolveRequestLocale(request);
@@ -139,16 +141,22 @@ export async function POST(request: Request) {
 
         if (!dbProduct) {
           // Check known system-generated line items (cables, connectors, labor, surcharges)
-          if (item.product_id === "cable_cat6") {
-            dbProduct = { id: "cable_cat6", display_name: "CAT6 IP Camera Cable", category: "cable", unit_price: settings.cable_copper_coated_ip || 15 };
+          if (item.product_id === "cable_cat6" || item.product_id === "cabling_material") {
+            dbProduct = { id: item.product_id, display_name: item.display_name || "CAT6 IP Camera Cable", category: "cable", unit_price: settings.cable_copper_coated_ip || 15 };
           } else if (item.product_id === "cable_3plus1") {
             dbProduct = { id: "cable_3plus1", display_name: "3+1 HD Camera Cable", category: "cable", unit_price: settings.cable_copper_coated_hd || 12 };
-          } else if (item.product_id === "conn_rj45") {
-            dbProduct = { id: "conn_rj45", display_name: "RJ45 Connectors", category: "accessory", unit_price: settings.connector_rj45_cost || 25 };
-          } else if (item.product_id === "conn_bnc_dc") {
-            dbProduct = { id: "conn_bnc_dc", display_name: "BNC & DC Connectors", category: "accessory", unit_price: settings.connector_bnc_dc_cost || 70 };
-          } else if (item.product_id === "labor_install") {
-            dbProduct = { id: "labor_install", display_name: "Installation & Labor", category: "labor", unit_price: settings.labor_ip_per_camera || 500 };
+          } else if (item.product_id === "CAB-ELEC-2CORE-90M" || item.product_id === "CAB-ELEC-2CORE-PU") {
+            dbProduct = { id: item.product_id, display_name: item.display_name || "2-Core Copper Electrical Power Wire", category: "cable", unit_price: settings.wire_cost_per_meter || 10 };
+          } else if (item.product_id === "conn_rj45" || item.product_id === "connector_rj45") {
+            dbProduct = { id: item.product_id, display_name: item.display_name || "RJ45 Connectors", category: "accessory", unit_price: settings.connector_rj45_cost || 5 };
+          } else if (item.product_id === "conn_bnc_dc" || item.product_id === "connector_bnc_dc") {
+            dbProduct = { id: item.product_id, display_name: item.display_name || "BNC & DC Connectors", category: "accessory", unit_price: settings.connector_bnc_dc_cost || 20 };
+          } else if (item.product_id === "acc_junction_box") {
+            dbProduct = { id: "acc_junction_box", display_name: "PVC Weatherproof Camera Junction Box", category: "accessory", unit_price: (settings as any).junction_box_cost || 20 };
+          } else if (item.product_id === "labor_install" || item.product_id === "labor_fitting_only" || item.product_id === "labor_small_job_minimum" || item.product_id === "labor_visit_charge" || item.product_id === "labor_cabling_excess") {
+            dbProduct = { id: item.product_id, display_name: item.display_name || "Installation & Labor", category: "labor", unit_price: settings.labor_ip_per_camera || 500 };
+          } else if (item.product_id === "travel_fee") {
+            dbProduct = { id: "travel_fee", display_name: "Site Visit & Travel Fee", category: "labor", unit_price: settings.visit_charge || 500 };
           } else if (item.product_id === "PRO_INSTALL_HD") {
             dbProduct = { id: "PRO_INSTALL_HD", display_name: "Standard Installation (HD)", category: "installation", unit_price: settings.labor_hd_per_camera || settings.labor_full_installation_rate || 400 };
           } else if (item.product_id === "PRO_INSTALL_IP") {
@@ -176,44 +184,61 @@ export async function POST(request: Request) {
           );
         }
 
-                // Determine the final retail price for the Custom Build following Guided Setup rules exactly
+                // Determine the final retail price for the Custom Build following Guided Setup rules exactly (Ex-GST)
         let verifiedUnitPrice = 0;
         const cat = (dbProduct.category || "").toLowerCase();
-        const baseCost = dbProduct.base_cost || dbProduct.unit_price || 0;
+        const itemGstRate = normalizeGstPercent(dbProduct.gst_rate ?? settings?.gst_rate, 18);
+        const gstFactor = 1 + itemGstRate / 100;
+        const isExGst = dbProduct.price_storage_basis === "ex_gst";
+        const toExGst = (val: number) => (isExGst ? val : Math.round(val / gstFactor));
+
+        const packSize = extractPackSize(dbProduct);
+        const hasPackMeta = Boolean((packSize && packSize > 1) || Number(dbProduct.per_piece_cost ?? 0) > 0);
+        const packResolved = hasPackMeta
+          ? resolvePackLoosePricing(dbProduct, Number(dbProduct.margin_percentage ?? (settings as any).margin_connectors ?? 50))
+          : null;
+        const baseCost = packResolved ? packResolved.looseBaseCost : (dbProduct.base_cost || dbProduct.unit_price || 0);
 
         if (cat === "cable") {
             const cableMarginPct = (settings as any).margin_cable ?? 50;
-            verifiedUnitPrice = Math.round(baseCost * (1 + cableMarginPct / 100));
+            verifiedUnitPrice = Math.round(toExGst(baseCost) * (1 + cableMarginPct / 100));
         } else if (cat === "labor" || cat === "installation") {
             // Strict rule: Overwrite any catalog price with the strict market rate
-            if (item.product_id === "labor_visit_charge") {
-              verifiedUnitPrice = Math.round(visitCharge);
+            if (item.product_id === "labor_visit_charge" || item.product_id === "travel_fee") {
+              verifiedUnitPrice = Math.round(toExGst(visitCharge));
             } else if (item.product_id === "PRO_INSTALL_WIRELESS" || item.product_id === "labor_wireless_pro_fitting") {
-              verifiedUnitPrice = Math.round((settings as any).labor_wireless_pro_per_camera ?? 349);
+              verifiedUnitPrice = Math.round(toExGst((settings as any).labor_wireless_pro_per_camera ?? 349));
             } else if (item.product_id === "PRO_INSTALL_DIY") {
               verifiedUnitPrice = Math.round((settings as any).labor_wireless_diy ?? 0);
             } else if (item.product_id === "PRO_INSTALL_HD") {
-              verifiedUnitPrice = Math.round(settings.labor_hd_per_camera || 400);
+              verifiedUnitPrice = Math.round(toExGst(settings.labor_hd_per_camera || 400));
             } else if (item.product_id === "PRO_INSTALL_IP") {
-              verifiedUnitPrice = Math.round(settings.labor_ip_per_camera || 500);
+              verifiedUnitPrice = Math.round(toExGst(settings.labor_ip_per_camera || 500));
             } else {
-              verifiedUnitPrice = Math.round(strictLaborRate);
+              verifiedUnitPrice = Math.round(toExGst(strictLaborRate));
             }
         } else if (cat.includes("surcharge")) {
             // Surcharges have no margin
-            verifiedUnitPrice = Math.round(baseCost);
+            verifiedUnitPrice = Math.round(toExGst(baseCost));
         } else {
             // Hardware and accessories use MarginEngine (resolving price/margin conflicts)
             const isStorage = cat.includes("storage") || cat.includes("hdd") || cat.includes("hard disk") || (dbProduct.storage_type && dbProduct.storage_type.toLowerCase().includes("hard disk"));
             const effectiveCat = isStorage ? "storage" : (cat || "cctv_camera");
-            const authoritativeUnitPrice = Number(dbProduct.unit_price ?? dbProduct.price ?? 0) || undefined;
-            const calc = MarginEngine.calculateUnitPricing(baseCost, effectiveCat, "recommended", marginPolicy, dbProduct.brand, authoritativeUnitPrice);
-            verifiedUnitPrice = calc.sellingPriceExTax;
+            const rawAuthUnit = packResolved
+              ? packResolved.looseUnitPrice
+              : (Number(dbProduct.unit_price ?? dbProduct.price ?? 0) || undefined);
+            const authoritativeUnitPrice = rawAuthUnit ? toExGst(rawAuthUnit) : undefined;
+            if (authoritativeUnitPrice && authoritativeUnitPrice > 0) {
+              verifiedUnitPrice = authoritativeUnitPrice;
+            } else {
+              const calc = MarginEngine.calculateUnitPricing(toExGst(baseCost), effectiveCat, "recommended", marginPolicy, dbProduct.brand, authoritativeUnitPrice);
+              verifiedUnitPrice = calc.sellingPriceExTax;
+            }
         }
 
-        // Clamp quantity: must be positive integer, max 100
-        const rawQty = Number(item.qty || 1);
-        const qty = Math.max(1, Math.min(100, Math.floor(rawQty)));
+        // Clamp quantity: must be non-negative integer, max 5000 (supports long cable runs)
+        const rawQty = Number(item.qty ?? 1);
+        const qty = Math.max(0, Math.min(5000, Math.floor(rawQty)));
 
         const lineTotal = verifiedUnitPrice * qty;
         subtotal += lineTotal;
@@ -285,11 +310,11 @@ export async function POST(request: Request) {
       const config = generateConfiguration(requirementSnapshot);
       finalConfig = config;
 
-      // Extract optional brand prefix from selectedPlan (e.g., "CP Plus_HD_2MP" -> brand: "CP Plus")
+      // Extract optional brand prefix from selectedPlan (e.g., "CP Plus_HD_2MP" or "Trueview_IP_3MP" -> brand)
       let brandFilter: string | undefined = undefined;
       if (selectedPlan && selectedPlan.includes("_")) {
         const parts = selectedPlan.split("_");
-        if (["CP Plus", "Hikvision", "Prama", "Dahua"].includes(parts[0])) {
+        if (parts[0] && parts[0] !== "Pro" && parts[0] !== "custom") {
           brandFilter = parts[0];
         }
       }
@@ -316,7 +341,11 @@ export async function POST(request: Request) {
         requirementSnapshot,
         addons,
         selectedAddonIds,
-        settings
+        settings,
+        undefined,
+        0,
+        0,
+        catalog
       );
     }
 

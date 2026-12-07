@@ -24,6 +24,12 @@ import { getCatalogCapacity } from "./catalog-capacity";
 import { MarginEngine, DEFAULT_MARGIN_POLICY } from "./margin-engine";
 import { calculateQuotationProfitBreakup } from "./quotation-profit";
 import { normalizeGstPercent, reverseInclusiveGst, roundCurrency } from "./gst-utils";
+import {
+  calculateRequiredRj45Count,
+  extractPackSize,
+  resolvePackLoosePricing,
+  solvePackOrLooseKnapsack,
+} from "./vendor/pack-pricing";
 
 export interface PricingEngineParams {
   selection: ConfiguratorSelection;
@@ -1618,9 +1624,20 @@ function resolveCatalogHdConnectors(catalogPool: any[]): { bnc: any | null; dc: 
 }
 
 function resolveCatalogRj45Connector(catalogPool: any[]): any | null {
+  const nonPack = catalogPool.find((p) => {
+    if (!isQuotableCatalogAccessory(p) || isPackAccessory(p)) return false;
+    if (p.category !== "connector" && !String(p.id || "").includes("rj45")) return false;
+    const text = `${p.id || ""} ${p.sku || ""} ${p.display_name || ""}`.toLowerCase();
+    return text.includes("rj45");
+  });
+  if (nonPack) return nonPack;
+
+  // Fallback to Pack-of-N RJ45 ONLY when explicitly configured with pack_size > 1 or per_piece_cost > 0
   return (
     catalogPool.find((p) => {
-      if (!isQuotableCatalogAccessory(p) || isPackAccessory(p)) return false;
+      if (!isQuotableCatalogAccessory(p)) return false;
+      const hasPackMeta = Number(p.pack_size ?? 0) > 1 || Number(p.per_piece_cost ?? 0) > 0;
+      if (!hasPackMeta) return false;
       if (p.category !== "connector" && !String(p.id || "").includes("rj45")) return false;
       const text = `${p.id || ""} ${p.sku || ""} ${p.display_name || ""}`.toLowerCase();
       return text.includes("rj45");
@@ -1694,6 +1711,10 @@ function countWiredByTech(
     : { hdCount: wiredCameraCount, ipCount: 0 };
 }
 
+function catalogPoolForNetwork(products: Product[], addons: Addon[], id: string): any | null {
+  return products.find((p) => p.id === id || (p as any).sku === id) || addons.find((a) => a.id === id) || null;
+}
+
 function calculateConnectors(
   selection: ConfiguratorSelection,
   settings: AppSettings,
@@ -1704,7 +1725,18 @@ function calculateConnectors(
   const items: QuoteLineItem[] = [];
   
   const upperTech = String(tech || "").toUpperCase();
-  if (upperTech === "WIFI" || upperTech === "WIRELESS") {
+  const networkAddonItems = (selection.selected_addons || [])
+    .map((id) => catalogPoolForNetwork(products, addons, id))
+    .filter(Boolean) as any[];
+  const hasNetworkDemand =
+    selection.broadband_status === "sim_router" ||
+    selection.broadband_status === "wifi_extender" ||
+    networkAddonItems.some((a) => {
+      const t = `${a.display_name || ""} ${a.name || ""}`.toLowerCase();
+      return a.category === "network" || t.includes("router") || t.includes("extender") || t.includes("repeater") || t.includes("p2p") || t.includes("cpe");
+    });
+
+  if ((upperTech === "WIFI" || upperTech === "WIRELESS") && !hasNetworkDemand) {
     return { items, totalRetail: 0, totalCost: 0 };
   }
   
@@ -1733,7 +1765,7 @@ function calculateConnectors(
       .reduce((sum, req) => sum + Number(req.count), 0);
   }
   
-  if (wiredCameraCount <= 0) {
+  if (wiredCameraCount <= 0 && !hasNetworkDemand) {
     return { items, totalRetail: 0, totalCost: 0 };
   }
 
@@ -1754,8 +1786,43 @@ function calculateConnectors(
   });
   const userMount = userMountId ? catalogPool.find(x => x.id === userMountId || (x as any).sku === userMountId) : null;
 
-  const { hdCount, ipCount } = countWiredByTech(selection, tech, wiredCameraCount);
+  const { hdCount, ipCount } = wiredCameraCount > 0 ? countWiredByTech(selection, tech, wiredCameraCount) : { hdCount: 0, ipCount: 0 };
+  const connectorMarginPct = (settings as any).margin_connectors || 50;
   const pushCatalogLine = (prod: any, qty: number) => {
+    const hasPackMeta = Number(prod.pack_size ?? 0) > 1 || Number(prod.per_piece_cost ?? 0) > 0 || isPackAccessory(prod);
+    if (hasPackMeta) {
+      const solved = solvePackOrLooseKnapsack(prod, qty, Number(prod.margin_percentage ?? connectorMarginPct));
+      if (solved.packCount > 0) {
+        items.push({
+          product_id: prod.id || prod.sku,
+          display_name: `${prod.display_name || prod.name} (Pack of ${solved.pricing.packSize})`,
+          brand: prod.brand || "",
+          category: "accessory",
+          qty: solved.packCount,
+          unit_price: solved.pricing.packUnitPrice,
+          line_total: solved.packCount * solved.pricing.packUnitPrice,
+          ...(solved.pricing.packBaseCost > 0 ? { base_cost_at_quote: solved.pricing.packBaseCost } : {})
+        });
+      }
+      if (solved.looseQty > 0) {
+        items.push({
+          product_id: prod.id || prod.sku,
+          display_name: solved.pricing.isPack
+            ? `${prod.display_name || prod.name} (Per Piece from Pack of ${solved.pricing.packSize})`
+            : (prod.display_name || prod.name),
+          brand: prod.brand || "",
+          category: "accessory",
+          qty: solved.looseQty,
+          unit_price: solved.pricing.looseUnitPrice,
+          line_total: solved.looseQty * solved.pricing.looseUnitPrice,
+          ...(solved.pricing.looseBaseCost > 0 ? { base_cost_at_quote: solved.pricing.looseBaseCost } : {})
+        });
+      }
+      totalRetail += solved.totalRetail;
+      totalCost += solved.totalCost;
+      return;
+    }
+
     const rate = prod.unit_price || prod.price || 0;
     const lineTotal = rate * qty;
     items.push({
@@ -1773,17 +1840,46 @@ function calculateConnectors(
   };
 
   if (userConnector) {
-    pushCatalogLine(userConnector, wiredCameraCount);
+    const isUserRj45 = `${userConnector.id || ""} ${userConnector.display_name || ""}`.toLowerCase().includes("rj45");
+    if (isUserRj45) {
+      const transmission = ipCount > 0 ? resolveTransmission({ ...selection, camera_count: ipCount }, catalogPool as any[], "IP") : undefined;
+      const transQty = transmission && ipCount > 0 ? Math.ceil(ipCount / (transmission.max_cameras || 4)) : 0;
+      const rj45Qty = calculateRequiredRj45Count({
+        ipCameraCount: ipCount,
+        poeSwitchCount: transQty,
+        hasNvr: ipCount > 0,
+        hasCoreSwitch: transQty >= 3,
+        hasOnlineDvr: hdCount > 0,
+        broadbandStatus: selection.broadband_status,
+        wantsRemoteViewing: selection.wants_remote_viewing,
+        networkAddonItems,
+        includeNvrConnectivity: Boolean(selection.broadband_status || networkAddonItems.length > 0 || transQty >= 3),
+      });
+      pushCatalogLine(userConnector, Math.max(1, rj45Qty));
+    } else {
+      pushCatalogLine(userConnector, Math.max(1, wiredCameraCount));
+    }
   } else {
-    const connectorMarginPct = (settings as any).margin_connectors || 50;
+    const transmission = ipCount > 0 ? resolveTransmission({ ...selection, camera_count: ipCount }, catalogPool as any[], "IP") : undefined;
+    const transQty = transmission && ipCount > 0 ? Math.ceil(ipCount / (transmission.max_cameras || 4)) : 0;
+    const catalogRj45 = resolveCatalogRj45Connector(catalogPool);
+    const hasLivePackOrPerPiece = Boolean(
+      catalogRj45 && (Number(catalogRj45.pack_size ?? 0) > 1 || Number(catalogRj45.per_piece_cost ?? 0) > 0)
+    );
+    const totalRj45Qty = calculateRequiredRj45Count({
+      ipCameraCount: ipCount,
+      poeSwitchCount: transQty,
+      hasNvr: ipCount > 0,
+      hasCoreSwitch: transQty >= 3,
+      hasOnlineDvr: hdCount > 0 && (hasNetworkDemand || hasLivePackOrPerPiece),
+      broadbandStatus: selection.broadband_status,
+      wantsRemoteViewing: selection.wants_remote_viewing,
+      networkAddonItems,
+      includeNvrConnectivity: Boolean(hasLivePackOrPerPiece || hasNetworkDemand || transQty >= 3),
+    });
 
-    // IP cameras require RJ45 connectors (Camera & PoE switch ends + uplinks)
-    if (ipCount > 0) {
-      const transmission = resolveTransmission({ ...selection, camera_count: ipCount }, catalogPool as any[], "IP");
-      const transQty = transmission ? Math.ceil(ipCount / (transmission.max_cameras || 4)) : 1;
-      const totalRj45Qty = (ipCount * 2) + (transQty * 2); // 2 per camera + 2 per PoE switch for uplink
-
-      const catalogRj45 = resolveCatalogRj45Connector(catalogPool);
+    // IP cameras, NVR connectivity, and network devices (4G Router / Repeater / P2P / Online DVR) require RJ45 connectors
+    if (totalRj45Qty > 0) {
       if (catalogRj45) {
         pushCatalogLine(catalogRj45, totalRj45Qty);
       } else {
@@ -1792,7 +1888,7 @@ function calculateConnectors(
         const lineTotal = retailPerPiece * totalRj45Qty;
         items.push({
           product_id: "connector_rj45",
-          display_name: "RJ45 Connectors (Camera & Switch ends)",
+          display_name: "RJ45 Connectors (Camera, Switch, NVR & Network ends)",
           category: "accessory",
           qty: totalRj45Qty,
           unit_price: retailPerPiece,
@@ -3171,6 +3267,58 @@ export function generatePricingSnapshot(
     const hasUserMountAddon = catalogPool.some(p => selectedAddonSet.has(p.id) && p.category === "camera_mount");
 
     const pushSnapAccessory = (prod: any, qty: number, fallbackCat: string) => {
+      const hasPackMeta = Number(prod.pack_size ?? 0) > 1 || Number(prod.per_piece_cost ?? 0) > 0 || isPackAccessory(prod);
+      if (hasPackMeta) {
+        const solved = solvePackOrLooseKnapsack(prod, qty, Number(prod.margin_percentage ?? marginPolicy.margin_connectors ?? 50));
+        if (solved.packCount > 0) {
+          const calc = MarginEngine.calculateUnitPricing(
+            solved.pricing.packBaseCost,
+            prod.category || fallbackCat,
+            planType,
+            marginPolicy,
+            prod.brand,
+            solved.pricing.packUnitPrice
+          );
+          lineItems.push({
+            product_id: prod.id || prod.sku,
+            display_name: `${prod.display_name || prod.name} (Pack of ${solved.pricing.packSize})`,
+            brand: prod.brand || "",
+            category: "accessory",
+            qty: solved.packCount,
+            unit_price: calc.sellingPriceExTax,
+            line_total: roundCurrency(calc.sellingPriceExTax * solved.packCount),
+            ...(solved.pricing.packBaseCost > 0 ? { base_cost_at_quote: solved.pricing.packBaseCost } : {})
+          });
+          baseHardwareCost += roundCurrency(calc.sellingPriceExTax * solved.packCount);
+          totalPurchaseCost += calc.workingCost * solved.packCount;
+        }
+        if (solved.looseQty > 0) {
+          const calc = MarginEngine.calculateUnitPricing(
+            solved.pricing.looseBaseCost,
+            prod.category || fallbackCat,
+            planType,
+            marginPolicy,
+            prod.brand,
+            solved.pricing.looseUnitPrice
+          );
+          lineItems.push({
+            product_id: prod.id || prod.sku,
+            display_name: solved.pricing.isPack
+              ? `${prod.display_name || prod.name} (Per Piece from Pack of ${solved.pricing.packSize})`
+              : (prod.display_name || prod.name),
+            brand: prod.brand || "",
+            category: "accessory",
+            qty: solved.looseQty,
+            unit_price: calc.sellingPriceExTax,
+            line_total: roundCurrency(calc.sellingPriceExTax * solved.looseQty),
+            ...(solved.pricing.looseBaseCost > 0 ? { base_cost_at_quote: solved.pricing.looseBaseCost } : {})
+          });
+          baseHardwareCost += roundCurrency(calc.sellingPriceExTax * solved.looseQty);
+          totalPurchaseCost += calc.workingCost * solved.looseQty;
+        }
+        return;
+      }
+
       const baseCost = prod.base_cost ?? prod.unit_price ?? 0;
       const authUnitPrice = resolveAuthUnitPrice(prod, qty);
       const calc = MarginEngine.calculateUnitPricing(baseCost, prod.category || fallbackCat, planType, marginPolicy, prod.brand, authUnitPrice);

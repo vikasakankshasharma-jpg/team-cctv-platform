@@ -10,6 +10,7 @@ import type { Product } from "@/types";
 import { formatPriceFreshness } from "@/lib/date-utils";
 import { buildVendorLiveCheckUrl, isDirectVendorProductUrl } from "@/lib/vendor/vendor-url";
 import { getCanonicalSupplierKey, getCanonicalSupplierLabel } from "@/lib/vendor/pid-matcher";
+import { extractPackSize, resolvePackLoosePricing } from "@/lib/vendor/pack-pricing";
 import { 
   getCanonicalBrandKey, 
   getCanonicalBrandName, 
@@ -538,6 +539,20 @@ function SubCategoryGroup({
                           {p.margin_percentage !== undefined && (
                             <span className="font-semibold text-emerald-600 dark:text-emerald-400">+{p.margin_percentage}%</span>
                           )}
+                          {(() => {
+                            const packSz = extractPackSize(p);
+                            if (!packSz || packSz <= 1) return null;
+                            const resolvedPack = resolvePackLoosePricing(p);
+                            const perPcGstPaid = Math.max(1, Math.round(resolvedPack.looseUnitPrice * (1 + (p.gst_rate ?? 18) / 100)));
+                            return (
+                              <span
+                                className="text-[9px] font-mono font-semibold text-violet-700 dark:text-violet-300 bg-violet-100/80 dark:bg-violet-950/50 px-1.5 py-0.5 rounded border border-violet-200 dark:border-violet-800"
+                                title={`Pack of ${packSz}: auto per-piece rate used in quotations`}
+                              >
+                                Pack/{packSz} · ~₹{perPcGstPaid}/pc
+                              </span>
+                            );
+                          })()}
                           {(() => {
                             const liveUrl = buildVendorLiveCheckUrl(p);
                             if (!liveUrl) return null;

@@ -813,7 +813,7 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
 
                 {/* Footer preview */}
                 <div className="pt-2 border-t border-border/40 flex items-center justify-between text-[9.5px] text-muted-foreground">
-                  <span>Valid for {formData.quote_validity_days || 7} Days</span>
+                  <span>Valid for {formData.quote_validity_days || 3} Days</span>
                   <span>{formData.authorized_signatory_label || "Authorised Signatory"}</span>
                 </div>
               </div>
@@ -2057,6 +2057,7 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
                 type="number" name="quote_validity_days" value={formData.quote_validity_days} onChange={handleChange}
                 className="w-full bg-background border border-border text-foreground rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-warning/20 outline-none transition-all font-medium" 
               />
+              <p className="text-[10px] text-muted-foreground ml-1">Recommended: 3 days during volatile HDD/RAM pricing so stale PDFs expire automatically.</p>
             </div>
 
             <div className="space-y-2">
@@ -2081,7 +2082,7 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Connector: RJ45 (Per Pair)</label>
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Connector: RJ45 (Per Piece)</label>
               <input 
                 type="number" name="connector_rj45_cost" value={formData.connector_rj45_cost} onChange={handleChange}
                 className="w-full bg-background border border-border text-foreground rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-warning/20 outline-none transition-all font-medium" 
@@ -2402,7 +2403,7 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
                 name="pdf_terms"
                 value={formData.pdf_terms || ""}
                 onChange={handleChange}
-                placeholder="1. Prices valid for 7 days...\n2. 1-Year AMC included..."
+                placeholder="1. Estimate only (not a Tax Invoice); valid for 3 days...\n2. 1-Year AMC included..."
                 rows={5}
                 className="w-full bg-background border border-border text-foreground rounded-xl px-4 py-3 focus:ring-2 focus:ring-primary/20 outline-none font-mono text-xs leading-relaxed whitespace-pre-wrap transition-all shadow-sm"
               />

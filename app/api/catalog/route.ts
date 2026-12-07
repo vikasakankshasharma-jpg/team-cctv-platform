@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { MarginEngine, DEFAULT_MARGIN_POLICY } from "@/lib/margin-engine";
 import { getCachedProducts, getCachedAddons } from "@/lib/cached-catalog";
 import { getCachedAdminSettings } from "@/lib/cached-settings";
+import { resolvePackLoosePricing, extractPackSize } from "@/lib/vendor/pack-pricing";
+import { normalizeGstPercent } from "@/lib/gst-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -32,23 +34,40 @@ export async function GET(req: NextRequest) {
     } : null;
 
     const processItemPrice = (data: any, defaultCat: string) => {
-      let baseCost = data.base_cost || data.price || data.unit_price || 0;
+      const gstRate = normalizeGstPercent(data.gst_rate ?? settings?.gst_rate, 18);
+      const gstFactor = 1 + gstRate / 100;
+      const isExGst = data.price_storage_basis === "ex_gst";
+      const toExGst = (val: number) => (isExGst ? val : Math.round(val / gstFactor));
+
+      const packSize = extractPackSize(data);
+      const hasPackMeta = Boolean((packSize && packSize > 1) || Number(data.per_piece_cost ?? 0) > 0);
+      const packResolved = hasPackMeta
+        ? resolvePackLoosePricing(data, Number(data.margin_percentage ?? (settings as any)?.margin_connectors ?? 50))
+        : null;
+
+      let baseCost = packResolved ? packResolved.looseBaseCost : (data.base_cost || data.price || data.unit_price || 0);
       if (!applyRetailMargins) return baseCost;
-      
+
       const cat = (data.category || defaultCat).toLowerCase();
       if (cat === "cable") {
-          const cableMarginPct = (settings as any).margin_cable ?? 50;
-          return Math.round(baseCost * (1 + cableMarginPct / 100));
+        const cableMarginPct = (settings as any).margin_cable ?? 50;
+        const exBase = toExGst(baseCost);
+        return Math.round(exBase * (1 + cableMarginPct / 100));
       } else if (cat === "labor" || cat === "installation") {
-          return baseCost;
+        return toExGst(baseCost);
       } else if (cat.includes("surcharge")) {
-          return Math.round(baseCost);
+        return Math.round(toExGst(baseCost));
       } else {
-          const isStorage = cat.includes("storage") || cat.includes("hdd") || cat.includes("hard disk") || (data.storage_type && data.storage_type.toLowerCase().includes("hard disk"));
-          const effectiveCat = isStorage ? "storage" : (cat || "cctv_camera");
-          const authoritativeUnitPrice = Number(data.unit_price ?? data.price ?? 0) || undefined;
-          const calc = MarginEngine.calculateUnitPricing(baseCost, effectiveCat, "recommended", marginPolicy, data.brand, authoritativeUnitPrice);
-          return calc.sellingPriceExTax;
+        const isStorage = cat.includes("storage") || cat.includes("hdd") || cat.includes("hard disk") || (data.storage_type && data.storage_type.toLowerCase().includes("hard disk"));
+        const effectiveCat = isStorage ? "storage" : (cat || "cctv_camera");
+        const rawAuthUnit = packResolved
+          ? packResolved.looseUnitPrice
+          : Number(data.unit_price ?? data.price ?? 0) || undefined;
+        const authExGst = rawAuthUnit ? toExGst(rawAuthUnit) : undefined;
+        if (authExGst && authExGst > 0) return authExGst;
+        const exBase = toExGst(baseCost);
+        const calc = MarginEngine.calculateUnitPricing(exBase, effectiveCat, "recommended", marginPolicy, data.brand, authExGst);
+        return calc.sellingPriceExTax;
       }
     };
 

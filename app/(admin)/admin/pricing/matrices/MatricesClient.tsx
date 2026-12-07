@@ -41,7 +41,7 @@ const RATE_FIELDS: {
   { key: "labor_ip_per_camera",          label: "IP Labor / Camera",         unit: "₹",  description: "Installation cost per IP camera", fallback: 500 },
   { key: "cable_copper_coated_hd",        label: "HD Cable / Meter",          unit: "₹",  description: "Copper-coated coax cable cost", fallback: 25 },
   { key: "cable_copper_coated_ip",        label: "IP Cable / Meter",          unit: "₹",  description: "CAT6 cable cost per meter", fallback: 40 },
-  { key: "connector_rj45_cost",           label: "RJ45 Connectors (Pair)",    unit: "₹",  description: "Cost per pair of RJ45 connectors", fallback: 5 },
+  { key: "connector_rj45_cost",           label: "RJ45 Connector (Per Piece)", unit: "₹", description: "Cost per single RJ45 connector", fallback: 5 },
   { key: "connector_bnc_dc_cost",         label: "BNC/DC Connectors (Set)",   unit: "₹",  description: "Cost per set of BNC/DC connectors", fallback: 20 },
   { key: "high_reach_fee",                label: "High-Reach Fee",            unit: "₹",  description: "Extra fee for ceiling > 12ft", fallback: 500 },
   { key: "amc_1yr_pct",                   label: "AMC 1-Year %",              unit: "%",  description: "% of hardware cost for annual AMC", fallback: 5 },

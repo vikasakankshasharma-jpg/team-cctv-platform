@@ -1553,6 +1553,22 @@ export default function AdminProductsPage() {
                       </div>
                     )}
 
+                    {["connector", "camera_mount", "accessories", "others"].includes(editingProduct.category || "") && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider ml-1">Pack / Bundle Size (Units per Pack)</label>
+                          <input
+                            type="number"
+                            min="1"
+                            value={editingProduct.pack_size || ""}
+                            onChange={e => setEditingProduct({ ...editingProduct, pack_size: e.target.value ? Number(e.target.value) : undefined })}
+                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
+                            placeholder="e.g. 100 for Pack of 100 (Optional)"
+                          />
+                        </div>
+                      </div>
+                    )}
+
                     {editingProduct.category === "storage" && (
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div className="space-y-1.5">
@@ -2080,6 +2096,30 @@ export default function AdminProductsPage() {
                             onChange={e => setEditingProduct({...editingProduct, per_meter_cost: e.target.value ? Number(e.target.value) : undefined})}
                             className="flex h-10 w-full md:w-1/3 rounded-md border border-input bg-card px-3 py-2 text-sm font-mono"
                           />
+                        </div>
+                      )}
+
+                      {/* Pack / Bundle Loose Per-Piece Cost (Mirrors Cable Loose Per-Meter Cost) */}
+                      {(["connector", "camera_mount", "accessories", "others"].includes(editingProduct.category || "") || Number(editingProduct.pack_size || 0) > 1) && (
+                        <div className="space-y-2 p-5 bg-background rounded-xl border border-border">
+                          <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider ml-1">
+                            Loose Per-Piece Cost (₹)
+                            <span className="text-[10px] ml-2 text-primary lowercase capitalize">Overrides auto-derive from Pack Size</span>
+                          </label>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <input
+                              type="number"
+                              placeholder="e.g. 5 (Optional)"
+                              value={editingProduct.per_piece_cost !== undefined ? editingProduct.per_piece_cost : ""}
+                              onChange={e => setEditingProduct({ ...editingProduct, per_piece_cost: e.target.value ? Number(e.target.value) : undefined })}
+                              className="flex h-10 w-full md:w-1/3 rounded-md border border-input bg-card px-3 py-2 text-sm font-mono"
+                            />
+                            {Number(editingProduct.pack_size || 0) > 1 && (
+                              <span className="text-xs text-muted-foreground font-mono">
+                                Pack Size: {editingProduct.pack_size} pcs · Auto Per-Piece: ₹{Math.max(1, Math.round(Number(editingProduct.unit_price || 0) / Number(editingProduct.pack_size || 1)))} Ex-GST / ₹{Math.max(1, Math.round((Number(editingProduct.unit_price || 0) * 1.18) / Number(editingProduct.pack_size || 1)))} GST-Paid
+                              </span>
+                            )}
+                          </div>
                         </div>
                       )}
                     {/* Dynamic Margin Slabs (Cable Only) */}

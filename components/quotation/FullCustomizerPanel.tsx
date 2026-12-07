@@ -575,9 +575,9 @@ export function FullCustomizerPanel({ activePricing }: { activePricing?: Pricing
       (a.unit_price || (a as any).price || 0) > 0
     );
     
-    // Hide unrelated items based on technology and cable type
+    // Hide unrelated items based on technology (Rule 12: HD Analog uses BNC/DC even on CAT6 cable)
     const isIP = selection.technology === "IP";
-    const useRJ45 = isIP || selection.cable_type === "cat6";
+    const useRJ45 = isIP;
 
     list = list.filter(a => {
       // If it's a connector, only show ones that match the current cable type
@@ -1340,7 +1340,7 @@ export function FullCustomizerPanel({ activePricing }: { activePricing?: Pricing
             {filteredAddons.map(addon => {
               let isImplicitlySelected = false;
               const isIP = selection.technology === "IP";
-              const useRJ45 = isIP || selection.cable_type === "cat6";
+              const useRJ45 = isIP;
               
               const hasExplicitConnector = selection.selected_addons.some(id => {
                  const x = [...products, ...addons].find(p => p.id === id);

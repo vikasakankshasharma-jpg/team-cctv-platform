@@ -387,6 +387,8 @@ export interface Product {
   rack_u_height?: number;            // For racks (e.g. 4, 6, 9, 12)
   cable_length_m?: number;           // For cables (e.g. 90, 305)
   cable_type?: string;               // e.g. "Cat6", "3+1 CCTV", "Fiber"
+  pack_size?: number;                // For pack/bundle items (e.g. 100 for Pack of 100 RJ45)
+  per_piece_cost?: number;           // Optional loose per-piece cost override (mirrors per_meter_cost for cables)
   power_voltage_v?: number;          // e.g. 12
   power_amperage_a?: number;         // e.g. 2, 5, 10
   power_wattage_w?: number;          // e.g. 60, 120
@@ -1343,6 +1345,7 @@ export interface StagedProduct {
   ai_reasoning?: string;
   rack_u_height?: number | null;
   cable_length_m?: number | null;
+  pack_size?: number | null;
   power_voltage_v?: number | null;
   power_amperage_a?: number | null;
   power_wattage_w?: number | null;

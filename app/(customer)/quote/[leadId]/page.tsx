@@ -253,8 +253,8 @@ export default async function QuoteResultPage({
     cable_copper_coated_ip: 45,
     cable_copper_coated_hd: 35,
     cable_pure_copper: 65,
-    connector_rj45_cost: 25,
-    connector_bnc_dc_cost: 70,
+    connector_rj45_cost: 5,
+    connector_bnc_dc_cost: 20,
     visit_charge: 500
   } as AppSettings;
 

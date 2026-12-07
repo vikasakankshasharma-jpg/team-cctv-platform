@@ -14,6 +14,7 @@ import {
   resolveActiveSupplierOffer,
 } from "@/lib/vendor/pid-matcher";
 import { normalizeVendorUrl, resolveVendorSyncPricing } from "@/lib/vendor/vendor-url";
+import { extractPackSize } from "@/lib/vendor/pack-pricing";
 
 
 export async function POST(request: NextRequest) {
@@ -353,6 +354,7 @@ export async function POST(request: NextRequest) {
         const normalizedStagedUrl = normalizeVendorUrl(item.prod.productUrl || item.prod.product_url || item.prod.url);
 
         const modelCode = extractModelCode(item.prod.title);
+        const detectedPackSize = extractPackSize(item.prod.title);
         const modelSuggestion = findSuggestedProductMatchByModel(item.prod.title, activeLiveProducts);
         const docPrefix = vendorId ? `pid_${vendorId}_${item.vendorProductId}` : `pid_${item.vendorProductId}`;
 
@@ -366,6 +368,7 @@ export async function POST(request: NextRequest) {
             vendor_id: vendorId || null,
             vendor_name: syncVendorName,
             ...(modelCode ? { model_code: modelCode } : {}),
+            ...(detectedPackSize ? { pack_size: detectedPackSize } : {}),
             ...(modelSuggestion ? {
                 suggested_product_id: modelSuggestion.product.id,
                 suggested_product_name: modelSuggestion.product.display_name,

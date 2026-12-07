@@ -6,6 +6,7 @@ import { StagedProduct } from "@/types";
 import { FieldValue } from "firebase-admin/firestore";
 import { normalizeVendorUrl } from "@/lib/vendor/vendor-url";
 import { normalizeVendorPid, extractModelCode, resolveActiveSupplierOffer } from "@/lib/vendor/pid-matcher";
+import { extractPackSize } from "@/lib/vendor/pack-pricing";
 
 function toMillis(ts: any): number {
   if (!ts) return 0;
@@ -128,6 +129,7 @@ export async function POST(request: Request) {
         const resolvedVendorId = String(updatedProduct.vendor_id || stagedDoc.data()?.vendor_id || "default_mcw").trim();
         const resolvedVendorName = String(updatedProduct.vendor_name || stagedDoc.data()?.vendor_name || "Mega Compu World").trim();
         const resolvedModelCode = String(updatedProduct.model_code || stagedDoc.data()?.model_code || extractModelCode(display_name) || "").trim() || null;
+        const resolvedPackSize = extractPackSize(updatedProduct.pack_size ? updatedProduct : display_name);
 
         const initialOffer = normalizedPid
           ? {
@@ -146,6 +148,7 @@ export async function POST(request: Request) {
 
         const liveProductData = {
             display_name,
+            ...(resolvedPackSize ? { pack_size: resolvedPackSize } : {}),
             price_updated_at: FieldValue.serverTimestamp(),
             price_update_source: "Staging",
             price_storage_basis: "ex_gst",
