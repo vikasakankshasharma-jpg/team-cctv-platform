@@ -99,8 +99,8 @@ function sortProducts(products: Product[], field?: SortField, direction?: SortDi
       const stockB = typeof b.stock_quantity === "number" ? b.stock_quantity : (b.in_stock ? 100 : -1);
       cmp = stockA - stockB;
     } else if (field === "price_updated") {
-      const tsA = formatPriceFreshness(a.price_updated_at || a.updated_at || a.created_at).timestampMs;
-      const tsB = formatPriceFreshness(b.price_updated_at || b.updated_at || b.created_at).timestampMs;
+      const tsA = formatPriceFreshness(getEffectiveSyncTimestamp(a)).timestampMs;
+      const tsB = formatPriceFreshness(getEffectiveSyncTimestamp(b)).timestampMs;
       cmp = tsA - tsB;
     } else if (field === "status") {
       const statusA = a.is_active ? 1 : 0;
@@ -589,23 +589,42 @@ function SubCategoryGroup({
 
                     <td className="px-4 py-4">
                       {(() => {
-                        const fresh = formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at);
+                        const syncTs = getEffectiveSyncTimestamp(p);
+                        const priceTs = p.price_updated_at || p.updated_at || p.created_at;
+                        const syncFresh = formatPriceFreshness(syncTs);
+                        const priceFresh = formatPriceFreshness(priceTs);
+                        const hasVendorSyncTs = Boolean(
+                          p.last_synced_at ||
+                            Object.values(p.vendor_offers || {}).some((o: any) => Boolean(o?.last_synced_at))
+                        );
+                        const isNoChange =
+                          p.last_sync_status === "no_change" ||
+                          (hasVendorSyncTs && syncFresh.timestampMs - priceFresh.timestampMs > 60000);
                         const pillClass =
-                          fresh.tier === "fresh"
-                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
-                            : fresh.tier === "aging"
-                            ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
-                            : fresh.tier === "stale"
-                            ? "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30"
+                          syncFresh.tier === "fresh"
+                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                            : syncFresh.tier === "aging"
+                            ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                            : syncFresh.tier === "stale"
+                            ? "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/30"
                             : "bg-muted text-muted-foreground border-border";
+                        const primaryLabel = hasVendorSyncTs
+                          ? p.last_sync_status === "updated" && !isNoChange
+                            ? `Updated ${syncFresh.label}`
+                            : `Synced ${syncFresh.label}`
+                          : priceFresh.label;
+                        const noChangeDaysLabel =
+                          priceFresh.daysAgo <= 0
+                            ? "today"
+                            : `${priceFresh.daysAgo}d`;
                         return (
                           <div className="space-y-1">
                             <div className="flex items-center gap-1 flex-wrap">
                               <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${pillClass}`}>
-                                {fresh.label}
+                                {primaryLabel}
                               </span>
                               {p.price_update_source && (
-                                <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                                <span className="text-[9px] font-mono font-semibold uppercase px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800">
                                   {p.price_update_source}
                                 </span>
                               )}
@@ -635,8 +654,16 @@ function SubCategoryGroup({
                               )}
                             </div>
                             <p className="text-[10px] font-mono text-muted-foreground leading-tight">
-                              {fresh.exactIST}
+                              {syncFresh.exactIST}
                             </p>
+                            {(isNoChange || (!hasVendorSyncTs && priceFresh.daysAgo >= 1)) && (
+                              <p
+                                className="text-[10px] font-medium text-slate-600 dark:text-slate-400 leading-tight"
+                                title={`Last price change: ${priceFresh.exactIST}`}
+                              >
+                                No price change ({noChangeDaysLabel})
+                              </p>
+                            )}
                           </div>
                         );
                       })()}
@@ -959,10 +986,29 @@ function matchesTech(p: Product, tech: string): boolean {
   );
 }
 
+function getEffectiveSyncTimestamp(p: Product): any {
+  let latestOfferTs: any = null;
+  let latestOfferMs = 0;
+  for (const offer of Object.values(p.vendor_offers || {})) {
+    const ts = (offer as any)?.last_synced_at;
+    if (!ts) continue;
+    const ms = formatPriceFreshness(ts).timestampMs;
+    if (ms > latestOfferMs) {
+      latestOfferMs = ms;
+      latestOfferTs = ts;
+    }
+  }
+  const topSyncTs = p.last_synced_at;
+  const topSyncMs = topSyncTs ? formatPriceFreshness(topSyncTs).timestampMs : 0;
+  if (topSyncMs >= latestOfferMs && topSyncMs > 0) return topSyncTs;
+  if (latestOfferMs > 0) return latestOfferTs;
+  return p.price_updated_at || p.updated_at || p.created_at;
+}
+
 function matchesStatusFilter(p: Product, filterStatus: string): boolean {
   if (filterStatus === "all") return true;
   if (filterStatus === "stale_price") {
-    return formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale";
+    return formatPriceFreshness(getEffectiveSyncTimestamp(p)).tier === "stale";
   }
   return filterStatus === "active" ? Boolean(p.is_active) : !p.is_active;
 }
@@ -1143,7 +1189,7 @@ export function ProductInventory({
       counts.all += 1;
       if (p.is_active) counts.active += 1;
       else counts.inactive += 1;
-      if (formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale") {
+      if (formatPriceFreshness(getEffectiveSyncTimestamp(p)).tier === "stale") {
         counts.stale += 1;
       }
     }
@@ -1158,7 +1204,7 @@ export function ProductInventory({
         const matchSearch = matchesSearch(p, search);
         const matchCat = (p.category || "addon") === newCat;
         const matchBrand = isBrandMatch(p, filterBrand);
-        const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
+        const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(getEffectiveSyncTimestamp(p)).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
         const matchTech = matchesTech(p, filterTech);
         return matchSearch && matchCat && matchBrand && matchStatus && matchTech;
       });
@@ -1175,7 +1221,7 @@ export function ProductInventory({
         const matchSearch = matchesSearch(p, search);
         const matchCat = (p.category || "addon") === filterCat;
         const matchBrand = isBrandMatch(p, newBrand);
-        const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
+        const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(getEffectiveSyncTimestamp(p)).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
         const matchTech = matchesTech(p, filterTech);
         return matchCat && matchBrand && matchStatus && matchTech;
       });
@@ -1192,7 +1238,7 @@ export function ProductInventory({
         const hasProductsInCat = products.some(p => {
           const matchCat = (p.category || "addon") === filterCat;
           const matchTech = matchesTech(p, newTech);
-          const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
+          const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(getEffectiveSyncTimestamp(p)).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
           return matchCat && matchTech && matchStatus;
         });
         if (!hasProductsInCat) setFilterCat("all");
@@ -1201,7 +1247,7 @@ export function ProductInventory({
         const hasProductsInBrand = products.some(p => {
           const matchBrand = isBrandMatch(p, filterBrand);
           const matchTech = matchesTech(p, newTech);
-          const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
+          const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(getEffectiveSyncTimestamp(p)).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
           return matchBrand && matchTech && matchStatus;
         });
         if (!hasProductsInBrand) setFilterBrand("all");

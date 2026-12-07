@@ -362,6 +362,8 @@ async function handleVendorSync(
               vendor_missing_streak: 0,
               ...(vendorProductUrl && !existing.vendor_product_url ? { vendor_product_url: vendorProductUrl } : {}),
               price_updated_at: serverTimestamp(),
+              last_synced_at: serverTimestamp(),
+              last_sync_status: "out_of_stock",
               price_update_source: isLivePayload ? "Vendor Live" : "Vendor Sync",
               updated_at: serverTimestamp(),
             });
@@ -369,6 +371,8 @@ async function handleVendorSync(
             productsToUpdate.push({
               id: existing.id,
               vendor_offers: nextOffers,
+              last_synced_at: serverTimestamp(),
+              last_sync_status: "no_change",
               updated_at: serverTimestamp(),
             });
             exactMatches++;
@@ -393,19 +397,23 @@ async function handleVendorSync(
             Number(existing.vendor_missing_streak || 0) > 0 ||
             (existing.vendor_status && existing.vendor_status !== (targetInStock ? "active" : "out_of_stock")) ||
             !existing.vendor_offers?.[syncVendorKey];
-          if (needsMetaBackfill) {
-            productsToUpdate.push({
-              id: existing.id,
-              vendor_offers: nextOffers,
-              ...(activeOffer ? { active_supplier_vendor_id: activeOffer.vendor_id } : {}),
-              ...(vendorProductUrl && !existing.vendor_product_url ? { vendor_product_url: vendorProductUrl } : {}),
-              ...(existing.price_storage_basis !== "ex_gst" ? { price_storage_basis: "ex_gst" } : {}),
-              stock_status: targetInStock ? "in_stock" : "out_of_stock",
-              vendor_missing_streak: 0,
-              vendor_status: targetInStock ? "active" : "out_of_stock",
-              updated_at: serverTimestamp(),
-            });
-          }
+          productsToUpdate.push({
+            id: existing.id,
+            vendor_offers: nextOffers,
+            last_synced_at: serverTimestamp(),
+            last_sync_status: "no_change",
+            ...(needsMetaBackfill
+              ? {
+                  ...(activeOffer ? { active_supplier_vendor_id: activeOffer.vendor_id } : {}),
+                  ...(vendorProductUrl && !existing.vendor_product_url ? { vendor_product_url: vendorProductUrl } : {}),
+                  ...(existing.price_storage_basis !== "ex_gst" ? { price_storage_basis: "ex_gst" } : {}),
+                  stock_status: targetInStock ? "in_stock" : "out_of_stock",
+                  vendor_missing_streak: 0,
+                  vendor_status: targetInStock ? "active" : "out_of_stock",
+                  updated_at: serverTimestamp(),
+                }
+              : {}),
+          });
         } else {
           if (drift.status === "SAFE_AUTO_UPDATE") safeUpdates++;
           else if (drift.status === "HIGH_DRIFT_ADMIN_APPROVAL") highDriftAlerts++;
@@ -458,6 +466,8 @@ async function handleVendorSync(
               vendor_missing_streak: 0,
               ...(vendorProductUrl && !activeOffer?.vendor_url ? { vendor_product_url: vendorProductUrl } : {}),
               price_updated_at: serverTimestamp(),
+              last_synced_at: serverTimestamp(),
+              last_sync_status: "updated",
               price_update_source: isLivePayload ? "Vendor Live" : "Vendor Sync",
               previous_unit_price: currentPrice,
               updated_at: serverTimestamp(),
@@ -466,6 +476,8 @@ async function handleVendorSync(
             productsToUpdate.push({
               id: existing.id,
               vendor_offers: nextOffers,
+              last_synced_at: serverTimestamp(),
+              last_sync_status: "no_change",
               updated_at: serverTimestamp(),
             });
           }

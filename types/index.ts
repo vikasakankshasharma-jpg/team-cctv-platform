@@ -319,6 +319,8 @@ export interface Product {
 
   // Price Freshness & Audit Telemetry
   price_updated_at?: any;
+  last_synced_at?: any;
+  last_sync_status?: "updated" | "no_change" | "manual" | "out_of_stock" | "delisted";
   price_update_source?: string;
   price_storage_basis?: "ex_gst" | "gst_paid";
   previous_unit_price?: number;

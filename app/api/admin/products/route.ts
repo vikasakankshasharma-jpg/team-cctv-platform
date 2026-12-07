@@ -104,6 +104,8 @@ export async function POST(req: NextRequest) {
       created_at: new Date(),
       updated_at: new Date(),
       price_updated_at: new Date(),
+      last_synced_at: new Date(),
+      last_sync_status: body.last_sync_status || "manual",
       price_update_source: body.price_update_source || "Manual"
     };
 
@@ -311,6 +313,8 @@ export async function PATCH(req: NextRequest) {
         (updates.base_cost !== undefined && Number(updates.base_cost) !== Number(prev.base_cost));
       if (priceChanged) {
         updates.price_updated_at = new Date();
+        updates.last_synced_at = new Date();
+        updates.last_sync_status = updates.price_update_source && updates.price_update_source !== "Manual" ? "updated" : "manual";
         updates.price_update_source = updates.price_update_source || "Manual";
         updates.price_storage_basis = updates.price_storage_basis || "ex_gst";
         if (prev.unit_price !== undefined) {
