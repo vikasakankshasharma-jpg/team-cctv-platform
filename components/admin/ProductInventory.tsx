@@ -943,6 +943,39 @@ function matchesTech(p: Product, tech: string): boolean {
   );
 }
 
+function matchesStatusFilter(p: Product, filterStatus: string): boolean {
+  if (filterStatus === "all") return true;
+  if (filterStatus === "stale_price") {
+    return formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale";
+  }
+  return filterStatus === "active" ? Boolean(p.is_active) : !p.is_active;
+}
+
+function getEffectiveLegacyVendorId(p: Product): string | null {
+  if (p.vendor_id) return String(p.vendor_id).trim();
+  if (p.active_supplier_vendor_id) return String(p.active_supplier_vendor_id).trim();
+  if (p.vendor_product_id || p.vendor_pid) return "default_mcw";
+  return null;
+}
+
+function formatVendorDisplayName(vendorId: string, explicitName?: string): string {
+  if (explicitName && explicitName.trim() && explicitName.trim() !== vendorId) return explicitName.trim();
+  if (vendorId === "default_mcw") return "Mega Compu World";
+  if (vendorId === "mega-jaipur") return "Mega Compu World (mega-jaipur)";
+  return vendorId;
+}
+
+function matchesSupplierFilter(p: Product, filterSupplier: string): boolean {
+  if (filterSupplier === "all") return true;
+  const offers = p.vendor_offers ? Object.values(p.vendor_offers) : [];
+  if (filterSupplier === "__multi__") return offers.length > 1;
+  if (filterSupplier === "__no_pid__") return !p.vendor_product_id && !p.vendor_pid && offers.length === 0;
+  if (p.vendor_offers?.[filterSupplier]) return true;
+  if (p.vendor_id === filterSupplier || p.active_supplier_vendor_id === filterSupplier) return true;
+  const legacyId = getEffectiveLegacyVendorId(p);
+  return legacyId === filterSupplier;
+}
+
 export function ProductInventory({ 
   products, 
   onEdit,
@@ -990,16 +1023,16 @@ export function ProductInventory({
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setVisibleCount(50);
-  }, [search, filterCat, filterTech, filterStatus, filterBrand]);
+  }, [search, filterCat, filterTech, filterStatus, filterBrand, filterSupplier]);
 
-    // Dynamic available brands based on category, technology, status, and search
+  // Dynamic available brands based on category, technology, status, supplier, and search
   const availableBrands = useMemo(() => {
     const brandCounts = new Map<string, { name: string; count: number }>();
 
     for (const p of products) {
       if (search && !matchesSearch(p, search)) continue;
-      if (filterStatus === "active" && !p.is_active) continue;
-      if (filterStatus === "inactive" && p.is_active) continue;
+      if (!matchesStatusFilter(p, filterStatus)) continue;
+      if (!matchesSupplierFilter(p, filterSupplier)) continue;
 
       const pCat = p.category || "addon";
       if (filterCat !== "all" && pCat !== filterCat) continue;
@@ -1025,16 +1058,16 @@ export function ProductInventory({
       if (b.name === "Budget Brand") return 1;
       return a.name.localeCompare(b.name);
     });
-  }, [products, search, filterCat, filterTech, filterStatus]);
+  }, [products, search, filterCat, filterTech, filterStatus, filterSupplier]);
 
-  // Dynamic available categories based on brand, technology, status, and search
+  // Dynamic available categories based on brand, technology, status, supplier, and search
   const availableCategories = useMemo(() => {
     const catCounts = new Map<string, number>();
 
     for (const p of products) {
       if (search && !matchesSearch(p, search)) continue;
-      if (filterStatus === "active" && !p.is_active) continue;
-      if (filterStatus === "inactive" && p.is_active) continue;
+      if (!matchesStatusFilter(p, filterStatus)) continue;
+      if (!matchesSupplierFilter(p, filterSupplier)) continue;
 
       if (filterBrand !== "all" && !isBrandMatch(p, filterBrand)) continue;
 
@@ -1059,15 +1092,15 @@ export function ProductInventory({
     }
 
     return list;
-  }, [products, search, filterBrand, filterTech, filterStatus]);
+  }, [products, search, filterBrand, filterTech, filterStatus, filterSupplier]);
 
-  // Dynamic technology counts based on category, brand, status, and search
+  // Dynamic technology counts based on category, brand, status, supplier, and search
   const techCounts = useMemo(() => {
     const counts = { all: 0, IP: 0, HD: 0, Wireless: 0, both: 0 };
     for (const p of products) {
       if (search && !matchesSearch(p, search)) continue;
-      if (filterStatus === "active" && !p.is_active) continue;
-      if (filterStatus === "inactive" && p.is_active) continue;
+      if (!matchesStatusFilter(p, filterStatus)) continue;
+      if (!matchesSupplierFilter(p, filterSupplier)) continue;
       if (filterCat !== "all" && (p.category || "addon") !== filterCat) continue;
       if (filterBrand !== "all" && !isBrandMatch(p, filterBrand)) continue;
 
@@ -1078,13 +1111,14 @@ export function ProductInventory({
       if (matchesTech(p, "both")) counts.both += 1;
     }
     return counts;
-  }, [products, search, filterCat, filterBrand, filterStatus]);
+  }, [products, search, filterCat, filterBrand, filterStatus, filterSupplier]);
 
-  // Dynamic status counts based on category, brand, technology, and search
+  // Dynamic status counts based on category, brand, technology, supplier, and search
   const statusCounts = useMemo(() => {
-    const counts = { all: 0, active: 0, inactive: 0 };
+    const counts = { all: 0, active: 0, inactive: 0, stale: 0 };
     for (const p of products) {
       if (search && !matchesSearch(p, search)) continue;
+      if (!matchesSupplierFilter(p, filterSupplier)) continue;
       if (filterCat !== "all" && (p.category || "addon") !== filterCat) continue;
       if (filterBrand !== "all" && !isBrandMatch(p, filterBrand)) continue;
       if (!matchesTech(p, filterTech)) continue;
@@ -1092,9 +1126,12 @@ export function ProductInventory({
       counts.all += 1;
       if (p.is_active) counts.active += 1;
       else counts.inactive += 1;
+      if (formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale") {
+        counts.stale += 1;
+      }
     }
     return counts;
-  }, [products, search, filterCat, filterBrand, filterTech]);
+  }, [products, search, filterCat, filterBrand, filterTech, filterSupplier]);
 
   // Bidirectional auto-reset handlers
   const handleCategoryChange = (newCat: string) => {
@@ -1187,50 +1224,69 @@ export function ProductInventory({
 
   const availableSuppliers = useMemo(() => {
     const map = new Map<string, { id: string; name: string; count: number }>();
+    let total = 0;
     let multiCount = 0;
     let noPidCount = 0;
     for (const p of products) {
+      if (search && !matchesSearch(p, search)) continue;
+      if (filterCat !== "all" && (p.category || "addon") !== filterCat) continue;
+      if (filterBrand !== "all" && !isBrandMatch(p, filterBrand)) continue;
+      if (!matchesTech(p, filterTech)) continue;
+      if (!matchesStatusFilter(p, filterStatus)) continue;
+
+      total++;
       const offers = p.vendor_offers ? Object.values(p.vendor_offers) : [];
       if (offers.length > 1) multiCount++;
       if (!p.vendor_product_id && !p.vendor_pid && offers.length === 0) noPidCount++;
       if (offers.length > 0) {
         offers.forEach((o) => {
-          const cur = map.get(o.vendor_id) || { id: o.vendor_id, name: o.vendor_name || o.vendor_id, count: 0 };
+          const id = String(o.vendor_id || "default_mcw").trim();
+          const cur = map.get(id) || { id, name: formatVendorDisplayName(id, o.vendor_name), count: 0 };
           cur.count += 1;
-          map.set(o.vendor_id, cur);
+          map.set(id, cur);
         });
-      } else if (p.vendor_id) {
-        const cur = map.get(p.vendor_id) || {
-          id: p.vendor_id,
-          name: p.vendor_id === "default_mcw" ? "Mega Compu World" : p.vendor_id,
-          count: 0,
-        };
-        cur.count += 1;
-        map.set(p.vendor_id, cur);
+      } else {
+        const legacyId = getEffectiveLegacyVendorId(p);
+        if (legacyId) {
+          const cur = map.get(legacyId) || {
+            id: legacyId,
+            name: formatVendorDisplayName(legacyId),
+            count: 0,
+          };
+          cur.count += 1;
+          map.set(legacyId, cur);
+        }
       }
     }
     return {
+      total,
       list: Array.from(map.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
       multiCount,
       noPidCount,
     };
-  }, [products]);
+  }, [products, search, filterCat, filterBrand, filterTech, filterStatus]);
+
+  useEffect(() => {
+    if (filterSupplier === "all") return;
+    if (filterSupplier === "__multi__" && availableSuppliers.multiCount === 0) setFilterSupplier("all");
+    else if (filterSupplier === "__no_pid__" && availableSuppliers.noPidCount === 0) setFilterSupplier("all");
+    else if (
+      filterSupplier !== "__multi__" &&
+      filterSupplier !== "__no_pid__" &&
+      !availableSuppliers.list.some((s) => s.id === filterSupplier)
+    ) {
+      setFilterSupplier("all");
+    }
+  }, [availableSuppliers, filterSupplier]);
 
   const filtered = useMemo(() => {
     return products.filter((p) => {
       const matchSearch = matchesSearch(p, search);
       const matchCat    = filterCat === "all"    || (p.category || "addon") === filterCat;
       const matchTech   = matchesTech(p, filterTech);
-      const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
+      const matchStatus = matchesStatusFilter(p, filterStatus);
       const matchBrand  = filterBrand === "all"  || isBrandMatch(p, filterBrand);
-      const offers = p.vendor_offers ? Object.values(p.vendor_offers) : [];
-      const matchSupplier =
-        filterSupplier === "all" ||
-        (filterSupplier === "__multi__"
-          ? offers.length > 1
-          : filterSupplier === "__no_pid__"
-          ? !p.vendor_product_id && !p.vendor_pid && offers.length === 0
-          : Boolean(p.vendor_offers?.[filterSupplier] || p.vendor_id === filterSupplier || p.active_supplier_vendor_id === filterSupplier));
+      const matchSupplier = matchesSupplierFilter(p, filterSupplier);
       return matchSearch && matchCat && matchTech && matchStatus && matchBrand && matchSupplier;
     });
   }, [products, search, filterCat, filterTech, filterStatus, filterBrand, filterSupplier]);
@@ -1367,7 +1423,7 @@ export function ProductInventory({
             <option value="all">All Status ({statusCounts.all})</option>
             <option value="active">Active Deployment ({statusCounts.active})</option>
             <option value="inactive">Off-line / Archive ({statusCounts.inactive})</option>
-            <option value="stale_price">Stale Prices (&gt;30d)</option>
+            <option value="stale_price">Stale Prices (&gt;30d) ({statusCounts.stale})</option>
           </select>
 
           <select
@@ -1376,7 +1432,7 @@ export function ProductInventory({
             className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             aria-label="Filter by Supplier"
           >
-            <option value="all">All Suppliers</option>
+            <option value="all">All Suppliers ({availableSuppliers.total})</option>
             {availableSuppliers.multiCount > 0 && (
               <option value="__multi__">Multi-Vendor (2+) ({availableSuppliers.multiCount})</option>
             )}

@@ -133,10 +133,68 @@ export default function VendorImportClient() {
     activeTabRef.current = activeTab;
   }, [activeTab]);
 
+  const matchesStagedFacets = useCallback(
+    (
+      p: StagedProduct,
+      omit?: "vendor" | "category" | "brand" | "stock" | "quick"
+    ) => {
+      if (omit !== "vendor" && stagingVendorFilter !== "all") {
+        if (String(p.vendor_id || "default_mcw").trim() !== stagingVendorFilter) return false;
+      }
+      if (omit !== "category" && stagingCategoryFilter !== "all") {
+        if (p.category !== stagingCategoryFilter) return false;
+      }
+      if (omit !== "brand") {
+        if (stagingBrandFilter === "__missing__") {
+          if (p.brand && p.brand.trim().toLowerCase() !== "unknown") return false;
+        } else if (stagingBrandFilter !== "all") {
+          if ((p.brand || "").trim().toLowerCase() !== stagingBrandFilter) return false;
+        }
+      }
+      if (omit !== "stock") {
+        if (stagingStockFilter === "in_stock" && p.in_stock === false) return false;
+        if (stagingStockFilter === "out_of_stock" && p.in_stock !== false) return false;
+      }
+      if (omit !== "quick") {
+        if (stagingQuickFilter === "link_suggestions" && !p.suggested_product_id) return false;
+        if (stagingQuickFilter === "new_discoveries") {
+          const ts: any = p.updated_at || p.created_at;
+          const ms = typeof ts?.toMillis === "function"
+            ? ts.toMillis()
+            : typeof ts?._seconds === "number"
+            ? ts._seconds * 1000
+            : ts
+            ? new Date(ts).getTime()
+            : 0;
+          if (!Boolean(p.ai_reasoning?.includes("Verified Live")) && !(Number.isFinite(ms) && ms >= Date.now() - 48 * 3600 * 1000)) {
+            return false;
+          }
+        }
+        if (stagingQuickFilter === "low_margin" && Number(p.margin_percentage ?? 20) >= 20) return false;
+        if (stagingQuickFilter === "price_changed" && !p.has_significant_price_drift && p.previous_unit_price === undefined) return false;
+        if (stagingQuickFilter === "missing_brand" && p.brand && p.brand.trim().toLowerCase() !== "unknown") return false;
+      }
+      if (stagingSearchQuery.trim() !== "") {
+        const q = stagingSearchQuery.toLowerCase();
+        const hit =
+          p.raw_title.toLowerCase().includes(q) ||
+          (p.vendor_product_id && p.vendor_product_id.toLowerCase().includes(q)) ||
+          (p.model_code && p.model_code.toLowerCase().includes(q)) ||
+          (p.vendor_name && p.vendor_name.toLowerCase().includes(q));
+        if (!hit) return false;
+      }
+      return true;
+    },
+    [stagingVendorFilter, stagingCategoryFilter, stagingBrandFilter, stagingStockFilter, stagingQuickFilter, stagingSearchQuery]
+  );
+
   const stagedBrandOptions = useMemo(() => {
     const counts = new Map<string, { label: string; count: number }>();
     let missingCount = 0;
+    let total = 0;
     for (const p of stagedProducts) {
+      if (!matchesStagedFacets(p, "brand")) continue;
+      total++;
       const b = (p.brand || "").trim();
       if (!b || b.toLowerCase() === "unknown") {
         missingCount++;
@@ -149,12 +207,15 @@ export default function VendorImportClient() {
     const list = Array.from(counts.entries())
       .map(([key, v]) => ({ key, label: v.label, count: v.count }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-    return { list, missingCount };
-  }, [stagedProducts]);
+    return { list, missingCount, total };
+  }, [stagedProducts, matchesStagedFacets]);
 
   const stagedVendorOptions = useMemo(() => {
     const counts = new Map<string, { id: string; label: string; count: number }>();
+    let total = 0;
     stagedProducts.forEach((p) => {
+      if (!matchesStagedFacets(p, "vendor")) return;
+      total++;
       const id = String(p.vendor_id || "default_mcw").trim();
       const matchedVendor = vendors.find((v) => v.id === id);
       const label = p.vendor_name || matchedVendor?.name || (id === "default_mcw" ? "Mega Compu World" : id);
@@ -162,61 +223,57 @@ export default function VendorImportClient() {
       cur.count += 1;
       counts.set(id, cur);
     });
-    return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [stagedProducts, vendors]);
+    return {
+      total,
+      list: Array.from(counts.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
+    };
+  }, [stagedProducts, vendors, matchesStagedFacets]);
+
+  const stagedCategoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    let total = 0;
+    stagedProducts.forEach((p) => {
+      if (!matchesStagedFacets(p, "category")) return;
+      total++;
+      const c = p.category || "unidentified";
+      counts.set(c, (counts.get(c) || 0) + 1);
+    });
+    return { total, counts };
+  }, [stagedProducts, matchesStagedFacets]);
+
+  const stagedStockCounts = useMemo(() => {
+    let total = 0;
+    let inStock = 0;
+    let outOfStock = 0;
+    stagedProducts.forEach((p) => {
+      if (!matchesStagedFacets(p, "stock")) return;
+      total++;
+      if (p.in_stock === false) outOfStock++;
+      else inStock++;
+    });
+    return { total, inStock, outOfStock };
+  }, [stagedProducts, matchesStagedFacets]);
+
+  const stagedQuickCounts = useMemo(() => {
+    let all = 0;
+    let linkSuggestions = 0;
+    let lowMargin = 0;
+    let priceChanged = 0;
+    let missingBrand = 0;
+    stagedProducts.forEach((p) => {
+      if (!matchesStagedFacets(p, "quick")) return;
+      all++;
+      if (p.suggested_product_id) linkSuggestions++;
+      if (Number(p.margin_percentage ?? 20) < 20) lowMargin++;
+      if (p.has_significant_price_drift || p.previous_unit_price !== undefined) priceChanged++;
+      if (!p.brand || p.brand.trim().toLowerCase() === "unknown") missingBrand++;
+    });
+    return { all, linkSuggestions, lowMargin, priceChanged, missingBrand };
+  }, [stagedProducts, matchesStagedFacets]);
 
   const filteredStagedProducts = useMemo(() => {
-    let filtered = stagedProducts;
-    if (stagingVendorFilter !== "all") {
-      filtered = filtered.filter((p) => String(p.vendor_id || "default_mcw").trim() === stagingVendorFilter);
-    }
-    if (stagingCategoryFilter !== "all") {
-      filtered = filtered.filter(p => p.category === stagingCategoryFilter);
-    }
-    if (stagingBrandFilter === "__missing__") {
-      filtered = filtered.filter(p => !p.brand || p.brand.trim().toLowerCase() === "unknown");
-    } else if (stagingBrandFilter !== "all") {
-      filtered = filtered.filter(p => (p.brand || "").trim().toLowerCase() === stagingBrandFilter);
-    }
-    if (stagingStockFilter === "in_stock") {
-      filtered = filtered.filter(p => p.in_stock !== false);
-    } else if (stagingStockFilter === "out_of_stock") {
-      filtered = filtered.filter(p => p.in_stock === false);
-    }
-    const isRecentDiscovery = (p: any) => {
-      if (Boolean(p.ai_reasoning?.includes("Verified Live"))) return true;
-      const ts = p.updated_at || p.created_at;
-      const ms = typeof ts?.toMillis === "function"
-        ? ts.toMillis()
-        : typeof ts?._seconds === "number"
-        ? ts._seconds * 1000
-        : ts
-        ? new Date(ts).getTime()
-        : 0;
-      return Number.isFinite(ms) && ms >= Date.now() - 48 * 3600 * 1000;
-    };
-    if (stagingQuickFilter === "link_suggestions") {
-      filtered = filtered.filter(p => Boolean(p.suggested_product_id));
-    } else if (stagingQuickFilter === "new_discoveries") {
-      filtered = filtered.filter(isRecentDiscovery);
-    } else if (stagingQuickFilter === "low_margin") {
-      filtered = filtered.filter(p => Number(p.margin_percentage ?? 20) < 20);
-    } else if (stagingQuickFilter === "price_changed") {
-      filtered = filtered.filter(p => Boolean(p.has_significant_price_drift || p.previous_unit_price !== undefined));
-    } else if (stagingQuickFilter === "missing_brand") {
-      filtered = filtered.filter(p => !p.brand || p.brand.trim().toLowerCase() === "unknown");
-    }
-    if (stagingSearchQuery.trim() !== "") {
-      const q = stagingSearchQuery.toLowerCase();
-      filtered = filtered.filter(p => 
-        p.raw_title.toLowerCase().includes(q) || 
-        (p.vendor_product_id && p.vendor_product_id.toLowerCase().includes(q)) ||
-        (p.model_code && p.model_code.toLowerCase().includes(q)) ||
-        (p.vendor_name && p.vendor_name.toLowerCase().includes(q))
-      );
-    }
-    return filtered;
-  }, [stagedProducts, stagingVendorFilter, stagingCategoryFilter, stagingBrandFilter, stagingStockFilter, stagingQuickFilter, stagingSearchQuery]);
+    return stagedProducts.filter((p) => matchesStagedFacets(p));
+  }, [stagedProducts, matchesStagedFacets]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -2326,15 +2383,15 @@ export default function VendorImportClient() {
                                onChange={(e) => setStagingSearchQuery(e.target.value)}
                                className="bg-background border rounded px-3 py-1.5 text-sm w-48 focus:outline-none focus:border-indigo-500"
                              />
-                             {stagedVendorOptions.length > 0 && (
+                             {stagedVendorOptions.list.length > 0 && (
                                <select
                                  value={stagingVendorFilter}
                                  onChange={(e) => setStagingVendorFilter(e.target.value)}
                                  className="bg-background border rounded px-3 py-1.5 text-sm focus:outline-none focus:border-indigo-500"
                                  aria-label="Filter by Vendor"
                                >
-                                 <option value="all">All Vendors ({stagedProducts.length})</option>
-                                 {stagedVendorOptions.map(v => (
+                                 <option value="all">All Vendors ({stagedVendorOptions.total})</option>
+                                 {stagedVendorOptions.list.map(v => (
                                    <option key={v.id} value={v.id}>{v.label} ({v.count})</option>
                                  ))}
                                </select>
@@ -2344,11 +2401,11 @@ export default function VendorImportClient() {
                                onChange={(e) => setStagingCategoryFilter(e.target.value as VendorCategory | "all")}
                                className="bg-background border rounded px-3 py-1.5 text-sm focus:outline-none focus:border-indigo-500"
                              >
-                                <option value="all">{t("adm_vi_all_cats", { count: String(stagedProducts.length) })}</option>
+                                <option value="all">{t("adm_vi_all_cats", { count: String(stagedCategoryCounts.total) })}</option>
                                 {categoryOptions.map(c => (
-                                  <option key={c.value} value={c.value}>{c.label} ({stagedProducts.filter(p => p.category === c.value).length})</option>
+                                  <option key={c.value} value={c.value}>{c.label} ({stagedCategoryCounts.counts.get(c.value) || 0})</option>
                                 ))}
-                                <option value="unidentified">{t("adm_cat_opt_unid")} ({stagedProducts.filter(p => p.category === 'unidentified').length})</option>
+                                <option value="unidentified">{t("adm_cat_opt_unid")} ({stagedCategoryCounts.counts.get("unidentified") || 0})</option>
                              </select>
                              <select
                                value={stagingBrandFilter}
@@ -2356,7 +2413,7 @@ export default function VendorImportClient() {
                                className="bg-background border rounded px-3 py-1.5 text-sm focus:outline-none focus:border-indigo-500"
                                aria-label="Filter by Brand"
                              >
-                               <option value="all">All Brands ({stagedProducts.length})</option>
+                               <option value="all">All Brands ({stagedBrandOptions.total})</option>
                                {stagedBrandOptions.list.map(b => (
                                  <option key={b.key} value={b.key}>{b.label} ({b.count})</option>
                                ))}
@@ -2370,19 +2427,19 @@ export default function VendorImportClient() {
                                className="bg-background border rounded px-3 py-1.5 text-sm focus:outline-none focus:border-indigo-500"
                                aria-label="Filter by Stock"
                              >
-                               <option value="all">All Stock</option>
-                               <option value="in_stock">In Stock ({stagedProducts.filter(p => p.in_stock !== false).length})</option>
-                               <option value="out_of_stock">Out of Stock ({stagedProducts.filter(p => p.in_stock === false).length})</option>
+                               <option value="all">All Stock ({stagedStockCounts.total})</option>
+                               <option value="in_stock">In Stock ({stagedStockCounts.inStock})</option>
+                               <option value="out_of_stock">Out of Stock ({stagedStockCounts.outOfStock})</option>
                              </select>
                          </div>
                          <div className="flex items-center gap-1.5 flex-wrap">
                              {([
-                               { key: "all", label: `All (${stagedProducts.length})` },
-                                { key: "link_suggestions", label: `🔗 Link Suggestions (${stagedProducts.filter(p => Boolean(p.suggested_product_id)).length})` },
+                               { key: "all", label: `All (${stagedQuickCounts.all})` },
+                                { key: "link_suggestions", label: `🔗 Link Suggestions (${stagedQuickCounts.linkSuggestions})` },
                                 { key: "new_discoveries", label: `🆕 New Discoveries` },
-                               { key: "low_margin", label: `Margin < 20% (${stagedProducts.filter(p => Number(p.margin_percentage ?? 20) < 20).length})` },
-                               { key: "price_changed", label: `Price Drift (${stagedProducts.filter(p => Boolean(p.has_significant_price_drift || p.previous_unit_price !== undefined)).length})` },
-                               { key: "missing_brand", label: `Missing Brand (${stagedProducts.filter(p => !p.brand || p.brand.trim().toLowerCase() === "unknown").length})` },
+                               { key: "low_margin", label: `Margin < 20% (${stagedQuickCounts.lowMargin})` },
+                               { key: "price_changed", label: `Price Drift (${stagedQuickCounts.priceChanged})` },
+                               { key: "missing_brand", label: `Missing Brand (${stagedQuickCounts.missingBrand})` },
                              ] as const).map((pill) => (
                                <button
                                  key={pill.key}
