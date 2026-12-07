@@ -896,6 +896,19 @@
 
 ---
 
+### Milestone 68: 2-Tab Companion Discovery Consolidation, Out-of-Stock Parity, Dealer Login Guard & Staging Brand/Stock Filters
+- **Date:** December 7, 2026 | **Status:** `VERIFIED & LIVE`
+- **Clean 2-Tab Vendor Import Architecture (`VendorImportClient.tsx`):**
+  - Eliminated the misleading `Auto Sync & Schedule` tab, schedule KPI cards, `Auto-Sync Status (ON/OFF)`, `Frequency & Timing`, and `Run Live Sync Now` fallback to stale snapshots; merged **Live Browser Companion Sync**, **Sync Rules & Source Price Interpretation**, **Upload Vendor Data (HTML)**, **Execution History & Audit Trail**, and **Dismissed Recommendation Blacklist** cleanly into Tab 1 (`Live Sync & HTML Import`), alongside Tab 2 (`Staging Area`).
+- **Full 15-Category Discovery, Floating Widget & Dealer B2B Login Guard:**
+  - Added `Full 15-Cat Discovery (~25s)` (scans Page 1–5 across all 15 CCTV categories + remaining catalog/staging PIDs, staging up to `100` new items/run with automatic `guessBrand()`) alongside `Known PIDs Only (~8s)`.
+  - Upgraded extractor with 4-worker concurrency, floating on-page `Copy Live Items` + `Download JSON` pill (solving DevTools Console focus errors), Admin `.json` file upload, and `vendor_logged_in` session detection (`credentials: 'same-origin'`) so Dealer B2B login pricing syncs safely without storing vendor passwords and warns if `dealer_b2b` / `purchase_cost` mode is active while logged out.
+- **Out-of-Stock (`INQUIRE`) Handling, Dynamic Drift Tolerance & Staging Filters (`cctv-domain-filter.ts`, `vendor-cctv-sync`, `sync-json`, `sync-settings`):**
+  - Wired Admin's `drift_threshold_percent` (`1..100%`) into `analyzePriceDrift()`, defaulted `source_gst_mode` to `"gst_paid"` consistently, and added `Out of Stock (INQUIRE)` handling across extractor, `vendor-cctv-sync`, `sync-json`, and `cctv-live-browser-sync.ts` (`stock_status: "out_of_stock"` / `in_stock: false` without zeroing reference prices).
+  - Replaced misleading `"Live Match"` pill on cached Staging cards with `Live Verified` vs `Vendor Price`, and added **Brand Dropdown**, **Stock Filter** (`All Stock / In Stock / Out of Stock`), and **`🆕 New Discoveries`** quick-filter pills in Staging Area.
+
+---
+
 ## 4. Operational Maintenance & Ongoing Runbooks
 
 1. **Disaster Recovery & Backup:** [`docs/devops/disaster-recovery.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/devops/disaster-recovery.md) and [`runbooks/BACKUP_RESTORE.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/runbooks/BACKUP_RESTORE.md).
