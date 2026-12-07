@@ -145,6 +145,15 @@ export default async function QuoteReviewPage({
       }
 
       const addons = Array.isArray(quote?.addons) ? quote.addons : [];
+      const rawItemIds = new Set(
+        rawItems
+          .map((item: any) => String(item.product_id || item.id || item.sku || "").trim())
+          .filter(Boolean)
+      );
+      const uniqueAddons = addons.filter((addon: any) => {
+        const aid = String(addon.addon_id || addon.id || "").trim();
+        return !aid || !rawItemIds.has(aid);
+      });
 
       const lineItems = [
         ...rawItems.map((item: any) => ({
@@ -156,7 +165,7 @@ export default async function QuoteReviewPage({
           quantity: item.qty || item.quantity || 1,
           unitPrice: item.unit_price || item.unitPrice || item.price || 0,
         })),
-        ...addons.map((addon: any) => ({
+        ...uniqueAddons.map((addon: any) => ({
           id: addon.addon_id || addon.id || Math.random().toString(36).substr(2, 9),
           name: addon.display_name || addon.name || "Add-on component",
           description: "Add-on component",
@@ -192,6 +201,18 @@ export default async function QuoteReviewPage({
         lead?.total_payable ??
         0
       );
+      const storedNetTaxable = Number(
+        quote?.pricingSnapshot?.net_taxable_amount ??
+        quote?.net_taxable_amount ??
+        0
+      );
+      const storedGstAmount = Number(
+        quote?.pricingSnapshot?.gst_amount ??
+        quote?.gst_amount ??
+        0
+      );
+      const isProBuilderQuote = quote?.source === "pro_builder" || quote?.price_storage_basis === "ex_gst";
+      const priceBasis: "ex_gst" | "gst_paid" = isProBuilderQuote ? "ex_gst" : "gst_paid";
 
       quoteData = {
         id: quoteSnap.id,
@@ -201,7 +222,7 @@ export default async function QuoteReviewPage({
         issuedAt: quote?.createdAt || quote?.created_at?.toDate?.().toISOString() || new Date().toISOString(),
         validUntil: quote?.validUntil || quote?.valid_until || new Date(Date.now() + (settings.quote_validity_days || 7) * 24 * 60 * 60 * 1000).toISOString(),
         customer: {
-          name: quote?.billing_details?.customer_name || quote?.customer_name || lead?.customer_name || t("qrc_valued_customer", "Valued Customer"),
+          name: quote?.billing_details?.customer_name || (quote?.customer_name && quote.customer_name !== "Pro Builder Client" ? quote.customer_name : null) || lead?.customer_name || t("qrc_valued_customer", "Valued Customer"),
           phone: quote?.billing_details?.phone || quote?.customer_mobile || lead?.mobile_number || "N/A",
           email: quote?.billing_details?.email || quote?.customer_email || lead?.email || "",
         },
@@ -211,6 +232,10 @@ export default async function QuoteReviewPage({
         siteVisitDate: lead?.site_visit_date || "",
         lineItems,
         gstPercent: quote?.pricingSnapshot?.gst_rate || quote?.gst_rate || 18,
+        priceBasis,
+        storedNetTaxable: storedNetTaxable > 0 ? storedNetTaxable : undefined,
+        storedGstAmount: storedGstAmount > 0 ? storedGstAmount : undefined,
+        storedTotalPayable: totalPayable > 0 ? totalPayable : undefined,
         advancePercent: quote?.advance_percent || 30, 
         companyGstin: settings.company_gstin || "",
         billing_details: {

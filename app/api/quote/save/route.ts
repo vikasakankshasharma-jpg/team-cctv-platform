@@ -30,16 +30,17 @@ export async function POST(request: Request) {
     let customer_mobile = String(rawMobile || "").replace(/\D/g, "").slice(-10);
     
     let leadId: string | null = data.leadId || null;
-    let finalCustomerName = customer_name;
+    let finalCustomerName = customer_name && customer_name !== "Pro Builder Client" ? customer_name : "";
 
-    if (leadId && !customer_mobile) {
+    if (leadId && (!customer_mobile || !finalCustomerName)) {
       const doc = await adminDb.collection("leads").doc(leadId).get();
       if (doc.exists) {
         const leadData = doc.data();
-        if (leadData?.mobile_number) customer_mobile = leadData.mobile_number;
+        if (!customer_mobile && leadData?.mobile_number) customer_mobile = leadData.mobile_number;
         if (!finalCustomerName && leadData?.customer_name) finalCustomerName = leadData.customer_name;
       }
     }
+    if (!finalCustomerName) finalCustomerName = customer_name || "";
 
     if (!customer_mobile || customer_mobile.length !== 10 || !/^[6-9]/.test(customer_mobile)) {
       return NextResponse.json(
@@ -94,23 +95,28 @@ export async function POST(request: Request) {
           
           if (cat === "cctv_camera" || cat.includes("camera")) {
               const pid = (item.product_id || "").toLowerCase();
+              const dname = (dbProduct.display_name || item.display_name || item.name || "").toLowerCase();
               const pTechs = Array.isArray(dbProduct.technologies) ? dbProduct.technologies.map((t: string) => t.toLowerCase()) : [];
-              const isWirelessCam = pid.includes("wifi") || pid.includes("wireless") || pid.includes("4g") || pTechs.includes("wireless") || pTechs.includes("wifi") || pTechs.includes("4g");
+              const isWirelessCam =
+                pid.includes("wifi") ||
+                pid.includes("wi-fi") ||
+                pid.includes("wireless") ||
+                pid.includes("4g") ||
+                Boolean(dbProduct.has_wifi) ||
+                Boolean(dbProduct.has_4g_sim) ||
+                pTechs.includes("wireless") ||
+                pTechs.includes("wifi") ||
+                pTechs.includes("wi-fi") ||
+                pTechs.includes("4g") ||
+                dname.includes("wi-fi") ||
+                dname.includes("wifi") ||
+                dname.includes("wireless") ||
+                dname.includes("4g");
               
               if (pid.includes("ip") || pTechs.includes("ip")) isIPSystem = true;
               if (!isWirelessCam) {
                   totalWiredCameras += qty;
               }
-          } else if (cat === "cable") {
-              const name = (dbProduct.display_name || item.name || "").toLowerCase();
-              let lengthInItem = 90;
-              if (name.includes("305")) lengthInItem = 305;
-              else if (name.includes("70")) lengthInItem = 70;
-              else if (name.includes("100")) lengthInItem = 100;
-              else if (name.match(/(\d+)\s*m/)) {
-                  lengthInItem = parseInt(name.match(/(\d+)\s*m/)[1], 10);
-              }
-              totalCableMeters += (lengthInItem * qty);
           }
       }
       
@@ -200,8 +206,16 @@ export async function POST(request: Request) {
         const baseCost = packResolved ? packResolved.looseBaseCost : (dbProduct.base_cost || dbProduct.unit_price || 0);
 
         if (cat === "cable") {
-            const cableMarginPct = (settings as any).margin_cable ?? 50;
-            verifiedUnitPrice = Math.round(toExGst(baseCost) * (1 + cableMarginPct / 100));
+            const rawAuthUnit = packResolved
+              ? packResolved.looseUnitPrice
+              : Number(dbProduct.unit_price ?? dbProduct.price ?? 0) || undefined;
+            const authExGst = rawAuthUnit ? toExGst(rawAuthUnit) : undefined;
+            if (authExGst && authExGst > 0) {
+              verifiedUnitPrice = authExGst;
+            } else {
+              const cableMarginPct = (settings as any).margin_cable ?? 50;
+              verifiedUnitPrice = Math.round(toExGst(baseCost) * (1 + cableMarginPct / 100));
+            }
         } else if (cat === "labor" || cat === "installation") {
             // Strict rule: Overwrite any catalog price with the strict market rate
             if (item.product_id === "labor_visit_charge" || item.product_id === "travel_fee") {
@@ -254,41 +268,22 @@ export async function POST(request: Request) {
         });
       }
 
-      // Existing Cabling: Ensure Site Visit & Mobilization Charge is included for > 2 cameras
+      // Existing Cabling: Ensure Site Visit & Mobilization Charge is included for > 2 cameras (Ex-GST)
       if (cablingDone && totalWiredCameras > smallJobThreshold && visitCharge > 0) {
         const hasVisitCharge = verifiedItems.some(i => i.product_id === "labor_visit_charge");
         if (!hasVisitCharge) {
-          subtotal += visitCharge;
+          const settingsGstRate = normalizeGstPercent(settings?.gst_rate, 18);
+          const visitChargeExGst = Math.round(visitCharge / (1 + settingsGstRate / 100));
+          subtotal += visitChargeExGst;
           verifiedItems.push({
             product_id: "labor_visit_charge",
             name: "Technician Site Visit & Mobilization Fee",
             category: "labor",
-            unit_price: visitCharge,
+            unit_price: visitChargeExGst,
             qty: 1,
-            line_total: visitCharge
+            line_total: visitChargeExGst
           });
         }
-      }
-
-      // Strict Rule: Excess Cabling Labor
-      if (!cablingDone && totalWiredCameras > 0 && totalCableMeters > 0) {
-          const defaultMetersPerCamera = 15;
-          const freeLimit = totalWiredCameras * defaultMetersPerCamera;
-          const excessMeters = Math.max(0, totalCableMeters - freeLimit);
-          
-          if (excessMeters > 0) {
-              const excessLaborRate = 15;
-              const excessLineTotal = excessLaborRate * excessMeters;
-              subtotal += excessLineTotal;
-              verifiedItems.push({
-                  product_id: "labor_cabling_excess",
-                  name: `Excess Cabling Installation Labor (${excessMeters}m beyond ${freeLimit}m free limit)`,
-                  category: "labor",
-                  unit_price: excessLaborRate,
-                  qty: excessMeters,
-                  line_total: excessLineTotal
-              });
-          }
       }
       
       const gstRate = settings.gst_rate || 18;

@@ -529,6 +529,28 @@ const isWirelessItem = (item: any) => {
 
   const camCount = getCameraCount();
 
+  const getEffectiveItemQty = (item: any) => {
+    if (item.unit_multiplier === "camera_count") {
+      if (item.id === "PRO_INSTALL_HD" || item.id === "PRO_INSTALL_IP") {
+        return wiredCamCount > 0 ? wiredCamCount : camCount;
+      }
+      if (item.id === "PRO_INSTALL_WIRELESS" || item.id === "labor_wireless_pro_fitting") {
+        return wirelessCamCount > 0 ? wirelessCamCount : camCount;
+      }
+      if (item.id === "PRO_INSTALL_DIY") {
+        return 1;
+      }
+      return camCount;
+    }
+    return item.qty;
+  };
+
+  const cartSubtotal = useMemo(
+    () => items.reduce((sum, item) => sum + item.unit_price * getEffectiveItemQty(item), 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, wiredCamCount, wirelessCamCount, camCount]
+  );
+
   // Filtered and sorted products
   const filteredProducts = useMemo(() => {
     let result = categoryProducts.filter(p => {
@@ -630,6 +652,28 @@ const isWirelessItem = (item: any) => {
 
     try {
       const camCount = getCameraCount();
+
+  const getEffectiveItemQty = (item: any) => {
+    if (item.unit_multiplier === "camera_count") {
+      if (item.id === "PRO_INSTALL_HD" || item.id === "PRO_INSTALL_IP") {
+        return wiredCamCount > 0 ? wiredCamCount : camCount;
+      }
+      if (item.id === "PRO_INSTALL_WIRELESS" || item.id === "labor_wireless_pro_fitting") {
+        return wirelessCamCount > 0 ? wirelessCamCount : camCount;
+      }
+      if (item.id === "PRO_INSTALL_DIY") {
+        return 1;
+      }
+      return camCount;
+    }
+    return item.qty;
+  };
+
+  const cartSubtotal = useMemo(
+    () => items.reduce((sum, item) => sum + item.unit_price * getEffectiveItemQty(item), 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, wiredCamCount, wirelessCamCount, camCount]
+  );
       const quoteItems = items.map(i => {
         let finalQty = i.qty;
         if (i.unit_multiplier === "camera_count") {
@@ -659,7 +703,7 @@ const isWirelessItem = (item: any) => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           leadId: partialLeadId || existingLeadId || undefined,
-          customer_name: checkoutName || "Pro Builder Client",
+          customer_name: checkoutName.trim() || ((existingLeadId || partialLeadId) ? "" : "Pro Builder Client"),
           customer_mobile: cleanedPhone,
           requirementSnapshot: {
             installation_type: "new",
@@ -690,7 +734,7 @@ const isWirelessItem = (item: any) => {
           lead_id: data.leadId || partialLeadId,
           property_type: "custom_build",
           technology: technology || "IP",
-          estimated_value: getTotal(),
+          estimated_value: Math.round(cartSubtotal * 1.18),
         });
         router.push(data.leadId ? `/quote/${data.leadId}/review/${data.quoteId}` : `/quote/review/${data.quoteId}`);
       } else {
@@ -783,7 +827,10 @@ const isWirelessItem = (item: any) => {
     if (!hasCables && wiredCamCount > 0) {
       const cable = products.find(p => p.normCat === "cable" && (p.technologies?.includes(tech) || p.technologies?.includes("Common")));
       if (cable) {
-        const cableQty = Math.max(1, Math.ceil(wiredCamCount / 4));
+        const cName = (cable.display_name || cable.sku || "").toLowerCase();
+        const lenMatch = cName.match(/(\d+)\s*m\b/);
+        const coilLen = Number(cable.cable_length_m) || (lenMatch ? parseInt(lenMatch[1], 10) : 90) || 90;
+        const cableQty = Math.max(1, Math.ceil((wiredCamCount * 15) / coilLen));
         addItem(cable, cableQty);
       }
     }
@@ -821,6 +868,18 @@ const isWirelessItem = (item: any) => {
         const dc = products.find(p => (p.sku || "").includes("DC") || (p.display_name || "").includes("DC"));
         if (bnc) addItem(bnc, wiredCamCount * 2);
         if (dc) addItem(dc, wiredCamCount);
+        const netAddonsInCart = items.filter(i => i.category === "network" || /router|extender|repeater|p2p|cpe|bridge/i.test(i.display_name || ""));
+        if (netAddonsInCart.length > 0) {
+          const rj45Qty = calculateRequiredRj45Count({
+            ipCameraCount: 0,
+            poeSwitchCount: 0,
+            hasNvr: false,
+            hasOnlineDvr: true,
+            networkAddonItems: netAddonsInCart,
+          });
+          const rj45 = products.find(p => (p.sku || "").includes("RJ45") || (p.display_name || "").includes("RJ45"));
+          if (rj45 && rj45Qty > 0) addItem(rj45, rj45Qty);
+        }
       }
     }
 
@@ -1002,7 +1061,9 @@ const isWirelessItem = (item: any) => {
 
           <div className="p-8 sm:p-10 space-y-6">
             <div className="text-right">
-              <span className="text-xs text-gray-400 font-medium tracking-wide">{t("pb_step_1_of_1", "Step 1 of 1")}</span>
+              <span className="inline-flex items-center gap-1 text-[11px] text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-full font-bold tracking-wide">
+                {t("pb_unlock_rates_badge", "Unlock Live GST-Paid Rates")}
+              </span>
             </div>
             
             {otpSent ? (
@@ -1813,11 +1874,13 @@ const isWirelessItem = (item: any) => {
                          autoQtyLabel = t("pb_qty_wired_units2", "{qty} units (2 per wired camera)", { qty: String(effectiveWiredCams * 2) });
                       }
                     } else if (activeCategory === "cable") {
-                      autoQty = Math.max(1, Math.ceil(effectiveWiredCams / 4));
+                      const lenMatch = name.match(/(\d+)\s*M\b/);
+                      const coilLen = Number(p.cable_length_m) || (lenMatch ? parseInt(lenMatch[1], 10) : 90) || 90;
+                      autoQty = Math.max(1, Math.ceil((effectiveWiredCams * 15) / coilLen));
                       autoQtyLabel = t("pb_qty_coil_m", "{qty} {unit} (covers ~{meters}m)", {
                         qty: String(autoQty),
                         unit: autoQty > 1 ? t("pb_coils", "coils") : t("pb_coil", "coil"),
-                        meters: String(effectiveWiredCams * 15),
+                        meters: String(autoQty * coilLen),
                       });
                     } else if (activeCategory === "upgrades" && (p.category === "camera_mount" || name.includes("JUNCTION") || name.includes("MOUNT"))) {
                       autoQty = camCount;
@@ -2072,8 +2135,8 @@ const isWirelessItem = (item: any) => {
                     {/* Mobile Cart Toggle */}
                     <div className="md:hidden flex items-center justify-between gap-2 w-full mb-2">
                       <div className="min-w-0">
-                        <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">{t("pb_cart_total_cnt", "Cart Total ({count})", { count: String(items.length) })}</div>
-                        <div className="text-lg font-black text-slate-900">₹{getTotal().toLocaleString('en-IN')}</div>
+                        <div className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">{t("pb_cart_total_cnt", "Cart Total ({count})", { count: String(items.length) })} (incl. 18% GST)</div>
+                        <div className="text-lg font-black text-slate-900">₹{Math.round(cartSubtotal * 1.18).toLocaleString('en-IN')}</div>
                       </div>
                       <Button onClick={() => setShowMobileCart(true)} variant="outline" className="border-blue-200 bg-blue-50 text-blue-700 min-h-10 h-auto py-2 px-4 rounded-xl font-bold flex items-center gap-2 shrink-0 whitespace-normal">
                         <ShoppingCart className="w-4 h-4 shrink-0" /> {t("pb_view_cart", "View Cart")}
@@ -2162,7 +2225,7 @@ const isWirelessItem = (item: any) => {
             </div>
           ) : (
             items.map(item => {
-              const effQty = item.qty;
+              const effQty = getEffectiveItemQty(item);
               return (
                 <div key={item.id} className="flex gap-4 p-4 rounded-xl border border-slate-100 bg-slate-50/50 relative group">
                   <div className="flex-1 min-w-0">
@@ -2210,15 +2273,15 @@ const isWirelessItem = (item: any) => {
             <div className="space-y-3 mb-6">
               <div className="flex justify-between gap-2 text-sm text-slate-500 font-medium">
                 <span>{t("pb_subtotal", "Subtotal")}</span>
-                <span className="shrink-0">₹{getTotal().toLocaleString('en-IN')}</span>
+                <span className="shrink-0">₹{cartSubtotal.toLocaleString('en-IN')}</span>
               </div>
               <div className="flex justify-between gap-2 text-sm text-slate-500 font-medium">
                 <span>{t("pb_gst_pct", "GST (18%)")}</span>
-                <span className="shrink-0">₹{Math.round(getTotal() * 0.18).toLocaleString('en-IN')}</span>
+                <span className="shrink-0">₹{Math.round(cartSubtotal * 0.18).toLocaleString('en-IN')}</span>
               </div>
               <div className="pt-3 border-t border-slate-100 flex justify-between items-end gap-2">
                 <span className="text-sm font-bold text-slate-900">{t("pb_grand_total", "Grand Total")}</span>
-                <span className="text-2xl font-black text-blue-600 shrink-0">₹{Math.round(getTotal() * 1.18).toLocaleString('en-IN')}</span>
+                <span className="text-2xl font-black text-blue-600 shrink-0">₹{Math.round(cartSubtotal * 1.18).toLocaleString('en-IN')}</span>
               </div>
             </div>
             

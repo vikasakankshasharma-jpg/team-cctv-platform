@@ -48,6 +48,10 @@ export interface QuoteData {
   siteVisitDate?: string;
   lineItems: LineItem[];
   gstPercent: number;
+  priceBasis?: "gst_paid" | "ex_gst";
+  storedNetTaxable?: number;
+  storedGstAmount?: number;
+  storedTotalPayable?: number;
   notes?: string;
   advancePercent: number;
   companyGstin: string;
@@ -181,7 +185,13 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
   const handleRequestPdf = async () => {
     try {
       setIsRequestingPdf(true);
-      const res = await fetch(`/api/quote/${quote.id}/whatsapp`, { method: "POST" });
+      const origin = typeof window !== "undefined" ? window.location.origin : "https://cctvquotation.com";
+      const pdfUrl = `${origin}/api/v1/leads/${quote.leadId}/quotes/${quote.id}/pdf`;
+      const res = await fetch(`/api/quote/${quote.id}/whatsapp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pdfUrl }),
+      });
       if (!res.ok) throw new Error(t("qrc_err_wa", "Failed to send WhatsApp"));
       toast.success(t("qrc_ok_wa_pdf", "Quote PDF sent to your WhatsApp successfully!"));
     } catch (e) {
@@ -191,10 +201,29 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
     }
   };
 
-  const subtotal = quote.lineItems.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0);
-  const total = subtotal + (subtotal * quote.gstPercent / 100);
+  const itemsSum = quote.lineItems.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0);
+  const gstPct = Number(quote.gstPercent || 18);
+  const isGstInclusive =
+    quote.priceBasis === "gst_paid" ||
+    (quote.priceBasis !== "ex_gst" &&
+      Boolean(quote.storedTotalPayable && quote.storedTotalPayable > 0 && Math.abs(itemsSum - quote.storedTotalPayable) <= 5));
+
+  const total =
+    quote.storedTotalPayable && quote.storedTotalPayable > 0
+      ? quote.storedTotalPayable
+      : isGstInclusive
+      ? Math.round(itemsSum)
+      : Math.round(itemsSum * (1 + gstPct / 100));
+
+  const subtotal = isGstInclusive
+    ? (quote.storedNetTaxable && quote.storedNetTaxable > 0 && quote.storedNetTaxable < total
+        ? quote.storedNetTaxable
+        : Math.round(total / (1 + gstPct / 100)))
+    : itemsSum;
+
+  const gstTotal = Math.max(0, total - subtotal);
   const emiMonthlyAmount = Math.round(total / 12 * 1.06);
-  const halfGst = (subtotal * quote.gstPercent / 100) / 2;
+  const halfGst = gstTotal / 2;
   const isPartiallyPaid = (quote.amount_paid || 0) > 0 && (quote.amount_due || 0) > 0;
   const advance = isPartiallyPaid && quote.amount_due ? quote.amount_due : 500;
   const daysLeft = daysUntil(quote.validUntil);

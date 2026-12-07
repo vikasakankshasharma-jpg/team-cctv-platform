@@ -50,6 +50,11 @@ export async function GET(req: NextRequest) {
 
       const cat = (data.category || defaultCat).toLowerCase();
       if (cat === "cable") {
+        const rawAuthUnit = packResolved
+          ? packResolved.looseUnitPrice
+          : Number(data.unit_price ?? data.price ?? 0) || undefined;
+        const authExGst = rawAuthUnit ? toExGst(rawAuthUnit) : undefined;
+        if (authExGst && authExGst > 0) return authExGst;
         const cableMarginPct = (settings as any).margin_cable ?? 50;
         const exBase = toExGst(baseCost);
         return Math.round(exBase * (1 + cableMarginPct / 100));
@@ -88,10 +93,15 @@ export async function GET(req: NextRequest) {
       });
     });
 
-    const laborHd = settings?.labor_hd_per_camera || 400;
-    const laborIp = settings?.labor_ip_per_camera || 500;
-    const laborWirelessPro = settings?.labor_wireless_pro_per_camera || 349;
-    const laborWirelessDiy = settings?.labor_wireless_diy || 0;
+    const settingsGstRate = normalizeGstPercent(settings?.gst_rate, 18);
+    const settingsGstFactor = 1 + settingsGstRate / 100;
+    const toLaborDisplayPrice = (gstPaidVal: number) =>
+      applyRetailMargins ? Math.round(gstPaidVal / settingsGstFactor) : gstPaidVal;
+
+    const laborHd = toLaborDisplayPrice(settings?.labor_hd_per_camera || 400);
+    const laborIp = toLaborDisplayPrice(settings?.labor_ip_per_camera || 500);
+    const laborWirelessPro = toLaborDisplayPrice(settings?.labor_wireless_pro_per_camera || 349);
+    const laborWirelessDiy = toLaborDisplayPrice(settings?.labor_wireless_diy || 0);
 
     items.push({
       id: "PRO_INSTALL_HD",
