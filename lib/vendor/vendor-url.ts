@@ -28,6 +28,8 @@ export interface VendorUrlCandidate {
   vendor_product_url?: string | null;
   vendor_product_id?: string | null;
   vendor_pid?: string | null;
+  vendor_domain?: string | null;
+  website_domain?: string | null;
 }
 
 /**
@@ -38,9 +40,9 @@ export function isDirectVendorProductUrl(product: VendorUrlCandidate): boolean {
 }
 
 /**
- * Builds a cache-busted live price check URL for MegaCompuWorld:
+ * Builds a cache-busted live price check URL for the product's active vendor:
  * 1. Uses saved `vendor_product_url` if valid.
- * 2. Otherwise falls back to `https://megajaipur.com/search?q=<PID>`.
+ * 2. Otherwise falls back to `https://<vendor_domain>/search?q=<PID>` (defaulting to megajaipur.com).
  * 3. Appends `_cb=<timestamp>` so CDN/browser caches never serve stale prices.
  * Returns `null` if neither a direct URL nor a Vendor PID is present.
  */
@@ -50,12 +52,15 @@ export function buildVendorLiveCheckUrl(
 ): string | null {
   const direct = normalizeVendorUrl(product.vendor_product_url);
   const pid = String(product.vendor_product_id || product.vendor_pid || "").trim();
+  const rawDomain = String(product.vendor_domain || product.website_domain || "").trim();
+  const cleanDomain = rawDomain.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+  const searchBase = cleanDomain ? `https://${cleanDomain}/search` : MEGA_SEARCH_BASE;
 
   let target: string | null = null;
   if (direct) {
     target = direct;
   } else if (pid) {
-    target = `${MEGA_SEARCH_BASE}?q=${encodeURIComponent(pid)}`;
+    target = `${searchBase}?q=${encodeURIComponent(pid)}`;
   }
 
   if (!target) return null;

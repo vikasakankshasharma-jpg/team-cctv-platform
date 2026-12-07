@@ -224,6 +224,45 @@ export async function PATCH(req: NextRequest) {
     if (prodDoc.exists) {
       const prev = prodDoc.data() || {};
 
+      // Unlink a secondary/mistaken vendor offer cleanly
+      if (updates.unlink_vendor_id) {
+        const unlinkId = String(updates.unlink_vendor_id).trim();
+        delete updates.unlink_vendor_id;
+        const nextOffers: Record<string, any> = { ...(prev.vendor_offers || {}) };
+        delete nextOffers[unlinkId];
+        updates.vendor_offers = nextOffers;
+        const remainingKeys = Object.keys(nextOffers);
+        if (remainingKeys.length > 0) {
+          const nextMode = prev.supplier_selection_mode === "manual_pinned" ? "manual_pinned" : "auto_lowest_in_stock";
+          const nextPinned = prev.active_supplier_vendor_id === unlinkId ? undefined : prev.active_supplier_vendor_id;
+          const chosen = resolveActiveSupplierOffer(nextOffers, nextMode, nextPinned);
+          if (chosen) {
+            const gstRate = Number(prev.gst_rate ?? 18);
+            const retailGstPaid = Math.round(chosen.unit_price * (1 + gstRate / 100));
+            const taxable_base = chosen.unit_price;
+            const total_gst = Math.round((retailGstPaid - taxable_base) * 100) / 100;
+            const cgst_9 = Math.round((total_gst / 2) * 100) / 100;
+            const sgst_9 = Math.round((total_gst - cgst_9) * 100) / 100;
+            updates.active_supplier_vendor_id = chosen.vendor_id;
+            updates.vendor_id = chosen.vendor_id;
+            updates.vendor_product_id = chosen.vendor_pid || "";
+            updates.vendor_pid = chosen.vendor_pid || "";
+            if (chosen.vendor_url) updates.vendor_product_url = chosen.vendor_url;
+            updates.base_cost = chosen.base_cost;
+            updates.unit_price = chosen.unit_price;
+            updates.taxable_base = taxable_base;
+            updates.cgst_9 = cgst_9;
+            updates.sgst_9 = sgst_9;
+            updates.total_gst = total_gst;
+            updates.is_gst_reconciled = Math.abs(taxable_base + total_gst - retailGstPaid) < 0.01;
+            updates.is_active = chosen.in_stock !== false;
+            updates.stock_status = chosen.in_stock !== false ? "in_stock" : "out_of_stock";
+          }
+        } else if (prev.active_supplier_vendor_id === unlinkId) {
+          updates.active_supplier_vendor_id = null;
+        }
+      }
+
       // Multi-vendor supplier switching (Auto-Lowest In-Stock vs Manual Pinned Supplier)
       if (
         (updates.supplier_selection_mode !== undefined || updates.active_supplier_vendor_id !== undefined) &&

@@ -10,6 +10,7 @@ interface ProductOption {
   name: string;
   sku: string;
   base_cost: number;
+  vendor_offers?: Record<string, { base_cost: number; vendor_name?: string; in_stock?: boolean }>;
 }
 
 export function CreatePOModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
@@ -37,21 +38,36 @@ export function CreatePOModal({ onClose, onCreated }: { onClose: () => void; onC
         id: p.id,
         name: p.display_name,
         sku: p.sku || p.internal_sku || p.id.substring(0,6),
-        base_cost: p.base_cost || 0
+        base_cost: p.base_cost || 0,
+        vendor_offers: p.vendor_offers,
       })));
     }).catch(() => toast.error("Failed to load dependencies"))
       .finally(() => setIsLoading(false));
   }, []);
 
+  const resolveProductCostForVendor = (p: ProductOption, vId: string) => {
+    if (vId && p.vendor_offers?.[vId]?.base_cost && p.vendor_offers[vId].base_cost > 0) {
+      return Number(p.vendor_offers[vId].base_cost);
+    }
+    return Number(p.base_cost || 0);
+  };
+
   const handleVendorChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const vId = e.target.value;
     const v = vendors.find(x => x.id === vId);
-    setFormData({ ...formData, vendor_id: vId, vendor_name: v?.name || "" });
+    const updatedItems = formData.items.map(it => {
+      const p = products.find(x => x.id === it.product_id);
+      if (!p) return it;
+      const cost = resolveProductCostForVendor(p, vId);
+      return { ...it, unit_cost: cost, total_cost: Number(it.quantity) * cost };
+    });
+    setFormData({ ...formData, vendor_id: vId, vendor_name: v?.name || "", items: updatedItems });
   };
 
   const addItem = () => {
     if (products.length === 0) return;
     const p = products[0];
+    const cost = resolveProductCostForVendor(p, formData.vendor_id);
     setFormData(prev => ({
       ...prev,
       items: [...prev.items, {
@@ -59,8 +75,8 @@ export function CreatePOModal({ onClose, onCreated }: { onClose: () => void; onC
         sku: p.sku,
         name: p.name,
         quantity: 1,
-        unit_cost: p.base_cost,
-        total_cost: p.base_cost,
+        unit_cost: cost,
+        total_cost: cost,
         received_quantity: 0
       }]
     }));
@@ -70,13 +86,13 @@ export function CreatePOModal({ onClose, onCreated }: { onClose: () => void; onC
     const newItems = [...formData.items];
     const item = { ...newItems[index], [field]: value };
     
-    // Auto-fill other fields if product changes
+    // Auto-fill other fields if product changes (preferring selected vendor's offer cost)
     if (field === "product_id") {
       const p = products.find(x => x.id === value);
       if (p) {
         item.sku = p.sku;
         item.name = p.name;
-        item.unit_cost = p.base_cost;
+        item.unit_cost = resolveProductCostForVendor(p, formData.vendor_id);
       }
     }
     

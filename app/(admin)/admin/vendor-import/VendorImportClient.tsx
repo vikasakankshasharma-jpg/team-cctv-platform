@@ -31,6 +31,11 @@ export default function VendorImportClient() {
   const [newVendorPrefix, setNewVendorPrefix] = useState("");
   const [newVendorDomain, setNewVendorDomain] = useState("");
   const [newVendorExtractor, setNewVendorExtractor] = useState<"megajaipur" | "generic_auto">("generic_auto");
+  const [editingVendorId, setEditingVendorId] = useState<string | null>(null);
+  const [editVendorDomain, setEditVendorDomain] = useState("");
+  const [editVendorPreset, setEditVendorPreset] = useState<"megajaipur" | "generic_auto">("generic_auto");
+  const [isUpdatingVendor, setIsUpdatingVendor] = useState(false);
+  const [stagingVendorFilter, setStagingVendorFilter] = useState<string>("all");
   const [stagingCategoryFilter, setStagingCategoryFilter] = useState<VendorCategory | "all">("all");
   const [stagingBrandFilter, setStagingBrandFilter] = useState<string>("all");
   const [stagingStockFilter, setStagingStockFilter] = useState<"all" | "in_stock" | "out_of_stock">("all");
@@ -147,8 +152,24 @@ export default function VendorImportClient() {
     return { list, missingCount };
   }, [stagedProducts]);
 
+  const stagedVendorOptions = useMemo(() => {
+    const counts = new Map<string, { id: string; label: string; count: number }>();
+    stagedProducts.forEach((p) => {
+      const id = String(p.vendor_id || "default_mcw").trim();
+      const matchedVendor = vendors.find((v) => v.id === id);
+      const label = p.vendor_name || matchedVendor?.name || (id === "default_mcw" ? "Mega Compu World" : id);
+      const cur = counts.get(id) || { id, label, count: 0 };
+      cur.count += 1;
+      counts.set(id, cur);
+    });
+    return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [stagedProducts, vendors]);
+
   const filteredStagedProducts = useMemo(() => {
     let filtered = stagedProducts;
+    if (stagingVendorFilter !== "all") {
+      filtered = filtered.filter((p) => String(p.vendor_id || "default_mcw").trim() === stagingVendorFilter);
+    }
     if (stagingCategoryFilter !== "all") {
       filtered = filtered.filter(p => p.category === stagingCategoryFilter);
     }
@@ -189,15 +210,17 @@ export default function VendorImportClient() {
       const q = stagingSearchQuery.toLowerCase();
       filtered = filtered.filter(p => 
         p.raw_title.toLowerCase().includes(q) || 
-        (p.vendor_product_id && p.vendor_product_id.toLowerCase().includes(q))
+        (p.vendor_product_id && p.vendor_product_id.toLowerCase().includes(q)) ||
+        (p.model_code && p.model_code.toLowerCase().includes(q)) ||
+        (p.vendor_name && p.vendor_name.toLowerCase().includes(q))
       );
     }
     return filtered;
-  }, [stagedProducts, stagingCategoryFilter, stagingBrandFilter, stagingStockFilter, stagingQuickFilter, stagingSearchQuery]);
+  }, [stagedProducts, stagingVendorFilter, stagingCategoryFilter, stagingBrandFilter, stagingStockFilter, stagingQuickFilter, stagingSearchQuery]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [stagingCategoryFilter, stagingBrandFilter, stagingStockFilter, stagingQuickFilter, stagingSearchQuery]);
+  }, [stagingVendorFilter, stagingCategoryFilter, stagingBrandFilter, stagingStockFilter, stagingQuickFilter, stagingSearchQuery]);
 
   const paginatedProducts = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
@@ -927,6 +950,33 @@ export default function VendorImportClient() {
     }
   };
 
+  const handleUpdateVendor = async (id: string) => {
+    setIsUpdatingVendor(true);
+    try {
+      const res = await fetch("/api/admin/vendor/vendors", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          website_domain: editVendorDomain.trim(),
+          extractor_preset: editVendorPreset,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success("Vendor website settings updated");
+        setEditingVendorId(null);
+        fetchVendors();
+      } else {
+        toast.error(data.error?.message || "Failed to update vendor");
+      }
+    } catch {
+      toast.error("Failed to update vendor");
+    } finally {
+      setIsUpdatingVendor(false);
+    }
+  };
+
   const handleUpload = async (htmlFiles: File[], allFiles: File[] = []) => {
     if (!htmlFiles.length) {
       toast.error(t("adm_vi_err_nohtml"));
@@ -1129,6 +1179,7 @@ export default function VendorImportClient() {
               products: chunk, 
               overrideCategory: overrideCategory || undefined,
               vendorId: vendor.id,
+              vendorName: vendor.name,
               vendorPrefix: vendor.prefix,
               syncMode,
               matchBy,
@@ -1586,7 +1637,7 @@ export default function VendorImportClient() {
                     )}
                   </h3>
                   <p className="text-sm text-muted-foreground">
-                    Configure how incoming MegaCompuWorld prices (Live Browser Sync &amp; HTML Upload) map to Dealer Cost, GST, and drift thresholds.
+                    Configure how incoming vendor prices (Live Browser Sync &amp; HTML Upload) map to Dealer Cost, GST, and drift thresholds.
                   </p>
                 </div>
                 <button
@@ -2275,6 +2326,19 @@ export default function VendorImportClient() {
                                onChange={(e) => setStagingSearchQuery(e.target.value)}
                                className="bg-background border rounded px-3 py-1.5 text-sm w-48 focus:outline-none focus:border-indigo-500"
                              />
+                             {stagedVendorOptions.length > 0 && (
+                               <select
+                                 value={stagingVendorFilter}
+                                 onChange={(e) => setStagingVendorFilter(e.target.value)}
+                                 className="bg-background border rounded px-3 py-1.5 text-sm focus:outline-none focus:border-indigo-500"
+                                 aria-label="Filter by Vendor"
+                               >
+                                 <option value="all">All Vendors ({stagedProducts.length})</option>
+                                 {stagedVendorOptions.map(v => (
+                                   <option key={v.id} value={v.id}>{v.label} ({v.count})</option>
+                                 ))}
+                               </select>
+                             )}
                              <select
                                value={stagingCategoryFilter}
                                onChange={(e) => setStagingCategoryFilter(e.target.value as VendorCategory | "all")}
@@ -2434,7 +2498,17 @@ export default function VendorImportClient() {
                         </div>
                         <div className="flex-1 space-y-4">
                            <div>
-                              <div className="text-xs font-semibold text-indigo-500 uppercase tracking-wider mb-1">{t("adm_vi_ai_sug")}</div>
+                              <div className="flex items-center gap-2 flex-wrap mb-1">
+                                <span className="text-xs font-semibold text-indigo-500 uppercase tracking-wider">{t("adm_vi_ai_sug")}</span>
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25">
+                                  Vendor: {product.vendor_name || vendors.find(v => v.id === product.vendor_id)?.name || "Mega Compu World"}
+                                </span>
+                                {product.model_code && (
+                                  <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                                    Model: {product.model_code}
+                                  </span>
+                                )}
+                              </div>
                               <input 
                                  type="text" 
                                  value={product.raw_title} 
@@ -3242,24 +3316,70 @@ export default function VendorImportClient() {
                   <p className="text-sm text-muted-foreground italic">{t("adm_vi_no_v")}</p>
                 ) : (
                   vendors.map(v => (
-                    <div key={v.id} className="flex justify-between items-center p-3 bg-card border rounded-lg">
-                      <div>
-                        <p className="font-medium text-sm">{v.name}</p>
-                        <p className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
-                          <span>{t("adm_vi_pref_lbl")} <span className="font-mono bg-muted px-1 rounded">{v.prefix}</span></span>
-                          {v.website_domain && <span className="font-mono text-[11px] text-indigo-500">{v.website_domain}</span>}
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted">
-                            {v.extractor_preset === "megajaipur" ? "MegaJaipur" : "Universal Auto"}
-                          </span>
-                        </p>
+                    <div key={v.id} className="p-3 bg-card border rounded-lg space-y-2">
+                      <div className="flex justify-between items-center gap-2">
+                        <div>
+                          <p className="font-medium text-sm">{v.name}</p>
+                          <p className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
+                            <span>{t("adm_vi_pref_lbl")} <span className="font-mono bg-muted px-1 rounded">{v.prefix}</span></span>
+                            {v.website_domain && <span className="font-mono text-[11px] text-indigo-500">{v.website_domain}</span>}
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted">
+                              {v.extractor_preset === "megajaipur" ? "MegaJaipur" : "Universal Auto"}
+                            </span>
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (editingVendorId === v.id) {
+                                setEditingVendorId(null);
+                              } else {
+                                setEditingVendorId(v.id!);
+                                setEditVendorDomain(v.website_domain || "");
+                                setEditVendorPreset(v.extractor_preset === "megajaipur" ? "megajaipur" : "generic_auto");
+                              }
+                            }}
+                            className="px-2 py-1 text-[11px] font-medium rounded border hover:bg-muted transition-colors"
+                          >
+                            {editingVendorId === v.id ? "Cancel" : "Edit"}
+                          </button>
+                          <button 
+                            onClick={() => handleDeleteVendor(v.id!)}
+                            className="p-2 text-destructive hover:bg-destructive/10 rounded-md transition-colors"
+                            title={t("adm_vi_del_v_tit")}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
-                      <button 
-                        onClick={() => handleDeleteVendor(v.id!)}
-                        className="p-2 text-destructive hover:bg-destructive/10 rounded-md transition-colors"
-                        title={t("adm_vi_del_v_tit")}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {editingVendorId === v.id && (
+                        <div className="pt-2 border-t flex items-center gap-2 flex-wrap">
+                          <input
+                            type="text"
+                            placeholder="Website domain (e.g. vendor.com)"
+                            value={editVendorDomain}
+                            onChange={(e) => setEditVendorDomain(e.target.value)}
+                            className="flex-1 min-w-[140px] bg-background border rounded px-2.5 py-1.5 text-xs font-mono"
+                          />
+                          <select
+                            value={editVendorPreset}
+                            onChange={(e) => setEditVendorPreset(e.target.value as "megajaipur" | "generic_auto")}
+                            className="bg-background border rounded px-2 py-1.5 text-xs font-semibold"
+                          >
+                            <option value="generic_auto">Universal Auto</option>
+                            <option value="megajaipur">MegaJaipur</option>
+                          </select>
+                          <button
+                            type="button"
+                            disabled={isUpdatingVendor}
+                            onClick={() => handleUpdateVendor(v.id!)}
+                            className="px-3 py-1.5 rounded bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50"
+                          >
+                            {isUpdatingVendor ? "Saving..." : "Save"}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ))
                 )}

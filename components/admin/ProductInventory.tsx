@@ -121,6 +121,7 @@ function SubCategoryGroup({
   onToggleSelect,
   onSelectAllGroup,
   onDeselectAllGroup,
+  onRefresh,
   sortField,
   sortDirection = "asc",
   onToggleSort
@@ -136,6 +137,7 @@ function SubCategoryGroup({
   onSelectAllGroup?: (ids: string[]) => void;
   onDeselectAllGroup?: (ids: string[]) => void;
   onAddProduct?: (category: string) => void;
+  onRefresh?: () => void;
   sortField?: SortField;
   sortDirection?: SortDirection;
   onToggleSort?: (field: SortField) => void;
@@ -168,12 +170,37 @@ function SubCategoryGroup({
             ? `Switched ${product.display_name} to Auto-Lowest In-Stock Supplier`
             : `Pinned supplier for ${product.display_name}`
         );
+        onRefresh?.();
         router.refresh();
       } else {
         toast.error(json.error || "Failed to switch supplier");
       }
     } catch (err: any) {
       toast.error(err?.message || "Failed to switch supplier");
+    } finally {
+      setSwitchingSupplierId(null);
+    }
+  };
+
+  const handleUnlinkSupplier = async (product: Product, vendorId: string, vendorName: string) => {
+    if (!product.id) return;
+    setSwitchingSupplierId(product.id);
+    try {
+      const res = await fetch("/api/admin/products", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: product.id, unlink_vendor_id: vendorId }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        toast.success(`Unlinked ${vendorName} from ${product.display_name}`);
+        onRefresh?.();
+        router.refresh();
+      } else {
+        toast.error(json.error || "Failed to unlink vendor");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to unlink vendor");
     } finally {
       setSwitchingSupplierId(null);
     }
@@ -385,23 +412,42 @@ function SubCategoryGroup({
                               {Object.values(p.vendor_offers).map((offer) => {
                                 const isActiveOffer =
                                   (p.active_supplier_vendor_id || p.vendor_id || "default_mcw") === offer.vendor_id;
+                                const canUnlink = Object.keys(p.vendor_offers || {}).length > 1;
                                 return (
-                                  <button
-                                    key={offer.vendor_id}
-                                    type="button"
-                                    disabled={switchingSupplierId === p.id}
-                                    onClick={() => handleSwitchSupplier(p, "manual_pinned", offer.vendor_id)}
-                                    className={`inline-flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
-                                      isActiveOffer
-                                        ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 font-bold"
-                                        : "bg-muted/40 text-muted-foreground border-border hover:text-foreground"
-                                    }`}
-                                    title={`Click to pin ${offer.vendor_name} (${offer.vendor_pid}) as active supplier`}
-                                  >
-                                    <span>{isActiveOffer ? "★" : "📌"} {offer.vendor_name}:</span>
-                                    <span>₹{Number(offer.base_cost || 0).toLocaleString("en-IN")}</span>
-                                    {!offer.in_stock && <span className="text-red-500 font-sans">OOS</span>}
-                                  </button>
+                                  <span key={offer.vendor_id} className="inline-flex items-center">
+                                    <button
+                                      type="button"
+                                      disabled={switchingSupplierId === p.id}
+                                      onClick={() => handleSwitchSupplier(p, "manual_pinned", offer.vendor_id)}
+                                      className={`inline-flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 border transition-colors ${
+                                        canUnlink ? "rounded-l border-r-0" : "rounded"
+                                      } ${
+                                        isActiveOffer
+                                          ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 font-bold"
+                                          : "bg-muted/40 text-muted-foreground border-border hover:text-foreground"
+                                      }`}
+                                      title={`Click to pin ${offer.vendor_name} (${offer.vendor_pid}) as active supplier`}
+                                    >
+                                      <span>{isActiveOffer ? "★" : "📌"} {offer.vendor_name}:</span>
+                                      <span>₹{Number(offer.base_cost || 0).toLocaleString("en-IN")}</span>
+                                      {!offer.in_stock && <span className="text-red-500 font-sans">OOS</span>}
+                                    </button>
+                                    {canUnlink && (
+                                      <button
+                                        type="button"
+                                        disabled={switchingSupplierId === p.id}
+                                        onClick={() => handleUnlinkSupplier(p, offer.vendor_id, offer.vendor_name)}
+                                        className={`text-[9px] px-1 py-0.5 rounded-r border transition-colors ${
+                                          isActiveOffer
+                                            ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 hover:bg-red-500/20 hover:text-red-600"
+                                            : "bg-muted/40 text-muted-foreground border-border hover:bg-red-500/20 hover:text-red-600"
+                                        }`}
+                                        title={`Unlink ${offer.vendor_name} (${offer.vendor_pid})`}
+                                      >
+                                        ×
+                                      </button>
+                                    )}
+                                  </span>
                                 );
                               })}
                             </div>
@@ -675,6 +721,7 @@ function CategorySection({
   onSelectAllGroup,
   onDeselectAllGroup,
   onAddProduct,
+  onRefresh,
   filterTech = "all",
   sortField,
   sortDirection = "asc",
@@ -691,6 +738,7 @@ function CategorySection({
   onSelectAllGroup?: (ids: string[]) => void;
   onDeselectAllGroup?: (ids: string[]) => void;
   onAddProduct?: (category: string, technology?: string) => void;
+  onRefresh?: () => void;
   filterTech?: string;
   sortField?: SortField;
   sortDirection?: SortDirection;
@@ -843,6 +891,7 @@ function CategorySection({
               onSelectAllGroup={onSelectAllGroup}
               onDeselectAllGroup={onDeselectAllGroup}
               onAddProduct={onAddProduct}
+              onRefresh={onRefresh}
               sortField={sortField}
               sortDirection={sortDirection}
               onToggleSort={onToggleSort}
@@ -868,6 +917,7 @@ interface ProductInventoryProps {
   onSelectAllGroup?: (ids: string[]) => void;
   onDeselectAllGroup?: (ids: string[]) => void;
   onAddProduct?: (category: string, technology?: string) => void;
+  onRefresh?: () => void;
 }
 
 
@@ -904,13 +954,15 @@ export function ProductInventory({
   onToggleSelect,
   onSelectAllGroup,
   onDeselectAllGroup,
-  onAddProduct
+  onAddProduct,
+  onRefresh
 }: ProductInventoryProps) {
   const [search, setSearch]         = useState("");
   const [filterCat, setFilterCat]   = useState<string>("all");
   const [filterTech, setFilterTech] = useState<string>("all");
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [filterBrand, setFilterBrand] = useState<string>("all");
+  const [filterSupplier, setFilterSupplier] = useState<string>("all");
   const [visibleCount, setVisibleCount] = useState<number>(50);
   const [sortField, setSortField]       = useState<SortField>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
@@ -1109,6 +1161,7 @@ export function ProductInventory({
     setFilterBrand("all");
     setFilterTech("all");
     setFilterStatus("all");
+    setFilterSupplier("all");
     setSortField(null);
     setSortDirection("asc");
   };
@@ -1132,6 +1185,37 @@ export function ProductInventory({
     }
   }, [availableCategories, filterCat]);
 
+  const availableSuppliers = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; count: number }>();
+    let multiCount = 0;
+    let noPidCount = 0;
+    for (const p of products) {
+      const offers = p.vendor_offers ? Object.values(p.vendor_offers) : [];
+      if (offers.length > 1) multiCount++;
+      if (!p.vendor_product_id && !p.vendor_pid && offers.length === 0) noPidCount++;
+      if (offers.length > 0) {
+        offers.forEach((o) => {
+          const cur = map.get(o.vendor_id) || { id: o.vendor_id, name: o.vendor_name || o.vendor_id, count: 0 };
+          cur.count += 1;
+          map.set(o.vendor_id, cur);
+        });
+      } else if (p.vendor_id) {
+        const cur = map.get(p.vendor_id) || {
+          id: p.vendor_id,
+          name: p.vendor_id === "default_mcw" ? "Mega Compu World" : p.vendor_id,
+          count: 0,
+        };
+        cur.count += 1;
+        map.set(p.vendor_id, cur);
+      }
+    }
+    return {
+      list: Array.from(map.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+      multiCount,
+      noPidCount,
+    };
+  }, [products]);
+
   const filtered = useMemo(() => {
     return products.filter((p) => {
       const matchSearch = matchesSearch(p, search);
@@ -1139,9 +1223,17 @@ export function ProductInventory({
       const matchTech   = matchesTech(p, filterTech);
       const matchStatus = filterStatus === "all" || (filterStatus === "stale_price" ? formatPriceFreshness(p.price_updated_at || p.updated_at || p.created_at).tier === "stale" : (filterStatus === "active" ? p.is_active : !p.is_active));
       const matchBrand  = filterBrand === "all"  || isBrandMatch(p, filterBrand);
-      return matchSearch && matchCat && matchTech && matchStatus && matchBrand;
+      const offers = p.vendor_offers ? Object.values(p.vendor_offers) : [];
+      const matchSupplier =
+        filterSupplier === "all" ||
+        (filterSupplier === "__multi__"
+          ? offers.length > 1
+          : filterSupplier === "__no_pid__"
+          ? !p.vendor_product_id && !p.vendor_pid && offers.length === 0
+          : Boolean(p.vendor_offers?.[filterSupplier] || p.vendor_id === filterSupplier || p.active_supplier_vendor_id === filterSupplier));
+      return matchSearch && matchCat && matchTech && matchStatus && matchBrand && matchSupplier;
     });
-  }, [products, search, filterCat, filterTech, filterStatus, filterBrand]);
+  }, [products, search, filterCat, filterTech, filterStatus, filterBrand, filterSupplier]);
 
   const counts = useMemo(() => ({
     camera:    filtered.filter((p) => p.category === "cctv_camera").length,
@@ -1154,7 +1246,7 @@ export function ProductInventory({
   const visibleFiltered = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
 
   const hasActiveFilters = Boolean(
-    search || filterCat !== "all" || filterBrand !== "all" || filterTech !== "all" || filterStatus !== "all" || sortField !== null
+    search || filterCat !== "all" || filterBrand !== "all" || filterTech !== "all" || filterStatus !== "all" || filterSupplier !== "all" || sortField !== null
   );
 
   const hasCoreItems = useMemo(() => {
@@ -1221,7 +1313,7 @@ export function ProductInventory({
           )}
         </div>
         
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-2.5">
           <div className="relative lg:col-span-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
@@ -1276,6 +1368,24 @@ export function ProductInventory({
             <option value="active">Active Deployment ({statusCounts.active})</option>
             <option value="inactive">Off-line / Archive ({statusCounts.inactive})</option>
             <option value="stale_price">Stale Prices (&gt;30d)</option>
+          </select>
+
+          <select
+            value={filterSupplier}
+            onChange={(e) => setFilterSupplier(e.target.value)}
+            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            aria-label="Filter by Supplier"
+          >
+            <option value="all">All Suppliers</option>
+            {availableSuppliers.multiCount > 0 && (
+              <option value="__multi__">Multi-Vendor (2+) ({availableSuppliers.multiCount})</option>
+            )}
+            {availableSuppliers.noPidCount > 0 && (
+              <option value="__no_pid__">No Vendor PID ({availableSuppliers.noPidCount})</option>
+            )}
+            {availableSuppliers.list.map((s) => (
+              <option key={s.id} value={s.id}>{s.name} ({s.count})</option>
+            ))}
           </select>
 
           <select 
@@ -1347,6 +1457,14 @@ export function ProductInventory({
               <Badge variant="secondary" className="gap-1.5 pl-2.5 pr-1.5 py-1 text-xs font-normal">
                 Status: {filterStatus === "active" ? "Active" : "Off-line"}
                 <button onClick={() => setFilterStatus("all")} className="hover:bg-muted rounded p-0.5" title="Remove status filter">
+                  <X className="w-3 h-3" />
+                </button>
+              </Badge>
+            )}
+            {filterSupplier !== "all" && (
+              <Badge variant="secondary" className="gap-1.5 pl-2.5 pr-1.5 py-1 text-xs font-normal">
+                Supplier: {filterSupplier === "__multi__" ? "Multi-Vendor (2+)" : filterSupplier === "__no_pid__" ? "No Vendor PID" : (availableSuppliers.list.find(s => s.id === filterSupplier)?.name || filterSupplier)}
+                <button onClick={() => setFilterSupplier("all")} className="hover:bg-muted rounded p-0.5" title="Remove supplier filter">
                   <X className="w-3 h-3" />
                 </button>
               </Badge>
@@ -1444,6 +1562,7 @@ export function ProductInventory({
                     onSelectAllGroup={onSelectAllGroup}
                     onDeselectAllGroup={onDeselectAllGroup}
                     onAddProduct={onAddProduct}
+                    onRefresh={onRefresh}
                     sortField={sortField}
                     sortDirection={sortDirection}
                     onToggleSort={handleToggleSort}
@@ -1477,7 +1596,7 @@ export function ProductInventory({
             We couldn't find any products matching your current filters.
           </p>
           <button 
-            onClick={() => {setSearch(""); setFilterCat("all"); setFilterTech("all"); setFilterStatus("all"); setFilterBrand("all");}}
+            onClick={() => {setSearch(""); setFilterCat("all"); setFilterTech("all"); setFilterStatus("all"); setFilterBrand("all"); setFilterSupplier("all");}}
             className="bg-primary text-primary-foreground hover:bg-primary/90 px-6 py-2.5 rounded-md text-sm font-semibold transition-colors"
           >
             Reset Filters
