@@ -14,7 +14,14 @@ import {
   calculateReverseGST,
   analyzePriceDrift,
 } from "@/lib/vendor/cctv-domain-filter";
-import { buildCatalogIndexMaps, matchCatalogProductByVendorTruth, normalizeVendorPid } from "@/lib/vendor/pid-matcher";
+import {
+  buildCatalogIndexMaps,
+  matchCatalogProductByVendorScope,
+  findSuggestedProductMatchByModel,
+  resolveActiveSupplierOffer,
+  extractModelCode,
+  normalizeVendorPid,
+} from "@/lib/vendor/pid-matcher";
 import { guessBrand } from "@/lib/vendor/ai-parser";
 import { normalizeVendorUrl, resolveVendorSyncPricing, evaluateMissingVendorProduct } from "@/lib/vendor/vendor-url";
 import { evaluateVendorSyncSchedule } from "@/lib/vendor/sync-schedule";
@@ -40,6 +47,8 @@ export async function POST(req: Request) {
     is_full_crawl: typeof body?.is_full_crawl === "boolean" ? body.is_full_crawl : undefined,
     single_url: typeof body?.single_url === "string" ? body.single_url : undefined,
     feed_source: (body?.feed_source === "live_browser" ? "live_browser" : undefined) as "live_browser" | "static_snapshot" | undefined,
+    vendor_id: typeof body?.vendor_id === "string" && body.vendor_id.trim() ? body.vendor_id.trim() : undefined,
+    vendor_name: typeof body?.vendor_name === "string" && body.vendor_name.trim() ? body.vendor_name.trim() : undefined,
   };
   return handleVendorSync(req, injectedProducts, syncOverrides);
 }
@@ -53,6 +62,8 @@ async function handleVendorSync(
     is_full_crawl?: boolean;
     single_url?: string;
     feed_source?: "live_browser" | "static_snapshot";
+    vendor_id?: string;
+    vendor_name?: string;
   }
 ) {
   const startedAt = new Date().toISOString();
@@ -142,7 +153,10 @@ async function handleVendorSync(
     });
     const catalogMaps = buildCatalogIndexMaps(activeCatalogItems);
 
-    // Load Pending Staged Products for PID-based deduplication & in-place price refresh
+    // Load Pending Staged Products for Vendor+PID-based deduplication & in-place price refresh
+    const syncVendorId = syncOverrides?.vendor_id;
+    const syncVendorKey = syncVendorId || "default_mcw";
+    const syncVendorName = syncOverrides?.vendor_name || (syncVendorId ? syncVendorId : "Mega Compu World");
     const stagedPendingSnapshot = await adminDb
       .collection("staged_products")
       .where("status", "==", "pending")
@@ -150,8 +164,13 @@ async function handleVendorSync(
     const pendingStagedByPid = new Map<string, string>();
     stagedPendingSnapshot.forEach((doc) => {
       const p = normalizeVendorPid(doc.data()?.vendor_product_id);
-      if (p && !pendingStagedByPid.has(p)) {
-        pendingStagedByPid.set(p, doc.id);
+      const docVendorKey = String(doc.data()?.vendor_id || "default_mcw").trim();
+      const mapKey = `${docVendorKey}:${p}`;
+      if (p && !pendingStagedByPid.has(mapKey)) {
+        pendingStagedByPid.set(mapKey, doc.id);
+      }
+      if (p && !syncVendorId && !pendingStagedByPid.has(`default_mcw:${p}`)) {
+        pendingStagedByPid.set(`default_mcw:${p}`, doc.id);
       }
     });
     const seenStagePids = new Set<string>();
@@ -212,6 +231,10 @@ async function handleVendorSync(
 
       const pid = normalizeVendorPid(vendorProd.pid || vendorProd.vendor_product_id || vendorProd.mega_pid);
       const inStockFlag = vendorProd.in_stock !== false;
+      const inStock = inStockFlag;
+      const vendorProductUrl = String(
+        vendorProd.vendor_product_url || vendorProd.product_url || vendorProd.url || vendorProd.sourceUrl || ""
+      ).trim();
       const livePrice = Number(vendorProd.new_unit_price || vendorProd.unit_price || vendorProd.gross_price || vendorProd.price || 0);
       if (livePrice <= 0 && inStockFlag) continue;
 
@@ -221,10 +244,11 @@ async function handleVendorSync(
         continue;
       }
 
-      // Vendor-PID-Only Truth Rule: when vendor provides a PID, NEVER fall back to title or internal_sku
-      const { matched: existing } = matchCatalogProductByVendorTruth(
-        { vendorPid: pid, rawTitle, internalSku: vendorProd.internal_sku },
-        catalogMaps
+      // Vendor-PID-Only Truth Rule scoped to Vendor:
+      // Matches `vendor_offers[vendorId]` first (or legacy `vendor_product_id` for same/default vendor)
+      const { matched: existing } = matchCatalogProductByVendorScope(
+        { vendorId: syncVendorId || null, vendorPid: pid, rawTitle, internalSku: vendorProd.internal_sku },
+        activeCatalogItems
       );
 
       const cctvClassification = classifyCCTVProduct(
@@ -253,13 +277,65 @@ async function handleVendorSync(
         const currentPrice = Number(existing.unit_price || existing.base_cost || 0);
         const gstRate = existing.gst_rate !== undefined ? Number(existing.gst_rate) : 18;
         const margin = Number(existing.margin_percentage || 20);
-        const inStock = vendorProd.in_stock !== false;
-        const stockChanged = (existing.is_active !== undefined && existing.is_active !== inStock) ||
-          (existing.stock_status !== undefined && existing.stock_status !== (inStock ? "in_stock" : "out_of_stock"));
-        const vendorProductUrl = normalizeVendorUrl(vendorProd.productUrl || vendorProd.product_url || vendorProd.url);
+        // Multi-Vendor Offer Tracking + Active Supplier Resolution
+        const nextOffers: Record<string, any> = { ...(existing.vendor_offers || {}) };
+        const legacyPid = normalizeVendorPid(existing.vendor_product_id || existing.vendor_pid);
+        const legacyVendorKey = String(existing.vendor_id || "default_mcw").trim();
+        if (legacyPid && !nextOffers[legacyVendorKey]) {
+          nextOffers[legacyVendorKey] = {
+            vendor_id: legacyVendorKey,
+            vendor_name: existing.vendor_name || (legacyVendorKey === "default_mcw" ? "Mega Compu World" : legacyVendorKey),
+            vendor_pid: legacyPid,
+            ...(existing.vendor_product_url ? { vendor_url: existing.vendor_product_url } : {}),
+            base_cost: Number(existing.base_cost || 0),
+            unit_price: Number(existing.unit_price || 0),
+            in_stock: existing.is_active !== false,
+            last_synced_at: new Date().toISOString(),
+          };
+        }
 
-        if (livePrice <= 0 && !inStock) {
-          if (stockChanged || existing.vendor_status !== "out_of_stock" || Number(existing.vendor_missing_streak || 0) > 0) {
+        const offerPid = pid || legacyPid;
+        const resolvedForOffer = livePrice > 0
+          ? resolveVendorSyncPricing({
+              rawPrice: livePrice,
+              gstRate,
+              marginPercent: margin,
+              sourceGstMode: effectiveSourceGstMode,
+              sourcePriceRole: effectiveSourcePriceRole,
+            })
+          : null;
+
+        if (offerPid) {
+          nextOffers[syncVendorKey] = {
+            vendor_id: syncVendorKey,
+            vendor_name: syncVendorName,
+            vendor_pid: offerPid,
+            ...(vendorProductUrl ? { vendor_url: vendorProductUrl } : (nextOffers[syncVendorKey]?.vendor_url ? { vendor_url: nextOffers[syncVendorKey].vendor_url } : {})),
+            base_cost: resolvedForOffer ? resolvedForOffer.base_cost : Number(nextOffers[syncVendorKey]?.base_cost ?? existing.base_cost ?? 0),
+            unit_price: resolvedForOffer ? resolvedForOffer.unit_price : Number(nextOffers[syncVendorKey]?.unit_price ?? existing.unit_price ?? 0),
+            in_stock: inStock,
+            last_synced_at: new Date().toISOString(),
+            source_mode: settings.price_source_mode || "retail_public",
+          };
+        }
+
+        const selectionMode = existing.supplier_selection_mode === "manual_pinned" ? "manual_pinned" : "auto_lowest_in_stock";
+        const activeOffer = resolveActiveSupplierOffer(
+          nextOffers,
+          selectionMode,
+          existing.active_supplier_vendor_id || existing.vendor_id
+        );
+
+        const targetUnitPrice = activeOffer ? activeOffer.unit_price : (resolvedForOffer ? resolvedForOffer.unit_price : currentPrice);
+        const targetBaseCost = activeOffer ? activeOffer.base_cost : (resolvedForOffer ? resolvedForOffer.base_cost : Number(existing.base_cost || 0));
+        const targetInStock = activeOffer ? activeOffer.in_stock : inStock;
+        const targetGstPaid = Math.round(targetUnitPrice * (1 + gstRate / 100));
+        const effectiveStockChanged =
+          (existing.is_active !== undefined && existing.is_active !== targetInStock) ||
+          (existing.stock_status !== undefined && existing.stock_status !== (targetInStock ? "in_stock" : "out_of_stock"));
+
+        if (livePrice <= 0 && !inStock && (!activeOffer || activeOffer.vendor_id === syncVendorKey)) {
+          if (effectiveStockChanged || existing.vendor_status !== "out_of_stock" || Number(existing.vendor_missing_streak || 0) > 0) {
             stockChanges++;
             const oosGstPaid = Math.round(currentPrice * (1 + gstRate / 100));
             const oosGstBreakup = calculateReverseGST(oosGstPaid);
@@ -278,6 +354,7 @@ async function handleVendorSync(
             });
             productsToUpdate.push({
               id: existing.id,
+              vendor_offers: nextOffers,
               is_active: false,
               stock_status: "out_of_stock",
               vendor_status: "out_of_stock",
@@ -288,21 +365,17 @@ async function handleVendorSync(
               updated_at: serverTimestamp(),
             });
           } else {
+            productsToUpdate.push({
+              id: existing.id,
+              vendor_offers: nextOffers,
+              updated_at: serverTimestamp(),
+            });
             exactMatches++;
           }
           continue;
         }
 
-        const resolved = resolveVendorSyncPricing({
-          rawPrice: livePrice,
-          gstRate,
-          marginPercent: margin,
-          sourceGstMode: effectiveSourceGstMode,
-          sourcePriceRole: effectiveSourcePriceRole,
-        });
-        const targetUnitPrice = resolved.unit_price;
-
-        const drift = analyzePriceDrift(currentPrice, targetUnitPrice, stockChanged, effectiveDriftThreshold);
+        const drift = analyzePriceDrift(currentPrice, targetUnitPrice, effectiveStockChanged, effectiveDriftThreshold);
 
         if (drift.status === "NO_CHANGE") {
           exactMatches++;
@@ -312,20 +385,23 @@ async function handleVendorSync(
             title: existing.display_name,
             unit_price: currentPrice,
           });
-              const needsMetaBackfill =
+          const needsMetaBackfill =
             (vendorProductUrl && !existing.vendor_product_url) ||
             existing.price_storage_basis !== "ex_gst" ||
-            existing.stock_status !== (inStock ? "in_stock" : "out_of_stock") ||
+            existing.stock_status !== (targetInStock ? "in_stock" : "out_of_stock") ||
             Number(existing.vendor_missing_streak || 0) > 0 ||
-            (existing.vendor_status && existing.vendor_status !== (inStock ? "active" : "out_of_stock"));
+            (existing.vendor_status && existing.vendor_status !== (targetInStock ? "active" : "out_of_stock")) ||
+            !existing.vendor_offers?.[syncVendorKey];
           if (needsMetaBackfill) {
             productsToUpdate.push({
               id: existing.id,
+              vendor_offers: nextOffers,
+              ...(activeOffer ? { active_supplier_vendor_id: activeOffer.vendor_id } : {}),
               ...(vendorProductUrl && !existing.vendor_product_url ? { vendor_product_url: vendorProductUrl } : {}),
               ...(existing.price_storage_basis !== "ex_gst" ? { price_storage_basis: "ex_gst" } : {}),
-              stock_status: inStock ? "in_stock" : "out_of_stock",
+              stock_status: targetInStock ? "in_stock" : "out_of_stock",
               vendor_missing_streak: 0,
-              vendor_status: inStock ? "active" : "out_of_stock",
+              vendor_status: targetInStock ? "active" : "out_of_stock",
               updated_at: serverTimestamp(),
             });
           }
@@ -334,17 +410,17 @@ async function handleVendorSync(
           else if (drift.status === "HIGH_DRIFT_ADMIN_APPROVAL") highDriftAlerts++;
           else if (drift.status === "STOCK_STATUS_CHANGED") stockChanges++;
 
-          const retailGstBreakup = calculateReverseGST(resolved.customer_gst_paid);
+          const retailGstBreakup = calculateReverseGST(targetGstPaid);
           updatedItems.push({
             id: existing.id,
-            pid: pid || existing.vendor_product_id || "",
+            pid: activeOffer?.vendor_pid || pid || existing.vendor_product_id || "",
             title: existing.display_name,
             old_price: currentPrice,
             new_price: targetUnitPrice,
             old_gst_paid: Math.round(currentPrice * (1 + gstRate / 100)),
-            new_gst_paid: resolved.customer_gst_paid,
-            new_base_cost: resolved.base_cost,
-            new_base_cost_gst_paid: Math.round(resolved.base_cost * (1 + gstRate / 100)),
+            new_gst_paid: targetGstPaid,
+            new_base_cost: targetBaseCost,
+            new_base_cost_gst_paid: Math.round(targetBaseCost * (1 + gstRate / 100)),
             drift_percent: drift.drift_percent,
             drift_status: drift.status,
             taxable_base: retailGstBreakup.taxable_base,
@@ -355,8 +431,17 @@ async function handleVendorSync(
           if (settings.auto_apply_safe_updates || drift.status === "SAFE_AUTO_UPDATE") {
             productsToUpdate.push({
               id: existing.id,
-              unit_price: resolved.unit_price,
-              base_cost: resolved.base_cost,
+              vendor_offers: nextOffers,
+              supplier_selection_mode: selectionMode,
+              ...(activeOffer ? {
+                active_supplier_vendor_id: activeOffer.vendor_id,
+                vendor_id: activeOffer.vendor_id,
+                vendor_product_id: activeOffer.vendor_pid,
+                vendor_pid: activeOffer.vendor_pid,
+                ...(activeOffer.vendor_url ? { vendor_product_url: activeOffer.vendor_url } : {}),
+              } : {}),
+              unit_price: targetUnitPrice,
+              base_cost: targetBaseCost,
               price_storage_basis: "ex_gst",
               taxable_base: retailGstBreakup.taxable_base,
               cgst_9: retailGstBreakup.cgst_9,
@@ -366,17 +451,20 @@ async function handleVendorSync(
               last_price_drift_percent: drift.drift_percent,
               has_significant_price_drift: drift.has_significant_drift,
               price_drift_alert: drift.alert_message || null,
-              is_active: inStock,
-              stock_status: inStock ? "in_stock" : "out_of_stock",
-              vendor_status: inStock ? "active" : "out_of_stock",
+              is_active: targetInStock,
+              stock_status: targetInStock ? "in_stock" : "out_of_stock",
+              vendor_status: targetInStock ? "active" : "out_of_stock",
               vendor_missing_streak: 0,
-              ...(pid && (!existing.vendor_product_id || !existing.vendor_pid)
-                ? { vendor_product_id: pid, vendor_pid: pid }
-                : {}),
-              ...(vendorProductUrl ? { vendor_product_url: vendorProductUrl } : {}),
+              ...(vendorProductUrl && !activeOffer?.vendor_url ? { vendor_product_url: vendorProductUrl } : {}),
               price_updated_at: serverTimestamp(),
               price_update_source: isLivePayload ? "Vendor Live" : "Vendor Sync",
               previous_unit_price: currentPrice,
+              updated_at: serverTimestamp(),
+            });
+          } else {
+            productsToUpdate.push({
+              id: existing.id,
+              vendor_offers: nextOffers,
               updated_at: serverTimestamp(),
             });
           }
@@ -394,17 +482,28 @@ async function handleVendorSync(
         }
         if (pid) seenStagePids.add(pid);
 
-        // Stage or refresh existing pending staged item by Vendor PID
+        // Stage or refresh existing pending staged item by Vendor + PID
         const detectedBrand = cctvClassification.metadata.brand || guessBrand(rawTitle) || null;
+        const modelCode = extractModelCode(rawTitle) || null;
+        const suggestedMatch = findSuggestedProductMatchByModel(rawTitle, activeCatalogItems);
         const stagedVendorUrl = normalizeVendorUrl(vendorProd.productUrl || vendorProd.product_url || vendorProd.url);
-        const existingStagedDocId = pid ? pendingStagedByPid.get(pid) : undefined;
+        const existingStagedDocId = pid ? pendingStagedByPid.get(`${syncVendorKey}:${pid}`) : undefined;
         if (existingStagedDocId) {
           const refreshPayload: Record<string, any> = {
             raw_title: rawTitle,
+            vendor_id: syncVendorId || null,
+            vendor_name: syncVendorName,
+            ...(modelCode ? { model_code: modelCode } : {}),
+            ...(suggestedMatch ? {
+              suggested_product_id: suggestedMatch.product.id,
+              suggested_product_name: suggestedMatch.product.display_name || suggestedMatch.product.technical_name,
+              suggested_product_sku: suggestedMatch.product.internal_sku || suggestedMatch.product.sku || "",
+              suggested_match_reason: suggestedMatch.reason,
+            } : {}),
             ...(detectedBrand ? { brand: detectedBrand } : {}),
             ...(stagedVendorUrl ? { vendor_product_url: stagedVendorUrl } : {}),
             in_stock: vendorProd.in_stock !== false,
-            ai_reasoning: isLivePayload ? "Verified Live from megajaipur.com" : "Automated CCTV Recommendation from Scheduled Sync",
+            ai_reasoning: isLivePayload ? `Verified Live from ${syncVendorName}` : "Automated CCTV Recommendation from Scheduled Sync",
             updated_at: serverTimestamp(),
           };
           if (livePrice > 0) {
@@ -449,10 +548,19 @@ async function handleVendorSync(
         });
 
         productsToStage.push({
-          _docId: pid ? `pid_${pid}` : undefined,
+          _docId: pid ? (syncVendorId ? `pid_${syncVendorId}_${pid}` : `pid_${pid}`) : undefined,
           status: "pending",
           raw_title: rawTitle,
           vendor_product_id: pid,
+          vendor_id: syncVendorId || null,
+          vendor_name: syncVendorName,
+          model_code: modelCode,
+          ...(suggestedMatch ? {
+            suggested_product_id: suggestedMatch.product.id,
+            suggested_product_name: suggestedMatch.product.display_name || suggestedMatch.product.technical_name,
+            suggested_product_sku: suggestedMatch.product.internal_sku || suggestedMatch.product.sku || "",
+            suggested_match_reason: suggestedMatch.reason,
+          } : {}),
           ...(stagedVendorUrl ? { vendor_product_url: stagedVendorUrl } : {}),
           category: cctvClassification.category,
           brand: detectedBrand,
@@ -466,7 +574,7 @@ async function handleVendorSync(
           in_stock: vendorProd.in_stock !== false,
           is_cctv_eligible: true,
           ai_confidence_score: 95,
-          ai_reasoning: "Automated CCTV Recommendation from Scheduled Sync",
+          ai_reasoning: isLivePayload ? `Verified Live from ${syncVendorName}` : "Automated CCTV Recommendation from Scheduled Sync",
           created_at: serverTimestamp(),
         });
       }

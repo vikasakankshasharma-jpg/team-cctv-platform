@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) { console.log('GET /api/admin/produc
 }
 
 import { createAuditLog, getRequestMetadata } from "@/lib/audit-logs";
-import { normalizeVendorPid } from "@/lib/vendor/pid-matcher";
+import { normalizeVendorPid, resolveActiveSupplierOffer } from "@/lib/vendor/pid-matcher";
 import { normalizeVendorUrl } from "@/lib/vendor/vendor-url";
 
 /**
@@ -223,6 +223,50 @@ export async function PATCH(req: NextRequest) {
     const prodDoc = await prodRef.get();
     if (prodDoc.exists) {
       const prev = prodDoc.data() || {};
+
+      // Multi-vendor supplier switching (Auto-Lowest In-Stock vs Manual Pinned Supplier)
+      if (
+        (updates.supplier_selection_mode !== undefined || updates.active_supplier_vendor_id !== undefined) &&
+        prev.vendor_offers &&
+        Object.keys(prev.vendor_offers).length > 0
+      ) {
+        const nextMode =
+          updates.supplier_selection_mode === "manual_pinned"
+            ? "manual_pinned"
+            : updates.supplier_selection_mode === "auto_lowest_in_stock"
+            ? "auto_lowest_in_stock"
+            : prev.supplier_selection_mode === "manual_pinned"
+            ? "manual_pinned"
+            : "auto_lowest_in_stock";
+        const pinnedId = updates.active_supplier_vendor_id || prev.active_supplier_vendor_id || prev.vendor_id;
+        const chosen = resolveActiveSupplierOffer(prev.vendor_offers, nextMode, pinnedId);
+        if (chosen) {
+          const gstRate = Number(prev.gst_rate ?? 18);
+          const retailGstPaid = Math.round(chosen.unit_price * (1 + gstRate / 100));
+          const taxable_base = chosen.unit_price;
+          const total_gst = Math.round((retailGstPaid - taxable_base) * 100) / 100;
+          const cgst_9 = Math.round((total_gst / 2) * 100) / 100;
+          const sgst_9 = Math.round((total_gst - cgst_9) * 100) / 100;
+
+          updates.supplier_selection_mode = nextMode;
+          updates.active_supplier_vendor_id = chosen.vendor_id;
+          updates.vendor_id = chosen.vendor_id;
+          updates.vendor_product_id = chosen.vendor_pid;
+          updates.vendor_pid = chosen.vendor_pid;
+          if (chosen.vendor_url) updates.vendor_product_url = chosen.vendor_url;
+          updates.base_cost = chosen.base_cost;
+          updates.unit_price = chosen.unit_price;
+          updates.taxable_base = taxable_base;
+          updates.cgst_9 = cgst_9;
+          updates.sgst_9 = sgst_9;
+          updates.total_gst = total_gst;
+          updates.is_gst_reconciled = Math.abs(taxable_base + total_gst - retailGstPaid) < 0.01;
+          updates.is_active = chosen.in_stock !== false;
+          updates.stock_status = chosen.in_stock !== false ? "in_stock" : "out_of_stock";
+          updates.price_update_source = nextMode === "manual_pinned" ? "Manual Supplier Pin" : "Auto Lowest Supplier";
+        }
+      }
+
       const priceChanged =
         (updates.unit_price !== undefined && Number(updates.unit_price) !== Number(prev.unit_price)) ||
         (updates.base_cost !== undefined && Number(updates.base_cost) !== Number(prev.base_cost));

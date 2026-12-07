@@ -29,11 +29,13 @@ export default function VendorImportClient() {
   const [isVendorModalOpen, setIsVendorModalOpen] = useState(false);
   const [newVendorName, setNewVendorName] = useState("");
   const [newVendorPrefix, setNewVendorPrefix] = useState("");
+  const [newVendorDomain, setNewVendorDomain] = useState("");
+  const [newVendorExtractor, setNewVendorExtractor] = useState<"megajaipur" | "generic_auto">("generic_auto");
   const [stagingCategoryFilter, setStagingCategoryFilter] = useState<VendorCategory | "all">("all");
   const [stagingBrandFilter, setStagingBrandFilter] = useState<string>("all");
   const [stagingStockFilter, setStagingStockFilter] = useState<"all" | "in_stock" | "out_of_stock">("all");
   const [stagingSearchQuery, setStagingSearchQuery] = useState("");
-  const [stagingQuickFilter, setStagingQuickFilter] = useState<"all" | "new_discoveries" | "low_margin" | "price_changed" | "missing_brand">("all");
+  const [stagingQuickFilter, setStagingQuickFilter] = useState<"all" | "link_suggestions" | "new_discoveries" | "low_margin" | "price_changed" | "missing_brand">("all");
   const [copiedPidKey, setCopiedPidKey] = useState<string | null>(null);
   const [priceSourceMode, setPriceSourceMode] = useState<"retail_prelogin" | "wholesale_postlogin">("retail_prelogin");
   const [filterProjectModels, setFilterProjectModels] = useState<boolean>(true);
@@ -59,6 +61,10 @@ export default function VendorImportClient() {
   const [isCopyingExtractor, setIsCopyingExtractor] = useState(false);
   const [isFullLiveSync, setIsFullLiveSync] = useState(false);
   const [companionDiscoveryMode, setCompanionDiscoveryMode] = useState<"full_discovery" | "fast_pids">("full_discovery");
+  const [companionVendorId, setCompanionVendorId] = useState<string>("");
+  const [catalogProductsForLink, setCatalogProductsForLink] = useState<Array<{ id: string; display_name: string; internal_sku?: string; model_code?: string }>>([]);
+  const [linkTargetByStagedId, setLinkTargetByStagedId] = useState<Record<string, string>>({});
+  const [linkingStagedId, setLinkingStagedId] = useState<string | null>(null);
   const liveJsonFileRef = useRef<HTMLInputElement>(null);
 
   const hasUnsavedScheduleChanges = useMemo(() => {
@@ -168,7 +174,9 @@ export default function VendorImportClient() {
         : 0;
       return Number.isFinite(ms) && ms >= Date.now() - 48 * 3600 * 1000;
     };
-    if (stagingQuickFilter === "new_discoveries") {
+    if (stagingQuickFilter === "link_suggestions") {
+      filtered = filtered.filter(p => Boolean(p.suggested_product_id));
+    } else if (stagingQuickFilter === "new_discoveries") {
       filtered = filtered.filter(isRecentDiscovery);
     } else if (stagingQuickFilter === "low_margin") {
       filtered = filtered.filter(p => Number(p.margin_percentage ?? 20) < 20);
@@ -222,6 +230,23 @@ export default function VendorImportClient() {
     fetchData();
     fetchVendors();
     fetchSyncSettings({ preserveDraft: hasUnsavedRef.current });
+    if (activeTab === "staging" && catalogProductsForLink.length === 0) {
+      fetch(`/api/admin/products?_t=${Date.now()}`, { cache: "no-store" })
+        .then(r => r.json())
+        .then(d => {
+          if (Array.isArray(d?.products)) {
+            setCatalogProductsForLink(
+              d.products.map((p: any) => ({
+                id: p.id,
+                display_name: p.display_name || p.technical_name || p.id,
+                internal_sku: p.internal_sku || p.sku || "",
+                model_code: p.model_code || "",
+              }))
+            );
+          }
+        })
+        .catch(() => {});
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
@@ -417,26 +442,58 @@ export default function VendorImportClient() {
 
   const handleCopyBrowserExtractor = async () => {
     setIsCopyingExtractor(true);
-    const toastId = toast.loading("Loading catalog PIDs & building live extractor...");
+    const activeVendor = vendors.find((v) => v.id === companionVendorId);
+    const activeVendorId = activeVendor?.id || "";
+    const activeVendorName = activeVendor?.name || "Mega Compu World";
+    const targetDomain = (activeVendor?.website_domain || "").trim().toLowerCase() || (
+      activeVendor?.name?.toLowerCase().includes("mega") || !activeVendor ? "megajaipur.com" : ""
+    );
+    const extractorPreset: "megajaipur" | "generic_auto" =
+      activeVendor?.extractor_preset ||
+      (targetDomain.includes("megajaipur.com") || activeVendorName.toLowerCase().includes("mega") ? "megajaipur" : "generic_auto");
+
+    const toastId = toast.loading(`Building live extractor for ${activeVendorName}...`);
     try {
       const [prodRes, stagedRes] = await Promise.all([
         fetch(`/api/admin/products?_t=${Date.now()}`, { cache: "no-store" }),
         fetch(`/api/admin/vendor/staged-products?_t=${Date.now()}`, { cache: "no-store" }),
       ]);
       const [prodJson, stagedJson] = await Promise.all([prodRes.json(), stagedRes.json()]);
+      if (Array.isArray(prodJson.products)) {
+        setCatalogProductsForLink(
+          prodJson.products.map((p: any) => ({
+            id: p.id,
+            display_name: p.display_name || p.technical_name || p.id,
+            internal_sku: p.internal_sku || p.sku || "",
+            model_code: p.model_code || "",
+          }))
+        );
+      }
+
+      const isMcw = extractorPreset === "megajaipur";
       const pids: string[] = Array.from(
         new Set<string>([
-          ...(prodJson.products || []).map((p: any) => String(p.vendor_product_id || p.vendor_pid || "").trim().toUpperCase()),
-          ...(stagedJson.products || []).map((p: any) => String(p.vendor_product_id || "").trim().toUpperCase()),
+          ...(prodJson.products || []).map((p: any) => {
+            if (activeVendorId && p.vendor_offers?.[activeVendorId]?.vendor_pid) {
+              return String(p.vendor_offers[activeVendorId].vendor_pid).trim().toUpperCase();
+            }
+            if (!activeVendorId || isMcw || p.vendor_id === activeVendorId) {
+              return String(p.vendor_product_id || p.vendor_pid || "").trim().toUpperCase();
+            }
+            return "";
+          }),
+          ...(stagedJson.products || [])
+            .filter((p: any) => !activeVendorId || p.vendor_id === activeVendorId || (isMcw && !p.vendor_id))
+            .map((p: any) => String(p.vendor_product_id || "").trim().toUpperCase()),
         ].filter(Boolean))
       );
 
-      if (pids.length === 0) {
-        toast.error("No catalog items have Vendor PIDs assigned yet.", { id: toastId });
+      if (extractorPreset === "megajaipur" && pids.length === 0) {
+        toast.error("No catalog items have Vendor PIDs assigned for this vendor yet.", { id: toastId });
         return;
       }
 
-      const categoryPaths = companionDiscoveryMode === "full_discovery" ? [
+      const categoryPaths = extractorPreset === "megajaipur" && companionDiscoveryMode === "full_discovery" ? [
         "/data-storage/surveillance-hard-disk?sort=price-low",
         "/data-storage/sd-%2Dmicro-sd-cards?f=227&sort=price-low",
         "/security/hd-camera-dvr?sort=price-low",
@@ -454,7 +511,86 @@ export default function VendorImportClient() {
         "/display/led-monitor?f=1151%2C1162%2C997&sort=price-low",
       ] : [];
 
-      const extractorScript = `(async () => {
+      const extractorScript = extractorPreset === "generic_auto"
+        ? `(async () => {
+  const expectedDomain = ${JSON.stringify(targetDomain)};
+  if (expectedDomain && !location.hostname.toLowerCase().includes(expectedDomain)) {
+    if (!confirm('You are on ' + location.hostname + ' (expected ' + expectedDomain + '). Extract products from this page anyway?')) return;
+  }
+  const byKey = new Map();
+  let vendorLoggedIn = !/You are not logged in|Sign In|Log In/i.test(document.querySelector('header, nav, .top-bar')?.innerText || '');
+  const old = document.getElementById('team-live-sync-pill'); if (old) old.remove();
+  const pill = document.createElement('div');
+  pill.id = 'team-live-sync-pill';
+  pill.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:2147483647;background:#0f172a;color:#fff;padding:14px 18px;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,0.35);font-family:system-ui,sans-serif;font-size:13px;max-width:360px;border:1px solid #334155;';
+  document.body.appendChild(pill);
+  function addItem(it) {
+    if (!it.title || (it.unit_price <= 0 && it.in_stock)) return;
+    const k = it.pid ? ('PID:' + it.pid) : ('T:' + it.title.toLowerCase());
+    if (!byKey.has(k)) byKey.set(k, it);
+  }
+  // 1. Parse JSON-LD schema.org Product entries on the page
+  for (const s of Array.from(document.querySelectorAll('script[type="application/ld+json"]'))) {
+    try {
+      const data = JSON.parse(s.textContent || '{}');
+      const arr = Array.isArray(data) ? data : (data['@graph'] || [data]);
+      for (const node of arr) {
+        if (node && node['@type'] === 'Product' && node.name) {
+          const offer = Array.isArray(node.offers) ? node.offers[0] : (node.offers || {});
+          const price = parseFloat(String(offer.price || 0).replace(/,/g, '')) || 0;
+          const avail = String(offer.availability || '').toLowerCase();
+          const inStock = !avail.includes('outofstock');
+          const pid = String(node.sku || node.productID || node.mpn || '').trim().toUpperCase();
+          addItem({ pid: pid || undefined, vendor_product_id: pid || undefined, title: String(node.name).trim(), unit_price: price, in_stock: inStock, product_url: offer.url || node.url || location.href, image_url: Array.isArray(node.image) ? node.image[0] : (node.image || ''), sourceUrl: location.href });
+        }
+      }
+    } catch {}
+  }
+  // 2. Parse visible product cards across WooCommerce / Shopify / OpenCart / Custom grids
+  const cards = Array.from(document.querySelectorAll('.pcard, .product-thumb, .product-card, .product-item, .product-grid-item, li.product, [data-product-id], [data-product_id]'));
+  for (const c of cards) {
+    const txt = c.textContent || '';
+    const pidAttr = c.getAttribute('data-product-id') || c.getAttribute('data-product_id') || c.getAttribute('data-sku') || '';
+    const pidMatch = txt.match(/(?:PID|SKU|Model|Code)\\s*[:#-]\\s*([A-Za-z0-9._-]{3,})/i);
+    const pid = (pidAttr || (pidMatch ? pidMatch[1] : '')).trim().toUpperCase();
+    const titleEl = c.querySelector('.pcard-title a, h2, h3, h4, .woocommerce-loop-product__title, .product-title, .card__heading, a[title]');
+    const title = (titleEl?.getAttribute('aria-label') || titleEl?.getAttribute('title') || titleEl?.textContent || '').trim();
+    const priceTxt = (c.querySelector('.pcard-price, .price, .amount, .product-price, .money')?.textContent || txt);
+    const pm = priceTxt.match(/(?:₹|Rs\\.?|INR)\\s*([\\d,]+(?:\\.\\d+)?)/i);
+    const price = pm ? Math.round(parseFloat(pm[1].replace(/,/g, ''))) : 0;
+    const inStock = !/out of stock|sold out|unavailable|inquire/i.test(txt);
+    const href = c.querySelector('a[href]')?.getAttribute('href') || '';
+    const productUrl = href && !href.startsWith('#') ? new URL(href, location.origin).toString() : location.href;
+    const imgUrl = c.querySelector('img')?.getAttribute('src') || c.querySelector('img')?.getAttribute('data-src') || '';
+    addItem({ pid: pid || undefined, vendor_product_id: pid || undefined, title, unit_price: price, in_stock: inStock, product_url: productUrl, image_url: imgUrl, sourceUrl: location.href });
+  }
+  const results = Array.from(byKey.values());
+  const out = JSON.stringify({ meta: { vendor_id: ${JSON.stringify(activeVendorId)}, vendor_name: ${JSON.stringify(activeVendorName)}, vendor_logged_in: vendorLoggedIn, mode: 'generic_page', extracted_count: results.length, scanned_at: new Date().toISOString() }, products: results });
+  let autoCopied = false;
+  try { await navigator.clipboard.writeText(out); autoCopied = true; } catch {}
+  pill.style.borderColor = '#10b981';
+  pill.innerHTML = '<div style="font-weight:700;color:#34d399;margin-bottom:4px;">✓ ' + ${JSON.stringify(activeVendorName)} + ': Extracted ' + results.length + ' Items</div>'
+    + '<div style="font-size:12px;color:#cbd5e1;margin-bottom:10px;">' + (autoCopied ? 'Copied to clipboard! Return to Admin and click Paste & Sync.' : 'Click Copy below, then return to Admin and click Paste & Sync.') + '</div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
+    + '<button id="team-copy-btn" style="background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;font-weight:700;cursor:pointer;">Copy ' + results.length + ' Live Items</button>'
+    + '<button id="team-dl-btn" style="background:#334155;color:#fff;border:none;padding:7px 10px;border-radius:8px;font-weight:600;cursor:pointer;">Download JSON</button>'
+    + '<button id="team-close-btn" style="background:transparent;color:#94a3b8;border:none;padding:7px 6px;cursor:pointer;">✕</button>'
+    + '</div>';
+  document.getElementById('team-copy-btn')?.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(out);
+    const btn = document.getElementById('team-copy-btn');
+    if (btn) btn.textContent = '✓ Copied! Go to Admin';
+  });
+  document.getElementById('team-dl-btn')?.addEventListener('click', () => {
+    const blob = new Blob([out], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'vendor_live_' + Date.now() + '.json';
+    a.click();
+  });
+  document.getElementById('team-close-btn')?.addEventListener('click', () => pill.remove());
+})();`
+        : `(async () => {
   if (!location.hostname.includes('megajaipur.com')) { alert('Please open https://megajaipur.com first, then run this script in DevTools Console.'); return; }
   const pids = ${JSON.stringify(pids)};
   const categories = ${JSON.stringify(categoryPaths)};
@@ -539,7 +675,7 @@ export default function VendorImportClient() {
   }
   if (remainingPids.length > 0) await Promise.all([worker(), worker(), worker(), worker()]);
   const results = Array.from(byKey.values());
-  const out = JSON.stringify({ meta: { vendor_logged_in: vendorLoggedIn, mode: isFullDiscovery ? 'full_discovery' : 'fast_pids', extracted_count: results.length, scanned_at: new Date().toISOString() }, products: results });
+  const out = JSON.stringify({ meta: { vendor_id: ${JSON.stringify(activeVendorId)}, vendor_name: ${JSON.stringify(activeVendorName)}, vendor_logged_in: vendorLoggedIn, mode: isFullDiscovery ? 'full_discovery' : 'fast_pids', extracted_count: results.length, scanned_at: new Date().toISOString() }, products: results });
   let autoCopied = false;
   try { await navigator.clipboard.writeText(out); autoCopied = true; } catch {}
   pill.style.borderColor = '#10b981';
@@ -568,7 +704,7 @@ export default function VendorImportClient() {
 
       await navigator.clipboard.writeText(extractorScript);
       toast.success(
-        `Copied live extractor for all ${pids.length} catalog PIDs! Paste in Console (F12) on megajaipur.com, then click "Copy Live Prices" on the green widget.`,
+        `Copied ${extractorPreset === "generic_auto" ? "Universal Vendor" : "MegaJaipur"} extractor for ${activeVendorName}! Paste in Console (F12) on ${targetDomain || "your vendor tab"}.`,
         { id: toastId, duration: 8000 }
       );
     } catch (err: any) {
@@ -609,9 +745,12 @@ export default function VendorImportClient() {
       if (!proceed) return;
     }
 
+    const effectiveVendorId = meta?.vendor_id || companionVendorId || undefined;
+    const activeVendor = vendors.find((v) => v.id === effectiveVendorId);
+    const effectiveVendorName = meta?.vendor_name || activeVendor?.name || undefined;
     const effectiveFullCrawl = meta?.mode === "full_discovery" ? true : isFullLiveSync;
     setIsApplyingLiveBrowserJson(true);
-    const toastId = toast.loading(`Applying ${parsed.length} live MegaCompuWorld items...`);
+    const toastId = toast.loading(`Applying ${parsed.length} live items${effectiveVendorName ? ` from ${effectiveVendorName}` : ""}...`);
     try {
       const res = await fetch("/api/cron/vendor-cctv-sync", {
         method: "POST",
@@ -625,8 +764,10 @@ export default function VendorImportClient() {
           products: parsed,
           feed_source: "live_browser",
           is_full_crawl: effectiveFullCrawl,
-          source_gst_mode: syncSettings?.source_gst_mode || "gst_paid",
-          source_price_role: syncSettings?.source_price_role || "customer_selling",
+          vendor_id: effectiveVendorId,
+          vendor_name: effectiveVendorName,
+          source_gst_mode: activeVendor?.source_gst_mode || syncSettings?.source_gst_mode || "gst_paid",
+          source_price_role: activeVendor?.source_price_role || syncSettings?.source_price_role || "customer_selling",
         }),
       });
       const data = await res.json();
@@ -709,6 +850,11 @@ export default function VendorImportClient() {
           const chosen = def ? def.id : (list[0]?.id || "");
           return chosen || "";
         });
+        setCompanionVendorId((prev: string) => {
+          if (prev) return prev;
+          const def = list.find((v: Vendor) => (v as any).is_default || v.name?.toLowerCase().includes("mega"));
+          return (def ? def.id : list[0]?.id) || "";
+        });
       }
     } catch (error) {
       console.error("Failed to fetch vendors", error);
@@ -740,13 +886,20 @@ export default function VendorImportClient() {
       const res = await fetch("/api/admin/vendor/vendors", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newVendorName, prefix: newVendorPrefix })
+        body: JSON.stringify({
+          name: newVendorName,
+          prefix: newVendorPrefix,
+          website_domain: newVendorDomain || undefined,
+          extractor_preset: newVendorExtractor,
+        })
       });
       const data = await res.json();
       if (data.success) {
         toast.success(t("adm_vi_ok_add"));
         setNewVendorName("");
         setNewVendorPrefix("");
+        setNewVendorDomain("");
+        setNewVendorExtractor("generic_auto");
         setIsVendorModalOpen(false);
         fetchVendors();
       } else {
@@ -1295,6 +1448,19 @@ export default function VendorImportClient() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
+                  <select
+                    value={companionVendorId}
+                    onChange={(e) => setCompanionVendorId(e.target.value)}
+                    aria-label="Select Vendor for Live Companion Sync"
+                    className="bg-background border border-emerald-500/40 rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none focus:border-emerald-500"
+                  >
+                    {vendors.length === 0 && <option value="">Mega Compu World (Default)</option>}
+                    {vendors.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name} ({v.website_domain || (v.name?.toLowerCase().includes("mega") ? "megajaipur.com" : "Universal")})
+                      </option>
+                    ))}
+                  </select>
                   <div className="inline-flex rounded-xl border bg-background p-0.5 text-[11px] font-semibold">
                     <button
                       type="button"
@@ -2148,6 +2314,7 @@ export default function VendorImportClient() {
                          <div className="flex items-center gap-1.5 flex-wrap">
                              {([
                                { key: "all", label: `All (${stagedProducts.length})` },
+                                { key: "link_suggestions", label: `🔗 Link Suggestions (${stagedProducts.filter(p => Boolean(p.suggested_product_id)).length})` },
                                 { key: "new_discoveries", label: `🆕 New Discoveries` },
                                { key: "low_margin", label: `Margin < 20% (${stagedProducts.filter(p => Number(p.margin_percentage ?? 20) < 20).length})` },
                                { key: "price_changed", label: `Price Drift (${stagedProducts.filter(p => Boolean(p.has_significant_price_drift || p.previous_unit_price !== undefined)).length})` },
@@ -2595,6 +2762,78 @@ export default function VendorImportClient() {
                               </div>
                            </div>
                            
+                           {/* Multi-Vendor First-Time Supplier Link (Requires Admin Approval) */}
+                           <div className={`rounded-xl border p-3 flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+                             product.suggested_product_id
+                               ? "bg-indigo-500/10 border-indigo-500/40"
+                               : "bg-muted/20 border-border/70"
+                           }`}>
+                             <div className="min-w-0 flex-1 space-y-1">
+                               <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5 flex-wrap">
+                                 <span>🔗 {product.suggested_product_id ? (product.suggested_match_reason || "Suggested Existing Product Match") : "Link to Existing Product (Multi-Vendor Procurement)"}</span>
+                                 {product.vendor_name && (
+                                   <span className="px-1.5 py-0.5 rounded bg-background border text-[10px] font-mono text-foreground">
+                                     Vendor: {product.vendor_name}
+                                   </span>
+                                 )}
+                               </div>
+                               <select
+                                 value={linkTargetByStagedId[product.id!] ?? product.suggested_product_id ?? ""}
+                                 onChange={(e) => setLinkTargetByStagedId(prev => ({ ...prev, [product.id!]: e.target.value }))}
+                                 className="w-full bg-background border rounded-lg px-2.5 py-1.5 text-xs font-medium"
+                                 aria-label="Select existing product to link supplier"
+                               >
+                                 <option value="">-- Choose Existing Product Master Item --</option>
+                                 {product.suggested_product_id && !catalogProductsForLink.some(cp => cp.id === product.suggested_product_id) && (
+                                   <option value={product.suggested_product_id}>
+                                     ★ {product.suggested_product_name || product.suggested_product_id} {product.suggested_product_sku ? `(${product.suggested_product_sku})` : ""}
+                                   </option>
+                                 )}
+                                 {catalogProductsForLink.map((cp) => (
+                                   <option key={cp.id} value={cp.id}>
+                                     {cp.id === product.suggested_product_id ? "★ " : ""}{cp.display_name}{cp.internal_sku ? ` (${cp.internal_sku})` : ""}
+                                   </option>
+                                 ))}
+                               </select>
+                             </div>
+                             <button
+                               type="button"
+                               disabled={linkingStagedId === product.id || !(linkTargetByStagedId[product.id!] ?? product.suggested_product_id)}
+                               onClick={async () => {
+                                 const targetId = linkTargetByStagedId[product.id!] ?? product.suggested_product_id;
+                                 if (!targetId) return;
+                                 setLinkingStagedId(product.id!);
+                                 const tid = toast.loading("Linking vendor offer to existing Product Master item...");
+                                 try {
+                                   const res = await fetch("/api/admin/vendor/staged-products", {
+                                     method: "POST",
+                                     headers: { "Content-Type": "application/json" },
+                                     body: JSON.stringify({
+                                       id: product.id,
+                                       action: "link_existing",
+                                       targetProductId: targetId,
+                                       updatedProduct: product,
+                                     }),
+                                   });
+                                   const data = await res.json();
+                                   if (res.ok && data.success) {
+                                     toast.success("Vendor linked! Future syncs will match this vendor's ID automatically.", { id: tid });
+                                     setStagedProducts(stagedProducts.filter(p => p.id !== product.id));
+                                   } else {
+                                     toast.error(data.error || "Failed to link vendor", { id: tid });
+                                   }
+                                 } catch (err: any) {
+                                   toast.error(err?.message || "Failed to link vendor", { id: tid });
+                                 } finally {
+                                   setLinkingStagedId(null);
+                                 }
+                               }}
+                               className="shrink-0 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors disabled:opacity-40"
+                             >
+                               {linkingStagedId === product.id ? "Linking..." : "✅ Link Vendor to Product"}
+                             </button>
+                           </div>
+
                            <div className="flex justify-end gap-3 flex-wrap pt-2">
                               <button onClick={async () => {
                                   try {
@@ -2966,6 +3205,28 @@ export default function VendorImportClient() {
                     />
                   </div>
                 </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Website domain (e.g. megajaipur.com)"
+                    value={newVendorDomain}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setNewVendorDomain(val);
+                      if (val.toLowerCase().includes("megajaipur")) setNewVendorExtractor("megajaipur");
+                    }}
+                    className="flex-1 bg-background border rounded px-3 py-2 text-xs font-mono"
+                  />
+                  <select
+                    value={newVendorExtractor}
+                    onChange={e => setNewVendorExtractor(e.target.value as "megajaipur" | "generic_auto")}
+                    className="bg-background border rounded px-2.5 py-2 text-xs font-semibold"
+                    aria-label="Extractor Preset"
+                  >
+                    <option value="generic_auto">Universal Auto</option>
+                    <option value="megajaipur">MegaJaipur</option>
+                  </select>
+                </div>
                 <button 
                   onClick={handleAddVendor}
                   className="w-full bg-indigo-500 text-white rounded py-2 text-sm font-medium hover:bg-indigo-600 transition-colors flex items-center justify-center gap-2"
@@ -2984,7 +3245,13 @@ export default function VendorImportClient() {
                     <div key={v.id} className="flex justify-between items-center p-3 bg-card border rounded-lg">
                       <div>
                         <p className="font-medium text-sm">{v.name}</p>
-                        <p className="text-xs text-muted-foreground">{t("adm_vi_pref_lbl")} <span className="font-mono bg-muted px-1 rounded">{v.prefix}</span></p>
+                        <p className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
+                          <span>{t("adm_vi_pref_lbl")} <span className="font-mono bg-muted px-1 rounded">{v.prefix}</span></span>
+                          {v.website_domain && <span className="font-mono text-[11px] text-indigo-500">{v.website_domain}</span>}
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted">
+                            {v.extractor_preset === "megajaipur" ? "MegaJaipur" : "Universal Auto"}
+                          </span>
+                        </p>
                       </div>
                       <button 
                         onClick={() => handleDeleteVendor(v.id!)}

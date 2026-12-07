@@ -1,4 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { 
   Search, ChevronDown, ChevronRight, Edit2, Copy, Camera, Monitor, Plus, 
   Layers, Zap, Package, HardDrive, Cpu, ShieldCheck, ExternalLink,
@@ -139,6 +141,43 @@ function SubCategoryGroup({
   onToggleSort?: (field: SortField) => void;
 }) {
   const [open, setOpen] = useState(true);
+  const router = useRouter();
+  const [switchingSupplierId, setSwitchingSupplierId] = useState<string | null>(null);
+
+  const handleSwitchSupplier = async (
+    product: Product,
+    mode: "auto_lowest_in_stock" | "manual_pinned",
+    vendorId?: string
+  ) => {
+    if (!product.id) return;
+    setSwitchingSupplierId(product.id);
+    try {
+      const res = await fetch("/api/admin/products", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: product.id,
+          supplier_selection_mode: mode,
+          ...(vendorId ? { active_supplier_vendor_id: vendorId } : {}),
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        toast.success(
+          mode === "auto_lowest_in_stock"
+            ? `Switched ${product.display_name} to Auto-Lowest In-Stock Supplier`
+            : `Pinned supplier for ${product.display_name}`
+        );
+        router.refresh();
+      } else {
+        toast.error(json.error || "Failed to switch supplier");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to switch supplier");
+    } finally {
+      setSwitchingSupplierId(null);
+    }
+  };
 
   const sortedProducts = useMemo(() => {
     return sortProducts(products, sortField, sortDirection);
@@ -328,6 +367,45 @@ function SubCategoryGroup({
                             )}
                             <code className="text-[10px] font-mono text-muted-foreground">{p.technical_name || "ID_MISSING"}</code>
                           </div>
+                          {p.vendor_offers && Object.keys(p.vendor_offers).length > 0 && (
+                            <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                              <button
+                                type="button"
+                                disabled={switchingSupplierId === p.id}
+                                onClick={() => handleSwitchSupplier(p, "auto_lowest_in_stock")}
+                                className={`text-[9px] font-semibold px-1.5 py-0.5 rounded border transition-colors ${
+                                  (p.supplier_selection_mode || "auto_lowest_in_stock") === "auto_lowest_in_stock"
+                                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40"
+                                    : "bg-background text-muted-foreground border-border hover:bg-muted"
+                                }`}
+                                title="Automatically pick the cheapest In-Stock vendor offer"
+                              >
+                                ⚡ Auto-Lowest
+                              </button>
+                              {Object.values(p.vendor_offers).map((offer) => {
+                                const isActiveOffer =
+                                  (p.active_supplier_vendor_id || p.vendor_id || "default_mcw") === offer.vendor_id;
+                                return (
+                                  <button
+                                    key={offer.vendor_id}
+                                    type="button"
+                                    disabled={switchingSupplierId === p.id}
+                                    onClick={() => handleSwitchSupplier(p, "manual_pinned", offer.vendor_id)}
+                                    className={`inline-flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded border transition-colors ${
+                                      isActiveOffer
+                                        ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 font-bold"
+                                        : "bg-muted/40 text-muted-foreground border-border hover:text-foreground"
+                                    }`}
+                                    title={`Click to pin ${offer.vendor_name} (${offer.vendor_pid}) as active supplier`}
+                                  >
+                                    <span>{isActiveOffer ? "★" : "📌"} {offer.vendor_name}:</span>
+                                    <span>₹{Number(offer.base_cost || 0).toLocaleString("en-IN")}</span>
+                                    {!offer.in_stock && <span className="text-red-500 font-sans">OOS</span>}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -619,6 +697,43 @@ function CategorySection({
   onToggleSort?: (field: SortField) => void;
 }) {
   const [open, setOpen] = useState(true);
+  const router = useRouter();
+  const [switchingSupplierId, setSwitchingSupplierId] = useState<string | null>(null);
+
+  const handleSwitchSupplier = async (
+    product: Product,
+    mode: "auto_lowest_in_stock" | "manual_pinned",
+    vendorId?: string
+  ) => {
+    if (!product.id) return;
+    setSwitchingSupplierId(product.id);
+    try {
+      const res = await fetch("/api/admin/products", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: product.id,
+          supplier_selection_mode: mode,
+          ...(vendorId ? { active_supplier_vendor_id: vendorId } : {}),
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        toast.success(
+          mode === "auto_lowest_in_stock"
+            ? `Switched ${product.display_name} to Auto-Lowest In-Stock Supplier`
+            : `Pinned supplier for ${product.display_name}`
+        );
+        router.refresh();
+      } else {
+        toast.error(json.error || "Failed to switch supplier");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to switch supplier");
+    } finally {
+      setSwitchingSupplierId(null);
+    }
+  };
   const cfg = CATEGORIES[categoryKey] || { label: categoryKey, icon: Package };
   const Icon = cfg.icon;
 

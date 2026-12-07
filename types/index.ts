@@ -278,6 +278,10 @@ export interface Product {
   vendor_id?: string;
   vendor_product_id?: string;
   vendor_product_url?: string;
+  vendor_offers?: Record<string, VendorOffer>;
+  active_supplier_vendor_id?: string;
+  supplier_selection_mode?: "auto_lowest_in_stock" | "manual_pinned";
+  model_code?: string;
   internal_sku?: string;
   sku?: string;
   markup_override?: number;
@@ -1234,10 +1238,27 @@ export interface PayoutRequest {
 
 export type VendorCategory = "cctv_camera" | "recorder" | "storage" | "connector" | "cable" | "power_device" | "display" | "camera_mount" | "rack" | "network" | "hdmi_cable" | "accessories" | "others" | "unidentified";
 
+export interface VendorOffer {
+  vendor_id: string;
+  vendor_name: string;
+  vendor_pid: string;
+  vendor_url?: string;
+  base_cost: number;
+  unit_price: number;
+  in_stock: boolean;
+  last_synced_at: string;
+  source_mode?: "retail_public" | "dealer_b2b";
+}
+
 export interface Vendor {
   id?: string;
   name: string;
   prefix: string; // Used for PO numbering or SKUs
+  website_domain?: string;
+  extractor_preset?: "megajaipur" | "generic_auto";
+  price_source_mode?: "retail_public" | "dealer_b2b";
+  source_gst_mode?: "pre_gst" | "gst_paid";
+  source_price_role?: "customer_selling" | "purchase_cost";
   contact_person?: string;
   phone?: string;
   email?: string;
@@ -1304,6 +1325,12 @@ export interface StagedProduct {
   resolution_mp?: number | null;
   channels?: number | null;
   vendor_id?: string;
+  vendor_name?: string;
+  model_code?: string;
+  suggested_product_id?: string;
+  suggested_product_name?: string;
+  suggested_product_sku?: string;
+  suggested_match_reason?: string;
   internal_sku?: string;
   sku?: string;
   markup_override?: number;
