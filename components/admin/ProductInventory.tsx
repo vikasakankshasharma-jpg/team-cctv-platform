@@ -9,6 +9,7 @@ import {
 import type { Product } from "@/types";
 import { formatPriceFreshness } from "@/lib/date-utils";
 import { buildVendorLiveCheckUrl, isDirectVendorProductUrl } from "@/lib/vendor/vendor-url";
+import { getCanonicalSupplierKey, getCanonicalSupplierLabel } from "@/lib/vendor/pid-matcher";
 import { 
   getCanonicalBrandKey, 
   getCanonicalBrandName, 
@@ -970,10 +971,11 @@ function matchesSupplierFilter(p: Product, filterSupplier: string): boolean {
   const offers = p.vendor_offers ? Object.values(p.vendor_offers) : [];
   if (filterSupplier === "__multi__") return offers.length > 1;
   if (filterSupplier === "__no_pid__") return !p.vendor_product_id && !p.vendor_pid && offers.length === 0;
-  if (p.vendor_offers?.[filterSupplier]) return true;
-  if (p.vendor_id === filterSupplier || p.active_supplier_vendor_id === filterSupplier) return true;
+  if (offers.some((o) => getCanonicalSupplierKey(o.vendor_id, o.vendor_name) === filterSupplier)) return true;
+  if (p.vendor_id && getCanonicalSupplierKey(p.vendor_id) === filterSupplier) return true;
+  if (p.active_supplier_vendor_id && getCanonicalSupplierKey(p.active_supplier_vendor_id) === filterSupplier) return true;
   const legacyId = getEffectiveLegacyVendorId(p);
-  return legacyId === filterSupplier;
+  return legacyId ? getCanonicalSupplierKey(legacyId) === filterSupplier : false;
 }
 
 export function ProductInventory({ 
@@ -1239,22 +1241,29 @@ export function ProductInventory({
       if (offers.length > 1) multiCount++;
       if (!p.vendor_product_id && !p.vendor_pid && offers.length === 0) noPidCount++;
       if (offers.length > 0) {
+        const seenForProduct = new Set<string>();
         offers.forEach((o) => {
-          const id = String(o.vendor_id || "default_mcw").trim();
-          const cur = map.get(id) || { id, name: formatVendorDisplayName(id, o.vendor_name), count: 0 };
+          const rawId = String(o.vendor_id || "default_mcw").trim();
+          const key = getCanonicalSupplierKey(rawId, o.vendor_name);
+          if (!key || seenForProduct.has(key)) return;
+          seenForProduct.add(key);
+          const label = getCanonicalSupplierLabel(rawId, o.vendor_name);
+          const cur = map.get(key) || { id: key, name: label, count: 0 };
           cur.count += 1;
-          map.set(id, cur);
+          map.set(key, cur);
         });
       } else {
         const legacyId = getEffectiveLegacyVendorId(p);
         if (legacyId) {
-          const cur = map.get(legacyId) || {
-            id: legacyId,
-            name: formatVendorDisplayName(legacyId),
+          const key = getCanonicalSupplierKey(legacyId);
+          const label = getCanonicalSupplierLabel(legacyId);
+          const cur = map.get(key) || {
+            id: key,
+            name: label,
             count: 0,
           };
           cur.count += 1;
-          map.set(legacyId, cur);
+          map.set(key, cur);
         }
       }
     }

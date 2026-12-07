@@ -7,6 +7,7 @@ import type { VendorCategory, StagedProduct, Vendor, VendorSyncSettings, VendorS
 import { guessCategory, guessBrand, guessTechnologies, guessResolution, guessChannels, guessRackUHeight, guessCableLength, guessVoltage, guessAmperage, guessWattage } from "@/lib/vendor/ai-parser";
 import { classifyCCTVProduct } from "@/lib/vendor/cctv-domain-filter";
 import { buildVendorLiveCheckUrl, isDirectVendorProductUrl, resolveVendorSyncPricing } from "@/lib/vendor/vendor-url";
+import { getCanonicalSupplierKey, getCanonicalSupplierLabel } from "@/lib/vendor/pid-matcher";
 import { getRegisteredCanonicalBrands } from "@/lib/brand-utils";
 import { BrandSelector } from "@/components/admin/BrandSelector";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -139,7 +140,9 @@ export default function VendorImportClient() {
       omit?: "vendor" | "category" | "brand" | "stock" | "quick"
     ) => {
       if (omit !== "vendor" && stagingVendorFilter !== "all") {
-        if (String(p.vendor_id || "default_mcw").trim() !== stagingVendorFilter) return false;
+        const matchedVendor = vendors.find((v) => v.id === p.vendor_id);
+        const key = getCanonicalSupplierKey(p.vendor_id || "default_mcw", p.vendor_name || matchedVendor?.name);
+        if (key !== stagingVendorFilter) return false;
       }
       if (omit !== "category" && stagingCategoryFilter !== "all") {
         if (p.category !== stagingCategoryFilter) return false;
@@ -216,12 +219,14 @@ export default function VendorImportClient() {
     stagedProducts.forEach((p) => {
       if (!matchesStagedFacets(p, "vendor")) return;
       total++;
-      const id = String(p.vendor_id || "default_mcw").trim();
-      const matchedVendor = vendors.find((v) => v.id === id);
-      const label = p.vendor_name || matchedVendor?.name || (id === "default_mcw" ? "Mega Compu World" : id);
-      const cur = counts.get(id) || { id, label, count: 0 };
+      const rawId = String(p.vendor_id || "default_mcw").trim();
+      const matchedVendor = vendors.find((v) => v.id === rawId);
+      const rawName = p.vendor_name || matchedVendor?.name;
+      const key = getCanonicalSupplierKey(rawId, rawName);
+      const label = getCanonicalSupplierLabel(rawId, rawName);
+      const cur = counts.get(key) || { id: key, label, count: 0 };
       cur.count += 1;
-      counts.set(id, cur);
+      counts.set(key, cur);
     });
     return {
       total,

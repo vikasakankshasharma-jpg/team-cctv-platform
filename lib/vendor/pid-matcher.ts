@@ -216,3 +216,52 @@ export function resolveActiveSupplierOffer<T extends { vendor_id: string; vendor
   const pool = inStock.length > 0 ? inStock : list;
   return pool.slice().sort((a, b) => a.base_cost - b.base_cost || a.unit_price - b.unit_price)[0];
 }
+
+const MCW_ALIASES = new Set([
+  "default_mcw",
+  "mcw",
+  "mega-jaipur",
+  "megajaipur",
+  "mega_jaipur",
+  "megacompuworld",
+  "mega_compu_world",
+  "mega-compu-world",
+  "mega compu world",
+]);
+
+/**
+ * Normalizes any vendor ID / alias / vendor name into a single canonical supplier key
+ * so legacy IDs (e.g. `default_mcw`, `mega-jaipur`) and display names never create
+ * duplicate filter options for the same supplier.
+ */
+export function getCanonicalSupplierKey(vendorId?: string | null, vendorName?: string | null): string {
+  const rawId = String(vendorId || "").trim().toLowerCase();
+  const rawName = String(vendorName || "").trim().toLowerCase();
+  const compactId = rawId.replace(/[^a-z0-9]+/g, "");
+  const compactName = rawName.replace(/[^a-z0-9]+/g, "");
+
+  if (
+    MCW_ALIASES.has(rawId) ||
+    MCW_ALIASES.has(rawName) ||
+    compactId === "mcw" ||
+    compactId === "defaultmcw" ||
+    compactId === "megajaipur" ||
+    compactId === "megacompuworld" ||
+    compactName === "megacompuworld" ||
+    compactName === "megajaipur"
+  ) {
+    return "mega_compu_world";
+  }
+
+  if (rawName) {
+    return rawName.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || rawId;
+  }
+  return rawId.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
+export function getCanonicalSupplierLabel(vendorId?: string | null, vendorName?: string | null): string {
+  const key = getCanonicalSupplierKey(vendorId, vendorName);
+  if (key === "mega_compu_world") return "Mega Compu World";
+  if (vendorName && vendorName.trim() && vendorName.trim() !== vendorId) return vendorName.trim();
+  return String(vendorId || key).trim();
+}

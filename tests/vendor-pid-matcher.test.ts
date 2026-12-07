@@ -7,6 +7,8 @@ import {
   matchCatalogProductByVendorScope,
   findSuggestedProductMatchByModel,
   resolveActiveSupplierOffer,
+  getCanonicalSupplierKey,
+  getCanonicalSupplierLabel,
 } from "../lib/vendor/pid-matcher.ts";
 
 const catalog = [
@@ -115,4 +117,19 @@ test("resolveActiveSupplierOffer picks lowest In-Stock supplier automatically or
 
   const pinned = resolveActiveSupplierOffer(offers, "manual_pinned", "v1");
   assert.equal(pinned?.vendor_id, "v1");
+});
+
+test("getCanonicalSupplierKey merges legacy vendor aliases into a single canonical supplier option", () => {
+  assert.equal(getCanonicalSupplierKey("default_mcw"), "mega_compu_world");
+  assert.equal(getCanonicalSupplierKey("mega-jaipur"), "mega_compu_world");
+  assert.equal(getCanonicalSupplierKey("mcw"), "mega_compu_world");
+  assert.equal(getCanonicalSupplierKey("any_id", "Mega Compu World"), "mega_compu_world");
+  assert.equal(getCanonicalSupplierLabel("mega-jaipur"), "Mega Compu World");
+  assert.equal(getCanonicalSupplierLabel("default_mcw"), "Mega Compu World");
+
+  // Two IDs sharing the same vendor name must collapse into one key
+  assert.equal(
+    getCanonicalSupplierKey("vendor-alpha", "Alpha Traders"),
+    getCanonicalSupplierKey("vendor_alpha_1", "Alpha Traders")
+  );
 });
