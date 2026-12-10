@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { UserDeviceSession } from "@/types";
 import { useTranslation } from "@/hooks/useTranslation";
+import { isStandaloneDisplayMode } from "@/lib/auth-lock-policy";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -105,11 +106,8 @@ export function RolePwaInstallPrompt({
   useEffect(() => {
     setMounted(true);
 
-    const standaloneMode =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-
-    setIsStandalone(Boolean(standaloneMode));
+    const standaloneMode = isStandaloneDisplayMode();
+    setIsStandalone(standaloneMode);
     if (standaloneMode) {
       return;
     }

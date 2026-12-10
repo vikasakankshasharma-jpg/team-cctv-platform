@@ -132,3 +132,17 @@ export function getDashboardPathForRole(role?: string | null): string {
   if (r === "sales_staff") return "/salesperson/dashboard";
   return "/admin";
 }
+
+/**
+ * Detects installed PWA / standalone app display modes across Android WebAPK,
+ * Chrome/Edge minimal-ui shortcuts, Desktop apps, and iOS Home Screen apps.
+ */
+export function isStandaloneDisplayMode(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.matchMedia("(display-mode: minimal-ui)").matches ||
+    window.matchMedia("(display-mode: fullscreen)").matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true
+  );
+}

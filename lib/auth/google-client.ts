@@ -9,6 +9,7 @@ import {
   UserCredential,
 } from "firebase/auth";
 import { extractErrorMessage } from "@/lib/utils";
+import { isStandaloneDisplayMode } from "@/lib/auth-lock-policy";
 
 export type StaffPortal = "admin" | "installer" | "partner";
 
@@ -27,11 +28,7 @@ const PORTAL_NOT_AUTHORIZED: Record<StaffPortal, string> = {
 };
 
 export function isPwaStandalone(): boolean {
-  if (typeof window === "undefined") return false;
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    (window.navigator as unknown as { standalone?: boolean }).standalone === true
-  );
+  return isStandaloneDisplayMode();
 }
 
 function isIosStandalonePwa(): boolean {

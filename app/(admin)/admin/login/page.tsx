@@ -11,11 +11,20 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminLoginPage() {
-  const session = await verifySession();
+  let session = await verifySession("admin");
+  if (!session.isAuthenticated) {
+    session = await verifySession();
+  }
 
-  // If already authenticated and authorized, do not show the login page
-  if (session.isAuthenticated && ["super_admin", "admin", "sales_staff"].includes(session.role as string)) {
-    redirect("/admin/leads");
+  const normalizedRole = String(session.role || "").toLowerCase();
+  const isStaff =
+    session.isAuthenticated &&
+    Boolean(normalizedRole) &&
+    !["customer", "partner", "installer"].includes(normalizedRole);
+
+  // If already authenticated with an internal staff/admin role, do not show the login page
+  if (isStaff) {
+    redirect(normalizedRole === "sales_staff" ? "/salesperson/dashboard" : "/admin/leads");
   } else if (session.isAuthenticated) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen p-4 md:p-8 text-center bg-[var(--bg)] text-[var(--text)]">

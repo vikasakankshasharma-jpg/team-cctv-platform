@@ -2,44 +2,55 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ShieldCheck, ArrowRight } from "lucide-react";
 import { auth } from "@/lib/firebase-client";
+import { isStandaloneDisplayMode } from "@/lib/auth-lock-policy";
 
 /**
  * Ensures that when an authenticated staff/admin/partner/installer user opens
- * the installed PWA app on `/` (standalone mode), they are routed straight to
- * their role dashboard instead of seeing the customer landing page.
- * In regular browser tabs, shows a discreet quick-jump pill for logged-in staff.
+ * the installed PWA app on `/` (standalone, minimal-ui, or fullscreen mode),
+ * they are routed straight to their role dashboard instead of seeing the
+ * customer landing page. Awaits auth.authStateReady() so cold boots never miss
+ * persisted Firebase sessions in IndexedDB.
  */
 export function StandaloneRoleRedirector() {
-  const router = useRouter();
   const [staffTarget, setStaffTarget] = useState<{ role: string; path: string } | null>(null);
 
   useEffect(() => {
     let active = true;
-    const isStandalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-
+    const isStandalone = isStandaloneDisplayMode();
     const params = new URLSearchParams(window.location.search);
     const isPreview = params.get("preview") === "1";
+
+    if (isStandalone) {
+      try {
+        localStorage.setItem("team_pwa_installed", "1");
+      } catch {
+        // Ignore storage error
+      }
+    }
 
     const checkAndRoute = async () => {
       try {
         let res = await fetch("/api/auth/session", { cache: "no-store" });
         let data = await res.json();
 
-        // If cookie expired in standalone PWA but Firebase Auth is still signed in, restore silently
-        if (!data?.isAuthenticated && isStandalone && auth.currentUser) {
-          const idToken = await auth.currentUser.getIdToken();
-          await fetch("/api/auth/session", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ idToken, clientType: "pwa" }),
-          });
-          res = await fetch("/api/auth/session", { cache: "no-store" });
-          data = await res.json();
+        // Wait for Firebase Client SDK to finish reading IndexedDB on cold app launch
+        if (!data?.isAuthenticated) {
+          await auth.authStateReady();
+          if (auth.currentUser) {
+            const idToken = await auth.currentUser.getIdToken();
+            await fetch("/api/auth/session", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                idToken,
+                clientType: isStandalone ? "pwa" : "browser",
+              }),
+            });
+            res = await fetch("/api/auth/session", { cache: "no-store" });
+            data = await res.json();
+          }
         }
 
         if (!active || !data?.isAuthenticated || !data?.dashboardPath) return;
@@ -47,7 +58,9 @@ export function StandaloneRoleRedirector() {
         const role = String(data.role || "").toLowerCase();
         if (role !== "customer") {
           if (isStandalone && !isPreview) {
-            router.replace(data.dashboardPath);
+            // Persist app-mode hint so future launches redirect at middleware level (zero flash)
+            document.cookie = "cctv_pwa_app=1; path=/; max-age=1209600; SameSite=Lax";
+            window.location.replace(data.dashboardPath);
             return;
           }
           setStaffTarget({ role, path: data.dashboardPath });
@@ -61,7 +74,7 @@ export function StandaloneRoleRedirector() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, []);
 
   if (!staffTarget) return null;
 

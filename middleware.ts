@@ -2,8 +2,26 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 export function middleware(request: NextRequest) {
+  const { pathname, searchParams } = request.nextUrl;
+
+  // Zero-flash server redirect when an installed PWA launches `/` while signed into a staff/partner/installer session
+  if (pathname === "/" && searchParams.get("preview") !== "1") {
+    const isPwaApp = request.cookies.get("cctv_pwa_app")?.value === "1";
+    if (isPwaApp) {
+      if (request.cookies.has("admin_session")) {
+        return NextResponse.redirect(new URL("/admin", request.url));
+      }
+      if (request.cookies.has("installer_session")) {
+        return NextResponse.redirect(new URL("/installer/dashboard", request.url));
+      }
+      if (request.cookies.has("partner_session")) {
+        return NextResponse.redirect(new URL("/partner/dashboard", request.url));
+      }
+    }
+  }
+
   const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-pathname", request.nextUrl.pathname);
+  requestHeaders.set("x-pathname", pathname);
 
   return NextResponse.next({
     request: {

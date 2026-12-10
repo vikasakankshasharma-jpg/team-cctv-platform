@@ -17,7 +17,7 @@ import {
 import { toast } from "sonner";
 import { useRouter, usePathname } from "next/navigation";
 import { useTranslation } from "@/hooks/useTranslation";
-import { getLockPolicyForRole, formatIdleDuration } from "@/lib/auth-lock-policy";
+import { getLockPolicyForRole, formatIdleDuration, isStandaloneDisplayMode } from "@/lib/auth-lock-policy";
 import { verifyPlatformBiometric } from "@/lib/webauthn-client";
 
 interface InactivityGuardProps {
@@ -82,10 +82,7 @@ export function InactivityGuard({
   useEffect(() => {
     setMounted(true);
     const checkStandalone = () => {
-      const isApp =
-        window.matchMedia("(display-mode: standalone)").matches ||
-        (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-      setIsStandalone(Boolean(isApp));
+      setIsStandalone(isStandaloneDisplayMode());
     };
     checkStandalone();
     refreshSecurityStatus();

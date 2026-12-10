@@ -14,6 +14,7 @@ import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { useTranslation } from "@/hooks/useTranslation";
 import { extractErrorMessage } from "@/lib/utils";
+import { isStandaloneDisplayMode } from "@/lib/auth-lock-policy";
 
 // ─── Animated Background Ambient Glow ──────────────────────────────────────────
 function BackgroundOrbs() {
@@ -134,11 +135,7 @@ export default function AdminLoginForm() {
     const unsubscribe = auth.onAuthStateChanged(async (currentUser) => {
       if (currentUser && step === 1) {
         try {
-          const isPwa =
-            window.matchMedia("(display-mode: standalone)").matches ||
-            (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-
-          if (isPwa) {
+          if (isStandaloneDisplayMode()) {
             setLoading(true);
             const idToken = await currentUser.getIdToken();
             const sessionRes = await fetch("/api/auth/session", {
@@ -256,10 +253,7 @@ export default function AdminLoginForm() {
         ? "mock-jwt-token" 
         : await auth.currentUser?.getIdToken(true);
 
-      const isPwa = typeof window !== "undefined" && (
-        window.matchMedia("(display-mode: standalone)").matches ||
-        (window.navigator as unknown as { standalone?: boolean }).standalone === true
-      );
+      const isPwa = isStandaloneDisplayMode();
 
       const sessionRes = await fetch("/api/auth/session", {
         method: "POST",

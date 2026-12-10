@@ -1,7 +1,6 @@
-const CACHE_NAME = 'cctvquotation-v21';
+const CACHE_NAME = 'cctvquotation-v22';
 const OFFLINE_URL = '/offline';
 const URLS_TO_CACHE = [
-  '/',
   OFFLINE_URL,
   '/manifest.json',
   '/manifest-admin.json',

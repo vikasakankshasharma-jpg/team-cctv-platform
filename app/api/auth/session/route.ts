@@ -83,6 +83,17 @@ export async function POST(request: Request) {
           if (sessionId) {
             response.cookies.set({ name: "cctv_session_id", value: sessionId, ...cookieOptions });
           }
+          if (isPwa) {
+            response.cookies.set({
+              name: "cctv_pwa_app",
+              value: "1",
+              maxAge: expiresIn / 1000,
+              httpOnly: false,
+              secure: process.env.NODE_ENV === "production",
+              path: "/",
+              sameSite: "lax" as const,
+            });
+          }
 
           return response;
         } catch (refreshErr) {
@@ -183,6 +194,18 @@ export async function POST(request: Request) {
       ...cookieOptions,
     });
 
+    if (isPwa) {
+      response.cookies.set({
+        name: "cctv_pwa_app",
+        value: "1",
+        maxAge: expiresIn / 1000,
+        httpOnly: false,
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        sameSite: "lax" as const,
+      });
+    }
+
     // Set role-specific cookies
     if (portal === "customer" || role === "customer") {
       response.cookies.set({ name: "customer_session", value: sessionCookie, ...cookieOptions });
@@ -223,6 +246,7 @@ export async function DELETE() {
   const response = NextResponse.json({ status: "success" }, { status: 200 });
 
   // Clear all role session cookies & session ID
+  response.cookies.set({ name: "cctv_pwa_app", value: "", maxAge: 0, path: "/" });
   response.cookies.set({ name: "cctv_session_id", value: "", maxAge: 0, path: "/" });
   response.cookies.set({ name: "customer_session", value: "", maxAge: 0, path: "/" });
   response.cookies.set({ name: "admin_session", value: "", maxAge: 0, path: "/" });
