@@ -66,13 +66,7 @@ async function handleDispatch(request: Request) {
         headers["x-vercel-cron"] = "1";
       }
 
-      // Vendor sync evaluates its own schedule if called directly; master dispatch signals pre-validated slot
-      const targetUrl =
-        def.id === "vendor_cctv_sync"
-          ? `${origin}${def.endpoint}?slot=${encodeURIComponent(evalRes.slotKey)}`
-          : `${origin}${def.endpoint}`;
-
-      const res = await fetch(targetUrl, {
+      const res = await fetch(`${origin}${def.endpoint}`, {
         method: def.method,
         headers,
       });

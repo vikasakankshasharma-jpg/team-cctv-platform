@@ -52,20 +52,6 @@ export interface AutomationJobConfig {
 
 export const AUTOMATION_JOBS: AutomationJobDefinition[] = [
   {
-    id: "vendor_cctv_sync",
-    name: "Vendor Price & Catalog Sync",
-    description: "Reconciles vendor catalog snapshot, flags >5% price drift, updates inventory & reverse GST.",
-    endpoint: "/api/cron/vendor-cctv-sync",
-    method: "GET",
-    category: "Catalog & Pricing",
-    customerFacing: false,
-    defaultEnabled: false,
-    defaultFrequency: "weekly",
-    defaultTimes: ["03:00"],
-    defaultDayOfWeek: 0,
-    allowedFrequencies: ["daily", "weekly", "manual"],
-  },
-  {
     id: "auto_chaser",
     name: "Lead Auto-Chaser (WhatsApp)",
     description: "Follows up with contacted/negotiating leads due today via MSG91 WhatsApp (3-strike limit).",

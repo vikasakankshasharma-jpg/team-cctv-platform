@@ -231,7 +231,7 @@
      - Wireless cameras consume 0 channels/ports on the existing recorder, require 0 meters of video cabling to the recorder (zero-cabling notice), and do NOT force an expensive DVR upgrade or multi-channel replacement.
      - The existing recorder expansion logic evaluates strictly wired cameras against spare physical channels.
 
-## 14. Automated CCTV Vendor Sync, Catalog Sovereignty & Price Drift Governance (`lib/vendor/cctv-domain-filter.ts`, `app/api/cron/vendor-cctv-sync/`)
+## 14. Live Browser Companion Vendor Sync, Catalog Sovereignty & Price Drift Governance (`lib/vendor/cctv-domain-filter.ts`, `app/api/cron/vendor-cctv-sync/`)
 
 1. **Internal Catalog Sovereignty & Whitelist Invariant:**
    - The platform's active system inventory/product list (`products` collection in Firestore / `mega-products.generated.json`) is the supreme, immutable ground truth.
@@ -251,12 +251,13 @@
      $$\text{CGST 9%} = \frac{\text{18% GST}}{2}, \quad \text{SGST 9%} = \text{18% GST} - \text{CGST 9%}$$
    - Wholesale `base_cost` is calibrated from vendor retail via category margin percentage, ensuring mathematically verified ₹0.00 tax reconciliation.
 
-4. **Automated Scheduling, Admin Sovereignty & Dismissal Blacklist (`settings/vendor_sync`):**
-   - **Admin Schedule Customization:** Admin has complete authority to toggle the background sync `Active` or `Paused (OFF)`, select `Daily` or `Weekly` frequency, choose execution time (e.g. `03:00` AM IST), and set the drift threshold (default `±5%`).
-   - **Safe Drift Auto-Approval:** Fluctuations within tolerance ($\le 5\%$) are applied automatically. Fluctuations exceeding threshold ($> 5\%$) are diverted to Staging for 1-click review.
-   - **Recommendation Blacklist ("Dismiss & Never Show Again"):** Clicking Dismiss on any new recommendation permanently registers the vendor PID in `dismissed_vendor_pids`. The engine permanently blacklists the SKU from future runs, while maintaining an unblock/restore option in the dashboard.
+4. **Permanent Removal of Cloud Auto-Sync & Admin Drift Governance (`settings/vendor_sync`):**
+   - **No Automated Cloud Cron (Permanent Ban):** Because vendor Cloudflare protection blocks Vercel serverless cloud crawls, automated background vendor scheduling (`Daily` / `Weekly` @ `03:00 IST`, `[Run Live Sync Now]`, `/api/cron/vendor-cctv-sync` in `vercel.json`) has been **permanently removed**. `/api/admin/vendor/sync-settings` always enforces `enabled: false, frequency: "manual"` and never surfaces `"Automated vendor sync is ACTIVE"` messages. All live vendor syncs run exclusively via Admin **Live Browser Companion Sync** (`POST /api/cron/vendor-cctv-sync` with `feed_source: "live_browser"`) or **HTML Upload** (`sync-json`).
+   - **Admin Drift & Rule Configuration:** Admin configures `drift_threshold_percent` (`1..100%`, enforcing strict `&&` auto-apply gating), `auto_apply_safe_updates`, `auto_deactivate_missing_zero_stock`, and Source Price Interpretation via `[ Save Preferences ]`.
+   - **Safe Drift Auto-Approval:** Fluctuations within threshold (`|drift| <= drift_threshold_percent`) when `auto_apply_safe_updates` is ON apply automatically; fluctuations exceeding threshold divert cleanly to Staging for Admin review.
+   - **Recommendation Blacklist ("Dismiss & Never Show Again"):** Clicking Dismiss on any new recommendation permanently registers the vendor PID in `dismissed_vendor_pids`. The engine permanently blacklists the SKU from future Live Sync or HTML imports, while maintaining an unblock/restore option in the dashboard.
    - **Zero-Cost Architecture:** Pure functional regex evaluation (0 LLM tokens) and minimal Firestore footprint (<0.4% daily quota) guarantee **₹0.00/month** operational cost.
-   - **Anti-Staleness & Cloudflare Hybrid Fallback:** Cache-busting headers (`no-cache, no-store`), dynamic query nonces, and React hydration checks guarantee fresh extraction. If Cloudflare blocks serverless cloud IPs, the engine logs a clear notice and activates the 1-click residential desktop sync (`[Run Live Sync Now]`).
+   - **Anti-Staleness & Live Browser Companion Flow:** Cache-busting URLs (`_cb=<timestamp>`), in-tab Cloudflare-safe browser extraction (`1. Copy Extractor Script` → `2. Paste from Clipboard & Sync` or `Upload .json`), and `vendor_logged_in` checks guarantee fresh real-time pricing without any server cron failures.
    - **Vendor PID Primary Truth & `vendor_product_url` Live Monitoring (`lib/vendor/pid-matcher.ts`, `lib/vendor/vendor-url.ts`):**
      - `vendor_product_id` (Vendor PID) is the immutable primary identity key for matching vendor feeds against Firestore `products` (never falling back to title/`internal_sku` when a PID is present), enforced across `/api/cron/vendor-cctv-sync`, `/api/admin/vendor/sync-json`, `staged-products` approval, and `POST /api/admin/products` (`409` on duplicate active PID).
      - **Zero-Duplicate `staged_products` Upsert:** Both scheduled/live sync and HTML upload sync deduplicate intra-batch by normalized PID, refresh existing `pending` staged items in-place (latest price/stock/URL), and use deterministic `pid_<PID>` document IDs. `GET /api/admin/vendor/staged-products` also deduplicates by normalized PID.

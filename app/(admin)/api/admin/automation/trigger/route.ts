@@ -43,10 +43,7 @@ export async function POST(req: NextRequest) {
       headers.cookie = cookieHeader;
     }
 
-    const targetUrl =
-      def.id === "vendor_cctv_sync" ? `${origin}${def.endpoint}?force=1` : `${origin}${def.endpoint}`;
-
-    const res = await fetch(targetUrl, {
+    const res = await fetch(`${origin}${def.endpoint}`, {
       method: def.method,
       headers,
     });

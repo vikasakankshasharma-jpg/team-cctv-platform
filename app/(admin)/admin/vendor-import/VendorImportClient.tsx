@@ -467,7 +467,7 @@ export default function VendorImportClient() {
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        toast.success(data.message || "Schedule settings saved successfully.");
+        toast.success(data.message || "Sync rules & preferences saved.");
         setSyncSettings(data.settings);
         setSavedSyncSettings(data.settings);
       } else {
@@ -503,7 +503,7 @@ export default function VendorImportClient() {
       stampRefreshedTime();
       if (!silent) {
         if (preserveDraft) {
-          toast.info("Panel refreshed. Unsaved schedule edits kept — click Save Preferences to apply.");
+          toast.info("Panel refreshed. Unsaved preference changes kept — click Save Preferences to apply.");
         } else {
           toast.success("Vendor panel refreshed with latest database state.");
         }
@@ -888,7 +888,7 @@ export default function VendorImportClient() {
   };
 
   const handleDismissRecommendation = async (product: StagedProduct) => {
-    if (!window.confirm(`Permanently dismiss "${product.raw_title}"?\n\nThis will remove it from recommendations and prevent it from ever showing again in future automated sync runs.`)) return;
+    if (!window.confirm(`Permanently dismiss "${product.raw_title}"?\n\nThis will remove it from recommendations and prevent it from ever showing again in future Live Sync or HTML imports.`)) return;
     try {
       const res = await fetch("/api/admin/vendor/dismiss-recommendation", {
         method: "POST",
@@ -2358,7 +2358,7 @@ export default function VendorImportClient() {
                 <div>
                   <h3 className="text-lg font-bold">Dismissed Recommendation Blacklist</h3>
                   <p className="text-sm text-muted-foreground">
-                    Products permanently hidden from recommendation. They will never appear in staging or automated suggestion alerts.
+                    Products permanently hidden from recommendation. They will never appear in staging or Live Sync recommendations.
                   </p>
                 </div>
               </div>

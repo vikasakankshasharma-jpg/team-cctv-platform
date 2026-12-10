@@ -1,20 +1,19 @@
 /**
  * @file secure-easy/app/(admin)/api/admin/vendor/sync-settings/route.ts
- * @description Admin API to view and customize automated vendor sync schedule & preferences.
+ * @description Admin API to view and save vendor sync rules & source price interpretation preferences.
+ * Note: Scheduled cloud auto-sync is permanently disabled because vendor Cloudflare blocks serverless IPs;
+ * all live vendor syncs run via Live Browser Companion Sync or HTML upload.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
-import { parseScheduleTime } from "@/lib/vendor/sync-schedule";
 import type { VendorSyncSettings } from "@/types";
 
-const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
-
 const DEFAULT_SETTINGS: VendorSyncSettings = {
-  enabled: false, // Default is paused until admin explicitly turns it on
-  frequency: "weekly",
+  enabled: false,
+  frequency: "manual",
   schedule_time: "03:00",
-  schedule_day_of_week: 0, // Sunday
+  schedule_day_of_week: 0,
   drift_threshold_percent: 5,
   auto_apply_safe_updates: true,
   auto_deactivate_missing_zero_stock: true,
@@ -34,7 +33,13 @@ export async function GET() {
     }
 
     const doc = await adminDb.collection("settings").doc("vendor_sync").get();
-    const settings = doc.exists ? (doc.data() as VendorSyncSettings) : DEFAULT_SETTINGS;
+    const rawSettings = doc.exists ? (doc.data() as VendorSyncSettings) : DEFAULT_SETTINGS;
+    const settings: VendorSyncSettings = {
+      ...DEFAULT_SETTINGS,
+      ...rawSettings,
+      enabled: false,
+      frequency: "manual",
+    };
 
     return NextResponse.json({ success: true, settings });
   } catch (error: any) {
@@ -52,20 +57,12 @@ export async function POST(req: NextRequest) {
     const currentDoc = await adminDb.collection("settings").doc("vendor_sync").get();
     const currentData = currentDoc.exists ? (currentDoc.data() as VendorSyncSettings) : DEFAULT_SETTINGS;
 
-    const normalizedTime = body.schedule_time
-      ? parseScheduleTime(body.schedule_time).normalized
-      : currentData.schedule_time;
-    const rawDay = typeof body.schedule_day_of_week === "number"
-      ? body.schedule_day_of_week
-      : (currentData.schedule_day_of_week ?? 0);
-    const clampedDay = Math.max(0, Math.min(6, Math.trunc(rawDay)));
-
     const updatedSettings: VendorSyncSettings = {
       ...currentData,
-      enabled: typeof body.enabled === "boolean" ? body.enabled : currentData.enabled,
-      frequency: body.frequency || currentData.frequency,
-      schedule_time: normalizedTime,
-      schedule_day_of_week: clampedDay,
+      enabled: false,
+      frequency: "manual",
+      schedule_time: currentData.schedule_time || "03:00",
+      schedule_day_of_week: currentData.schedule_day_of_week ?? 0,
       drift_threshold_percent: typeof body.drift_threshold_percent === "number"
         ? Math.max(1, Math.min(100, Math.round(body.drift_threshold_percent)))
         : currentData.drift_threshold_percent,
@@ -81,38 +78,9 @@ export async function POST(req: NextRequest) {
 
     await adminDb.collection("settings").doc("vendor_sync").set(updatedSettings, { merge: true });
 
-    // Mirror vendor_cctv_sync updates to Central Automation Control Plane registry
-    const mirroredFreq =
-      updatedSettings.frequency === "daily" ||
-      updatedSettings.frequency === "weekly" ||
-      updatedSettings.frequency === "manual"
-        ? updatedSettings.frequency
-        : "weekly";
-    await adminDb.collection("settings").doc("automation_schedules").set(
-      {
-        jobs: {
-          vendor_cctv_sync: {
-            id: "vendor_cctv_sync",
-            enabled: updatedSettings.enabled,
-            frequency: mirroredFreq,
-            schedule_times: [updatedSettings.schedule_time],
-            schedule_day_of_week: clampedDay,
-            quiet_hours_enforced: false,
-          },
-        },
-      },
-      { merge: true }
-    );
-
-    const scheduleDesc = updatedSettings.frequency === "weekly"
-      ? `WEEKLY (${DAY_NAMES[clampedDay]}) at ${updatedSettings.schedule_time} IST`
-      : `${updatedSettings.frequency.toUpperCase()} at ${updatedSettings.schedule_time} IST`;
-
     return NextResponse.json({
       success: true,
-      message: updatedSettings.enabled
-        ? `Automated vendor sync is ACTIVE (${scheduleDesc})`
-        : "Automated vendor sync is PAUSED (OFF).",
+      message: "Sync rules & source price preferences saved.",
       settings: updatedSettings,
     });
   } catch (error: any) {

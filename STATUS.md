@@ -931,6 +931,16 @@
 
 ---
 
+### Milestone 71: Complete Removal of Legacy Vendor Auto-Sync Provision & Misleading Toast
+- **Date:** December 10, 2026 | **Status:** `VERIFIED & LIVE`
+- **Root-Cause Purge (`app/(admin)/api/admin/vendor/sync-settings/route.ts`, `VendorImportClient.tsx`):**
+  - Eliminated the legacy `"Automated vendor sync is ACTIVE (DAILY at 03:00 IST)"` toast that fired on `[ Save Preferences ]` due to leftover `enabled: true` flags in `settings/vendor_sync`. `GET` and `POST` now enforce `enabled: false, frequency: "manual"` and return `"Sync rules & source price preferences saved."`
+  - Scrubbed remaining "automated sync runs" / "schedule edits" copy from `VendorImportClient.tsx` in favor of Live Browser Companion Sync & HTML import wording.
+- **Cloud Cron & Registry Removal (`vercel.json`, `lib/automation/cron-registry.ts`, `lib/automation/schedules-store.ts`, `.md` docs):**
+  - Removed the dead `/api/cron/vendor-cctv-sync` (`30 21 * * *`) cron from `vercel.json`, removed `vendor_cctv_sync` from the central Automation Control Plane registry (`AUTOMATION_JOBS` = 8 active jobs), and purged outdated cloud auto-sync rules from `AGENTS.md` and `quotation-display-strategy.md`.
+
+---
+
 ## 4. Operational Maintenance & Ongoing Runbooks
 
 1. **Disaster Recovery & Backup:** [`docs/devops/disaster-recovery.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/devops/disaster-recovery.md) and [`runbooks/BACKUP_RESTORE.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/runbooks/BACKUP_RESTORE.md).

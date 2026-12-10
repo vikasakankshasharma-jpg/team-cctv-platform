@@ -640,14 +640,6 @@ export default function AutomationClient() {
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      {def.id === "vendor_cctv_sync" && (
-                        <Link
-                          href="/admin/vendor-import"
-                          className="px-2.5 py-1.5 rounded-lg border text-xs font-medium hover:bg-muted flex items-center gap-1"
-                        >
-                          Drift Settings <ArrowRight className="w-3 h-3" />
-                        </Link>
-                      )}
                       <button
                         type="button"
                         onClick={() => handleRunNow(def)}

@@ -1,6 +1,6 @@
 /**
  * @file secure-easy/lib/automation/schedules-store.ts
- * @description Firestore persistence and bidirectional sync with legacy settings/vendor_sync.
+ * @description Firestore persistence for platform automation job schedules.
  */
 
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
@@ -11,7 +11,6 @@ import {
   type AutomationJobConfig,
 } from "./cron-registry";
 import { parseScheduleTime } from "@/lib/vendor/sync-schedule";
-import type { VendorSyncSettings } from "@/types";
 
 export interface AutomationScheduleBundle {
   jobs: Record<string, AutomationJobConfig>;
@@ -25,7 +24,7 @@ export interface AutomationScheduleBundle {
 }
 
 /**
- * Loads all 8 automation job schedules merged with defaults and settings/vendor_sync.
+ * Loads all 8 automation job schedules merged with defaults.
  */
 export async function loadAllAutomationSchedules(): Promise<AutomationScheduleBundle> {
   if (!adminDb) {
@@ -34,10 +33,7 @@ export async function loadAllAutomationSchedules(): Promise<AutomationScheduleBu
     return { jobs: fallback };
   }
 
-  const [autoDoc, vendorDoc] = await Promise.all([
-    adminDb.collection("settings").doc("automation_schedules").get(),
-    adminDb.collection("settings").doc("vendor_sync").get(),
-  ]);
+  const autoDoc = await adminDb.collection("settings").doc("automation_schedules").get();
 
   const rawData = autoDoc.exists ? (autoDoc.data() as any) : {};
   const savedJobs: Record<string, Partial<AutomationJobConfig>> = rawData.jobs || {};
@@ -65,27 +61,6 @@ export async function loadAllAutomationSchedules(): Promise<AutomationScheduleBu
     };
   }
 
-  // Authoritative sync for vendor_cctv_sync from settings/vendor_sync if present
-  if (vendorDoc.exists) {
-    const v = vendorDoc.data() as VendorSyncSettings;
-    const vsJob = jobs.vendor_cctv_sync;
-    jobs.vendor_cctv_sync = {
-      ...vsJob,
-      enabled: typeof v.enabled === "boolean" ? v.enabled : vsJob.enabled,
-      frequency:
-        v.frequency === "daily" || v.frequency === "weekly" || v.frequency === "manual"
-          ? v.frequency
-          : vsJob.frequency,
-      schedule_times: [parseScheduleTime(v.schedule_time || vsJob.schedule_times[0]).normalized],
-      schedule_day_of_week:
-        typeof v.schedule_day_of_week === "number"
-          ? v.schedule_day_of_week
-          : vsJob.schedule_day_of_week,
-      last_run_at: v.last_run_at || vsJob.last_run_at,
-      last_run_status: v.last_run_status || vsJob.last_run_status,
-    };
-  }
-
   return {
     jobs,
     last_heartbeat_at: rawData.last_heartbeat_at,
@@ -94,7 +69,7 @@ export async function loadAllAutomationSchedules(): Promise<AutomationScheduleBu
 }
 
 /**
- * Updates one automation job configuration, writes an audit log, and mirrors vendor_cctv_sync to settings/vendor_sync.
+ * Updates one automation job configuration and writes an audit log.
  */
 export async function updateAutomationJobConfig(
   jobId: string,
@@ -161,23 +136,6 @@ export async function updateAutomationJobConfig(
     },
     { merge: true }
   );
-
-  // Mirror vendor_cctv_sync to settings/vendor_sync
-  if (jobId === "vendor_cctv_sync") {
-    const vFreq =
-      updated.frequency === "daily" || updated.frequency === "weekly" || updated.frequency === "manual"
-        ? updated.frequency
-        : "weekly";
-    await adminDb.collection("settings").doc("vendor_sync").set(
-      {
-        enabled: updated.enabled,
-        frequency: vFreq,
-        schedule_time: updated.schedule_times[0] || "03:00",
-        schedule_day_of_week: updated.schedule_day_of_week,
-      },
-      { merge: true }
-    );
-  }
 
   // Record audit trail entry
   await adminDb.collection("automation_audit_logs").add({
