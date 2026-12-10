@@ -146,3 +146,42 @@ export function isStandaloneDisplayMode(): boolean {
     (window.navigator as unknown as { standalone?: boolean }).standalone === true
   );
 }
+
+const LAST_TRACKING_KEY = "team_last_tracking_v1";
+const TRACKING_TTL_MS = 1000 * 60 * 60 * 24 * 60; // 60 days
+
+/**
+ * Persists an opaque booking/quote reference (zero PII) so returning customers
+ * or installed tracking apps reopen straight to their active installation tracker.
+ */
+export function saveLastCustomerTrackingId(trackingId?: string | null): void {
+  if (typeof window === "undefined" || !trackingId) return;
+  const clean = String(trackingId).trim();
+  if (!/^[A-Za-z0-9_-]{4,80}$/.test(clean)) return;
+  try {
+    localStorage.setItem(
+      LAST_TRACKING_KEY,
+      JSON.stringify({ id: clean, savedAt: Date.now() })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getLastCustomerTrackingPath(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(LAST_TRACKING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { id?: string; savedAt?: number };
+    const clean = typeof parsed?.id === "string" ? parsed.id.trim() : "";
+    if (!/^[A-Za-z0-9_-]{4,80}$/.test(clean)) return null;
+    if (typeof parsed.savedAt === "number" && Date.now() - parsed.savedAt > TRACKING_TTL_MS) {
+      localStorage.removeItem(LAST_TRACKING_KEY);
+      return null;
+    }
+    return `/track/${encodeURIComponent(clean)}`;
+  } catch {
+    return null;
+  }
+}

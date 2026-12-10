@@ -9,6 +9,7 @@ import { signInWithCustomToken } from "firebase/auth";
 import { completeGoogleRedirectForPortal, signInWithGoogleForPortal } from "@/lib/auth/google-client";
 import { extractErrorMessage } from "@/lib/utils";
 import { useTranslation } from "@/hooks/useTranslation";
+import { isStandaloneDisplayMode } from "@/lib/auth-lock-policy";
 
 export function PartnerLoginClient() {
   const { t } = useTranslation();
@@ -145,7 +146,10 @@ export function PartnerLoginClient() {
         const sessionRes = await fetch("/api/partner/auth/session", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idToken: finalIdToken }),
+          body: JSON.stringify({
+            idToken: finalIdToken,
+            clientType: isStandaloneDisplayMode() ? "pwa" : "browser",
+          }),
         });
 
       if (!sessionRes.ok) throw new Error(t("inst_log_sess_create_err", "Failed to create secure session."));
@@ -245,9 +249,14 @@ export function PartnerLoginClient() {
         <div className="w-full max-w-sm relative z-10">
           
           <div className="mb-10">
-            <Link href="/" className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-zinc-400 hover:text-amber-500 transition-colors mb-8">
-              <ArrowLeft className="w-3 h-3 shrink-0" /> {t("inst_log_back_web", "Back to Website")}
-            </Link>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
+              <Link href="/" className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-zinc-400 hover:text-amber-500 transition-colors">
+                <ArrowLeft className="w-3 h-3 shrink-0" /> {t("inst_log_back_web", "Back to Website")}
+              </Link>
+              <Link href="/login" className="text-[10px] font-black uppercase tracking-widest text-amber-600 dark:text-amber-400 hover:underline">
+                {t("ul_switch_portal", "All Portals")}
+              </Link>
+            </div>
             <h2 className="text-4xl font-black text-zinc-900 dark:text-white tracking-tighter leading-tight mb-2">
               {step === 1 ? t("prt_log_title", "Partner Access") : t("inst_log_verify_title", "Verify Identity")}
             </h2>
@@ -392,6 +401,7 @@ export function PartnerLoginClient() {
                     key={i}
                     id={`otp-${i}`}
                     type="text"
+                    inputMode="numeric"
                     maxLength={1}
                     value={digit}
                     onChange={(e) => handleOtpChange(i, e.target.value)}

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { EDMGenerator } from "./EDMGenerator";
 import { useTranslation } from "@/hooks/useTranslation";
-import { PwaInstallBanner } from "@/components/shared/PwaInstallBanner";
 import { PwaNotificationPrompt } from "@/components/shared/PwaNotificationPrompt";
 import { DailyBriefingCard } from "@/components/shared/DailyBriefingCard";
 
@@ -58,8 +57,7 @@ export function PartnerDashboardClient({ partnerName, referralCode, stats, recen
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
       
-      {/* ── Mobile PWA Install & Notification Activator ── */}
-      <PwaInstallBanner role="partner" />
+      {/* ── Mobile PWA Notification Activator ── */}
       <PwaNotificationPrompt role="partner" userName={welcomeName} />
 
       {/* ── Start-of-Day & End-of-Day Partner Briefing ── */}

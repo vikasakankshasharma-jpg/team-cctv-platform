@@ -124,9 +124,27 @@ export function RolePwaInstallPrompt({
 
     fetchInstalledApps();
 
+    const win = window as unknown as { __deferredPwaPrompt?: BeforeInstallPromptEvent | null };
+    if (win.__deferredPwaPrompt) {
+      setDeferredPrompt(win.__deferredPwaPrompt);
+    }
+
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
+      win.__deferredPwaPrompt = e as BeforeInstallPromptEvent;
       setDeferredPrompt(e as BeforeInstallPromptEvent);
+    };
+
+    const handlePromptReady = () => {
+      if (win.__deferredPwaPrompt) {
+        setDeferredPrompt(win.__deferredPwaPrompt);
+      }
+    };
+
+    const handleAppInstalled = () => {
+      win.__deferredPwaPrompt = null;
+      setDeferredPrompt(null);
+      setIsModalOpen(false);
     };
 
     const handleOpenManual = () => {
@@ -135,17 +153,23 @@ export function RolePwaInstallPrompt({
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstall);
+    window.addEventListener("pwa:prompt-ready", handlePromptReady);
+    window.addEventListener("appinstalled", handleAppInstalled);
+    window.addEventListener("pwa:app-installed", handleAppInstalled);
     window.addEventListener("pwa:open-install-prompt", handleOpenManual);
 
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (!isNeverAsk && !isLater) {
       timer = setTimeout(() => {
         setIsModalOpen(true);
-      }, 900);
+      }, 2000);
     }
 
     return () => {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+      window.removeEventListener("pwa:prompt-ready", handlePromptReady);
+      window.removeEventListener("appinstalled", handleAppInstalled);
+      window.removeEventListener("pwa:app-installed", handleAppInstalled);
       window.removeEventListener("pwa:open-install-prompt", handleOpenManual);
       if (timer) clearTimeout(timer);
     };
@@ -157,14 +181,20 @@ export function RolePwaInstallPrompt({
       return;
     }
 
-    if (deferredPrompt) {
-      await deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
+    const promptEvent =
+      deferredPrompt ||
+      (window as unknown as { __deferredPwaPrompt?: BeforeInstallPromptEvent | null })
+        .__deferredPwaPrompt;
+
+    if (promptEvent) {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
       if (choice.outcome === "accepted") {
         setIsModalOpen(false);
         localStorage.setItem(neverAskKey, "true");
         setNeverAsk(true);
       }
+      (window as unknown as { __deferredPwaPrompt?: BeforeInstallPromptEvent | null }).__deferredPwaPrompt = null;
       setDeferredPrompt(null);
     } else {
       setShowManualGuide(true);

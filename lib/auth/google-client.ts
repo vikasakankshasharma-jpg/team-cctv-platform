@@ -67,10 +67,10 @@ async function finalizeGoogleCredential(
     throw new Error("Could not establish verified session token.");
   }
 
-  const sessionBody =
-    portal === "admin"
-      ? { idToken: finalIdToken, clientType: isPwaStandalone() ? "pwa" : "browser" }
-      : { idToken: finalIdToken };
+  const sessionBody = {
+    idToken: finalIdToken,
+    clientType: isPwaStandalone() ? "pwa" : "browser",
+  };
 
   const sessionRes = await fetch(SESSION_ENDPOINTS[portal], {
     method: "POST",

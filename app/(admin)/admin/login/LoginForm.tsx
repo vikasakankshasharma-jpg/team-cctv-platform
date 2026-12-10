@@ -82,7 +82,25 @@ export default function AdminLoginForm() {
   const { t } = useTranslation();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = searchParams.get("redirect") || "/admin/leads";
+  const explicitRedirect = searchParams.get("redirect");
+  const redirectTo = explicitRedirect || "/admin/leads";
+
+  const resolvePostLoginTarget = async (knownRole?: string | null) => {
+    if (explicitRedirect) return explicitRedirect;
+    if (knownRole) {
+      return knownRole === "sales_staff" ? "/salesperson/dashboard" : redirectTo;
+    }
+    try {
+      const res = await fetch("/api/auth/session", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.role === "sales_staff") return "/salesperson/dashboard";
+      }
+    } catch {
+      // Fallback to default target
+    }
+    return redirectTo;
+  };
 
   const [method, setMethod] = useState<"email" | "mobile">("mobile");
   const [identifier, setIdentifier] = useState("");
@@ -98,11 +116,12 @@ export default function AdminLoginForm() {
   useEffect(() => {
     let active = true;
     completeGoogleRedirectForPortal(auth, "admin")
-      .then((completed) => {
+      .then(async (completed) => {
         if (completed && active) {
+          const target = await resolvePostLoginTarget();
           setSuccess(true);
           setTimeout(() => {
-            router.push(redirectTo);
+            router.push(target);
             router.refresh();
           }, 400);
         }
@@ -147,9 +166,11 @@ export default function AdminLoginForm() {
               }),
             });
             if (sessionRes.ok) {
+              const sessionData = await sessionRes.json().catch(() => ({}));
+              const target = await resolvePostLoginTarget(sessionData?.role);
               setSuccess(true);
               setTimeout(() => {
-                router.push(redirectTo);
+                router.push(target);
                 router.refresh();
               }, 400);
               return;
@@ -205,9 +226,10 @@ export default function AdminLoginForm() {
       const completed = await signInWithGoogleForPortal(auth, "admin");
       if (!completed) return;
 
+      const target = await resolvePostLoginTarget();
       setSuccess(true);
       setTimeout(() => {
-        router.push(redirectTo);
+        router.push(target);
         router.refresh();
       }, 600);
     } catch (err: any) {
@@ -269,9 +291,11 @@ export default function AdminLoginForm() {
         throw new Error(extractErrorMessage(errData, t("adm_login_err_session", "Verification session expired.")));
       }
 
+      const sessionData = await sessionRes.json().catch(() => ({}));
+      const target = await resolvePostLoginTarget(sessionData?.role);
       setSuccess(true);
       setTimeout(() => {
-        router.push(redirectTo);
+        router.push(target);
         router.refresh();
       }, 800);
     } catch (err: any) {
@@ -396,13 +420,22 @@ export default function AdminLoginForm() {
 
           {/* Top Controls Header */}
           <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 w-full mb-6">
-            <Link 
-              href="/"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors leading-snug"
-            >
-              <ArrowLeft className="w-4 h-4 shrink-0" />
-              <span>{t("adm_login_back_site", "Back to CCTVQuotation")}</span>
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link 
+                href="/"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors leading-snug"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span>{t("adm_login_back_site", "Back to CCTVQuotation")}</span>
+              </Link>
+              <span className="text-slate-300 dark:text-slate-700">|</span>
+              <Link
+                href="/login"
+                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline leading-snug"
+              >
+                {t("ul_switch_portal", "All Portals")}
+              </Link>
+            </div>
 
             <div className="flex items-center gap-2 shrink-0">
               <LanguageSwitcher compact />

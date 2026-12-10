@@ -33,14 +33,29 @@ export async function POST(req: Request) {
     let userName = "Master Admin";
     let role = "super_admin";
       
-    // 2. Dynamic RBAC Lookup
-      const adminSnap = await adminDb.collection("admins")
+    // 2. Dynamic RBAC Lookup (Admins + Sales Representatives)
+    const adminSnap = await adminDb.collection("admins")
+      .where("email", "==", normalizedEmail)
+      .where("is_active", "==", true)
+      .limit(1)
+      .get();
+
+    if (!adminSnap.empty) {
+      const adminData = adminSnap.docs[0].data();
+      userName = adminData.name || name || "Master Admin";
+      role = adminData.role || "super_admin";
+    } else {
+      const spSnap = await adminDb.collection(COLLECTIONS.SALESPERSONS)
         .where("email", "==", normalizedEmail)
         .where("is_active", "==", true)
         .limit(1)
         .get();
 
-      if (adminSnap.empty) {
+      if (!spSnap.empty) {
+        const spData = spSnap.docs[0].data();
+        userName = spData.name || name || "Sales Representative";
+        role = "sales_staff";
+      } else {
         // Audit failure
         await createAuditLog({
           action: "ADMIN_LOGIN_FAILURE",
@@ -49,14 +64,11 @@ export async function POST(req: Request) {
           resource_type: "auth",
           ip_address: ip,
           user_agent: ua,
-          metadata: { reason: "Email not in authorized admin collection or inactive" }
+          metadata: { reason: "Email not in authorized admin/sales collection or inactive" }
         });
         return NextResponse.json({ error: getApiMessage(locale, "forbidden") }, { status: 403 });
       }
-
-      const adminData = adminSnap.docs[0].data();
-      userName = adminData.name || name || "Master Admin";
-      role = adminData.role || "super_admin";
+    }
 
     // Generate random 6-digit OTP
     const otp = Math.floor(1000 + Math.random() * 9000).toString();

@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { InactivityGuard } from "@/components/auth/InactivityGuard";
 import { RolePwaInstallPrompt } from "@/components/shared/RolePwaInstallPrompt";
+import { getDashboardPathForRole } from "@/lib/auth-lock-policy";
 
 const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-space" });
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
@@ -33,9 +34,9 @@ export default async function AdminLayout({
   const currentPath = headersList.get("x-pathname") || "";
 
   if (currentPath === "/admin/login") {
-    // If they are on the login page but ALREADY have an admin session, send them to dashboard
-    if (session.isAuthenticated && ["super_admin", "admin", "sales_staff"].includes(session.role as string)) {
-      redirect("/admin");
+    // If they are on the login page but ALREADY have an admin/staff session, send them to their dashboard
+    if (session.isAuthenticated && session.role && !["customer", "partner", "installer"].includes(session.role.toLowerCase())) {
+      redirect(getDashboardPathForRole(session.role));
     }
     return (
       <div className={`${spaceGrotesk.variable} ${jetbrainsMono.variable} font-sans`}>

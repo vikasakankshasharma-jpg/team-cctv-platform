@@ -11,7 +11,6 @@ import { formatDistanceToNow } from "date-fns";
 import Link from "next/link";
 import { ActivePipeline } from "@/components/salesperson/ActivePipeline";
 import { TranslatedText } from "@/components/shared/TranslatedText";
-import { PwaInstallBanner } from "@/components/shared/PwaInstallBanner";
 import { PwaNotificationPrompt } from "@/components/shared/PwaNotificationPrompt";
 import { DailyBriefingCard } from "@/components/shared/DailyBriefingCard";
 
@@ -182,8 +181,7 @@ export default async function SalespersonDashboard() {
         description={<TranslatedText tKey="sls_dash_desc" defaultText="Monitor your active pipeline and conversion performance." />}
       />
 
-      {/* ── Mobile PWA Install & Notification Activator ── */}
-      <PwaInstallBanner role="salesperson" />
+      {/* ── Mobile PWA Notification Activator ── */}
       <PwaNotificationPrompt role="salesperson" userId={spId} userName={spName || "Sales Agent"} />
 
       {/* ── Daily Briefing & Sales Target Engine ── */}

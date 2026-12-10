@@ -41,6 +41,7 @@ import { LanguageWelcomeModal } from "@/components/shared/LanguageWelcomeModal";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { TrackBookingButton } from "@/components/shared/TrackBookingButton";
 import { OfflineBanner } from "@/components/shared/OfflineBanner";
+import { SUPPORT_CALL_NUMBER, formatSupportPhoneDisplay } from "@/lib/whatsapp";
 
 import { headers } from "next/headers";
 
@@ -104,9 +105,9 @@ export default async function CustomerLayout({
 
             <Link
               href="/login"
-              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:text-blue-600 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-blue-950/50 transition-all whitespace-nowrap"
+              className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:text-blue-600 hover:bg-blue-50 dark:hover:text-blue-400 dark:hover:bg-blue-950/50 transition-all whitespace-nowrap"
             >
-              <User className="w-3.5 h-3.5" />
+              <User className="w-3.5 h-3.5 shrink-0" />
               <span className="inline">
                 <TranslatedText tKey="portal" defaultText="Portal" />
               </span>
@@ -117,18 +118,18 @@ export default async function CustomerLayout({
 
             {/* Quick Call Button - Circular touch-friendly pill on mobile, full on desktop */}
             <a
-              href="tel:+917357612865"
+              href={`tel:+${SUPPORT_CALL_NUMBER}`}
               className="flex md:hidden items-center justify-center w-8 h-8 rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400 hover:bg-blue-100 transition-all shadow-xs"
             >
               <PhoneCall className="w-3.5 h-3.5" />
               <span className="sr-only"><TranslatedText tKey="call_support_aria" defaultText="Call support" /></span>
             </a>
             <a
-              href="tel:+917357612865"
+              href={`tel:+${SUPPORT_CALL_NUMBER}`}
               className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-all text-xs"
             >
               <PhoneCall className="w-3.5 h-3.5 text-zinc-400" />
-              <span className="font-semibold">+91 73576 12865</span>
+              <span className="font-semibold">{formatSupportPhoneDisplay()}</span>
             </a>
 
             <LanguageSwitcher />

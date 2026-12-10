@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Activity, CheckCircle, Clock, Wallet, Navigation, ArrowRight, MapPin } from "lucide-react";
 import { InstallerPipeline } from "./InstallerPipeline";
 import { useTranslation } from "@/hooks/useTranslation";
-import { PwaInstallBanner } from "@/components/shared/PwaInstallBanner";
 import { PwaNotificationPrompt } from "@/components/shared/PwaNotificationPrompt";
 import { DailyBriefingCard } from "@/components/shared/DailyBriefingCard";
 import type { Lead } from "@/types";
@@ -41,8 +40,7 @@ export function InstallerDashboardClient({
         </p>
       </div>
 
-      {/* ── Mobile PWA Install & Notification Activator ── */}
-      <PwaInstallBanner role="installer" />
+      {/* ── Mobile PWA Notification Activator ── */}
       <PwaNotificationPrompt role="installer" userId={installerId} userName={installerName} />
 
       {/* ── Start-of-Day & End-of-Day Field Briefing ── */}

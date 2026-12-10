@@ -8,7 +8,6 @@ import { DashboardClient, type WeeklyBucket, type SourceBreakdown, type RecentAc
 import ActionCenterWidget from "@/components/admin/ActionCenterWidget";
 import { PipelineSubNav } from "@/components/admin/navigation/AdminSubNav";
 import { TranslatedText } from "@/components/shared/TranslatedText";
-import { PwaInstallBanner } from "@/components/shared/PwaInstallBanner";
 import { PwaNotificationPrompt } from "@/components/shared/PwaNotificationPrompt";
 import { DailyBriefingCard } from "@/components/shared/DailyBriefingCard";
 import type { Metadata } from "next";
@@ -37,7 +36,10 @@ function getDayLabel(daysOffset = 0) {
 }
 
 export default async function AdminDashboard() {
-  await requireAdmin();
+  const session = await requireAdmin();
+  if (String(session.role || "").toLowerCase() === "sales_staff") {
+    redirect("/salesperson/dashboard");
+  }
 
   let isQuotaFallback = false;
   let leadsCount = 0;
@@ -259,8 +261,7 @@ export default async function AdminDashboard() {
     <div className="animate-in fade-in duration-700 pb-6 md:pb-12 space-y-6">
       <PipelineSubNav />
 
-      {/* ── Mobile PWA Install & Notification Activator ── */}
-      <PwaInstallBanner role="admin" />
+      {/* ── Mobile PWA Notification Activator ── */}
       <PwaNotificationPrompt role="admin" userName="Super Admin" />
 
       {/* ── Start-of-Day & End-of-Day Intelligence Briefing ── */}

@@ -4,8 +4,11 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useTranslation } from "@/hooks/useTranslation";
 import { BillingOverviewModal, BillingFormData } from "@/components/checkout/BillingOverviewModal";
+import { PwaInstallBanner } from "@/components/shared/PwaInstallBanner";
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/lib/utils";
+import { getWhatsAppUniversalUrl, SUPPORT_WHATSAPP_NUMBER } from "@/lib/whatsapp";
+import { saveLastCustomerTrackingId } from "@/lib/auth-lock-policy";
 
 interface Props {
   quoteId: string;
@@ -26,6 +29,12 @@ export function PaymentSuccessClient({ quoteId, paymentId }: Props) {
   const [billingData, setBillingData] = useState<BillingFormData | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
+
+  useEffect(() => {
+    if (quoteId) {
+      saveLastCustomerTrackingId(quoteId);
+    }
+  }, [quoteId]);
 
   useEffect(() => {
     let isMounted = true;
@@ -132,8 +141,8 @@ export function PaymentSuccessClient({ quoteId, paymentId }: Props) {
 
   const invoiceUrl = `/api/invoice/${quoteId}/download?t=${Date.now()}`;
   const docTypeLabel = isAdvance ? t("ps_doc_adv", "Advance Booking Receipt") : t("ps_doc_inv", "Tax Invoice");
-  const whatsappInvoiceUrl = `https://wa.me/917357612865?text=${encodeURIComponent(t("ps_wa_invoice_msg", `Hi TEAM CCTV, please share my updated ${docTypeLabel} PDF for Quote ID: ${quoteId} (Payment ID: ${paymentId})`, { docType: docTypeLabel, quoteId: String(quoteId || ""), paymentId: String(paymentId || "") }))}`;
-  const whatsappSupportUrl = `https://wa.me/917357612865?text=${encodeURIComponent(t("ps_wa_support_msg", `Hi TEAM CCTV, I need support regarding my confirmed booking for Quote ID: ${quoteId} (Payment ID: ${paymentId})`, { quoteId: String(quoteId || ""), paymentId: String(paymentId || "") }))}`;
+  const whatsappInvoiceUrl = getWhatsAppUniversalUrl(SUPPORT_WHATSAPP_NUMBER, t("ps_wa_invoice_msg", `Hi TEAM CCTV, please share my updated ${docTypeLabel} PDF for Quote ID: ${quoteId} (Payment ID: ${paymentId})`, { docType: docTypeLabel, quoteId: String(quoteId || ""), paymentId: String(paymentId || "") }));
+  const whatsappSupportUrl = getWhatsAppUniversalUrl(SUPPORT_WHATSAPP_NUMBER, t("ps_wa_support_msg", `Hi TEAM CCTV, I need support regarding my confirmed booking for Quote ID: ${quoteId} (Payment ID: ${paymentId})`, { quoteId: String(quoteId || ""), paymentId: String(paymentId || "") }));
   const trackUrl = `/track/${quoteId}`;
   const quoteReviewUrl = `/quote/review/${quoteId}`;
 
@@ -286,6 +295,9 @@ export function PaymentSuccessClient({ quoteId, paymentId }: Props) {
               </div>
             </div>
           </div>
+
+          {/* Post-Booking App Install Option */}
+          <PwaInstallBanner role="customer" className="mt-5 text-left" />
 
           {/* Secondary Actions - Massive Dashboard CTA */}
           <div className="pt-4">

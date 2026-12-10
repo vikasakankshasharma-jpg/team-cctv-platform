@@ -22,6 +22,8 @@ import { WhatsAppOtpNotice } from "@/components/shared/WhatsAppOtpNotice";
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/lib/utils";
 import { useTranslation } from "@/hooks/useTranslation";
+import { SUPPORT_CALL_NUMBER, formatSupportPhoneDisplay } from "@/lib/whatsapp";
+import { isStandaloneDisplayMode } from "@/lib/auth-lock-policy";
 
 export function CustomerLoginClient() {
   const { t } = useTranslation();
@@ -152,10 +154,7 @@ export function CustomerLoginClient() {
           idToken = await userCredential.user.getIdToken(true);
         }
 
-        const isPwa = typeof window !== "undefined" && (
-          window.matchMedia("(display-mode: standalone)").matches ||
-          (window.navigator as unknown as { standalone?: boolean }).standalone === true
-        );
+        const isPwa = isStandaloneDisplayMode();
 
         const sessionRes = await fetch("/api/auth/session", {
           method: "POST",
@@ -435,8 +434,8 @@ export function CustomerLoginClient() {
         <div className="mt-8 pt-6 border-t border-zinc-100 dark:border-zinc-800 text-center">
           <p className="text-xs text-zinc-400">
             {t("cl_need_help", "Need help?")}{" "}
-            <a href="tel:+917357612865" className="text-zinc-600 dark:text-zinc-300 font-bold hover:underline">
-              {t("cl_call_sup", "Call Support: +91 73576 12865")}
+            <a href={`tel:+${SUPPORT_CALL_NUMBER}`} className="text-zinc-600 dark:text-zinc-300 font-bold hover:underline">
+              {t("cl_call_sup", "Call Support: {phone}", { phone: formatSupportPhoneDisplay() })}
             </a>
           </p>
         </div>

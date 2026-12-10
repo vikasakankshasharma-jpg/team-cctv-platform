@@ -175,7 +175,13 @@ export async function POST(request: Request) {
     }
 
     const response = NextResponse.json(
-      { status: "success", role, clientType: isPwa ? "pwa" : "browser", sessionId },
+      {
+        status: "success",
+        role,
+        dashboardPath: getDashboardPathForRole(role),
+        clientType: isPwa ? "pwa" : "browser",
+        sessionId,
+      },
       { status: 200 }
     );
 

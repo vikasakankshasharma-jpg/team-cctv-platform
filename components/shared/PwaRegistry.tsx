@@ -4,7 +4,28 @@ import { useEffect } from "react";
 
 export function PwaRegistry() {
   useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
+    const win = window as unknown as { __deferredPwaPrompt?: Event | null };
+
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      win.__deferredPwaPrompt = e;
+      window.dispatchEvent(new CustomEvent("pwa:prompt-ready"));
+    };
+
+    const handleAppInstalled = () => {
+      win.__deferredPwaPrompt = null;
+      window.dispatchEvent(new CustomEvent("pwa:app-installed"));
+    };
+
+    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
+    window.addEventListener("appinstalled", handleAppInstalled);
+
+    if (!("serviceWorker" in navigator)) {
+      return () => {
+        window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+        window.removeEventListener("appinstalled", handleAppInstalled);
+      };
+    }
 
     let refreshing = false;
     const onControllerChange = () => {
@@ -46,6 +67,8 @@ export function PwaRegistry() {
     document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+      window.removeEventListener("appinstalled", handleAppInstalled);
       navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
       window.removeEventListener("admin:master-refresh", checkUpdate);
       document.removeEventListener("visibilitychange", onVisibility);

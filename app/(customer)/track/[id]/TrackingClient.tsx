@@ -19,10 +19,12 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useTranslation } from "@/hooks/useTranslation";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { PaymentStagesWidget } from "@/components/shared/PaymentStagesWidget";
+import { PwaInstallBanner } from "@/components/shared/PwaInstallBanner";
 import { InteractivePageTour } from "@/components/tour/InteractivePageTour";
+import { saveLastCustomerTrackingId } from "@/lib/auth-lock-policy";
 import { trackBookingTour } from "@/components/tour/tours/track-booking-tour";
 import { trackTourEvent } from "@/lib/analytics/tour-analytics";
 
@@ -51,6 +53,13 @@ export default function TrackingClient({ lead, job, quote, invoice }: TrackingCl
   ];
 
   const targetQuoteId = quote?.id || lead?.latest_quote_id || lead?.won_quote_id || lead?.id;
+
+  useEffect(() => {
+    const refId = lead?.id || targetQuoteId;
+    if (refId) {
+      saveLastCustomerTrackingId(String(refId));
+    }
+  }, [lead?.id, targetQuoteId]);
   const totalAmount = quote?.total_payable || quote?.pricingSnapshot?.total_payable || lead?.total_payable || 0;
   const isAdvancePaid = (quote?.amount_paid || 0) >= 500 || lead?.booking_amount > 0 || lead?.payment_status === "advance_paid" || quote?.status === "BOOKED";
   const isFullyPaid = quote?.status === "PAID" || quote?.payment_status === "paid" || lead?.payment_status === "paid";
@@ -66,6 +75,17 @@ export default function TrackingClient({ lead, job, quote, invoice }: TrackingCl
         className="max-w-2xl mx-auto space-y-6 sm:space-y-8"
       >
         
+        {/* Quick escape to Home / New Quote when opened via installed tracking PWA */}
+        <div className="flex justify-start">
+          <Link
+            href="/?preview=1"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-500 hover:text-blue-600 dark:text-zinc-400 dark:hover:text-blue-400 transition-colors"
+          >
+            <span>←</span>
+            <span>{t("ps_return_homepage", "Back to Home / New Quote")}</span>
+          </Link>
+        </div>
+
         {/* Header */}
         <div className="text-center space-y-3">
           <div className="inline-flex items-center justify-center p-3.5 bg-blue-600/10 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-2xl mb-1">
@@ -242,6 +262,9 @@ export default function TrackingClient({ lead, job, quote, invoice }: TrackingCl
             </div>
           </div>
         </div>
+
+        {/* Post-Booking App Install Card */}
+        <PwaInstallBanner role="customer" />
 
         {/* Summary Card */}
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-6 sm:p-8 shadow-xl shadow-zinc-200/20 dark:shadow-none flex items-start gap-5">
