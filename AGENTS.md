@@ -448,3 +448,26 @@
    - **Live Browser Companion Sync (`Cloudflare-Safe · ₹0 Cost`):** Offers `Full 15-Cat Discovery (~25s)` (scans Page 1–5 across all 15 CCTV categories + remaining catalog/staging PIDs, staging up to `100` new CCTV items/run with automatic `guessBrand()` detection) and `Known PIDs Only (~8s)` (4 concurrent workers across catalog + staging PIDs), with an on-page floating widget (`Copy Live Items` + `Download JSON`) and `Upload .json` support.
    - **Dealer B2B Login Support & Guard:** Uses `{ credentials: 'same-origin' }` inside the Admin's own logged-in `megajaipur.com` browser session (zero stored vendor passwords), detects `vendor_logged_in` status, and warns before overwriting Dealer Cost if `dealer_b2b` / `purchase_cost` mode is active while logged out.
    - **Out-of-Stock (`INQUIRE`) & Drift Threshold Parity:** Captures `Out of Stock` items without prices (`INQUIRE`) across extractor, `vendor-cctv-sync`, `sync-json`, and `cctv-live-browser-sync.ts` (updating `stock_status: "out_of_stock"` without zeroing reference prices), and wires Admin's `drift_threshold_percent` (`1..100%`) dynamically into `analyzePriceDrift()`.
+
+## 24. Unified 4-Portal Landing Login, Salesperson Email OTP Parity & Role-Specific PWA Reopen (`middleware.ts`, `UnifiedLoginClient.tsx`, `StandaloneRoleRedirector.tsx`, `RolePwaInstallPrompt.tsx`)
+
+1. **4-Portal Landing Discovery (`app/(customer)/layout.tsx`, `SiteFooter.tsx`, `UnifiedLoginClient.tsx`):**
+   - Header `Portal` button is visible across all mobile and desktop viewports (`flex` instead of `hidden sm:flex`), and `SiteFooter.tsx` surfaces all 4 portals (`Customer Portal`, `Partner Login`, `Installer Login`, `Staff Portal`).
+   - `/login` (`UnifiedLoginClient.tsx`) presents 4 separate role-accurate cards across all 11 Indian languages (`Customer Portal`, `Partner & Associate Portal`, `Installer / Technician Portal`, `Admin & Sales Staff Portal`), eliminating the legacy misrouting of installers to `/admin/login`.
+   - `/customer/login`, `/installer/login`, `/partner/login`, and `/admin/login` automatically redirect already-authenticated users to `getDashboardPathForRole(session.role)` and provide `All Portals` (`/login`) back links.
+   - `app/api/auth/otp/email/route.ts` checks both `admins` and `salespeople` (`is_active === true`), giving `sales_staff` full Email OTP, WhatsApp OTP, and Google Sign-In parity.
+2. **Zero-Flash Multi-Role PWA Reopen & Service Worker Cache Hygiene (`public/sw.js`, `middleware.ts`, `StandaloneRoleRedirector.tsx`):**
+   - `public/sw.js` (`cctvquotation-v22`) excludes `/` from precache to prevent stale landing-page HTML from masking authenticated sessions.
+   - `middleware.ts` checks `cctv_pwa_app=1` on `/` (when `?preview=1` is absent) and redirects `admin_session` -> `/admin` (with `sales_staff` routed onward to `/salesperson/dashboard` in `app/(admin)/admin/page.tsx`), `installer_session` -> `/installer/dashboard`, `partner_session` -> `/partner/dashboard`, and `customer_session` -> `/customer/dashboard`.
+   - `StandaloneRoleRedirector.tsx` uses `isStandaloneDisplayMode()` (`standalone`, `minimal-ui`, `fullscreen`, `navigator.standalone`), awaits `auth.authStateReady()` on cold boot, and stores zero-PII booking reference (`team_last_tracking_v1`, 60-day TTL via `saveLastCustomerTrackingId()` / `getLastCustomerTrackingPath()`) so unauthenticated customers who install from `/payment-success` or `/track/[id]` reopen straight to `/track/[id]`.
+3. **Single-Prompt Install Timing & Role Placement (`PwaRegistry.tsx`, `RolePwaInstallPrompt.tsx`, `PwaInstallBanner.tsx`):**
+   - `PwaRegistry.tsx` captures `beforeinstallprompt` globally (`window.__deferredPwaPrompt`) across route transitions.
+   - Dashboards (`admin`, `salesperson`, `partner`, `installer`, `customer`) use one unified post-login `RolePwaInstallPrompt` (`2000ms` delay, installed device count, `Ask Next Time`, `Don't ask again`, floating `Install App` pill), without duplicate `PwaInstallBanner` cards.
+   - Customer inline `PwaInstallBanner` appears strictly post-booking (`/payment-success`, `/track/[id]`), and `role="delivery"` appears on permanent `/delivery/route` rather than expiring `/d/[token]` courier magic links.
+
+## 25. Role-Aware Inactivity Lock, Staff PIN / WebAuthn & Vendor Drift Auto-Apply Gate (`lib/auth-lock-policy.ts`, `vendor-cctv-sync`)
+
+1. **Role-Tailored Idle Lock & Multi-Device Revocation (`lib/auth-lock-policy.ts`, `InactivityGuard.tsx`, `ActiveSessionsCard.tsx`):**
+   - Enforces role-tiered idle timeouts (`super_admin`/`admin` 20m web / 4h standalone, `internal_accountant` 15m/2h, `external_ca` 15m strict, `dispatch_coordinator`/`inventory_admin` 60m/12h, `sales_staff` 30m/8h; exempting `customer`, `installer`, `partner`, `delivery`), human-readable `formatIdleDuration()`, 4-digit Staff PIN + WebAuthn Quick Unlock (`lib/webauthn-client.ts`), and 14-day rolling PWA cookies (`/api/auth/session`, `/api/installer/auth/session`, `/api/partner/auth/session`).
+2. **Strict Vendor Drift Auto-Apply Gate (`vendor-cctv-sync`):**
+   - Enforces strict `&&` threshold gating so price changes exceeding `drift_threshold_percent` halt for Admin review instead of auto-applying, alongside signed `+/-` drift indicators and upgraded Run Details modal.

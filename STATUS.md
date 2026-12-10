@@ -909,6 +909,28 @@
 
 ---
 
+### Milestone 69: Role-Aware Inactivity Lock, Vendor Drift Auto-Apply Gate & Multi-Device PWA Manifests
+- **Date:** December 10, 2026 | **Status:** `VERIFIED & LIVE` (`27538419`, `3a0bb9b9`, `bd6db542`)
+- **Role-Tailored Inactivity Lock & Quick Unlock (`lib/auth-lock-policy.ts`, `InactivityGuard.tsx`, `lib/webauthn-client.ts`):**
+  - Implemented role-tiered idle lock thresholds (`20m`–`12h`), human-readable `formatIdleDuration()`, manual Lock button, 4-digit Staff PIN, and Windows Hello / WebAuthn biometric Quick Unlock while exempting field/customer roles (`customer`, `installer`, `partner`, `delivery`).
+- **Role-Specific PWA Manifests & Installed Device Tracking (`public/manifest-*.json`, `RolePwaInstallPrompt.tsx`):**
+  - Added distinct app manifests (`admin`, `salesperson`, `partner`, `installer`, `delivery`, default `/`) and `RolePwaInstallPrompt` displaying active PWA device counts, `Ask Next Time`, and `Don't ask again`.
+- **Vendor Sync Strict Drift Gate (`vendor-cctv-sync`):**
+  - Fixed boolean auto-apply check (`&&` instead of `||`) so price changes exceeding `drift_threshold_percent` queue for Admin review, added signed `+/-` drift badges, margin analytics, and upgraded Run Details modal.
+
+---
+
+### Milestone 70: Unified 4-Portal Login Flows, Zero-Flash Role Reopen & Smart Post-Booking Install Timing
+- **Date:** December 10, 2026 | **Status:** `VERIFIED & LIVE` (`a0d0b870`, `35ff7f4c`)
+- **4-Portal Landing Discovery & Salesperson Email OTP (`layout.tsx`, `SiteFooter.tsx`, `UnifiedLoginClient.tsx`, `app/api/auth/otp/email/route.ts`):**
+  - Unhid header `Portal` button on mobile viewports, added `Installer Login` and `Staff Portal` to `SiteFooter.tsx`, separated `/login` into 4 clear cards (`Customer`, `Partner`, `Installer / Technician`, `Admin & Sales Staff`) across all 11 Indian languages, added already-logged-in redirects on all 4 login pages, and added `salespeople` Email OTP lookup.
+- **Zero-Flash Reopen Dashboard Routing (`public/sw.js` v22, `middleware.ts`, `StandaloneRoleRedirector.tsx`, `admin/page.tsx`):**
+  - Removed `/` from Service Worker precache (`cctvquotation-v22`), added server-side `/` -> role dashboard redirects in `middleware.ts` for `admin_session` (plus `sales_staff` -> `/salesperson/dashboard` guard), `installer_session`, `partner_session`, and `customer_session`, awaited `auth.authStateReady()` on cold boot, and added zero-PII `team_last_tracking_v1` (60-day TTL) so unauthenticated post-booking customers reopen straight to `/track/[id]`.
+- **Unified Single-Prompt Install Timing (`PwaRegistry.tsx`, `RolePwaInstallPrompt.tsx`, `PwaInstallBanner.tsx`):**
+  - Added global `window.__deferredPwaPrompt` capture, removed duplicate `PwaInstallBanner` from Admin/Sales/Partner/Installer dashboards (keeping unified `RolePwaInstallPrompt` at `2000ms`), moved customer `PwaInstallBanner` to post-booking `/payment-success` & `/track/[id]`, and moved delivery `PwaInstallBanner` from expiring `/d/[token]` links to `/delivery/route`.
+
+---
+
 ## 4. Operational Maintenance & Ongoing Runbooks
 
 1. **Disaster Recovery & Backup:** [`docs/devops/disaster-recovery.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/devops/disaster-recovery.md) and [`runbooks/BACKUP_RESTORE.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/runbooks/BACKUP_RESTORE.md).
