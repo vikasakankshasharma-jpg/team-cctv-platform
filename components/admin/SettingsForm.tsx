@@ -8,6 +8,7 @@ import { updateSettings } from "@/app/actions/settings";
 import Image from "next/image";
 import { toast } from "sonner";
 import { ActiveSessionsCard } from "@/components/admin/ActiveSessionsCard";
+import { QuickLockSecurityCard } from "@/components/admin/QuickLockSecurityCard";
 
 export const SETTINGS_TABS = [
   { id: "company", label: "Company & Invoicing", icon: Building2, desc: "Branding, Address, GSTIN, Bank Settlement" },
@@ -2560,6 +2561,7 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
       {/* ── Tab 8: Active Device Sessions & Security ── */}
       {activeTab === "security" && (
         <div className="space-y-6 animate-in fade-in duration-300">
+          <QuickLockSecurityCard />
           <ActiveSessionsCard />
         </div>
       )}

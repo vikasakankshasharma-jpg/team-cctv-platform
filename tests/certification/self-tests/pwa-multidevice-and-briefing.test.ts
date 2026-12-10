@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { setAppBadge, clearAppBadge } from "../../../lib/pwa-badging.ts";
 import { parseUserAgent } from "../../../lib/device-utils.ts";
+import { getLockPolicyForRole, formatIdleDuration } from "../../../lib/auth-lock-policy.ts";
 import { soundAlerts } from "../../../lib/sound-alerts.ts";
 import { offlineStorage } from "../../../lib/offline-storage.ts";
 
@@ -216,6 +217,37 @@ describe("PWA Multi-Device & Role Architecture Verification", () => {
     assert.ok(sessContent.includes("isHeartbeat"), "Session route must support silent background heartbeat");
     assert.ok(sessContent.includes("cctv_session_id"), "Session route must set cctv_session_id cookie");
     assert.ok(sessContent.includes("user_sessions"), "Session route must record active device in Firestore ledger");
+  });
+
+  test("Role-based Inactivity Lock Policy enforces strict verification for admin/finance and exempts field/customer roles", () => {
+    const adminWeb = getLockPolicyForRole("super_admin", false);
+    assert.equal(adminWeb.enabled, true);
+    assert.equal(adminWeb.idleMinutes, 20);
+    assert.equal(adminWeb.requireVerification, true);
+
+    const adminPwa = getLockPolicyForRole("super_admin", true);
+    assert.equal(adminPwa.enabled, true);
+    assert.equal(adminPwa.idleMinutes, 240);
+
+    const caStrict = getLockPolicyForRole("external_ca", true);
+    assert.equal(caStrict.enabled, true);
+    assert.equal(caStrict.idleMinutes, 15);
+
+    const installer = getLockPolicyForRole("installer", false);
+    assert.equal(installer.enabled, false);
+
+    const customer = getLockPolicyForRole("customer", false);
+    assert.equal(customer.enabled, false);
+
+    // Human-readable idle duration formatting (eliminates '4121 minutes')
+    assert.equal(formatIdleDuration(4121, "en"), "2 days 20 hrs");
+    assert.equal(formatIdleDuration(4121, "hi"), "2 दिन 20 घंटे");
+    assert.equal(formatIdleDuration(45, "en"), "45 mins");
+
+    const lockPinRoute = path.join(rootDir, "app/api/auth/lock-pin/route.ts");
+    const quickLockCard = path.join(rootDir, "components/admin/QuickLockSecurityCard.tsx");
+    assert.ok(fs.existsSync(lockPinRoute), "lock-pin API route must exist");
+    assert.ok(fs.existsSync(quickLockCard), "QuickLockSecurityCard component must exist");
   });
 });
 

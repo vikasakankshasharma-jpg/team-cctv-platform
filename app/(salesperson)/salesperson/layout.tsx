@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { UserCheck } from "lucide-react";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { TranslatedText } from "@/components/shared/TranslatedText";
+import { InactivityGuard } from "@/components/auth/InactivityGuard";
 
 export const metadata = {
   manifest: "/manifest-salesperson.json",
@@ -23,6 +24,11 @@ export default async function SalespersonLayout({
 
   return (
     <div className="flex h-screen bg-[#F8F9FA] dark:bg-[#030303] overflow-hidden font-sans text-zinc-900 dark:text-white transition-colors duration-300">
+      <InactivityGuard
+        userEmail={session.user?.email || session.user?.phone_number || "Sales Agent"}
+        userRole={session.role || "sales_staff"}
+        loginPath="/admin/login"
+      />
       <Sidebar />
 
       <div className="flex-1 flex flex-col h-full overflow-hidden">
