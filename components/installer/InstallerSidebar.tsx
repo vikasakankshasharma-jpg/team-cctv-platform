@@ -37,10 +37,9 @@ export function InstallerSidebar({ installerName }: { installerName: string }) {
 
   const handleLogout = async () => {
     try {
-      await auth.signOut();
+      await auth?.signOut?.().catch(() => {});
       await fetch("/api/installer/auth/session", { method: "DELETE" });
-      router.push("/installer/login");
-      router.refresh();
+      window.location.replace("/installer/login");
     } catch (error) {
       console.error("Logout failed", error);
       toast.error(t("inst_side_logout_err", "Logout failed. Please try again."));

@@ -53,8 +53,9 @@ export async function POST(request: Request) {
 
 export async function DELETE() {
   const response = NextResponse.json({ status: "success" }, { status: 200 });
-  
+
   response.cookies.set({ name: "cctv_pwa_app", value: "", maxAge: 0, path: "/" });
+  response.cookies.set({ name: "cctv_session_id", value: "", maxAge: 0, path: "/" });
   // Clear the cookie
   response.cookies.set({
     name: "partner_session",

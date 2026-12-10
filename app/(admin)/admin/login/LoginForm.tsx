@@ -14,7 +14,7 @@ import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { useTranslation } from "@/hooks/useTranslation";
 import { extractErrorMessage } from "@/lib/utils";
-import { isStandaloneDisplayMode } from "@/lib/auth-lock-policy";
+import { getDashboardPathForRole, isStandaloneDisplayMode } from "@/lib/auth-lock-policy";
 
 // ─── Animated Background Ambient Glow ──────────────────────────────────────────
 function BackgroundOrbs() {
@@ -88,13 +88,13 @@ export default function AdminLoginForm() {
   const resolvePostLoginTarget = async (knownRole?: string | null) => {
     if (explicitRedirect) return explicitRedirect;
     if (knownRole) {
-      return knownRole === "sales_staff" ? "/salesperson/dashboard" : redirectTo;
+      return getDashboardPathForRole(knownRole);
     }
     try {
       const res = await fetch("/api/auth/session", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
-        if (data?.role === "sales_staff") return "/salesperson/dashboard";
+        if (data?.role) return getDashboardPathForRole(data.role);
       }
     } catch {
       // Fallback to default target

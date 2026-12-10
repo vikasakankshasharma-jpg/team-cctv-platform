@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { auth } from "@/lib/firebase-client";
 import { 
   FileText, 
   Download, 
@@ -28,6 +29,7 @@ import { PaymentStagesWidget } from "@/components/shared/PaymentStagesWidget";
 import { SystemStatusWidget } from "@/components/shared/SystemStatusWidget";
 import { LeadStatusBadge } from "@/components/shared/LeadStatusBadge";
 import { Headphones } from "lucide-react";
+import { SUPPORT_CALL_NUMBER, SUPPORT_WHATSAPP_NUMBER, formatSupportPhoneDisplay, getWhatsAppUniversalUrl } from "@/lib/whatsapp";
 import { InteractivePageTour } from "@/components/tour/InteractivePageTour";
 import { customerDashboardTour } from "@/components/tour/tours/customer-dashboard-tour";
 import { trackTourEvent } from "@/lib/analytics/tour-analytics";
@@ -94,9 +96,14 @@ export function CustomerDashboardClient({ user, quotes }: CustomerDashboardProps
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
+      await auth?.signOut?.().catch(() => {});
+      try {
+        localStorage.removeItem("team_last_tracking_v1");
+      } catch {
+        // Ignore storage error
+      }
       await fetch("/api/customer/auth/logout", { method: "POST" });
-      router.push("/");
-      router.refresh();
+      window.location.replace("/?preview=1");
     } catch (err) {
       console.error("Logout error:", err);
       setLoggingOut(false);
@@ -734,13 +741,13 @@ export function CustomerDashboardClient({ user, quotes }: CustomerDashboardProps
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 w-full sm:w-auto">
             <a
-              href="tel:+917357612865"
+              href={`tel:+${SUPPORT_CALL_NUMBER}`}
               className="flex-1 sm:flex-none text-center bg-white hover:bg-blue-50 text-blue-800 px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl font-black text-xs transition-all shadow"
             >
-              {t("dash_help_call", "Call: +91 73576 12865")}
+              {t("dash_help_call", "Call: {phone}", { phone: formatSupportPhoneDisplay() })}
             </a>
             <a
-              href={`https://wa.me/917357612865?text=${encodeURIComponent(t("dash_wa_prefill", "Hi TEAM CCTV, I need support with my CCTV installation."))}`}
+              href={getWhatsAppUniversalUrl(SUPPORT_WHATSAPP_NUMBER, t("dash_wa_prefill", "Hi TEAM CCTV, I need support with my CCTV installation."))}
               target="_blank"
               rel="noreferrer"
               className="flex-1 sm:flex-none text-center bg-emerald-500 hover:bg-emerald-600 text-white px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl font-black text-xs transition-all shadow flex items-center justify-center gap-1.5"

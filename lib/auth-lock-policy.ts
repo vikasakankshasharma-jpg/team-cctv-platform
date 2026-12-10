@@ -130,6 +130,11 @@ export function getDashboardPathForRole(role?: string | null): string {
   if (r === "partner") return "/partner/dashboard";
   if (r === "installer") return "/installer/dashboard";
   if (r === "sales_staff") return "/salesperson/dashboard";
+  if (r === "sales_manager") return "/admin/leads";
+  if (r === "dispatch_coordinator") return "/admin/dispatch";
+  if (r === "inventory_admin") return "/admin/inventory";
+  if (r === "internal_accountant") return "/admin/finance";
+  if (r === "external_ca") return "/admin/reports";
   return "/admin";
 }
 

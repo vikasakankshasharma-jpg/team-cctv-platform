@@ -19,7 +19,8 @@ export default async function SalespersonLayout({
 }) {
   const session = await verifySession();
   
-  if (!session.isAuthenticated || (session.role !== "sales_staff" && session.role !== "super_admin")) {
+  const allowedSalesRoles = ["sales_staff", "sales_manager", "admin", "super_admin"];
+  if (!session.isAuthenticated || !session.role || !allowedSalesRoles.includes(session.role.toLowerCase())) {
     redirect("/admin/login");
   }
 

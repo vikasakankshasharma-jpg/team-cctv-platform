@@ -7,6 +7,7 @@ import { Users, FileText, Percent, BadgeIndianRupee, LayoutDashboard, TrendingUp
 import { DashboardClient, type WeeklyBucket, type SourceBreakdown, type RecentActivity } from "@/components/admin/DashboardClient";
 import ActionCenterWidget from "@/components/admin/ActionCenterWidget";
 import { PipelineSubNav } from "@/components/admin/navigation/AdminSubNav";
+import { getDashboardPathForRole } from "@/lib/auth-lock-policy";
 import { TranslatedText } from "@/components/shared/TranslatedText";
 import { PwaNotificationPrompt } from "@/components/shared/PwaNotificationPrompt";
 import { DailyBriefingCard } from "@/components/shared/DailyBriefingCard";
@@ -37,8 +38,11 @@ function getDayLabel(daysOffset = 0) {
 
 export default async function AdminDashboard() {
   const session = await requireAdmin();
-  if (String(session.role || "").toLowerCase() === "sales_staff") {
-    redirect("/salesperson/dashboard");
+  const normalizedRole = String(session.role || "").toLowerCase();
+  if (
+    ["sales_staff", "dispatch_coordinator", "inventory_admin", "internal_accountant", "external_ca"].includes(normalizedRole)
+  ) {
+    redirect(getDashboardPathForRole(normalizedRole));
   }
 
   let isQuotaFallback = false;

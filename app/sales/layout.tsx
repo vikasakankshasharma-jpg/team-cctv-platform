@@ -11,7 +11,8 @@ export default async function SalesLayout({ children }: { children: React.ReactN
     redirect("/login");
   }
 
-  if (session.role !== "sales_staff" && session.role !== "super_admin") {
+  const allowedSalesRoles = ["sales_staff", "sales_manager", "admin", "super_admin"];
+  if (!session.role || !allowedSalesRoles.includes(session.role.toLowerCase())) {
     redirect("/unauthorized");
   }
 

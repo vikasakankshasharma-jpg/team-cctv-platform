@@ -941,6 +941,18 @@
 
 ---
 
+### Milestone 72: Full Role Journey Cycle Verification, Logout Cookie Fix & Sub-Role Workspace Routing
+- **Date:** December 10, 2026 | **Status:** `VERIFIED & LIVE`
+- **Critical Customer Logout Fix (`app/api/customer/auth/logout/route.ts`, `CustomerDashboardClient.tsx`):**
+  - Fixed bug where `/api/customer/auth/logout` erroneously deleted `admin_session` instead of `customer_session` (leaving customers silently logged back in via `middleware.ts` / `StandaloneRoleRedirector.tsx`). Now signs out Firebase Client SDK (`auth.signOut()`), revokes `cctv_session_id` in `user_sessions`, clears `customer_session`, `cctv_pwa_app`, and `team_last_tracking_v1`, and redirects cleanly (`window.location.replace("/?preview=1")`).
+- **Full-Cycle Logout Parity Across All Staff/Partner/Installer Portals (`InstallerSidebar.tsx`, `PartnerSidebar.tsx`, `salesperson/Sidebar.tsx`, `admin/Sidebar.tsx`, session `DELETE` routes):**
+  - Unified `cctv_pwa_app` and `cctv_session_id` cookie cleanup in `/api/installer/auth/session` and `/api/partner/auth/session` `DELETE` handlers and replaced SPA `router.push` logouts with clean `window.location.replace`.
+- **Granular Sub-Role Workspace Routing & Sales Layout Access (`lib/auth-lock-policy.ts`, `LoginForm.tsx`, `admin/page.tsx`, `salesperson/layout.tsx`, `sales/layout.tsx`):**
+  - Extended `getDashboardPathForRole()` to route `sales_manager` → `/admin/leads`, `dispatch_coordinator` → `/admin/dispatch`, `inventory_admin` → `/admin/inventory`, `internal_accountant` → `/admin/finance`, and `external_ca` → `/admin/reports`, and allowed `admin` / `sales_manager` cleanly inside `/salesperson` and `/sales` layouts.
+  - Updated `docs/ROLE_JOURNEYS.md` to reflect all current portal entry points, logout guarantees, and Live Browser Companion vendor sync.
+
+---
+
 ## 4. Operational Maintenance & Ongoing Runbooks
 
 1. **Disaster Recovery & Backup:** [`docs/devops/disaster-recovery.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/devops/disaster-recovery.md) and [`runbooks/BACKUP_RESTORE.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/runbooks/BACKUP_RESTORE.md).

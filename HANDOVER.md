@@ -19,7 +19,7 @@ This document serves as the master engineering and operational handover for the 
 
 ### Backend & Cloud Infrastructure
 - **Database & Object Storage:** Firebase Firestore & Firebase Storage with role-based security rules.
-- **Authentication:** Firebase Phone Auth / WhatsApp OTP, Google Sign-In, Email OTP (`admins` + `salespeople`), and 4-Portal Hub (`/login` → `/customer/login`, `/partner/login`, `/installer/login`, `/admin/login`) with role-aware inactivity lock (`lib/auth-lock-policy.ts`) and zero-flash PWA dashboard reopen (`middleware.ts`, `StandaloneRoleRedirector.tsx`, `sw.js` v22).
+- **Authentication:** Firebase Phone Auth / WhatsApp OTP, Google Sign-In, Email OTP (`admins` + `salespeople`), and 4-Portal Hub (`/login` → `/customer/login`, `/partner/login`, `/installer/login`, `/admin/login`) with role-aware inactivity lock (`lib/auth-lock-policy.ts`), sub-role workspace routing (`sales_manager`, `dispatch_coordinator`, `inventory_admin`, `internal_accountant`, `external_ca`), full Firebase + cookie revocation logout, and zero-flash PWA dashboard reopen (`middleware.ts`, `StandaloneRoleRedirector.tsx`, `sw.js` v22).
 - **Payment Processing:** Razorpay & Cashfree (server-side payment links, webhooks, and client-side fallback verification API).
 - **Mapping & Location Services:** Mappls (MapmyIndia) SDK for address geocoding, boundary polygons, and PINCODE micro-zones, with Google Maps & OpenStreetMap fallbacks.
 - **PDF Generation:** React-PDF (`lib/pdf/quote-pdf.tsx`) matching web Bill of Materials hierarchy.

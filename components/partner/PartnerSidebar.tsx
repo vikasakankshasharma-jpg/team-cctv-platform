@@ -35,10 +35,9 @@ export function PartnerSidebar({ partnerName }: { partnerName: string }) {
 
   const handleLogout = async () => {
     try {
-      await auth.signOut();
+      await auth?.signOut?.().catch(() => {});
       await fetch("/api/partner/auth/session", { method: "DELETE" });
-      router.push("/partner/login");
-      router.refresh();
+      window.location.replace("/partner/login");
     } catch (error) {
       console.error("Logout failed", error);
       toast.error(t("inst_side_logout_err", "Logout failed. Please try again."));

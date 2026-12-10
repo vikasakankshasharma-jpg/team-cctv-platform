@@ -6,7 +6,7 @@ The platform serves distinct personas with strict route boundaries, tailored cap
 
 ## 1. The Customer (`/` & `/portal`)
 - **Profile:** Homeowner, commercial shopkeeper, or enterprise buyer needing security cameras.
-- **Entry Points:** Landing page (`/`), geo-pages (`/[city]`), or Service Area Pincode Gate.
+- **Entry Points:** Landing page (`/`), geo-pages (`/[city]`), Header/Footer `Portal` → `/login` → `/customer/login`, or Service Area Pincode Gate.
 - **Core Journey:**
   1. **Location & Funnel Choice:** Enters Pincode/Location via Mappls location gate. Selects **Guided Setup** (5-step wizard) or **Custom Build** (Pro Builder).
   2. **Early Lead Gate (Custom Build & Wizard OTP):** Verifies Name and Mobile Number via unified MSG91 WhatsApp OTP (`Msg91WhatsAppProvider.sendOtpTemplate`) before entering hardware customizer or unlocking final quotation options. `WhatsAppOtpNotice` provides a native `whatsapp://send?phone=...` launcher for mobile/desktop WhatsApp apps plus adaptive mobile (`wa.me`) / desktop (`web.whatsapp.com`) fallback, and all form/API errors are unwrapped through `extractErrorMessage()` so `[object Object]` never appears.
@@ -17,7 +17,7 @@ The platform serves distinct personas with strict route boundaries, tailored cap
      - *Option 3: EMI financing:* Low-cost EMI financing plans prominently featured.
      - *Option 4: Free Site Visit Booking:* Date/time slot picker for future dates.
   5. **Payment Confirmation:** Supported by server-side Fallback Verification API to guarantee immediate status update even if webhooks face delays.
-  6. **Customer Portal (`/portal`):** Reviews past quotations, active installation tracking, warranty documents, and PDF downloads.
+  6. **Customer Portal (`/customer/login` → `/customer/dashboard`):** Reviews past quotations, active installation tracking (`/track/[id]`), warranty documents, and PDF downloads. Post-booking `PwaInstallBanner` (`/payment-success`, `/track/[id]`) + `RolePwaInstallPrompt` enable 1-tap app install with zero-PII reopening (`team_last_tracking_v1`) and full logout (`auth.signOut()` + `POST /api/customer/auth/logout` clearing `customer_session`, `cctv_pwa_app`, and `cctv_session_id`).
   7. **Field Handover Interaction:** Scans the dynamic UPI QR displayed directly on technician's smartphone screen using Google Pay, Paytm, or PhonePe; payment confirms in 2-3s with instant WhatsApp receipt.
 
 ---
@@ -59,9 +59,9 @@ The platform serves distinct personas with strict route boundaries, tailored cap
 
 ---
 
-## 4. The Salesperson / Tele-Consultant (`/staff`)
-- **Profile:** In-house sales representative handling inbound leads, quote adjustments, and phone inquiries.
-- **Entry Point:** `/staff/dashboard`
+## 4. The Salesperson / Tele-Consultant (`/admin/login` → `/salesperson/dashboard`)
+- **Profile:** In-house sales representative (`sales_staff`) and Sales Managers (`sales_manager`) handling inbound leads, quote adjustments, and phone inquiries.
+- **Entry Point:** `/login` → **Admin & Sales Staff Portal** (`/admin/login`, supporting Google Sign-In, WhatsApp OTP, and `salespeople` Email OTP) → routes `sales_staff` directly to `/salesperson/dashboard` and `sales_manager` to `/admin/leads`.
 - **Core Journey:**
   1. **Lead Queue:** Filters unbooked leads, dropped carts, and consultation requests.
   2. **Assisted Quote Builder:** Adjusts customer requirements or applies authorized discretionary commercial discounts.
@@ -95,9 +95,9 @@ The platform serves distinct personas with strict route boundaries, tailored cap
 
 ---
 
-## 7. The Operations & System Admin (`/admin`)
-- **Profile:** Business owner and executive ops director managing platforms, catalogs, margins, and finances.
-- **Entry Point:** `/admin`
+## 7. The Operations & System Admin (`/admin/login` → Role Workspaces)
+- **Profile:** Super Admin / Admin (`/admin`), Sales Manager (`/admin/leads`), Dispatch Coordinator (`/admin/dispatch`), Inventory Admin (`/admin/inventory`), Internal Accountant (`/admin/finance`), and External CA (`/admin/reports`).
+- **Entry Point:** `/login` → **Admin & Sales Staff Portal** (`/admin/login`) with role-aware inactivity lock, Staff PIN / WebAuthn unlock, multi-device session revocation (`/admin/settings`), and zero-flash PWA reopen (`middleware.ts` + `sw.js` v22).
 - **Core Journey:**
   1. **Global Control & Analytics (`/admin/analytics/profitability`, `/admin/leads/[leadId]/deal`):** Monitors real-time revenue, active bookings, conversion rates, geographic demand heatmaps, and True Net Pocket Profit (Products vs Services including Paid/Promo AMC & referral commissions, minus PG MDR, warranty reserve, consumables & local ops overheads).
   2. **Catalog & Margin Engine (`/admin/catalog-manager`, `/admin/settings`):** Configures dynamic category margins (`margin_hdd`, `margin_cctv_camera`, etc.) and overhead reserves (`amc_fulfillment_cost_percent`, `payment_gateway_fee_percent`, `warranty_reserve_percent`, `logistics_consumables_per_job`, `travel_fee_payout_percent`), adds/duplicates products, and manages inventory status.
@@ -110,8 +110,8 @@ The platform serves distinct personas with strict route boundaries, tailored cap
   6. **Financial Dashboard & Payout Approval (`/admin/finance`):**
      - Reviews and authorizes payouts for Installers, B2B Partners, and B2C Referrers based on verified site completion with zero open punch-list items.
      - Tracks maturity days and overdue payout alerts.
-  7. **Vendor Catalog Synchronization & Scheduled Governance (`/admin/vendor-import`):**
-     - Configures automated daily or weekly catalog ingestion schedules, source price interpretation (`retail_public` vs `dealer_b2b`, `pre_gst` vs `gst_paid`), price drift tolerance thresholds ($\pm 5\%$), per-SKU auto-sync locks, reviews staged updates side-by-side with **Dealer Ex-GST + Dealer 18% GST-Paid**, inline synced **Margin %**, and **Retail Ex-GST + Retail 18% GST-Paid** next to `Live PID ↗` session guards, and permanently blacklists unwanted recommendation cards (`dismissed_vendor_pids`) with 1-click restore management.
+  7. **Vendor Catalog Synchronization & Live Companion Governance (`/admin/vendor-import`):**
+     - Uses **Live Browser Companion Sync** (`Full 15-Cat Discovery` / `Known PIDs Only` / `.json` upload) and HTML upload (cloud auto-sync permanently removed due to Cloudflare). Configures source price interpretation (`retail_public` vs `dealer_b2b`, `pre_gst` vs `gst_paid`), dynamic price drift tolerance (`1..100%` strict `&&` auto-apply gate), per-SKU auto-sync locks, reviews staged updates side-by-side with **Dealer Ex-GST + Dealer 18% GST-Paid**, inline synced **Margin %**, and **Retail Ex-GST + Retail 18% GST-Paid** next to `Live PID ↗` links, and permanently blacklists unwanted recommendation cards (`dismissed_vendor_pids`) with 1-click restore management.
   8. **Cloud Costs, Real-Time Quota Monitor & ₹1,000 Auto-Stopper (`/admin/finance`):**
      - Monitors live GCP Monitoring telemetry, MSG91 wallet balance, Resend & Maps usage, adjusts monthly INR spend caps inline (`BillingDashboardClient.tsx`), and relies on automated 6h Billing Safety Guard + `₹1,000` hard auto-stopper protection while keeping customer login OTPs uninterrupted.
 

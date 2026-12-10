@@ -128,10 +128,9 @@ export function Sidebar() {
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
-      await auth.signOut();
+      await auth?.signOut?.().catch(() => {});
       await fetch("/api/auth/session", { method: "DELETE" });
-      router.push("/admin/login");
-      router.refresh();
+      window.location.replace("/admin/login");
     } catch (error) {
       console.error("Logout failed", error);
       toast.error(t("adm_sb_logout_err", "Logout failed. Please try again."));
