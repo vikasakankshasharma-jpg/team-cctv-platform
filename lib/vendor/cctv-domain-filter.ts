@@ -79,7 +79,8 @@ export interface PriceDriftAnalysis {
   new_price: number;
   drift_amount: number;
   drift_percent: number;
-  has_significant_drift: boolean; // > 5%
+  signed_drift_percent: number;
+  has_significant_drift: boolean; // > thresholdPercent
   status: "NO_CHANGE" | "SAFE_AUTO_UPDATE" | "HIGH_DRIFT_ADMIN_APPROVAL" | "STOCK_STATUS_CHANGED" | "NEW_PRODUCT";
   alert_message?: string;
   reverse_gst: ReverseGSTBreakup;
@@ -143,6 +144,7 @@ export function analyzePriceDrift(
       new_price: newP,
       drift_amount: newP,
       drift_percent: 100,
+      signed_drift_percent: 100,
       has_significant_drift: true,
       status: "NEW_PRODUCT",
       alert_message: `New product staged at ₹${newP.toLocaleString("en-IN")} (GST-inclusive)`,
@@ -152,6 +154,7 @@ export function analyzePriceDrift(
 
   const driftAmount = Math.round((newP - oldP) * 100) / 100;
   const driftPercent = oldP > 0 ? Math.round((Math.abs(driftAmount) / oldP) * 1000) / 10 : 0;
+  const signedDriftPercent = oldP > 0 ? Math.round((driftAmount / oldP) * 1000) / 10 : 0;
   const hasSignificantDrift = driftPercent > safeThreshold;
 
   let status: PriceDriftAnalysis["status"] = "NO_CHANGE";
@@ -177,6 +180,7 @@ export function analyzePriceDrift(
     new_price: newP,
     drift_amount: driftAmount,
     drift_percent: driftPercent,
+    signed_drift_percent: signedDriftPercent,
     has_significant_drift: hasSignificantDrift,
     status,
     alert_message: alertMessage,

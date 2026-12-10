@@ -1640,10 +1640,14 @@ export interface VendorSyncRunRecord {
     new_price: number;
     old_gst_paid?: number;
     new_gst_paid?: number;
+    old_base_cost?: number;
+    old_base_cost_gst_paid?: number;
     new_base_cost?: number;
     new_base_cost_gst_paid?: number;
     drift_percent: number;
+    signed_drift_percent?: number;
     drift_status: string;
+    auto_applied?: boolean;
     taxable_base: number;
     total_gst: number;
   }[];

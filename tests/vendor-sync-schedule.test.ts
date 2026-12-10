@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getISTClockParts, evaluateVendorSyncSchedule } from "../lib/vendor/sync-schedule.ts";
+import { analyzePriceDrift } from "../lib/vendor/cctv-domain-filter.ts";
 import type { VendorSyncSettings } from "../types/index.ts";
 
 const baseSettings: VendorSyncSettings = {
@@ -72,4 +73,26 @@ test("Paused setting blocks scheduled cron but allows manual admin trigger", () 
 
   assert.equal(evaluateVendorSyncSchedule(paused, sunday0300IST, false).shouldRun, false);
   assert.equal(evaluateVendorSyncSchedule(paused, sunday0300IST, true).shouldRun, true);
+});
+
+test("analyzePriceDrift returns accurate negative signed_drift_percent on price drops and respects admin threshold", () => {
+  // CP-Plus 4ch DVR drop: ₹4267 -> ₹3824 (-10.4%)
+  const dropAt5 = analyzePriceDrift(4267, 3824, false, 5);
+  assert.equal(dropAt5.drift_percent, 10.4);
+  assert.equal(dropAt5.signed_drift_percent, -10.4);
+  assert.equal(dropAt5.status, "HIGH_DRIFT_ADMIN_APPROVAL");
+  assert.equal(dropAt5.has_significant_drift, true);
+
+  // Same drop when Admin configures ±100% threshold -> SAFE_AUTO_UPDATE
+  const dropAt100 = analyzePriceDrift(4267, 3824, false, 100);
+  assert.equal(dropAt100.drift_percent, 10.4);
+  assert.equal(dropAt100.signed_drift_percent, -10.4);
+  assert.equal(dropAt100.status, "SAFE_AUTO_UPDATE");
+  assert.equal(dropAt100.has_significant_drift, false);
+
+  // Price hike: ₹1000 -> ₹1150 (+15.0%)
+  const hike = analyzePriceDrift(1000, 1150, false, 10);
+  assert.equal(hike.drift_percent, 15);
+  assert.equal(hike.signed_drift_percent, 15);
+  assert.equal(hike.status, "HIGH_DRIFT_ADMIN_APPROVAL");
 });

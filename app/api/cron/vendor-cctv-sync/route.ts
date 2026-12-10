@@ -419,6 +419,12 @@ async function handleVendorSync(
           else if (drift.status === "HIGH_DRIFT_ADMIN_APPROVAL") highDriftAlerts++;
           else if (drift.status === "STOCK_STATUS_CHANGED") stockChanges++;
 
+          const oldBaseCost = Number(existing.base_cost || 0);
+          const oldBaseCostGstPaid = Math.round(oldBaseCost * (1 + gstRate / 100));
+          const shouldAutoApply =
+            drift.status === "STOCK_STATUS_CHANGED" ||
+            (Boolean(settings.auto_apply_safe_updates) && drift.status === "SAFE_AUTO_UPDATE");
+
           const retailGstBreakup = calculateReverseGST(targetGstPaid);
           updatedItems.push({
             id: existing.id,
@@ -428,16 +434,20 @@ async function handleVendorSync(
             new_price: targetUnitPrice,
             old_gst_paid: Math.round(currentPrice * (1 + gstRate / 100)),
             new_gst_paid: targetGstPaid,
+            old_base_cost: oldBaseCost,
+            old_base_cost_gst_paid: oldBaseCostGstPaid,
             new_base_cost: targetBaseCost,
             new_base_cost_gst_paid: Math.round(targetBaseCost * (1 + gstRate / 100)),
             drift_percent: drift.drift_percent,
+            signed_drift_percent: drift.signed_drift_percent,
             drift_status: drift.status,
+            auto_applied: shouldAutoApply,
             taxable_base: retailGstBreakup.taxable_base,
             total_gst: retailGstBreakup.total_gst,
           });
 
-          // Auto-apply if safe update and enabled, otherwise flag for admin review
-          if (settings.auto_apply_safe_updates || drift.status === "SAFE_AUTO_UPDATE") {
+          // Apply strictly when within admin threshold & auto-apply enabled (or stock status flip); otherwise hold for review
+          if (shouldAutoApply) {
             productsToUpdate.push({
               id: existing.id,
               vendor_offers: nextOffers,
@@ -476,8 +486,13 @@ async function handleVendorSync(
             productsToUpdate.push({
               id: existing.id,
               vendor_offers: nextOffers,
+              last_price_drift_percent: drift.drift_percent,
+              has_significant_price_drift: true,
+              price_drift_alert: drift.alert_message || null,
+              pending_unit_price: targetUnitPrice,
+              pending_base_cost: targetBaseCost,
               last_synced_at: serverTimestamp(),
-              last_sync_status: "no_change",
+              last_sync_status: "pending_review",
               updated_at: serverTimestamp(),
             });
           }
