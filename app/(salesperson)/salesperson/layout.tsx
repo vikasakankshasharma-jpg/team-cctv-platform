@@ -5,6 +5,7 @@ import { UserCheck } from "lucide-react";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { TranslatedText } from "@/components/shared/TranslatedText";
 import { InactivityGuard } from "@/components/auth/InactivityGuard";
+import { RolePwaInstallPrompt } from "@/components/shared/RolePwaInstallPrompt";
 
 export const metadata = {
   manifest: "/manifest-salesperson.json",
@@ -29,6 +30,7 @@ export default async function SalespersonLayout({
         userRole={session.role || "sales_staff"}
         loginPath="/admin/login"
       />
+      <RolePwaInstallPrompt role="salesperson" />
       <Sidebar />
 
       <div className="flex-1 flex flex-col h-full overflow-hidden">

@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { adminDb, adminAuth } from "@/lib/firebase-admin";
 import { CustomerDashboardClient, type CustomerQuoteItem } from "@/components/customer/CustomerDashboardClient";
+import { RolePwaInstallPrompt } from "@/components/shared/RolePwaInstallPrompt";
 import type { Metadata } from "next";
 import { getServerLocale, getServerTranslations } from "@/lib/i18n/server-locale";
 import { buildPageMetadata } from "@/lib/i18n/seo-metadata";
@@ -319,13 +320,16 @@ export default async function CustomerDashboardPage() {
   }
 
   return (
-    <CustomerDashboardClient
-      user={{
-        uid: uid || "",
-        mobile: rawMobile,
-        name: customerName,
-      }}
-      quotes={sanitizeForClient(quotesList)}
-    />
+    <>
+      <RolePwaInstallPrompt role="customer" />
+      <CustomerDashboardClient
+        user={{
+          uid: uid || "",
+          mobile: rawMobile,
+          name: customerName,
+        }}
+        quotes={sanitizeForClient(quotesList)}
+      />
+    </>
   );
 }

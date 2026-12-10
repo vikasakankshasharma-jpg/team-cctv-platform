@@ -4,6 +4,7 @@
   "description": "CCTVQuotation - Sales Dashboard",
   "lang": "en-IN",
   "dir": "ltr",
+  "id": "/salesperson/dashboard",
   "start_url": "/salesperson/dashboard",
   "display": "standalone",
   "background_color": "#ffffff",

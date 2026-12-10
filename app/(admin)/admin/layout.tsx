@@ -6,6 +6,7 @@ import { Space_Grotesk, JetBrains_Mono } from "next/font/google";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { InactivityGuard } from "@/components/auth/InactivityGuard";
+import { RolePwaInstallPrompt } from "@/components/shared/RolePwaInstallPrompt";
 
 const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-space" });
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
@@ -64,6 +65,7 @@ export default async function AdminLayout({
         userEmail={session.user?.email || session.user?.phone_number || "Admin User"}
         userRole={session.role || "admin"}
       />
+      <RolePwaInstallPrompt role="admin" />
       <OmniSearch />
       <Sidebar />
 

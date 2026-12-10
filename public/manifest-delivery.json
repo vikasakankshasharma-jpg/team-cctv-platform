@@ -4,6 +4,7 @@
   "description": "CCTVQuotation - Dispatch & Field Delivery Handover",
   "lang": "en-IN",
   "dir": "ltr",
+  "id": "/delivery",
   "start_url": "/delivery",
   "display": "standalone",
   "background_color": "#ffffff",

@@ -4,6 +4,7 @@
   "description": "CCTVQuotation - Admin Dashboard",
   "lang": "en-IN",
   "dir": "ltr",
+  "id": "/admin",
   "start_url": "/admin",
   "display": "standalone",
   "background_color": "#09090b",

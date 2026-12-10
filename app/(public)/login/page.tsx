@@ -1,16 +1,26 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { UnifiedLoginClient } from "@/components/auth/UnifiedLoginClient";
 import { TranslatedText } from "@/components/shared/TranslatedText";
+import { verifySession } from "@/lib/auth-server";
+import { getDashboardPathForRole } from "@/lib/auth-lock-policy";
 import type { Metadata } from "next";
 import { getServerLocale } from "@/lib/i18n/server-locale";
 import { buildPageMetadata } from "@/lib/i18n/seo-metadata";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   return buildPageMetadata("login", await getServerLocale());
 }
 
-export default function UnifiedLoginPage() {
+export default async function UnifiedLoginPage() {
+  const session = await verifySession();
+  if (session.isAuthenticated && session.role) {
+    redirect(getDashboardPathForRole(session.role));
+  }
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-zinc-950 flex flex-col items-center justify-center py-6 sm:py-10 px-4 overflow-y-auto">
       <div className="w-full max-w-md my-auto">

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { setAppBadge, clearAppBadge } from "../../../lib/pwa-badging.ts";
 import { parseUserAgent } from "../../../lib/device-utils.ts";
-import { getLockPolicyForRole, formatIdleDuration } from "../../../lib/auth-lock-policy.ts";
+import { getLockPolicyForRole, formatIdleDuration, getDashboardPathForRole } from "../../../lib/auth-lock-policy.ts";
 import { soundAlerts } from "../../../lib/sound-alerts.ts";
 import { offlineStorage } from "../../../lib/offline-storage.ts";
 
@@ -248,6 +248,36 @@ describe("PWA Multi-Device & Role Architecture Verification", () => {
     const quickLockCard = path.join(rootDir, "components/admin/QuickLockSecurityCard.tsx");
     assert.ok(fs.existsSync(lockPinRoute), "lock-pin API route must exist");
     assert.ok(fs.existsSync(quickLockCard), "QuickLockSecurityCard component must exist");
+  });
+
+  test("Role manifests define distinct app IDs and standalone role routing resolves every portal", () => {
+    const roleManifests = [
+      { file: "manifest-admin.json", id: "/admin" },
+      { file: "manifest-installer.json", id: "/installer/dashboard" },
+      { file: "manifest-partner.json", id: "/partner/dashboard" },
+      { file: "manifest-salesperson.json", id: "/salesperson/dashboard" },
+      { file: "manifest-delivery.json", id: "/delivery" },
+    ];
+    for (const rm of roleManifests) {
+      const json = JSON.parse(fs.readFileSync(path.join(publicDir, rm.file), "utf-8"));
+      assert.equal(json.id, rm.id, `${rm.file} must define distinct id=${rm.id}`);
+    }
+
+    assert.equal(getDashboardPathForRole("super_admin"), "/admin");
+    assert.equal(getDashboardPathForRole("admin"), "/admin");
+    assert.equal(getDashboardPathForRole("sales_staff"), "/salesperson/dashboard");
+    assert.equal(getDashboardPathForRole("partner"), "/partner/dashboard");
+    assert.equal(getDashboardPathForRole("installer"), "/installer/dashboard");
+    assert.equal(getDashboardPathForRole("customer"), "/customer/dashboard");
+
+    assert.ok(
+      fs.existsSync(path.join(rootDir, "components/shared/RolePwaInstallPrompt.tsx")),
+      "RolePwaInstallPrompt must exist"
+    );
+    assert.ok(
+      fs.existsSync(path.join(rootDir, "components/auth/StandaloneRoleRedirector.tsx")),
+      "StandaloneRoleRedirector must exist"
+    );
   });
 });
 

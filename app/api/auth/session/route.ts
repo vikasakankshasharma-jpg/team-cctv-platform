@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
 import { parseUserAgent } from "@/lib/device-utils";
+import { verifySession } from "@/lib/auth-server";
+import { getDashboardPathForRole } from "@/lib/auth-lock-policy";
 import { cookies } from "next/headers";
 import type { UserDeviceSession } from "@/types";
 import crypto from "crypto";
@@ -9,6 +11,22 @@ import crypto from "crypto";
 // Setting > 14 days causes Firebase Admin SDK to throw `auth/invalid-session-cookie-duration`.
 const PWA_SESSION_EXPIRATION_MS = 1000 * 60 * 60 * 24 * 14; // 14 Days (Firebase maximum)
 const BROWSER_SESSION_EXPIRATION_MS = 1000 * 60 * 60 * 24 * 5; // 5 Days for Standard Web Browser
+
+export async function GET() {
+  try {
+    const session = await verifySession();
+    if (!session.isAuthenticated || !session.role) {
+      return NextResponse.json({ isAuthenticated: false, role: null, dashboardPath: null });
+    }
+    return NextResponse.json({
+      isAuthenticated: true,
+      role: session.role,
+      dashboardPath: getDashboardPathForRole(session.role),
+    });
+  } catch {
+    return NextResponse.json({ isAuthenticated: false, role: null, dashboardPath: null });
+  }
+}
 
 export async function POST(request: Request) {
   try {

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Search, Command, Bell, Settings, RefreshCw, Lock } from "lucide-react";
+import { Search, Command, Bell, Settings, RefreshCw, Lock, Download } from "lucide-react";
 import { useOmniSearchStore } from "@/store/omni-search";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
@@ -261,6 +261,21 @@ export function AdminHeader({ userEmail: _userEmail, userRole: _userRole }: Admi
           aria-label={t("adm_hdr_lock_screen", "Lock Screen (Ctrl+Shift+L)")}
         >
           <Lock style={{ width: "15px", height: "15px" }} />
+        </button>
+
+        {/* Install App Option */}
+        <button
+          type="button"
+          onClick={() => {
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("pwa:open-install-prompt"));
+            }
+          }}
+          className="tb-btn"
+          title={t("adm_hdr_install_app", "Install Admin App")}
+          aria-label={t("adm_hdr_install_app", "Install Admin App")}
+        >
+          <Download style={{ width: "15px", height: "15px" }} />
         </button>
 
         {/* Settings */}

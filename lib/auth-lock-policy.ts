@@ -120,3 +120,15 @@ export function formatIdleDuration(totalMinutes: number, locale: string = "en"):
     ? `${days} दिन ${remHours} घंटे`
     : `${days} day${days === 1 ? "" : "s"} ${remHours} hr${remHours === 1 ? "" : "s"}`;
 }
+
+/**
+ * Resolves the canonical home dashboard path for any authenticated role.
+ */
+export function getDashboardPathForRole(role?: string | null): string {
+  const r = String(role || "").toLowerCase().trim();
+  if (!r || r === "customer") return "/customer/dashboard";
+  if (r === "partner") return "/partner/dashboard";
+  if (r === "installer") return "/installer/dashboard";
+  if (r === "sales_staff") return "/salesperson/dashboard";
+  return "/admin";
+}

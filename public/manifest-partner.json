@@ -4,6 +4,7 @@
   "description": "CCTVQuotation - Partner Dashboard",
   "lang": "en-IN",
   "dir": "ltr",
+  "id": "/partner/dashboard",
   "start_url": "/partner/dashboard",
   "display": "standalone",
   "background_color": "#ffffff",

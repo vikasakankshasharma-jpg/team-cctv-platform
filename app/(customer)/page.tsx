@@ -26,6 +26,8 @@ import type { Metadata } from "next";
 import { getServerLocale } from "@/lib/i18n/server-locale";
 import { HOME_SEO_METADATA } from "@/lib/i18n/seo-metadata";
 import { SPEECH_LOCALE_MAP } from "@/lib/i18n/mapping";
+import { getWhatsAppUniversalUrl, SUPPORT_WHATSAPP_NUMBER } from "@/lib/whatsapp";
+import { StandaloneRoleRedirector } from "@/components/auth/StandaloneRoleRedirector";
 
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await getServerLocale();
@@ -274,7 +276,7 @@ export default async function LandingPage() {
             </Link>
 
             <a
-              href="https://wa.me/917357612865?text=Hi,%20I'm%20interested%20in%20CCTV%20Setup%20on%20EMI"
+              href={getWhatsAppUniversalUrl(SUPPORT_WHATSAPP_NUMBER, "Hi, I'm interested in CCTV Setup on EMI")}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full sm:w-auto px-8 py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider shadow-lg shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 active:scale-95"
@@ -310,6 +312,7 @@ export default async function LandingPage() {
           <div className="h-20 md:hidden" aria-hidden="true" />
         </div>
       </section>
+      <StandaloneRoleRedirector />
     </div>
   );
 }

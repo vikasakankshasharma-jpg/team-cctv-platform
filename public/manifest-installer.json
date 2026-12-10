@@ -4,6 +4,7 @@
   "description": "CCTVQuotation - Installer Dashboard",
   "lang": "en-IN",
   "dir": "ltr",
+  "id": "/installer/dashboard",
   "start_url": "/installer/dashboard",
   "display": "standalone",
   "background_color": "#ffffff",
