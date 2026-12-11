@@ -127,8 +127,6 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
   const handleOpenPriceMatch = useCallback((pricing?: PricingResult, allVariants?: PricingResult[]) => {
     if (pricing) {
       setPriceMatchPackage(getPackageInfoFromPricing(pricing));
-    } else if (pricing_results.recommended) {
-      setPriceMatchPackage(getPackageInfoFromPricing(pricing_results.recommended));
     }
 
     if (allVariants && allVariants.length > 0) {
@@ -137,15 +135,6 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
         idx === self.findIndex(p => p.title === pkg.title)
       );
       setAvailablePriceMatchPackages(uniqueList);
-    } else if (availablePriceMatchPackages.length === 0) {
-      const storeVariants = [pricing_results.budget, pricing_results.recommended, pricing_results.premium].filter(Boolean) as PricingResult[];
-      if (storeVariants.length > 0) {
-        const pkgList = storeVariants.map(v => getPackageInfoFromPricing(v));
-        const uniqueList = pkgList.filter((pkg, idx, self) => 
-          idx === self.findIndex(p => p.title === pkg.title)
-        );
-        setAvailablePriceMatchPackages(uniqueList);
-      }
     }
 
     setShowPriceMatchUploader(true);

@@ -25,6 +25,7 @@ import {
 import { GoogleMap, MarkerF, PolylineF, InfoWindowF, useJsApiLoader } from "@react-google-maps/api";
 import { toast } from "sonner";
 import { useTranslation } from "@/hooks/useTranslation";
+import { getTodayIST } from "@/lib/date-utils";
 
 import { 
   optimizeRouteWithTimeWindows, 
@@ -66,7 +67,7 @@ const mapContainerStyle = {
 
 export function SalesRoutePlannerClient() {
   const { t } = useTranslation();
-  const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
+  const todayStr = useMemo(() => getTodayIST(), []);
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [scheduledStops, setScheduledStops] = useState<SalesStop[]>([]);
   const [pendingPool, setPendingPool] = useState<SalesStop[]>([]);

@@ -27,6 +27,7 @@ import {
 import HybridMap from "@/components/maps/HybridMap";
 import { toast } from "sonner";
 import { useTranslation } from "@/hooks/useTranslation";
+import { getTodayIST } from "@/lib/date-utils";
 
 import { 
   optimizeRouteWithTimeWindows, 
@@ -95,7 +96,7 @@ function getHaversineDistanceKm(
 
 export function RoutePlannerClient() {
   const { t } = useTranslation();
-  const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
+  const todayStr = useMemo(() => getTodayIST(), []);
 
   const getStopStatusLabel = useCallback((status?: string) => {
     if (status === "completed" || status === "WON") return t("inst_status_completed", "Completed");

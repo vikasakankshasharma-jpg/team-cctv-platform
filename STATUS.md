@@ -953,6 +953,18 @@
 
 ---
 
+### Milestone 73: Permanent Elimination of GitHub `03:38 AM` Auto-Sync Cron, `static_snapshot` Overwrites & Legacy Zombie Audit
+- **Date:** December 11, 2026 | **Status:** `VERIFIED & LIVE`
+- **Stopped Daily 03:38 AM IST Auto-Sync & Stale Snapshot Overwrites (`.github/workflows/vendor-live-sync.yml`, `app/api/cron/vendor-cctv-sync/route.ts`, `VendorImportClient.tsx`):**
+  - Removed the `cron: "30 21 * * *"` GitHub Actions daily schedule from `.github/workflows/vendor-live-sync.yml` (the root cause of the `03:38 AM IST Cron Daily CACHED WARNING` executions).
+  - Hardened `/api/cron/vendor-cctv-sync` so non-`?list_pids=1` `GET` calls and payload-free `static_snapshot` fallbacks immediately return `{ status: "disabled" }` without modifying catalog prices or writing `vendor_sync_runs` rows.
+  - Updated Execution History subtitle in `VendorImportClient.tsx` to reference Live Browser Sync and HTML imports.
+- **Cross-Project Zombie Legacy Strategy & IST Date Drift Fixes (`ConfiguratorView.tsx`, `lib/date-utils.ts`, crons & planners):**
+  - Removed residual legacy `[pricing_results.budget, pricing_results.recommended, pricing_results.premium]` Price Match fallback in `ConfiguratorView.tsx` to enforce pure Brand & Resolution catalog variations.
+  - Added `formatDateIST()` in `lib/date-utils.ts` and replaced remaining UTC `toISOString().split("T")[0]` date calculations with `getTodayIST()` / `formatDateIST()` across `auto-chaser`, `delivery/route`, `installer/route`, `salesperson/route`, `dispatch-map` (also adding `admin` & `dispatch_coordinator` access), `BookSurveyClient`, and mobile route planners (`DeliveryRoutePlannerClient`, `RoutePlannerClient`, `SalesRoutePlannerClient`).
+
+---
+
 ## 4. Operational Maintenance & Ongoing Runbooks
 
 1. **Disaster Recovery & Backup:** [`docs/devops/disaster-recovery.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/devops/disaster-recovery.md) and [`runbooks/BACKUP_RESTORE.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/runbooks/BACKUP_RESTORE.md).

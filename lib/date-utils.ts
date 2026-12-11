@@ -55,17 +55,23 @@ export function safeFormatDate(val: any, fmt: string = "dd MMM yyyy, hh:mm a", f
 }
 
 /**
+ * Formats any Date object as YYYY-MM-DD in Indian Standard Time (Asia/Kolkata).
+ */
+export function formatDateIST(date: Date): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(date);
+  } catch {
+    const istMs = date.getTime() + (5.5 * 60 * 60 * 1000);
+    return new Date(istMs).toISOString().split("T")[0];
+  }
+}
+
+/**
  * Returns today's date in YYYY-MM-DD formatted specifically in Indian Standard Time (Asia/Kolkata).
  * Eliminates UTC day boundary shifts.
  */
 export function getTodayIST(): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
-  } catch {
-    const d = new Date();
-    const istMs = d.getTime() + (5.5 * 60 * 60 * 1000);
-    return new Date(istMs).toISOString().split("T")[0];
-  }
+  return formatDateIST(new Date());
 }
 
 /**

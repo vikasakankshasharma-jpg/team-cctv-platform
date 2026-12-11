@@ -4,6 +4,7 @@ import { Msg91WhatsAppProvider } from "@/lib/whatsapp/msg91-provider";
 import { addLeadActivity } from "@/app/actions/leads";
 import { verifyCronRequest } from "@/lib/automation/cron-auth";
 import { assertPaidFeatureAllowed } from "@/lib/billing/budget-tracker";
+import { getTodayIST } from "@/lib/date-utils";
 
 export async function GET(req: Request) {
   try {
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
     }
 
     const msg91 = new Msg91WhatsAppProvider();
-    const today = new Date().toISOString().split("T")[0];
+    const today = getTodayIST();
 
     const leadsRef = adminDb.collection("leads");
     const preSaleQuery = await leadsRef

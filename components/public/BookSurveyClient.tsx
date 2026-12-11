@@ -8,7 +8,8 @@ import { useRouter } from "next/navigation";
 
 import { SmartAddressInput } from "@/components/shared/SmartAddressInput";
 import { useTranslation } from "@/hooks/useTranslation";
-import { getTodayIST, isPastDateIST } from "@/lib/date-utils";
+import { getTodayIST, isPastDateIST, formatDateIST } from "@/lib/date-utils";
+import { trackEvent } from "@/components/shared/TrackingProvider";
 
 export function BookSurveyClient() {
   const { t, locale } = useTranslation();
@@ -63,6 +64,15 @@ export function BookSurveyClient() {
       const data = await res.json();
       
       if (data.success) {
+        trackEvent("generate_lead", {
+          property_type: "survey",
+          pincode: formData.pincode,
+          source: "book_survey",
+        });
+        trackEvent("book_visit", {
+          pincode: formData.pincode,
+          source: "book_survey",
+        });
         setIsSuccess(true);
       } else {
         toast.error(extractErrorMessage(data, t("bs_err_fail", "Failed to book survey.")));
@@ -111,7 +121,7 @@ export function BookSurveyClient() {
           </label>
           <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
             {availableDates.map((date, idx) => {
-              const dateStr = date.toISOString().split("T")[0];
+              const dateStr = formatDateIST(date);
               const isSelected = formData.date === dateStr;
               return (
                 <div 
@@ -131,18 +141,18 @@ export function BookSurveyClient() {
 
             {/* Custom Date Picker */}
             <div className={`border-2 rounded-xl p-2 text-center relative flex flex-col justify-center items-center transition-all overflow-hidden ${
-                (!availableDates.map(d=>d.toISOString().split("T")[0]).includes(formData.date) && formData.date !== "") 
+                (!availableDates.map(d=>formatDateIST(d)).includes(formData.date) && formData.date !== "") 
                 ? 'border-blue-600 bg-blue-50' : 'border-gray-200 hover:border-blue-200'
             }`}>
                 <input 
                   type="date"
                   min={getTodayIST()}
-                  value={(!availableDates.map(d=>d.toISOString().split("T")[0]).includes(formData.date)) ? formData.date : ""}
+                  value={(!availableDates.map(d=>formatDateIST(d)).includes(formData.date)) ? formData.date : ""}
                   onChange={(e) => setFormData({...formData, date: e.target.value})}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                   title={t("bs_sel_cust_date", "Select Custom Date")}
                 />
-                {(!availableDates.map(d=>d.toISOString().split("T")[0]).includes(formData.date) && formData.date !== "") ? (
+                {(!availableDates.map(d=>formatDateIST(d)).includes(formData.date) && formData.date !== "") ? (
                     <>
                        <div className="text-[10px] font-bold uppercase text-blue-600">{t("bs_custom", "Custom")}</div>
                        <div className="text-sm font-black text-blue-900 leading-tight mt-0.5">

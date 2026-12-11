@@ -2,15 +2,24 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { verifySession } from "@/lib/auth-server";
 import { getPincodeCoordinates } from "@/lib/geo-utils";
+import { getTodayIST } from "@/lib/date-utils";
+
+const ALLOWED_DISPATCH_ROLES = new Set([
+  "super_admin",
+  "admin",
+  "operations_manager",
+  "dispatch_coordinator",
+]);
 
 export async function GET(req: Request) {
   try {
     const session = await verifySession();
-    if (!session.isAuthenticated || (session.role !== "operations_manager" && session.role !== "super_admin")) {
+    const normalizedRole = String(session.role || "").toLowerCase();
+    if (!session.isAuthenticated || !ALLOWED_DISPATCH_ROLES.has(normalizedRole)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const todayStr = new Date().toISOString().split("T")[0];
+    const todayStr = getTodayIST();
 
     // Fetch active active jobs for today (from leads and quotes)
     // To keep it simple for the dispatch map, we pull all leads that are scheduled for today, en route, or on site.

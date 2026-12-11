@@ -1,9 +1,6 @@
-name: Live Vendor Browser Sync (MegaCompuWorld)
+name: Live Vendor Browser Sync (Manual Only)
 
 on:
-  schedule:
-    # Runs daily at 03:00 AM IST (21:30 UTC) at ₹0/month on GitHub Actions
-    - cron: "30 21 * * *"
   workflow_dispatch:
     inputs:
       is_manual:

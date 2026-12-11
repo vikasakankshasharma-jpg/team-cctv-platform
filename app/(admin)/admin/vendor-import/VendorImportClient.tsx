@@ -2229,7 +2229,7 @@ export default function VendorImportClient() {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-lg font-bold">Execution History & Audit Trail</h3>
-                  <p className="text-sm text-muted-foreground">Review recent automatic and manual sync runs, updated items, unchanged inventory, and new CCTV recommendations.</p>
+                  <p className="text-sm text-muted-foreground">Review recent Live Browser Sync and HTML import runs, updated items, unchanged inventory, and new CCTV recommendations.</p>
                 </div>
                 <div className="flex items-center gap-2">
                   {syncRuns.length > 0 && (

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import { verifySession } from "@/lib/auth-server";
 import { getPincodeCoordinates } from "@/lib/geo-utils";
+import { getTodayIST } from "@/lib/date-utils";
 
 export async function GET(req: Request) {
   try {
@@ -12,7 +13,7 @@ export async function GET(req: Request) {
     }
 
     const { searchParams } = new URL(req.url);
-    const selectedDate = searchParams.get("date") || new Date().toISOString().split("T")[0];
+    const selectedDate = searchParams.get("date") || getTodayIST();
 
     // Fetch quotes that are ready for delivery or dispatched
     const quotesSnap = await adminDb

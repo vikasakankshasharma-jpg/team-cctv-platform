@@ -30,6 +30,7 @@ import {
   LatLng 
 } from "@/lib/routing/optimizer";
 import { useTranslation } from "@/hooks/useTranslation";
+import { getTodayIST } from "@/lib/date-utils";
 
 interface DeliveryStop {
   id: string;
@@ -69,7 +70,7 @@ const mapContainerStyle = {
 
 export function DeliveryRoutePlannerClient() {
   const { t } = useTranslation();
-  const todayStr = useMemo(() => new Date().toISOString().split("T")[0], []);
+  const todayStr = useMemo(() => getTodayIST(), []);
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [scheduledStops, setScheduledStops] = useState<DeliveryStop[]>([]);
   const [pendingPool, setPendingPool] = useState<DeliveryStop[]>([]);

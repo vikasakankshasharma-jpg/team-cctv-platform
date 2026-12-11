@@ -31,7 +31,16 @@ import type { VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 export const maxDuration = 60; // 60 seconds maximum execution
 
 export async function GET(req: Request) {
-  return handleVendorSync(req);
+  const url = new URL(req.url);
+  if (url.searchParams.get("list_pids") === "1") {
+    return handleVendorSync(req);
+  }
+  return NextResponse.json({
+    success: true,
+    status: "disabled",
+    message:
+      "Automated cloud vendor sync is permanently disabled. Use Live Browser Companion Sync or HTML upload in /admin/vendor-import.",
+  });
 }
 
 export async function POST(req: Request) {
@@ -180,25 +189,21 @@ async function handleVendorSync(
     // 4. Load Dismissed/Blacklisted PIDs
     const dismissedPids = new Set((settings.dismissed_vendor_pids || []).map((p) => p.toUpperCase()));
 
-    // 5. Ingest from Live POST Payload (if provided) or Active Vendor Snapshot
-    let vendorProducts: any[] = [];
+    // 5. Require verified Live Browser payload (permanently block stale static_snapshot overwrites)
     const isLivePayload = Array.isArray(injectedProducts) && injectedProducts.length > 0;
-    const feedSource: "live_browser" | "static_snapshot" = isLivePayload
-      ? (syncOverrides?.feed_source || "live_browser")
-      : "static_snapshot";
-    const isStaleSnapshot = feedSource === "static_snapshot";
-
-    if (isLivePayload) {
-      vendorProducts = injectedProducts!;
-    } else {
-      const fs = await import("fs");
-      const path = await import("path");
-      const catalogJsonPath = path.join(process.cwd(), "data/mega-products.generated.json");
-      if (fs.existsSync(catalogJsonPath)) {
-        const raw = JSON.parse(fs.readFileSync(catalogJsonPath, "utf8"));
-        vendorProducts = Array.isArray(raw) ? raw : raw.products || [];
-      }
+    if (!isLivePayload) {
+      return NextResponse.json({
+        success: true,
+        status: "disabled",
+        message:
+          "Cloud/static snapshot auto-sync is permanently disabled. Run Live Browser Companion Sync or upload HTML in /admin/vendor-import.",
+      });
     }
+
+    const vendorProducts: any[] = injectedProducts!;
+    const feedSource: "live_browser" | "static_snapshot" =
+      syncOverrides?.feed_source || "live_browser";
+    const isStaleSnapshot = false;
 
     let exactMatches = 0;
     let safeUpdates = 0;
@@ -783,12 +788,13 @@ async function handleVendorSync(
 
     await adminDb.collection("vendor_sync_runs").add(runRecord);
 
-    // Update Settings with Last Run Telemetry
+    // Update Settings with Last Run Telemetry (keeping auto-sync disabled)
     await adminDb.collection("settings").doc("vendor_sync").set(
       {
         ...settings,
+        enabled: false,
+        frequency: "manual",
         last_run_at: completedAt,
-        ...(!isManualTrigger ? { last_run_schedule_key: scheduleCheck.scheduleKey } : {}),
         last_run_status: runStatus,
         last_run_summary: {
           total_scraped: vendorProducts.length,
