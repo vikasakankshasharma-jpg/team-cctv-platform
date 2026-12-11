@@ -473,3 +473,14 @@
    - Enforces role-tiered idle timeouts (`super_admin`/`admin` 20m web / 4h standalone, `internal_accountant` 15m/2h, `external_ca` 15m strict, `dispatch_coordinator`/`inventory_admin` 60m/12h, `sales_staff` 30m/8h; exempting `customer`, `installer`, `partner`, `delivery`), human-readable `formatIdleDuration()`, 4-digit Staff PIN + WebAuthn Quick Unlock (`lib/webauthn-client.ts`), and 14-day rolling PWA cookies (`/api/auth/session`, `/api/installer/auth/session`, `/api/partner/auth/session`).
 2. **Strict Vendor Drift Auto-Apply Gate (`vendor-cctv-sync`):**
    - Enforces strict `&&` threshold gating so price changes exceeding `drift_threshold_percent` halt for Admin review instead of auto-applying, alongside signed `+/-` drift indicators and upgraded Run Details modal.
+
+## 26. Smart Specification Badges & System Knowledge Brain (`lib/vendor/spec-brain.ts`, `components/admin/SpecBadgePicker.tsx`, `specification_knowledge`)
+
+1. **Zero-Text-Fragility Specification Badges (`SpecBadgePicker.tsx`):**
+   - Replaces brittle comma-separated specification text boxes across both Vendor Import Staging (`VendorImportClient.tsx`) and Product Master (`app/(admin)/admin/products/page.tsx`) with color-coded clickable/removable pills grouped by **Nature** (`transmission`, `imaging`, `body_placement`, `audio`, `storage_power`, `analytics`, `physical`, `other`).
+   - Provides a searchable **`+ Add Badge`** dropdown displaying remaining category-relevant badges prioritized before cross-category specs, eliminating typos and duplicate naming (`ColorVu` vs `Color Vu`).
+   - Persists staging badge edits in-place via `staged-products` (`action: "update_specs"`) and upgrades Product Master *AI Analytics Features* into interactive clickable pills.
+
+2. **Teachable System Brain & ₹0 Auto-Detection (`lib/vendor/spec-brain.ts`, `/api/admin/vendor/spec-knowledge`):**
+   - Extends Firestore `specification_knowledge` from plain `{ spec_name, categories }` strings into structured rules capturing: `nature`, `categories`, canonical `maps_to_feature` (`color`, `mic`, `2-way`, `ptz`, `pt`, `wifi`, `4g`, `poe`, `bullet`, `dome`, `outdoor`, `indoor`, `sd_slot`, `metal_body`, `varifocal`, `siren`, `solar`, `dual_lens`), `where_used` scopes (`auto_detect`, `pricing_engine`, `customer_catalog`, `installer_bom`, `ai_optimizer`), `aliases[]`, `related_categories[]`, `product_impact`, and bilingual customer hints (`customer_tooltip_en` / `customer_tooltip_hi`).
+   - Upgrades `mergeSpecKnowledge()`, `guessTechnologies()` (`lib/vendor/ai-parser.ts`), `sync-json`, `rescan`, and `optimize-specs` to run zero-cost alias matching (`auto_detect` scope) at **₹0 LLM cost** while deterministically deriving canonical customer `features[]` + hardware capability hints (`deriveProductCapabilitiesFromSpecs()`).

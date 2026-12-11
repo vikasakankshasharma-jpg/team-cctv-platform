@@ -4,6 +4,7 @@ import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import crypto from "crypto";
 import { ApiResponse } from "@/lib/api-response";
 import { guessCategory, guessBrand, guessTechnologies, guessResolution, guessChannels, guessRackUHeight, guessCableLength, guessVoltage, guessAmperage, guessWattage } from "@/lib/vendor/ai-parser";
+import { mergeSpecKnowledge, deriveProductCapabilitiesFromSpecs } from "@/lib/vendor/spec-brain";
 import { classifyCCTVProduct, calculateReverseGST, analyzePriceDrift } from "@/lib/vendor/cctv-domain-filter";
 import {
   buildCatalogIndexMaps,
@@ -87,18 +88,11 @@ export async function POST(request: NextRequest) {
     });
     const seenStagePids = new Set<string>();
 
-    // Fetch Specification Knowledge Base
+    // Fetch Specification Knowledge Base & merge with System Brain defaults
     const specKnowledgeSnapshot = await adminDb.collection('specification_knowledge').get();
-    const learnedSpecs: { name: string, lowercaseName: string }[] = [];
-    specKnowledgeSnapshot.forEach(doc => {
-        const data = doc.data();
-        if (data.spec_name) {
-            learnedSpecs.push({
-                name: data.spec_name,
-                lowercaseName: data.spec_name.toLowerCase()
-            });
-        }
-    });
+    const mergedKnowledge = mergeSpecKnowledge(
+        specKnowledgeSnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+    );
 
     const productsToStage: any[] = [];
     const productsToUpdate: any[] = [];
@@ -381,7 +375,15 @@ export async function POST(request: NextRequest) {
             brand: classification.metadata.brand || guessBrand(item.prod.title) || null,
             technology: classification.metadata.technology || null,
             form_factor: classification.metadata.form_factor || null,
-            technologies: guessTechnologies(item.prod.title) || [],
+            technologies: (() => {
+                const resolvedCat = overrideCategory || classification.category || item.learnedCategory || guessCategory(item.prod.title) || "unidentified";
+                return guessTechnologies(item.prod.title, mergedKnowledge, resolvedCat) || [];
+            })(),
+            features: (() => {
+                const resolvedCat = overrideCategory || classification.category || item.learnedCategory || guessCategory(item.prod.title) || "unidentified";
+                const techs = guessTechnologies(item.prod.title, mergedKnowledge, resolvedCat) || [];
+                return deriveProductCapabilitiesFromSpecs(techs, mergedKnowledge).features;
+            })(),
             resolution_mp: classification.metadata.resolution_mp || guessResolution(item.prod.title) || null,
             channels: classification.metadata.channels || guessChannels(item.prod.title) || null,
             storage_capacity: classification.metadata.storage_capacity || null,

@@ -965,6 +965,19 @@
 
 ---
 
+### Milestone 74: Smart Specification Badges & Teachable System Brain (`specification_knowledge`)
+- **Date:** December 11, 2026 | **Status:** `VERIFIED & LIVE`
+- **Canonical Spec Knowledge Registry (`lib/vendor/spec-brain.ts`):**
+  - Built structured Brain dictionary (`BUILTIN_SPEC_BRAIN`) + helpers (`mergeSpecKnowledge`, `getRemainingSpecsByNature`, `deriveProductCapabilitiesFromSpecs`, `formatSpecKnowledgeForPrompt`) mapping vendor specs across 8 Natures (`transmission`, `imaging`, `body_placement`, `audio`, `storage_power`, `analytics`, `physical`, `other`), usage scopes, ₹0 aliases, canonical customer `features[]`, hardware topology impacts, and bilingual EN/HI tooltips while backwards-compatibly upgrading legacy `{ spec_name, categories }` Firestore documents.
+- **Admin Spec Knowledge Brain API (`app/(admin)/api/admin/vendor/spec-knowledge/route.ts`):**
+  - Added `requireAdminApi()`-protected `GET` / `POST` / `DELETE` endpoints persisting rich specification rules directly to `specification_knowledge`.
+- **Smart Badge Picker & "Teach System Brain" Modal (`components/admin/SpecBadgePicker.tsx`, `VendorImportClient.tsx`, `admin/products/page.tsx`):**
+  - Replaced comma-separated specification inputs in Vendor Import Staging (persisted immediately via `staged-products` `action: "update_specs"`) and Product Master Technical Specs (plus clickable AI Analytics pills) with color-coded badges, a category-smart **`+ Add Badge`** dropdown of remaining specs, and a centered portal modal to inspect or teach new badges with full Nature, Customer Filter Mapping, Usage Scope, Keyword Aliases, Related Hardware Impact, and EN/HI customer hints.
+- **Zero-Cost Pipeline Wiring (`lib/vendor/ai-parser.ts`, `sync-json`, `rescan`, `staged-products`, `optimize-specs`, `tests/vendor-spec-brain.test.ts`):**
+  - Wired dynamic Brain aliases into `guessTechnologies()` and vendor routes at ₹0 LLM cost and automatically derived `features[]` + hardware hints on staging/approval (`npx tsc --noEmit`, `npm run build`, and `18/18` unit tests verified).
+
+---
+
 ## 4. Operational Maintenance & Ongoing Runbooks
 
 1. **Disaster Recovery & Backup:** [`docs/devops/disaster-recovery.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/devops/disaster-recovery.md) and [`runbooks/BACKUP_RESTORE.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/runbooks/BACKUP_RESTORE.md).

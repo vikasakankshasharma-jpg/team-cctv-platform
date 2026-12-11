@@ -2,17 +2,12 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { parseProductWithGemini } from "@/lib/vendor/gemini-parser";
 import { isStrictZeroCostModeActive } from "@/lib/billing/budget-tracker";
+import { mergeSpecKnowledge, formatSpecKnowledgeForPrompt, deriveProductCapabilitiesFromSpecs } from "@/lib/vendor/spec-brain";
+import { guessTechnologies } from "@/lib/vendor/ai-parser";
 
 export async function GET(request: Request) {
   try {
-    // Hard circuit-breaker: Zero-Cost Mode
-    if (await isStrictZeroCostModeActive()) {
-      return NextResponse.json({ 
-        success: true, 
-        suggestions: [],
-        message: "Strict Zero-Cost Mode is ACTIVE. Cloud AI calls are locked (₹0 bill guarantee)."
-      });
-    }
+    const zeroCostActive = await isStrictZeroCostModeActive();
 
     const db = adminDb;
     
@@ -34,27 +29,27 @@ export async function GET(request: Request) {
         return NextResponse.json({ success: true, suggestions: [] });
     }
 
-    // 2. Fetch Knowledge Base for extra rules
+    // 2. Fetch Knowledge Base for extra rules + ₹0 alias detection
     const specKnowledgeSnapshot = await db.collection('specification_knowledge').get();
-    let trainingRules = "";
-    specKnowledgeSnapshot.forEach(doc => {
-        const data = doc.data();
-        if (data.spec_name) {
-            trainingRules += `- Recognize "${data.spec_name}" as a valid technology/specification.\n`;
-        }
-    });
+    const mergedKnowledge = mergeSpecKnowledge(
+      specKnowledgeSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+    );
+    const trainingRules = formatSpecKnowledgeForPrompt(mergedKnowledge);
 
     const suggestions: any[] = [];
 
-    // 3. Process in parallel using Gemini
+    // 3. Process in parallel: ₹0 deterministic Brain matching (plus Gemini only when Zero-Cost Mode is OFF)
     const promises = productsToOptimize.map(async (product) => {
         try {
             const rawTitle = product.raw_title || product.display_name;
-            const geminiResult = await parseProductWithGemini(rawTitle, product.image_url, trainingRules);
+            const localTechs = guessTechnologies(rawTitle, mergedKnowledge, product.category);
+            const geminiResult = zeroCostActive
+              ? { technologies: localTechs } as any
+              : await parseProductWithGemini(rawTitle, product.image_url, trainingRules);
             
-            // Compare existing technologies with suggested ones to find what's new
+            // Compare existing technologies with suggested ones (union of local Brain + Gemini) to find what's new
             const existingTechs = product.technologies || [];
-            const suggestedTechs = geminiResult.technologies || [];
+            const suggestedTechs = Array.from(new Set([...localTechs, ...(geminiResult.technologies || [])]));
             
             const missingTechs = suggestedTechs.filter(t => !existingTechs.some((et: string) => et.toLowerCase() === t.toLowerCase()));
 
@@ -108,19 +103,29 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: "No updates provided" });
     }
 
+    const specKbSnap = await db.collection('specification_knowledge').get();
+    const mergedKnowledge = mergeSpecKnowledge(
+      specKbSnap.docs.map(d => ({ id: d.id, ...d.data() }))
+    );
+
     const batches = [];
     let batch = db.batch();
     let count = 0;
 
     for (const update of updates) {
         const ref = db.collection("products").doc(update.id);
+        const derivedCaps = deriveProductCapabilitiesFromSpecs(update.technologies || [], mergedKnowledge);
         
-        // Build the update payload dynamically to include all the deep specs Gemini found
+        // Build the update payload dynamically to include all the deep specs Gemini/Brain found
         const payload: any = {
+            ...derivedCaps.structuredHints,
             technologies: update.technologies,
             _ai_optimized: true,
             updated_at: new Date().toISOString()
         };
+        if (derivedCaps.features.length > 0) {
+          payload.features = derivedCaps.features;
+        }
 
         if (update.deep_specs) {
             if (update.deep_specs.resolution_mp) payload.resolution_mp = update.deep_specs.resolution_mp;

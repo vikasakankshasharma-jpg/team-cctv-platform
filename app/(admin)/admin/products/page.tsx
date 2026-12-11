@@ -11,7 +11,9 @@ import { BulkImportExport } from "@/components/admin/BulkImportExport";
 import { ImageUploader } from "@/components/admin/ImageUploader";
 import { CategoryGroupSelector } from "@/components/admin/CategoryGroupSelector";
 import { BrandSelector } from "@/components/admin/BrandSelector";
+import { SpecBadgePicker } from "@/components/admin/SpecBadgePicker";
 import { getRegisteredCanonicalBrands } from "@/lib/brand-utils";
+import { BUILTIN_SPEC_BRAIN, deriveProductCapabilitiesFromSpecs, type SpecKnowledgeEntry } from "@/lib/vendor/spec-brain";
 import { buildVendorLiveCheckUrl, normalizeVendorUrl } from "@/lib/vendor/vendor-url";
 import { normalizeVendorPid } from "@/lib/vendor/pid-matcher";
 import { CatalogSubNav } from "@/components/admin/navigation/AdminSubNav";
@@ -22,6 +24,7 @@ export default function AdminProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [featureTags, setFeatureTags] = useState<any[]>([]);
   const [registeredBrands, setRegisteredBrands] = useState<string[]>(() => getRegisteredCanonicalBrands());
+  const [specKnowledge, setSpecKnowledge] = useState<SpecKnowledgeEntry[]>(() => BUILTIN_SPEC_BRAIN);
   const [isLoading, setIsLoading] = useState(true);
 
   // Helper to extract bearer token for API calls
@@ -71,14 +74,16 @@ export default function AdminProductsPage() {
   const fetchData = async () => {
     try {
       const authHeaders = await getAuthHeaders();
-      const [prodRes, tagRes, brandRes] = await Promise.all([
+      const [prodRes, tagRes, brandRes, specRes] = await Promise.all([
         fetch(`/api/admin/products?_t=${Date.now()}`, { headers: authHeaders }),
         fetch(`/api/admin/features?_t=${Date.now()}`, { headers: authHeaders }),
-        fetch(`/api/admin/brands?_t=${Date.now()}`, { headers: authHeaders })
+        fetch(`/api/admin/brands?_t=${Date.now()}`, { headers: authHeaders }),
+        fetch(`/api/admin/vendor/spec-knowledge?_t=${Date.now()}`, { headers: authHeaders })
       ]);
       const prodData = await prodRes.json();
       const tagData = await tagRes.json();
       const brandData = await brandRes.json().catch(() => ({}));
+      const specData = await specRes.json().catch(() => ({}));
       
       if (prodRes.status === 401 || prodRes.status === 403 || prodData.error === "Unauthorized") {
         showUnauthorizedToast();
@@ -89,6 +94,9 @@ export default function AdminProductsPage() {
       if (tagData.success) setFeatureTags(tagData.tags);
       if (brandData?.success && Array.isArray(brandData.brands)) {
         setRegisteredBrands(brandData.brands);
+      }
+      if (specData?.success && Array.isArray(specData.entries)) {
+        setSpecKnowledge(specData.entries);
       }
     } catch (error) {
       console.error("Failed to load data:", error);
@@ -911,9 +919,37 @@ export default function AdminProductsPage() {
                   </div>
                 )}
 
-                {/* â”€â”€ TAB 2: TECHNICAL SPECS â”€â”€ */}
+                {/* ── TAB 2: TECHNICAL SPECS ── */}
                 {activeTab === "specs" && (
                   <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
+                    {/* Smart Specification Badges + System Brain */}
+                    <div className="p-4 rounded-2xl border border-indigo-500/20 bg-indigo-500/5">
+                      <SpecBadgePicker
+                        value={editingProduct.technologies || []}
+                        category={editingProduct.category}
+                        knowledge={specKnowledge}
+                        onKnowledgeUpdated={(entries) => setSpecKnowledge(entries)}
+                        label="Specification Badges & System Brain"
+                        helperBadges={
+                          <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold">
+                            Synced with Customer Catalog, Pricing Topology &amp; Auto-Detect Brain
+                          </span>
+                        }
+                        onChange={(nextSpecs) => {
+                          const derived = deriveProductCapabilitiesFromSpecs(
+                            nextSpecs,
+                            specKnowledge,
+                            editingProduct
+                          );
+                          setEditingProduct({
+                            ...editingProduct,
+                            technologies: nextSpecs as any,
+                            features: derived.features,
+                            ...derived.structuredHints,
+                          });
+                        }}
+                      />
+                    </div>
                     
                     {editingProduct.category === "cctv_camera" && (
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -1117,15 +1153,47 @@ export default function AdminProductsPage() {
                             <option value="semi_metal">Semi-Metal (Metal Face + Plastic Housing)</option>
                           </select>
                         </div>
-                        <div className="space-y-1.5 col-span-1 md:col-span-3">
-                          <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider ml-1">AI Analytics Features (comma separated)</label>
-                          <input 
-                            type="text" 
-                            value={editingProduct.ai_features?.join(", ") || ""}
-                            onChange={e => setEditingProduct({...editingProduct, ai_features: e.target.value ? e.target.value.split(",").map(s => s.trim()) : undefined})}
-                            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                            placeholder="e.g. person_detect, vehicle_detect, face_detect"
-                          />
+                        <div className="space-y-2 col-span-1 md:col-span-3">
+                          <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider ml-1">AI Analytics Features</label>
+                          <div className="flex flex-wrap gap-1.5 items-center p-2.5 rounded-xl border border-input bg-background">
+                            {Array.from(new Set([
+                              "person_detect",
+                              "vehicle_detect",
+                              "line_crossing",
+                              "intrusion_detect",
+                              "face_detect",
+                              "motion_ai",
+                              "auto_tracking",
+                              "perimeter_protect",
+                              ...(editingProduct.ai_features || []),
+                            ])).map((preset) => {
+                              const currentList = editingProduct.ai_features || [];
+                              const active = currentList.includes(preset);
+                              return (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  onClick={() => {
+                                    const next = active
+                                      ? currentList.filter((f) => f !== preset)
+                                      : [...currentList, preset];
+                                    setEditingProduct({
+                                      ...editingProduct,
+                                      ai_features: next.length > 0 ? next : undefined,
+                                    });
+                                  }}
+                                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                    active
+                                      ? "bg-purple-600 text-white border-purple-600"
+                                      : "bg-muted/40 text-muted-foreground border-border hover:text-foreground"
+                                  }`}
+                                >
+                                  {active ? "✓ " : "+ "}
+                                  {preset.replace(/_/g, " ")}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
 
                         {/* Multi-Lens Architecture Configuration */}

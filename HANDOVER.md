@@ -179,6 +179,11 @@ This document serves as the master engineering and operational handover for the 
 ### 2.23 Zero-Cost Regional Pincode Bundle (RJ, DL & HR — 1,416 PINs)
 - **Instant Local Lookup (`lib/geo/regional-pincodes.ts`, `data/rj-dl-hr-pincodes.generated.json`):** Pre-fetched `1,416` open-data Rajasthan, Delhi, and Haryana pincodes resolve in memory inside `app/api/pincode/[pin]/route.ts` with ₹0.00 external API usage.
 
+### 2.24 Smart Specification Badges & Teachable System Brain (`lib/vendor/spec-brain.ts`, `SpecBadgePicker.tsx`)
+- **Zero-Typos Badge UI (`VendorImportClient.tsx`, `admin/products/page.tsx`):** Replaced comma-separated spec text boxes with color-coded clickable/removable pills grouped by Nature, a category-scoped **`+ Add Badge`** dropdown of remaining specs, and instant staging persistence (`update_specs`).
+- **System Knowledge Brain (`specification_knowledge`, `/api/admin/vendor/spec-knowledge`):** Lets admins teach new badges with structured Nature, canonical Customer Filter mapping (`maps_to_feature`), Usage Scopes (`auto_detect`, `pricing_engine`, `customer_catalog`, `installer_bom`, `ai_optimizer`), ₹0 detection aliases, hardware topology impact (`product_impact`), and EN/HI tooltips.
+- **₹0 Pipeline Sync (`ai-parser.ts`, `staged-products`, `sync-json`, `rescan`, `optimize-specs`):** Matches learned aliases automatically without LLM cost and derives canonical `features[]` + hardware capability hints on approval.
+
 ---
 
 ## 3. Operational & Deployment Guide

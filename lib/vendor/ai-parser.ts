@@ -1,4 +1,5 @@
 import { inferBrandFromName } from "@/lib/brand-utils";
+import type { SpecKnowledgeEntry } from "./spec-brain";
 
 export function guessCategory(title: string): string {
     const t = title.toLowerCase();
@@ -45,20 +46,24 @@ export function guessBrand(title: string, extraRegisteredBrands?: string[]): str
     return null;
 }
 
-export function guessTechnologies(title: string): string[] {
+export function guessTechnologies(
+    title: string,
+    learnedKnowledge?: SpecKnowledgeEntry[],
+    category?: string
+): string[] {
     const t = title.toLowerCase();
     const tech = [];
-    if (/ip|network/i.test(t)) tech.push('IP');
-    if (/hd|analog|tvi|cvi|ahd/i.test(t)) tech.push('HD');
-    if (/colorvu|full color|color|night color/i.test(t)) tech.push('ColorVu');
-    if (/two-way|2-way|two way/i.test(t)) {
+    if (/\bip\b|network/i.test(t)) tech.push('IP');
+    if (/\bhd\b|analog|tvi|cvi|ahd|turbo hd/i.test(t)) tech.push('HD');
+    if (/colorvu|full[\s-]?color|night[\s-]?color/i.test(t)) tech.push('ColorVu');
+    if (/two-way|2-way|two way|talkback/i.test(t)) {
         tech.push('Two-Way Audio');
-    } else if (/audio|mic|built-in/i.test(t)) {
+    } else if (/audio|\bmic\b|built-in/i.test(t)) {
         tech.push('Audio');
     }
-    if (/ptz|pan tilt/i.test(t)) {
+    if (/ptz|pan tilt zoom/i.test(t)) {
         tech.push('PTZ');
-    } else if (/\bpt\b/i.test(t)) {
+    } else if (/\bpt\b|pan[\s&-]*tilt/i.test(t)) {
         tech.push('PT');
     }
     if (/dome/i.test(t)) tech.push('Dome');
@@ -66,13 +71,13 @@ export function guessTechnologies(title: string): string[] {
     if (/indoor/i.test(t)) tech.push('Indoor');
     if (/outdoor/i.test(t)) tech.push('Outdoor');
     if (/sd card|microsd/i.test(t)) tech.push('SD Card Slot');
-    if (/hybrid|tribrid/i.test(t)) tech.push('Hybrid');
-    if (/dual light|smart light/i.test(t)) tech.push('Dual Light');
+    if (/hybrid|tribrid|xvr/i.test(t)) tech.push('Hybrid');
+    if (/dual light|smart light|hybrid light/i.test(t)) tech.push('Dual Light');
     if (/starlight/i.test(t)) tech.push('Starlight');
     if (/wdr|wide dynamic/i.test(t)) tech.push('WDR');
     if (/wifi|wi-fi|wireless/i.test(t)) tech.push('WiFi');
-    if (/4g|lte/i.test(t)) tech.push('4G');
-    if (/poe/i.test(t)) tech.push('PoE');
+    if (/\b4g\b|\blte\b/i.test(t)) tech.push('4G');
+    if (/\bpoe\b/i.test(t)) tech.push('PoE');
 
     // Extract power specs
     const voltsMatch = title.match(/\b(\d+(?:\.\d+)?)\s*v\b/i);
@@ -90,6 +95,39 @@ export function guessTechnologies(title: string): string[] {
     if (t.includes('4mp')) tech.push('4MP');
     if (t.includes('5mp')) tech.push('5MP');
     if (t.includes('8mp') || t.includes('4k')) tech.push('8MP');
+
+    // Apply System Brain learned specifications (₹0 cost keyword/alias matching)
+    if (Array.isArray(learnedKnowledge) && learnedKnowledge.length > 0) {
+        const catLower = (category || "").trim().toLowerCase();
+        for (const entry of learnedKnowledge) {
+            if (!entry.spec_name) continue;
+            if (Array.isArray(entry.where_used) && !entry.where_used.includes("auto_detect")) continue;
+            if (
+                catLower &&
+                catLower !== "unidentified" &&
+                catLower !== "others" &&
+                Array.isArray(entry.categories) &&
+                entry.categories.length > 0 &&
+                !entry.categories.includes("all") &&
+                !entry.categories.some((c) => c.toLowerCase() === catLower)
+            ) {
+                continue;
+            }
+            const candidates = Array.from(
+                new Set([entry.spec_name.toLowerCase(), ...(entry.aliases || [])].map((a) => a.trim().toLowerCase()).filter(Boolean))
+            );
+            const matched = candidates.some((alias) => {
+                const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+                if (alias.length <= 3) {
+                    return new RegExp(`\\b${escaped}\\b`, "i").test(t);
+                }
+                return t.includes(alias);
+            });
+            if (matched) {
+                tech.push(entry.spec_name);
+            }
+        }
+    }
 
     return Array.from(new Set(tech));
 }

@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { parseProductWithGemini } from "@/lib/vendor/gemini-parser";
+import { mergeSpecKnowledge, formatSpecKnowledgeForPrompt } from "@/lib/vendor/spec-brain";
 import {
   guessCategory,
   guessBrand,
@@ -56,15 +57,11 @@ export async function POST(request: Request) {
             });
         }
 
-        // 2. Fetch Knowledge Base for extra rules
+        // 2. Fetch Knowledge Base for extra rules + ₹0 alias auto-detection
         const specKnowledgeSnapshot = await adminDb.collection("specification_knowledge").get();
-        let trainingRules = "";
-        specKnowledgeSnapshot.forEach((doc) => {
-            const data = doc.data();
-            if (data.spec_name) {
-                trainingRules += `- Recognize "${data.spec_name}" as a valid technology/specification.\n`;
-            }
-        });
+        const customKnowledge = specKnowledgeSnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+        const mergedKnowledge = mergeSpecKnowledge(customKnowledge);
+        const trainingRules = formatSpecKnowledgeForPrompt(mergedKnowledge);
 
         if (action === "internal_match") {
             // ─────────────────────────────────────────────────────────────────────
@@ -107,8 +104,8 @@ export async function POST(request: Request) {
                     : bestMatch.category)          // fall back to catalog match category
                 : guessCategory(raw_title);
 
-            // Technologies: merge catalog schema fields with what we detect in the raw title
-            const rawTechs   = guessTechnologies(raw_title);
+            // Technologies: merge catalog schema fields with what we detect in the raw title + System Brain
+            const rawTechs   = guessTechnologies(raw_title, mergedKnowledge, rawCategory);
             const matchTechs: string[] = bestMatch?.technologies || [];
             // Add catalog techs that are also present in the raw title (cross-reference, not blindly copy)
             const mergedTechs = [...new Set([

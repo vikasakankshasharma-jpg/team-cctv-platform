@@ -10,6 +10,8 @@ import { buildVendorLiveCheckUrl, isDirectVendorProductUrl, resolveVendorSyncPri
 import { getCanonicalSupplierKey, getCanonicalSupplierLabel } from "@/lib/vendor/pid-matcher";
 import { getRegisteredCanonicalBrands } from "@/lib/brand-utils";
 import { BrandSelector } from "@/components/admin/BrandSelector";
+import { SpecBadgePicker } from "@/components/admin/SpecBadgePicker";
+import { BUILTIN_SPEC_BRAIN, type SpecKnowledgeEntry } from "@/lib/vendor/spec-brain";
 import { useTranslation } from "@/hooks/useTranslation";
 
 export default function VendorImportClient() {
@@ -27,6 +29,7 @@ export default function VendorImportClient() {
   const [selectedVendorId, setSelectedVendorId] = useState<string>("");
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [registeredBrands, setRegisteredBrands] = useState<string[]>(() => getRegisteredCanonicalBrands());
+  const [specKnowledge, setSpecKnowledge] = useState<SpecKnowledgeEntry[]>(() => BUILTIN_SPEC_BRAIN);
   const [isVendorModalOpen, setIsVendorModalOpen] = useState(false);
   const [newVendorName, setNewVendorName] = useState("");
   const [newVendorPrefix, setNewVendorPrefix] = useState("");
@@ -117,6 +120,18 @@ export default function VendorImportClient() {
     }
   }, []);
 
+  const fetchSpecKnowledge = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/vendor/spec-knowledge", { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok && data.success && Array.isArray(data.entries)) {
+        setSpecKnowledge(data.entries);
+      }
+    } catch {
+      // Keep built-in System Brain baseline
+    }
+  }, []);
+
   const handleAutoFillMissingBrands = () => {
     let filledCount = 0;
     const updated = stagedProducts.map((p) => {
@@ -140,7 +155,8 @@ export default function VendorImportClient() {
 
   useEffect(() => {
     fetchRegisteredBrands();
-  }, [fetchRegisteredBrands]);
+    fetchSpecKnowledge();
+  }, [fetchRegisteredBrands, fetchSpecKnowledge]);
 
   useEffect(() => {
     hasUnsavedRef.current = hasUnsavedScheduleChanges;
@@ -488,6 +504,7 @@ export default function VendorImportClient() {
       await Promise.all([
         fetchVendors(),
         fetchRegisteredBrands(),
+        fetchSpecKnowledge(),
         fetchSyncSettings({ preserveDraft }),
         (async () => {
           const [catRes, stagRes] = await Promise.all([
@@ -2599,7 +2616,7 @@ export default function VendorImportClient() {
                                                   raw_title: newTitle,
                                                   category: (guessCategory(newTitle) as VendorCategory) || p.category,
                                                   brand: guessBrand(newTitle) || p.brand,
-                                                  technologies: guessTechnologies(newTitle),
+                                                  technologies: guessTechnologies(newTitle, specKnowledge, p.category),
                                                   resolution_mp: guessResolution(newTitle) || p.resolution_mp,
                                                   channels: guessChannels(newTitle) || p.channels,
                                                   rack_u_height: guessRackUHeight(newTitle) || p.rack_u_height,
@@ -2897,19 +2914,48 @@ export default function VendorImportClient() {
                                    {product.in_stock !== false ? t("adm_vi_in_stock") : t("adm_vi_out_stock")}
                                  </button>
                               </div>
-                              <div className="sm:col-span-2 lg:col-span-2">
-                                 <label className="text-xs text-muted-foreground block flex justify-between gap-2 flex-wrap mb-1">
-                                    <span>{t("adm_vi_specs_lbl")}</span>
-                                    {product.resolution_mp && <span className="text-amber-500 font-medium">{t("adm_vi_res_short", { mp: String(product.resolution_mp) })}</span>}
-                                    {product.channels && <span className="text-blue-500 font-medium">{t("adm_vi_ch_short", { ch: String(product.channels) })}</span>}
-                                 </label>
-                                 <input 
-                                    type="text" 
-                                    value={product._raw_specs !== undefined ? product._raw_specs : product.technologies?.join(', ') || ''}
-                                    placeholder={t("adm_vi_specs_ph")}
-                                    onChange={e => setStagedProducts(stagedProducts.map(p => p.id === product.id ? {...p, _raw_specs: e.target.value, technologies: e.target.value.split(',').map(s => s.trim()).filter(Boolean)} : p))}
-                                    onBlur={e => setStagedProducts(stagedProducts.map(p => p.id === product.id ? {...p, _raw_specs: undefined, technologies: e.target.value.split(',').map(s => s.trim()).filter(Boolean)} : p))}
-                                    className="w-full bg-background border rounded px-2 py-1 text-sm text-indigo-500 font-medium"
+                              <div className="sm:col-span-2 lg:col-span-4">
+                                 <SpecBadgePicker
+                                   value={product.technologies || []}
+                                   category={product.category}
+                                   knowledge={specKnowledge}
+                                   onKnowledgeUpdated={(entries) => setSpecKnowledge(entries)}
+                                   label={t("adm_vi_specs_lbl").replace(/\s*\(Comma separated\)/i, "")}
+                                   compact
+                                   helperBadges={
+                                     <>
+                                       {product.resolution_mp && (
+                                         <span className="text-[11px] text-amber-500 font-semibold">
+                                           {t("adm_vi_res_short", { mp: String(product.resolution_mp) })}
+                                         </span>
+                                       )}
+                                       {product.channels && (
+                                         <span className="text-[11px] text-blue-500 font-semibold">
+                                           {t("adm_vi_ch_short", { ch: String(product.channels) })}
+                                         </span>
+                                       )}
+                                     </>
+                                   }
+                                   onChange={(nextSpecs) => {
+                                     setStagedProducts((prev) =>
+                                       prev.map((p) =>
+                                         p.id === product.id
+                                           ? { ...p, _raw_specs: undefined, technologies: nextSpecs }
+                                           : p
+                                       )
+                                     );
+                                     if (product.id) {
+                                       fetch("/api/admin/vendor/staged-products", {
+                                         method: "POST",
+                                         headers: { "Content-Type": "application/json" },
+                                         body: JSON.stringify({
+                                           id: product.id,
+                                           action: "update_specs",
+                                           technologies: nextSpecs,
+                                         }),
+                                       }).catch(() => {});
+                                     }
+                                   }}
                                  />
                               </div>
                            </div>

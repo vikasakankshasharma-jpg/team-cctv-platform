@@ -7,6 +7,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { normalizeVendorUrl } from "@/lib/vendor/vendor-url";
 import { normalizeVendorPid, extractModelCode, resolveActiveSupplierOffer } from "@/lib/vendor/pid-matcher";
 import { extractPackSize } from "@/lib/vendor/pack-pricing";
+import { mergeSpecKnowledge, deriveProductCapabilitiesFromSpecs, normalizeSpecDocId } from "@/lib/vendor/spec-brain";
 
 function toMillis(ts: any): number {
   if (!ts) return 0;
@@ -146,7 +147,19 @@ export async function POST(request: Request) {
             }
           : undefined;
 
+        // Derive canonical customer features & structured hardware capabilities from Spec Brain
+        const specKbSnap = await db.collection("specification_knowledge").get();
+        const mergedKnowledge = mergeSpecKnowledge(
+          specKbSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+        );
+        const derivedCaps = deriveProductCapabilitiesFromSpecs(
+          Array.isArray(updatedProduct.technologies) ? updatedProduct.technologies : [],
+          mergedKnowledge,
+          updatedProduct
+        );
+
         const liveProductData = {
+            ...derivedCaps.structuredHints,
             display_name,
             ...(resolvedPackSize ? { pack_size: resolvedPackSize } : {}),
             price_updated_at: FieldValue.serverTimestamp(),
@@ -157,7 +170,7 @@ export async function POST(request: Request) {
             brand: updatedProduct.brand || null,
             model_code: resolvedModelCode,
             technologies: updatedProduct.technologies || [],
-            features: updatedProduct.features || [],
+            features: derivedCaps.features,
             base_cost,
             unit_price,
             margin_percentage,
@@ -194,16 +207,25 @@ export async function POST(request: Request) {
        const liveRef = db.collection("products").doc();
        await liveRef.set(liveProductData);
 
-       // ── AI LEARNING: Save specifications to Knowledge Base ──
+       // ── AI LEARNING: Save specifications to Knowledge Base (preserving existing rich metadata) ──
        if (Array.isArray(updatedProduct.technologies) && updatedProduct.technologies.length > 0) {
            const batch = db.batch();
            for (const tech of updatedProduct.technologies) {
-               const techId = tech.toLowerCase().replace(/[^a-z0-9]/g, '_');
+               const cleanTech = String(tech || "").trim();
+               const techId = normalizeSpecDocId(cleanTech);
                if (techId) {
                    const kbRef = db.collection("specification_knowledge").doc(techId);
+                   const known = mergedKnowledge.find((k) => k.id === techId);
                    batch.set(kbRef, {
-                       spec_name: tech,
+                       spec_name: known?.spec_name || cleanTech,
                        categories: FieldValue.arrayUnion(updatedProduct.category),
+                       ...(known ? {
+                         nature: known.nature,
+                         maps_to_feature: known.maps_to_feature || "",
+                         where_used: known.where_used,
+                         product_impact: known.product_impact,
+                         aliases: known.aliases,
+                       } : {}),
                        updated_at: new Date().toISOString()
                    }, { merge: true });
                }
@@ -340,6 +362,28 @@ export async function POST(request: Request) {
          linkedProductId: String(targetProductId),
          activeSupplierVendorId: productUpdate.active_supplier_vendor_id,
        });
+    } else if (action === "update_specs") {
+       const { technologies } = body;
+       if (!id || !Array.isArray(technologies)) {
+         return NextResponse.json({ success: false, error: "Missing staged product id or technologies array." }, { status: 400 });
+       }
+       const stagedRef = db.collection("staged_products").doc(id);
+       const stagedDoc = await stagedRef.get();
+       if (!stagedDoc.exists) {
+         return NextResponse.json({ success: false, error: "Staged item no longer exists." }, { status: 404 });
+       }
+       const cleanTechs = Array.from(new Set(technologies.map((t: any) => String(t || "").trim()).filter(Boolean)));
+       const specKbSnap = await db.collection("specification_knowledge").get();
+       const mergedKnowledge = mergeSpecKnowledge(
+         specKbSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+       );
+       const derivedCaps = deriveProductCapabilitiesFromSpecs(cleanTechs, mergedKnowledge, stagedDoc.data());
+       await stagedRef.update({
+         technologies: cleanTechs,
+         features: derivedCaps.features,
+         updated_at: FieldValue.serverTimestamp(),
+       });
+       return NextResponse.json({ success: true, technologies: cleanTechs, features: derivedCaps.features });
     } else if (action === "reject") {
        const stagedRef = db.collection("staged_products").doc(id);
        const stagedDoc = await stagedRef.get();
