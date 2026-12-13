@@ -9,11 +9,23 @@
  *   2. Falls back cleanly via listener detection if the desktop app does not open.
  */
 
-export const SUPPORT_WHATSAPP_NUMBER =
-  (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "917357612865").replace(/\D/g, "") || "917357612865";
-
 export const OTP_WHATSAPP_SENDER_NUMBER =
   (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "919982549315").replace(/\D/g, "") || "919982549315";
+
+export const SUPPORT_WHATSAPP_NUMBER =
+  (process.env.NEXT_PUBLIC_SUPPORT_PHONE || "919772699395").replace(/\D/g, "") || "919772699395";
+
+export const SUPPORT_CALL_NUMBER =
+  (process.env.NEXT_PUBLIC_SUPPORT_PHONE || "919772699395").replace(/\D/g, "") || "919772699395";
+
+export function formatSupportPhoneDisplay(rawPhone: string = SUPPORT_CALL_NUMBER): string {
+  const digits = String(rawPhone).replace(/\D/g, "");
+  const ten = digits.length >= 10 ? digits.slice(-10) : digits;
+  if (ten.length === 10) {
+    return `+91 ${ten.slice(0, 5)} ${ten.slice(5)}`;
+  }
+  return "+91 97726 99395";
+}
 
 export function isMobileDevice(): boolean {
   if (typeof window === "undefined" || typeof navigator === "undefined") return false;
