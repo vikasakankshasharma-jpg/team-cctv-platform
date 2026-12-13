@@ -184,6 +184,10 @@ This document serves as the master engineering and operational handover for the 
 - **System Knowledge Brain (`specification_knowledge`, `/api/admin/vendor/spec-knowledge`):** Lets admins teach new badges with structured Nature, canonical Customer Filter mapping (`maps_to_feature`), Usage Scopes (`auto_detect`, `pricing_engine`, `customer_catalog`, `installer_bom`, `ai_optimizer`), ₹0 detection aliases, hardware topology impact (`product_impact`), and EN/HI tooltips.
 - **₹0 Pipeline Sync (`ai-parser.ts`, `staged-products`, `sync-json`, `rescan`, `optimize-specs`):** Matches learned aliases automatically without LLM cost and derives canonical `features[]` + hardware capability hints on approval.
 
+### 2.25 Quotation Catalog Return-State Parity, No-Storage (`Live View Only`) & Hybrid Split-Storage
+- **Exact Pre-Review Snapshot Restore (`ConfiguratorView.tsx`, `DynamicVariantGenerator.tsx`):** Preserves `preReviewSelectionRef` before inspecting any single quotation, stops attaching `hybridWiredTech` / `is_hybrid` on standard HD/IP cards, normalizes `selectedStorageDays` into `[0, 7, 15, 30, 60]`, scopes `sessionStorage` state by `lead_id`, and renders dynamic `{cap}` (`500GB` / `1TB` / `2TB`) inside `dvg_econ_alert_wired`.
+- **No-Storage (`0GB / Live View Only`) & Hybrid Split-Storage (`lib/pricing-engine.ts`, `InstantQuotationReview.tsx`):** Retains `500GB / 32GB` entry defaults while adding `0GB — Live View Only` across HD, IP, Wireless, and Hybrid with explicit red warning banners, plus `hybrid_storage_mode` (`both`, `wired_only`, `wireless_only`, `none`) so Wired DVR HDD can pair with 0-SD Wi-Fi Live View cameras (`tests/no-storage-hybrid.test.ts`).
+
 ---
 
 ## 3. Operational & Deployment Guide
