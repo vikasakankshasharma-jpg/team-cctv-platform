@@ -117,6 +117,15 @@ export function DynamicVariantGenerator({
     (selection.existing_cabling === "3+1" || (selection as any).existing_cabling_type === "3+1" || (selection as any).existing_cabling === "coaxial");
   const [existingCablingError, setExistingCablingError] = useState<string | null>(null);
 
+  const storageScopeKey = (selection as any).lead_id || "default";
+  const normalizeStorageTierDays = (days: unknown): 7 | 15 | 30 | 60 => {
+    const n = Number(days);
+    if (!Number.isFinite(n) || n <= 7) return 7;
+    if (n <= 15) return 15;
+    if (n <= 30) return 30;
+    return 60;
+  };
+
   // Auto-select based on selection.technology, session storage, or default
   const [activeTech, setActiveTech] = useState<"hd" | "ip" | "wireless" | "hybrid">(() => {
     if (isHybridInitial) return "hybrid";
@@ -126,7 +135,7 @@ export function DynamicVariantGenerator({
     if (selTech === "ip") return isExisting3Plus1 ? "hd" : "ip";
     if (selTech === "hd") return "hd";
     if (typeof window !== 'undefined') {
-      const saved = sessionStorage.getItem('quote_active_tech');
+      const saved = sessionStorage.getItem(`quote_active_tech_${storageScopeKey}`) || sessionStorage.getItem('quote_active_tech');
       if (saved === 'hd' || saved === 'ip' || saved === 'wireless' || saved === 'hybrid') return (saved === 'ip' && isExisting3Plus1) ? "hd" : saved as any;
     }
     return "hd";
@@ -137,7 +146,7 @@ export function DynamicVariantGenerator({
     if (pref === "IP") return "ip";
     if (pref === "HD") return "hd";
     if (typeof window !== 'undefined') {
-      const saved = sessionStorage.getItem('quote_hybrid_wired_tech');
+      const saved = sessionStorage.getItem(`quote_hybrid_wired_tech_${storageScopeKey}`) || sessionStorage.getItem('quote_hybrid_wired_tech');
       if (saved === 'all' || saved === 'hd' || saved === 'ip') return saved as any;
     }
     return "all";
@@ -147,21 +156,33 @@ export function DynamicVariantGenerator({
   const initialBrand = selection.brand_preference ? normalizeBrandKey(selection.brand_preference) : "all";
   const [activeBrand, setActiveBrand] = useState<string>(() => {
     if (typeof window !== 'undefined') {
-      const saved = sessionStorage.getItem('quote_active_brand');
+      const saved = sessionStorage.getItem(`quote_active_brand_${storageScopeKey}`) || sessionStorage.getItem('quote_active_brand');
       if (saved) return saved;
     }
     return initialBrand;
   });
 
   const [selectedStorageDays, setSelectedStorageDays] = useState<number>(() => {
-    return Number(selection.recording_days) || 7;
+    if (typeof window !== 'undefined') {
+      const savedDays = sessionStorage.getItem(`quote_storage_days_${storageScopeKey}`);
+      if (savedDays) return normalizeStorageTierDays(savedDays);
+    }
+    return normalizeStorageTierDays(selection.recording_days || 7);
   });
 
   const [selectedStorageBrand, setSelectedStorageBrand] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = sessionStorage.getItem(`quote_storage_brand_${storageScopeKey}`);
+      if (saved) return saved;
+    }
     return (selection as any).preferred_storage_brand || "all";
   });
 
   const [selectedSensorType, setSelectedSensorType] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = sessionStorage.getItem(`quote_sensor_type_${storageScopeKey}`);
+      if (saved) return saved;
+    }
     return (selection as any).sensor_preference || "all";
   });
 
@@ -180,7 +201,7 @@ export function DynamicVariantGenerator({
 
   useEffect(() => {
     if (selection.recording_days) {
-      setSelectedStorageDays(Number(selection.recording_days));
+      setSelectedStorageDays(normalizeStorageTierDays(selection.recording_days));
     }
   }, [selection.recording_days]);
 
@@ -202,21 +223,42 @@ export function DynamicVariantGenerator({
   // Persist selections to session storage to remember them when returning from Full Quote view
   useEffect(() => {
     if (typeof window !== 'undefined') {
+      sessionStorage.setItem(`quote_active_tech_${storageScopeKey}`, activeTech);
       sessionStorage.setItem('quote_active_tech', activeTech);
     }
-  }, [activeTech]);
+  }, [activeTech, storageScopeKey]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
+      sessionStorage.setItem(`quote_hybrid_wired_tech_${storageScopeKey}`, hybridWiredTech);
       sessionStorage.setItem('quote_hybrid_wired_tech', hybridWiredTech);
     }
-  }, [hybridWiredTech]);
+  }, [hybridWiredTech, storageScopeKey]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
+      sessionStorage.setItem(`quote_active_brand_${storageScopeKey}`, activeBrand);
       sessionStorage.setItem('quote_active_brand', activeBrand);
     }
-  }, [activeBrand]);
+  }, [activeBrand, storageScopeKey]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem(`quote_storage_days_${storageScopeKey}`, String(selectedStorageDays));
+    }
+  }, [selectedStorageDays, storageScopeKey]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem(`quote_storage_brand_${storageScopeKey}`, selectedStorageBrand);
+    }
+  }, [selectedStorageBrand, storageScopeKey]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem(`quote_sensor_type_${storageScopeKey}`, selectedSensorType);
+    }
+  }, [selectedSensorType, storageScopeKey]);
   
   const isInitialWireless = activeTech === "wireless";
   const [cameraBuckets, setCameraBuckets] = useState<any[]>(() => {
@@ -745,14 +787,16 @@ export function DynamicVariantGenerator({
       return { 
         ...pricing, 
         technology: activeTech === "wireless" ? "Wireless" : activeTech === "hybrid" ? "Hybrid" : activeTech.toUpperCase(),
-        hybridWiredTech: wiredTech || (activeTech === "ip" ? "IP" : "HD"),
+        hybridWiredTech: activeTech === "hybrid" ? (wiredTech || "HD") : undefined,
         camera_device: camera_device ? { ...camera_device, derivedResolution: displayResolution } : { derivedResolution: displayResolution, brand: brandName }, 
         storage_device,
         secondary_storage_device,
         camera_count: totalHardwareCount, 
         storage_days: actualCalculatedDays,
+        selected_storage_tier_days: selectedStorageDays,
         plan_type: brandKey === "budget" ? "budget" : (Array.from(new Set(mixedReqs.map(r => r.resolution))).includes("8MP") ? "premium" : "recommended"),
-        is_hybrid: isHybrid,
+        is_hybrid: activeTech === "hybrid",
+        is_mixed_resolutions: isHybrid,
         mixed_camera_requirements: mixedReqs,
         substitution_message: substitutionMessage
       };
@@ -850,8 +894,8 @@ export function DynamicVariantGenerator({
           if (enrichedStandard) {
             enrichedStandard.is_economy_storage = isEconomy;
             (enrichedStandard as any).sensor_type = "standard_ir";
-            (enrichedStandard as any).hybridWiredTech = currentWiredTech;
             if (activeTech === "hybrid") {
+              (enrichedStandard as any).hybridWiredTech = currentWiredTech;
               (enrichedStandard as any).key_difference = currentWiredTech === "IP"
                 ? t("dvg_diff_ir_ip")
                 : t("dvg_diff_ir_hd");
@@ -902,8 +946,8 @@ export function DynamicVariantGenerator({
           if (enrichedColor) {
             enrichedColor.is_economy_storage = isEconomy;
             (enrichedColor as any).sensor_type = "colorvu";
-            (enrichedColor as any).hybridWiredTech = currentWiredTech;
             if (activeTech === "hybrid") {
+              (enrichedColor as any).hybridWiredTech = currentWiredTech;
               (enrichedColor as any).key_difference = currentWiredTech === "IP"
                 ? t("dvg_diff_color_ip")
                 : t("dvg_diff_color_hd");
@@ -1925,7 +1969,14 @@ export function DynamicVariantGenerator({
                         <span className="leading-snug text-left">
                           {variant.technology === "Wireless"
                             ? t("dvg_econ_alert_wifi", undefined, { days: String(variant.storage_days) })
-                            : t("dvg_econ_alert_wired", undefined, { days: String(variant.storage_days) })
+                            : (() => {
+                                const cap = variant.storage_device?.derivedCapacity || "500GB";
+                                const rawMsg = t("dvg_econ_alert_wired", undefined, {
+                                  days: String(variant.storage_days),
+                                  cap,
+                                });
+                                return rawMsg.includes(cap) ? rawMsg : rawMsg.replace(/500\s*GB/gi, cap);
+                              })()
                           }
                         </span>
                       </div>

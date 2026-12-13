@@ -484,3 +484,22 @@
 2. **Teachable System Brain & ₹0 Auto-Detection (`lib/vendor/spec-brain.ts`, `/api/admin/vendor/spec-knowledge`):**
    - Extends Firestore `specification_knowledge` from plain `{ spec_name, categories }` strings into structured rules capturing: `nature`, `categories`, canonical `maps_to_feature` (`color`, `mic`, `2-way`, `ptz`, `pt`, `wifi`, `4g`, `poe`, `bullet`, `dome`, `outdoor`, `indoor`, `sd_slot`, `metal_body`, `varifocal`, `siren`, `solar`, `dual_lens`), `where_used` scopes (`auto_detect`, `pricing_engine`, `customer_catalog`, `installer_bom`, `ai_optimizer`), `aliases[]`, `related_categories[]`, `product_impact`, and bilingual customer hints (`customer_tooltip_en` / `customer_tooltip_hi`).
    - Upgrades `mergeSpecKnowledge()`, `guessTechnologies()` (`lib/vendor/ai-parser.ts`), `sync-json`, `rescan`, and `optimize-specs` to run zero-cost alias matching (`auto_detect` scope) at **₹0 LLM cost** while deterministically deriving canonical customer `features[]` + hardware capability hints (`deriveProductCapabilitiesFromSpecs()`).
+
+## 27. Quotation Catalog Return-State Parity & Storage Capacity Accuracy (`ConfiguratorView.tsx`, `DynamicVariantGenerator.tsx`)
+
+1. **Pre-Review Catalog Snapshot & Zero Hybrid Misclassification:**
+   - `DynamicVariantGenerator.tsx` sets `hybridWiredTech` and `is_hybrid: true` **strictly** when `activeTech === "hybrid"` (mixed-resolution labels use `is_mixed_resolutions` instead of `is_hybrid`).
+   - `ConfiguratorView.tsx` saves `preReviewSelectionRef.current` before `handleSelectPackageAndReview()` mutates package-level store fields, and restores it cleanly inside `onBack()`, guaranteeing returning from quotation review renders the **exact** technology tab, brand filter, storage tier, and prices.
+2. **Storage Dropdown Normalization & Dynamic Alert Capacity:**
+   - Normalizes `selectedStorageDays` into `[7, 15, 30, 60]` (never leaking calculated backup days like `84` into `recording_days`), scopes `sessionStorage` catalog state by `lead_id`, and passes dynamic `{cap}` (`500GB` / `1TB` / `2TB`) into `dvg_econ_alert_wired` (`en.ts`, `hi.ts`, and runtime fallback).
+
+
+## 27. WhatsApp API vs. Non-API Phone Separation & Progressive Fast-Track Flow
+
+1. **Strict Phone Number Role Separation (Zero Trace of Deleted Numbers):**
+   - **`+91 99825 49315` (`919982549315`):** Reserved **exclusively** for **WhatsApp API integration** (MSG91 / Meta Cloud API bot, OTP templates, `/wa/[code]` bot redirect, and automated API messaging).
+   - **`+91-9772699395` (`+91 97726 99395` / `919772699395`):** Reserved for **all non-API / manual phone & regular WhatsApp support uses** (customer helpline calls, legal/company contact info, manual support links, tracking support, offline fallback, printed QR card footer, and admin fallback alerts).
+   - The legacy number `+91 73576 12865` is permanently deleted across the codebase and documentation and must never be reintroduced.
+2. **Progressive Fast-Track WhatsApp Quotation Flow (`bot-engine.ts`, `quote-dispatch.ts`, `conversational-i18n.ts`):**
+   - After 11-language selection (`SELECT_LANGUAGE` / `GREETING`), the bot asks **3 fast-track inputs** (`ASK_FAST_SETUP_TYPE` → `ASK_FAST_TOTAL_CAMS` → `ASK_FAST_PINCODE`) to immediately present a multi-brand GST-paid estimate (`SHOW_FAST_BALLPARK`) with 3 actions: `[ 📄 Exact Quote ]`, `[ 🌐 View on Web ]` (OTP-preverified `/wizard?phone=...`), and `[ 📞 Free Site Visit ]`.
+   - Serverless brand locking persists `selected_brand_quotes` in `whatsapp_sessions` with `lockBrandVariationByKey` fallback; Razorpay checkout links pass explicit `paymentType` (`full_discount` / `advance`) and read `payment_url || short_url`; and transactional WhatsApp alerts in `lib/notification-service.ts` route through MSG91 when `WHATSAPP_PHONE_ID`/`WHATSAPP_TOKEN` are unset.

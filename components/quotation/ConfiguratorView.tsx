@@ -28,7 +28,7 @@ import { quoteCatalogTour } from "@/components/tour/tours/quote-catalog-tour";
 import { trackTourEvent } from "@/lib/analytics/tour-analytics";
 import { extractErrorMessage } from "@/lib/utils";
 
-import type { Lead, Product, Addon, AddonRule, AppSettings, PricingResult, Address, RecommendationRule, CardLayoutRule } from "@/types";
+import type { Lead, Product, Addon, AddonRule, AppSettings, PricingResult, Address, RecommendationRule, CardLayoutRule, ConfiguratorSelection } from "@/types";
 import { useRouter } from "next/navigation";
 import { trackEvent } from "@/components/shared/TrackingProvider";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -72,6 +72,7 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
   // Dynamic Compare UX state
   const [selectedCompareItems, setSelectedCompareItems] = useState<PricingResult[]>([]);
   const [viewMode, setViewMode] = useState<"catalog" | "compare" | "addons">("catalog");
+  const preReviewSelectionRef = useRef<ConfiguratorSelection | null>(null);
 
   // Price Match
   const [showPriceMatchUploader, setShowPriceMatchUploader] = useState(false);
@@ -628,6 +629,11 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
       ? mixedReqs.reduce((sum: number, r: any) => sum + (Number(r.count) || 0), 0)
       : (pricing.camera_count || selection.camera_count || 4);
 
+    const isHybridPackage = pricing.technology === "Hybrid";
+
+    // Preserve catalog-level selection snapshot so returning via Back restores exact catalog state
+    preReviewSelectionRef.current = { ...selection };
+
     // 1. Lock selected package configuration into store
     setActiveCheckoutOption({ technology: tech, option: pricing.plan_type, storage_days: pricing.storage_days });
     updateSelection({
@@ -635,15 +641,17 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
       selected_recorder_id: undefined,
       selected_power_id: undefined,
       selected_storage_id: undefined,
-      technology: (pricing.hybridWiredTech || pricing.technology === "Hybrid" || (pricing as any).is_hybrid || selection.is_hybrid) ? "hybrid" : tech,
-      hybrid_wired_technology: ((pricing as any).hybridWiredTech || (tech === "IP" ? "IP" : "HD")) as "HD" | "IP",
-      is_hybrid: Boolean((pricing as any).hybridWiredTech || pricing.technology === "Hybrid" || (pricing as any).is_hybrid || selection.is_hybrid),
+      technology: isHybridPackage ? "hybrid" : tech,
+      hybrid_wired_technology: isHybridPackage
+        ? (((pricing as any).hybridWiredTech || (tech === "IP" ? "IP" : "HD")) as "HD" | "IP")
+        : undefined,
+      is_hybrid: isHybridPackage,
       plan_type: pricing.plan_type,
       camera_count: totalCams,
       brand_preference: pricing.camera_device?.brand || selection.brand_preference,
       resolution_preference: pricing.mixed_camera_requirements?.[0]?.resolution || selection.resolution_preference,
       mixed_camera_requirements: mixedReqs,
-      recording_days: pricing.storage_days,
+      recording_days: (pricing as any).selected_storage_tier_days ?? pricing.storage_days,
     });
 
     // 2. Open Instant Quotation Review & Add-ons view
@@ -872,6 +880,10 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
             addons={currentAddons}
             settings={pricingCache.settings}
             onBack={() => {
+              if (preReviewSelectionRef.current) {
+                updateSelection(preReviewSelectionRef.current);
+                preReviewSelectionRef.current = null;
+              }
               setViewMode('catalog');
               if (typeof window !== "undefined") {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -930,7 +942,7 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
           propertyType={lead.property_type}
           whatsappTemplate={pricingCache.settings.whatsapp_template}
           pdfUrl={savedPdfUrl || undefined}
-          contactPhone={"+91 73576 12865"}
+          contactPhone={"+91 97726 99395"}
           onClose={() => setShowShareDialog(false)}
         />
       )}

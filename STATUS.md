@@ -978,6 +978,16 @@
 
 ---
 
+### Milestone 75: Quotation Catalog Return-State Parity & Storage Capacity Accuracy
+- **Date:** December 14, 2026 | **Status:** `VERIFIED & LIVE`
+- **Eliminated Hybrid & Storage Drift on Catalog Return (`ConfiguratorView.tsx`, `DynamicVariantGenerator.tsx`):**
+  - Fixed `DynamicVariantGenerator.tsx` attaching `hybridWiredTech` and mixed-resolution `is_hybrid` on non-Hybrid (`HD` / `IP`) packages, which previously caused `handleSelectPackageAndReview` to hijack the catalog into Hybrid mode upon returning.
+  - Added `preReviewSelectionRef` snapshot preservation in `ConfiguratorView.tsx` (restored on `onBack()`), normalized `selectedStorageDays` to `[7, 15, 30, 60]` (preventing calculated backup days like `84` from falling back to `1TB` / `500GB + 32GB SD`), and scoped `sessionStorage` filter persistence by `lead_id`.
+- **Dynamic Storage Alert Capacity (`dvg_econ_alert_wired` in `en.ts`, `hi.ts`, `DynamicVariantGenerator.tsx`):**
+  - Replaced hardcoded `500GB` text in the refurbished/local HDD alert pill with dynamic `{cap}` (`500GB` / `1TB` / `2TB`) matching the actual drive quoted on the card (`npx tsc --noEmit` & `npm run build` verified).
+
+---
+
 ## 4. Operational Maintenance & Ongoing Runbooks
 
 1. **Disaster Recovery & Backup:** [`docs/devops/disaster-recovery.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/devops/disaster-recovery.md) and [`runbooks/BACKUP_RESTORE.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/runbooks/BACKUP_RESTORE.md).
