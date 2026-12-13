@@ -543,6 +543,7 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
           selected_mixed_camera_ids: Object.keys(resolvedMixedIds).length > 0 ? resolvedMixedIds : undefined,
           picture_quality: effectiveQuality,
           recording_days: effectiveDays,
+          hybrid_storage_mode: (selection as any).hybrid_storage_mode,
           selected_addons: selection.selected_addons || [],
           selected_camera_option: typeof cO === "number" ? cO : undefined,
           selected_camera_id: selection.selected_camera_id || (typeof cO === "string" && !["budget", "recommended", "premium"].includes(cO) ? cO : undefined) || activePricing.camera_device?.id,
@@ -651,7 +652,8 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
       brand_preference: pricing.camera_device?.brand || selection.brand_preference,
       resolution_preference: pricing.mixed_camera_requirements?.[0]?.resolution || selection.resolution_preference,
       mixed_camera_requirements: mixedReqs,
-      recording_days: (pricing as any).selected_storage_tier_days ?? pricing.storage_days,
+      recording_days: (pricing as any).selected_storage_tier_days === 0 ? 0 : ((pricing as any).selected_storage_tier_days ?? pricing.storage_days),
+      hybrid_storage_mode: (pricing as any).hybrid_storage_mode,
     });
 
     // 2. Open Instant Quotation Review & Add-ons view

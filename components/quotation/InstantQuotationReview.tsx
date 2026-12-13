@@ -7,7 +7,7 @@ import {
   ArrowLeft, Check, CheckCircle2, ShieldCheck, Camera, HardDrive, Server, 
   Cable, Monitor, Wifi, Box, FileText, Sparkles, 
   ChevronRight, ChevronDown, Wrench, Shield, Layers, X, Plus, Zap, CreditCard,
-  Share2, ArrowRight
+  Share2, ArrowRight, AlertTriangle
 } from "lucide-react";
 import { EmiBreakdownModal } from "./EmiBreakdownModal";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -391,7 +391,9 @@ export function InstantQuotationReview({
               {brandName} {isWireless ? t("iqr_smart_wireless") : techName === "HD" ? t("wz_standard_hd") : t("wz_premium_ip")} {t("wz_setup")}
             </h2>
             <p className="text-[11px] sm:text-xs text-blue-200/80 mt-0.5">
-              {t("wz_complete_system_for")} {camCount} {t("wz_cameras_with")} {selection.recording_days || 7} {t("wz_days_storage")}
+              {selection.recording_days === 0
+                ? `${t("wz_complete_system_for")} ${camCount} कैमरों के लिए · 🚫 बिना स्टोरेज (केवल Live View)`
+                : `${t("wz_complete_system_for")} ${camCount} ${t("wz_cameras_with")} ${selection.recording_days || 7} ${t("wz_days_storage")}`}
             </p>
           </div>
 
@@ -467,23 +469,33 @@ export function InstantQuotationReview({
           <div>
             <HardDrive className="w-4 h-4 text-emerald-600 mx-auto mb-1" />
             <div className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">{t("wz_label_storage")}</div>
-            <div className="text-xs font-bold text-zinc-900 dark:text-white whitespace-normal break-words leading-snug">{isWireless ? `${storageCap} MicroSD (${selection.recording_days || 7} ${t("wz_days")})` : `${selection.recording_days || 7} ${t("wz_days")}`}</div>
+            <div className="text-xs font-bold text-zinc-900 dark:text-white whitespace-normal break-words leading-snug">
+              {selection.recording_days === 0
+                ? "0 दिन (Live View Only)"
+                : (selection as any).hybrid_storage_mode === "wired_only"
+                ? `Wired HDD (${selection.recording_days || 7}d) + Wi-Fi Live Only`
+                : (selection as any).hybrid_storage_mode === "wireless_only"
+                ? `Wired 0 HDD + Wi-Fi SD (${selection.recording_days || 7}d)`
+                : isWireless
+                ? `${storageCap} MicroSD (${selection.recording_days || 7} ${t("wz_days")})`
+                : `${selection.recording_days || 7} ${t("wz_days")}`}
+            </div>
           </div>
           {!isWireless && (
             <div className="flex items-center justify-center gap-1 mt-1 pt-1 border-t border-zinc-100 dark:border-zinc-800">
-              {[7, 15, 30].map(days => (
+              {[0, 7, 15, 30].map(days => (
                 <button
                   key={days}
                   type="button"
-                  onClick={() => updateSelection({ recording_days: days })}
+                  onClick={() => updateSelection({ recording_days: days, ...(days === 0 ? { hybrid_storage_mode: "none" as any } : (selection as any).hybrid_storage_mode === "none" ? { hybrid_storage_mode: "both" as any } : {}) })}
                   className={`px-1.5 py-0.5 rounded text-[9px] font-bold transition-all cursor-pointer ${
-                    (selection.recording_days || 7) === days
-                      ? "bg-emerald-600 text-white shadow-2xs"
+                    (selection.recording_days ?? 7) === days
+                      ? days === 0 ? "bg-rose-600 text-white shadow-2xs" : "bg-emerald-600 text-white shadow-2xs"
                       : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200"
                   }`}
-                  title={t("iqr_switch_days", undefined, { days: String(days) })}
+                  title={days === 0 ? "No Storage (Live View Only)" : t("iqr_switch_days", undefined, { days: String(days) })}
                 >
-                  {days}d
+                  {days === 0 ? "0d" : `${days}d`}
                 </button>
               ))}
             </div>
@@ -511,6 +523,44 @@ export function InstantQuotationReview({
           <div className="text-xs font-bold text-zinc-900 dark:text-white whitespace-normal break-words leading-tight">{t("wz_1_year_brand")}</div>
         </div>
       </div>
+
+      {/* No Storage / Partial Hybrid Storage Warning Banner */}
+      {(selection.recording_days === 0 || (selection as any).hybrid_storage_mode === "wired_only" || (selection as any).hybrid_storage_mode === "wireless_only") && (
+        <div className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          selection.recording_days === 0
+            ? "bg-rose-50 dark:bg-rose-950/35 border-rose-300 dark:border-rose-800/70 text-rose-950 dark:text-rose-200"
+            : "bg-purple-50 dark:bg-purple-950/35 border-purple-300 dark:border-purple-800/70 text-purple-950 dark:text-purple-200"
+        }`}>
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${selection.recording_days === 0 ? "text-rose-600" : "text-purple-600"}`} />
+            <div className="space-y-0.5 text-xs leading-relaxed">
+              <div className="font-black">
+                {selection.recording_days === 0
+                  ? "⚠️ चेतावनी: इस कोटेशन में कोई रिकॉर्डिंग स्टोरेज (HDD / MicroSD) शामिल नहीं है"
+                  : (selection as any).hybrid_storage_mode === "wired_only"
+                  ? "ℹ️ Hybrid स्टोरेज: केवल Wired DVR/NVR में HDD शामिल है — Wi-Fi कैमरे Live View पर रहेंगे (0 SD कार्ड)"
+                  : "ℹ️ Hybrid स्टोरेज: केवल Wi-Fi कैमरों में SD कार्ड है — Wired DVR/NVR बिना HDD के रहेगा"}
+              </div>
+              <p className="opacity-90">
+                {selection.recording_days === 0
+                  ? "कैमरे केवल मोबाइल ऐप या TV पर Live दिखेंगे। पिछला वीडियो रिकॉर्ड व रीप्ले नहीं होगा (या अपनी HDD/SD कार्ड अलग से लगानी होगी)।"
+                  : (selection as any).hybrid_storage_mode === "wired_only"
+                  ? "मुख्य तार वाले कैमरों की रिकॉर्डिंग हार्ड डिस्क में सेव होगी; वायरलेस कैमरों में रिकॉर्डिंग के लिए MicroSD कार्ड अलग से जोड़ा जा सकता है।"
+                  : "वायरलेस कैमरों में SD कार्ड रिकॉर्डिंग होगी; तार वाले DVR/NVR में अपनी पुरानी SATA HDD लगाएं या Live View उपयोग करें।"}
+              </p>
+            </div>
+          </div>
+          {selection.recording_days === 0 && (
+            <button
+              type="button"
+              onClick={() => updateSelection({ recording_days: 7, hybrid_storage_mode: "both" as any })}
+              className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shrink-0 cursor-pointer shadow-xs"
+            >
+              + कम से कम 500GB/32GB जोड़ें
+            </button>
+          )}
+        </div>
+      )}
 
       {/* AFFORDABILITY & FLEXIBILITY TWIN-TRUST STRIP */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

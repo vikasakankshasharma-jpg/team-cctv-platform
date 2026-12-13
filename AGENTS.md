@@ -491,7 +491,10 @@
    - `DynamicVariantGenerator.tsx` sets `hybridWiredTech` and `is_hybrid: true` **strictly** when `activeTech === "hybrid"` (mixed-resolution labels use `is_mixed_resolutions` instead of `is_hybrid`).
    - `ConfiguratorView.tsx` saves `preReviewSelectionRef.current` before `handleSelectPackageAndReview()` mutates package-level store fields, and restores it cleanly inside `onBack()`, guaranteeing returning from quotation review renders the **exact** technology tab, brand filter, storage tier, and prices.
 2. **Storage Dropdown Normalization & Dynamic Alert Capacity:**
-   - Normalizes `selectedStorageDays` into `[7, 15, 30, 60]` (never leaking calculated backup days like `84` into `recording_days`), scopes `sessionStorage` catalog state by `lead_id`, and passes dynamic `{cap}` (`500GB` / `1TB` / `2TB`) into `dvg_econ_alert_wired` (`en.ts`, `hi.ts`, and runtime fallback).
+   - Normalizes `selectedStorageDays` into `[0, 7, 15, 30, 60]` (never leaking calculated backup days like `84` into `recording_days`), scopes `sessionStorage` catalog state by `lead_id`, and passes dynamic `{cap}` (`500GB` / `1TB` / `2TB`) into `dvg_econ_alert_wired` (`en.ts`, `hi.ts`, and runtime fallback).
+3. **No-Storage (`0 Days / Live View Only`) & Hybrid Split-Storage Modes (`pricing-engine.ts`, `DynamicVariantGenerator.tsx`, `InstantQuotationReview.tsx`):**
+   - Preserves the `500GB / 32GB SD` entry default while adding an explicit `0GB — No Storage (Live View Only)` option + 1-click switcher across **HD, IP, Wireless, and Hybrid**, honoring Wizard Step 3 `recording_days === 0` selections with clear red warning banners and 1-click storage restoration.
+   - Supports **Hybrid Split-Storage** (`hybrid_storage_mode`: `"both"` | `"wired_only"` | `"wireless_only"` | `"none"`), enabling customers to keep Wired DVR/NVR HDD recording while running Wi-Fi cameras in Live View Only (`0 SD`), or vice versa.
 
 
 ## 27. WhatsApp API vs. Non-API Phone Separation & Progressive Fast-Track Flow

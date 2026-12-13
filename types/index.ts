@@ -512,6 +512,7 @@ export interface ConfiguratorSelection {
   // NEW FIELDS FROM WIZARD REDESIGN
   is_hybrid?: boolean;
   hybrid_wired_technology?: "HD" | "IP";
+  hybrid_storage_mode?: "both" | "wired_only" | "wireless_only" | "none";
   surface_types?: string[];
   ceiling_height?: "standard" | "high" | "very_high";
   ladder_arrangement?: "customer" | "team";

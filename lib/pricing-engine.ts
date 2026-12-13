@@ -859,12 +859,16 @@ function calculateHardware(
 
   // 3. Storage (HDD / SD Card)
   const retainStorage = Boolean(selection.retain_existing_storage ?? (selection as any).retain_storage ?? false);
+  const hybridStorageMode = String((selection as any).hybrid_storage_mode || "both").toLowerCase();
+  const skipWiredHdd = retainStorage || hybridStorageMode === "wireless_only" || hybridStorageMode === "none";
+  const skipWirelessSd = hybridStorageMode === "wired_only" || hybridStorageMode === "none";
+
   const hddSelection = {
     ...selection,
     camera_count: isWirelessTech ? totalHardwareCameraCount : (existingCh > 0 ? totalCombinedWired : wiredCameraCount)
   };
   const primaryCamera = products.find(prod => items.some(i => i.product_id === prod.id && (prod.category === "cctv_camera" || (prod.category as any) === "camera")));
-  const hdd = !retainStorage ? resolveHDD(hddSelection, [...products, ...addons] as any[], tech, recorder, primaryCamera, settings) : undefined;
+  const hdd = !skipWiredHdd ? resolveHDD(hddSelection, [...products, ...addons] as any[], tech, recorder, primaryCamera, settings) : undefined;
   if (hdd) {
     const unitPrice = hdd.unit_price || hdd.price || 0;
     
@@ -890,12 +894,13 @@ function calculateHardware(
     totalCost += (hdd.base_cost || 0) * qty;
   }
 
-  // Hybrid setup: If wired system has additional Wi-Fi cameras, add MicroSD card for each Wi-Fi camera
-  if (!isWirelessTech && wifiCameraCount > 0) {
+  // Hybrid setup: If wired system has additional Wi-Fi cameras, add MicroSD card for each Wi-Fi camera (unless wired_only / none)
+  if (!isWirelessTech && wifiCameraCount > 0 && !skipWirelessSd) {
     const sdSelection = {
       ...selection,
       camera_count: wifiCameraCount,
-      technology_preference: "Wireless"
+      technology_preference: "Wireless",
+      ...(hybridStorageMode === "wireless_only" && !selection.recording_days ? { recording_days: 7 } : {}),
     };
     const wifiCamera = products.find(p => p.category === "cctv_camera" && (p.technologies?.includes("Wireless") || p.has_wifi || p.has_4g));
     const sdCard = resolveHDD(sdSelection, [...products, ...addons] as any[], "Wireless", undefined, wifiCamera || primaryCamera, settings);

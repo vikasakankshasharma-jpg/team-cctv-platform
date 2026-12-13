@@ -988,6 +988,15 @@
 
 ---
 
+### Milestone 76: No-Storage (`Live View Only`) Variant & Hybrid Split-Storage Controls
+- **Date:** December 14, 2026 | **Status:** `VERIFIED & LIVE`
+- **No-Storage (`0 Days / Live View Only`) Support Across All 4 Technologies (`DynamicVariantGenerator.tsx`, `InstantQuotationReview.tsx`, `ConfiguratorView.tsx`):**
+  - Preserved the locked `500GB / 32GB` cheapest-recording baseline as default while adding `0GB — No Storage (Live View Only)` to the retention dropdown, a 1-click switcher strip, per-card & global red warning banners, and Review-screen `0d` parity with 1-click storage restoration.
+- **Hybrid Split-Storage Engine (`lib/pricing-engine.ts`, `types/index.ts`):**
+  - Added `hybrid_storage_mode` (`"both"` | `"wired_only"` | `"wireless_only"` | `"none"`) so Hybrid setups can keep Wired DVR/NVR HDD recording while running Wi-Fi cameras on Live View (`0 SD`) or vice versa, verified by `tests/no-storage-hybrid.test.ts`.
+
+---
+
 ## 4. Operational Maintenance & Ongoing Runbooks
 
 1. **Disaster Recovery & Backup:** [`docs/devops/disaster-recovery.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/devops/disaster-recovery.md) and [`runbooks/BACKUP_RESTORE.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/runbooks/BACKUP_RESTORE.md).
