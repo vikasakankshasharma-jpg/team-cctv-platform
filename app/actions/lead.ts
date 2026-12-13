@@ -23,6 +23,7 @@ export async function createLeadAction(payload: {
   source?: string;
   detected_city?: string;
   preferred_language?: string;
+  partial_lead_id?: string;
   // B2B / Corporate fields
   is_b2b?: boolean;
   company_name?: string | null;
@@ -121,12 +122,13 @@ export async function createLeadAction(payload: {
           const { msg91 } = await import("@/lib/whatsapp/msg91-provider");
           const isCallback = Boolean(leadData.wizard_answers?.callback_requested);
           const configStr = isCallback ? "Add-on Compatibility Callback (15m SLA)" : leadData.wizard_answers?.cameras ? `${leadData.wizard_answers.cameras} Cameras` : "CCTV System";
-          // @ts-ignore
           await msg91.sendSalesLeadAlert({
-            phone: spDoc.mobile_number,
+            adminPhone: spDoc.mobile_number,
+            adminName: spDoc.name || "Sales Partner",
             customerName: leadData.customer_name,
-            configDetails: configStr
-          } as any);
+            customerPhone: leadData.mobile_number,
+            requirement: configStr,
+          });
         } catch (err) {
           console.error("Failed to send MSG91 Sales Lead Alert:", err);
         }
@@ -150,7 +152,24 @@ export async function createLeadAction(payload: {
       await sendAdminNotification(`⚠️ *Unmapped Territory*\nLead: ${leadData.customer_name}, Pincode: ${pincode}`);
     }
 
-    const newLeadRef = adminDb.collection("leads").doc();
+    let targetLeadRef = adminDb.collection("leads").doc();
+    if (payload.partial_lead_id) {
+      const candidateDoc = await adminDb.collection("leads").doc(payload.partial_lead_id).get();
+      if (candidateDoc.exists && candidateDoc.data()?.status === "partial") {
+        targetLeadRef = candidateDoc.ref;
+      }
+    } else if (!isTestLead && leadData.mobile_number) {
+      const partialSnap = await adminDb
+        .collection("leads")
+        .where("mobile_number", "==", leadData.mobile_number)
+        .where("status", "==", "partial")
+        .limit(1)
+        .get();
+      if (!partialSnap.empty) {
+        targetLeadRef = partialSnap.docs[0].ref;
+      }
+    }
+    const newLeadRef = targetLeadRef;
     const timelineVal = (payload as any).timeline || (wizardAnswers?.installation_timeline as string) || (wizardAnswers?.q_timeline as string) || (wizardAnswers?.timeline as string) || "asap";
     const priority: LeadPriority = (payload as any).priority || CRMEngine.mapTimelineToPriority(timelineVal);
     const isHotLead = leadData.cabling_done === true || Boolean(wizardAnswers?.callback_requested) || priority === "HOT";
@@ -197,6 +216,8 @@ export async function createLeadAction(payload: {
       firebase_uid:         leadData.firebase_uid,
       preferred_language:   preferredLanguage,
       status:               leadData.status || "new",
+      otp_verified:         true,
+      otp_verified_at:      serverTimestamp(),
       promoter_id:          resolvedPromoterId,
       referral_code_used:   referralCodeUsed,
       wizard_answers:       leadData.wizard_answers,
@@ -301,6 +322,116 @@ export async function createLeadAction(payload: {
   } catch (error: any) {
     console.error("createLeadAction error:", error);
     return { error: getApiMessage(locale, "internal_error") };
+  }
+}
+
+/**
+ * Zero-Loss OTP Draft Capture:
+ * Saves a lightweight `status: "partial"` lead when a customer requests an OTP,
+ * so drop-offs before entering the 4-digit OTP are still captured for follow-up
+ * without triggering duplicate welcome messages. Upgraded in-place upon verification.
+ */
+export async function upsertPartialOtpLeadAction(payload: {
+  customer_name?: string;
+  mobile_number: string;
+  pincode?: string;
+  city?: string;
+  property_type?: string;
+  technology_choice?: string;
+  camera_count?: number;
+  wizard_answers?: Record<string, unknown>;
+  source?: string;
+  preferred_language?: string;
+}): Promise<{ success: boolean; id?: string }> {
+  try {
+    const cleanPhone = String(payload.mobile_number || "").replace(/\D/g, "").slice(-10);
+    if (cleanPhone.length !== 10 || !/^[6-9]/.test(cleanPhone)) {
+      return { success: false };
+    }
+
+    const rawName = (payload.customer_name || "").trim();
+    const customerName = rawName.length >= 2 ? rawName : "Prospective Client";
+    const isTestLead =
+      cleanPhone === "9999999999" ||
+      cleanPhone.startsWith("999999999") ||
+      cleanPhone === "7777777777" ||
+      cleanPhone === "0000000000" ||
+      cleanPhone === "1234567890" ||
+      customerName.toLowerCase().includes("test");
+
+    if (isTestLead) {
+      return { success: false };
+    }
+
+    const pincode = String(payload.pincode || (payload.wizard_answers as any)?.customer_pincode || "").replace(/\D/g, "").slice(0, 6);
+    const staticMeta = pincode.length === 6 ? resolveStaticHierarchy(pincode) : null;
+    const isServed = pincode.length === 6 ? isPincodeActiveByDefault(pincode) : true;
+    const resolvedGeo = pincode.length === 6 ? resolvePincodeHierarchy(pincode) : null;
+
+    const effectiveCity = staticMeta?.district || payload.city || resolvedGeo?.city || "Jaipur";
+    const effectiveState = staticMeta?.state || resolvedGeo?.state || "Rajasthan";
+
+    const leadsRef = adminDb.collection("leads");
+    const existingSnap = await leadsRef
+      .where("mobile_number", "==", cleanPhone)
+      .where("status", "==", "partial")
+      .limit(1)
+      .get();
+
+    if (!existingSnap.empty) {
+      const existingRef = existingSnap.docs[0].ref;
+      await existingRef.set(
+        {
+          customer_name: customerName,
+          detected_pincode: pincode || null,
+          detected_city: effectiveCity,
+          detected_state: effectiveState,
+          detected_tehsil: staticMeta?.tehsil || null,
+          service_status: isServed ? "active" : "waitlist",
+          property_type: payload.property_type || "home",
+          technology_choice: payload.technology_choice || "HD",
+          camera_count: payload.camera_count || 0,
+          wizard_answers: payload.wizard_answers || {},
+          otp_requested_at: serverTimestamp(),
+          updated_at: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      return { success: true, id: existingRef.id };
+    }
+
+    const docRef = leadsRef.doc();
+    await docRef.set({
+      customer_name: customerName,
+      mobile_number: cleanPhone,
+      firebase_uid: `otp_pending_${cleanPhone}`,
+      preferred_language: payload.preferred_language || "en",
+      status: "partial",
+      otp_verified: false,
+      otp_requested_at: serverTimestamp(),
+      property_type: payload.property_type || "home",
+      technology_choice: payload.technology_choice || "HD",
+      cabling_done: false,
+      camera_count: payload.camera_count || 0,
+      wizard_answers: payload.wizard_answers || {},
+      detected_pincode: pincode || null,
+      detected_city: effectiveCity,
+      detected_district: effectiveCity,
+      detected_state: effectiveState,
+      detected_tehsil: staticMeta?.tehsil || null,
+      service_status: isServed ? "active" : "waitlist",
+      source: payload.source || "wizard_otp_pending",
+      follow_up_notes: arrayUnion("OTP requested — pending 4-digit verification"),
+      is_deleted: false,
+      is_test: false,
+      created_at: serverTimestamp(),
+      updated_at: serverTimestamp(),
+    });
+
+    return { success: true, id: docRef.id };
+  } catch (err) {
+    console.warn("upsertPartialOtpLeadAction non-fatal error:", err);
+    return { success: false };
   }
 }
 
