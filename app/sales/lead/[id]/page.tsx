@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { SiteSurveyRevisionModal } from "@/components/operations/SiteSurveyRevisionModal";
+import { SiteVisitControlPanel } from "@/components/shared/SiteVisitControlPanel";
 import { useTranslation } from "@/hooks/useTranslation";
 
 export default function Lead360Page({ params }: { params: Promise<{ id: string }> }) {
@@ -128,6 +129,14 @@ export default function Lead360Page({ params }: { params: Promise<{ id: string }
               </ul>
             )}
           </div>
+
+          <SiteVisitControlPanel
+            leadId={leadId}
+            lead={lead}
+            quoteTotalPayable={Number(quotes?.[0]?.total_payable || lead?.total_payable || 0)}
+            isAdmin={false}
+            onUpdated={fetchLead360}
+          />
         </div>
 
         {/* Right Col: Financials & Jobs */}

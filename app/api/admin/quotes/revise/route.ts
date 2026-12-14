@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { adminDb, serverTimestamp, arrayUnion } from "@/lib/firebase-admin";
 import { rateLimit } from "@/lib/rate-limit";
 import { calculatePricing } from "@/lib/pricing-engine";
+import { applyRemoteTravelAndVisitCreditToPricing } from "@/lib/geo/site-visit-policy";
 import { SETTINGS_DOC_ID } from "@/lib/firebase-client";
 import { GenerateQuoteSchema } from "@/lib/validators";
 import { Product, Addon, AppSettings, Lead } from "@/types";
@@ -96,7 +97,11 @@ export async function POST(request: NextRequest) {
       }
     });
 
-    const cleanPricing = JSON.parse(JSON.stringify(pricing));
+    const cleanPricing = applyRemoteTravelAndVisitCreditToPricing(
+      JSON.parse(JSON.stringify(pricing)),
+      leadData,
+      settings
+    );
     
     // 4. PERSIST NEW QUOTE TO DATABASE (IMMUTABLE VERSIONING)
     const quoteRef = adminDb.collection("leads").doc(lead_id).collection("quotes").doc();

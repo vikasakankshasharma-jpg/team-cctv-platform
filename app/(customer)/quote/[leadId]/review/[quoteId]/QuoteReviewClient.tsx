@@ -12,6 +12,7 @@ import { BillingOverviewModal, BillingFormData } from "@/components/checkout/Bil
 import { SiteVisitBookingModal } from "@/components/checkout/SiteVisitBookingModal";
 import { EmiBreakdownModal } from "@/components/quotation/EmiBreakdownModal";
 import { extractErrorMessage } from "@/lib/utils";
+import { calculateVisitFeeAdjustment } from "@/lib/geo/site-visit-policy";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -63,6 +64,12 @@ export interface QuoteData {
   cash_collection_status?: "PENDING" | "COLLECTED_BY_STAFF" | "SETTLED_WITH_ADMIN";
   cash_collected_amount?: number;
   assigned_installer?: { name: string; phone: string };
+  visit_amount_paid?: number;
+  visit_fee_credit_applied?: number;
+  visit_fee_refundable_amount?: number;
+  visit_fee_adjustment_mode?: "discount_adjustment" | "refund_to_source";
+  min_amount_for_free_survey?: number;
+  remote_install_travel_surcharge?: number;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -222,7 +229,18 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
     : itemsSum;
 
   const gstTotal = Math.max(0, total - subtotal);
-  const emiMonthlyAmount = Math.round(total / 12 * 1.06);
+  const visitAdjustment = calculateVisitFeeAdjustment({
+    quoteTotalPayable: total,
+    paidVisitAmount: quote.visit_amount_paid ?? 0,
+    minAmountForFreeSurvey: quote.min_amount_for_free_survey ?? 15000,
+    adjustVisitFeeOnOrder: true,
+    adjustmentMode: quote.visit_fee_adjustment_mode ?? "discount_adjustment",
+  });
+  const effectiveAdjustedCredit = quote.visit_fee_credit_applied && quote.visit_fee_credit_applied > 0
+    ? quote.visit_fee_credit_applied
+    : visitAdjustment.adjusted_discount_amount;
+  const netPayableAfterVisit = Math.max(0, total - effectiveAdjustedCredit);
+  const emiMonthlyAmount = Math.round(netPayableAfterVisit / 12 * 1.06);
   const halfGst = gstTotal / 2;
   const isPartiallyPaid = (quote.amount_paid || 0) > 0 && (quote.amount_due || 0) > 0;
   const advance = isPartiallyPaid && quote.amount_due ? quote.amount_due : 500;
@@ -631,10 +649,23 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
               <div className="mt-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div className="flex-1">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-blue-200/80">{t("qrc_total_estimate")}</p>
-                  <div className="flex items-baseline gap-2 mt-0.5">
-                    <span className="text-3xl sm:text-4xl font-black tracking-tight text-white">{formatINR(total)}</span>
+                  <div className="flex items-baseline gap-2 mt-0.5 flex-wrap">
+                    <span className="text-3xl sm:text-4xl font-black tracking-tight text-white">{formatINR(netPayableAfterVisit)}</span>
+                    {effectiveAdjustedCredit > 0 && (
+                      <span className="text-xs line-through text-slate-300/80">{formatINR(total)}</span>
+                    )}
                     <span className="text-xs text-emerald-400 font-semibold">{t("qrc_incl_gst")}</span>
                   </div>
+                  {(quote.visit_amount_paid || 0) > 0 && visitAdjustment.reason_hi && (
+                    <div className={`mt-2 px-3 py-1.5 rounded-xl text-[11px] font-semibold border ${
+                      visitAdjustment.eligible_for_adjustment
+                        ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-100"
+                        : "bg-amber-500/20 border-amber-400/40 text-amber-100"
+                    }`}>
+                      {visitAdjustment.eligible_for_adjustment ? "✅ " : "💡 "}
+                      {visitAdjustment.reason_hi}
+                    </div>
+                  )}
 
                   {/* Golden EMI Pill Anchor */}
                   <div className="flex items-center gap-2 mt-2">
@@ -915,6 +946,24 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                   <span className="text-sm font-bold text-zinc-900">{t("total", "Grand Total")}</span>
                   <span className="text-lg font-black tracking-tight text-blue-950">{formatINR(total)}</span>
                 </div>
+                {effectiveAdjustedCredit > 0 && (
+                  <>
+                    <div className="flex justify-between items-center text-[11px] text-emerald-700 font-bold">
+                      <span>{t("qrc_visit_credit_adj", "Paid Site Visit Adjusted")}</span>
+                      <span>-{formatINR(effectiveAdjustedCredit)}</span>
+                    </div>
+                    <div className="flex justify-between items-baseline pt-1 border-t border-zinc-200">
+                      <span className="text-xs font-black text-emerald-800">{t("qrc_net_payable", "Net Payable")}</span>
+                      <span className="text-base font-black text-emerald-700">{formatINR(netPayableAfterVisit)}</span>
+                    </div>
+                  </>
+                )}
+                {visitAdjustment.refundable_visit_amount > 0 && (
+                  <div className="flex justify-between items-center text-[11px] text-blue-700 font-bold bg-blue-50 px-2 py-1 rounded-lg border border-blue-200">
+                    <span>{t("qrc_visit_refundable", "Site Visit Refundable (100%)")}</span>
+                    <span>{formatINR(visitAdjustment.refundable_visit_amount)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center pt-1.5 border-t border-dashed border-zinc-200 text-emerald-700 font-bold text-[11px]">
                   <span>{t("qrc_booking_advance_due")}</span>
                   <span className="text-xs font-black">{formatINR(advance)}</span>

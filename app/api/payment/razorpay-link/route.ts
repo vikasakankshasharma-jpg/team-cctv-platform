@@ -14,22 +14,41 @@ export async function POST(req: Request) {
       );
     }
 
-    let quoteRef = adminDb.collection("quotes").doc(quoteId);
-    let quoteSnap = await quoteRef.get();
+    // Resolve Quote OR Lead directly (needed when customer pays site visit fee before quote exists)
+    let quoteRef: any = null;
+    let quoteSnap: any = null;
+    let quoteData: any = {};
 
-    if (!quoteSnap.exists && leadId) {
-       quoteRef = adminDb.collection("leads").doc(leadId).collection("quotes").doc(quoteId);
-       quoteSnap = await quoteRef.get();
+    const directQuoteRef = adminDb.collection("quotes").doc(quoteId);
+    const directQuoteSnap = await directQuoteRef.get();
+    if (directQuoteSnap.exists) {
+      quoteRef = directQuoteRef;
+      quoteSnap = directQuoteSnap;
+    } else if (leadId) {
+      const subQuoteRef = adminDb.collection("leads").doc(leadId).collection("quotes").doc(quoteId);
+      const subQuoteSnap = await subQuoteRef.get();
+      if (subQuoteSnap.exists) {
+        quoteRef = subQuoteRef;
+        quoteSnap = subQuoteSnap;
+      }
     }
 
-    if (!quoteSnap.exists) {
+    const effectiveLeadId = leadId || (quoteSnap?.data() as any)?.lead_id || (quoteSnap?.data() as any)?.leadId || quoteId;
+    const leadDocSnap = await adminDb.collection("leads").doc(effectiveLeadId).get();
+    const leadData = leadDocSnap.exists ? (leadDocSnap.data() as any) : {};
+
+    let paymentType = body.paymentType;
+    if (quoteSnap?.exists) {
+      quoteData = quoteSnap.data() as any;
+    } else if (paymentType === "site_visit_fee" && leadDocSnap.exists) {
+      quoteRef = leadDocSnap.ref;
+      quoteData = leadData;
+    } else {
       return NextResponse.json(
         { success: false, error: "Quote not found" },
         { status: 404 }
       );
     }
-
-    const quoteData = quoteSnap.data() as any;
 
     // 2. Prevent Double Payments (but allow BOOKED quotes to pay delivery/installation stages)
     if (quoteData.status === "PAID" || quoteData.payment_status === "captured" || quoteData.payment_status === "paid") {
@@ -50,37 +69,54 @@ export async function POST(req: Request) {
       }
     }
 
-    // 4. Compute Amount Authoritatively from Quote Snapshot
-    const serverAmount = Number(
+    // 4. Compute Amount Authoritatively from Quote Snapshot (accounting for any Paid Visit Fee Adjustment)
+    const rawServerAmount = Number(
       quoteData.pricingSnapshot?.total_payable ??
       quoteData.total_payable ??
       quoteData.total ??
       0
     );
+    const visitCreditApplied = Number(quoteData.visit_fee_credit_applied ?? 0);
+    const visitAdjMode = quoteData.visit_fee_adjustment_mode || leadData?.visit_adjustment_mode || "discount_adjustment";
+    const serverAmount =
+      visitCreditApplied > 0 && visitAdjMode !== "refund_to_source"
+        ? Math.max(500, rawServerAmount - visitCreditApplied)
+        : rawServerAmount;
 
-    if (isNaN(serverAmount) || serverAmount <= 0) {
-      return NextResponse.json(
-        { success: false, error: "Invalid commercial total on quote snapshot" },
-        { status: 400 }
-      );
+    if (!paymentType) {
+      if (body.applyUpfrontDiscount === true) {
+        paymentType = "full_discount";
+      } else if (body.isTokenBooking === true || Number(body.amount) === 500) {
+        paymentType = "advance";
+      } else {
+        paymentType = "full";
+      }
     }
 
-    const { paymentType = "full" } = body;
     let chargeAmount = serverAmount;
-    
-    if (paymentType === "full_discount" || paymentType === "full_discounted") {
-      // 2% discount on full upfront payment
-      chargeAmount = Math.round(serverAmount * 0.98);
-    } else if (paymentType === "advance" || paymentType === "advance_500" || paymentType === "advance_500_cod") {
-      chargeAmount = 500;
-    } else if (paymentType === "delivery_90") {
-      // 90% of remaining balance after ₹500 booking
-      const remaining = serverAmount - 500;
-      chargeAmount = Math.round(remaining * 0.90);
-    } else if (paymentType === "installation_final") {
-      // Final 10% of remaining balance after ₹500 booking
-      const remaining = serverAmount - 500;
-      chargeAmount = Math.round(remaining * 0.10);
+    if (paymentType === "site_visit_fee") {
+      chargeAmount = Number(quoteData.visit_charge ?? leadData?.visit_charge ?? 500);
+    } else {
+      if (isNaN(serverAmount) || serverAmount <= 0) {
+        return NextResponse.json(
+          { success: false, error: "Invalid commercial total on quote snapshot" },
+          { status: 400 }
+        );
+      }
+      if (paymentType === "full_discount" || paymentType === "full_discounted") {
+        // 2% discount on full upfront payment
+        chargeAmount = Math.round(serverAmount * 0.98);
+      } else if (paymentType === "advance" || paymentType === "advance_500" || paymentType === "advance_500_cod") {
+        chargeAmount = 500;
+      } else if (paymentType === "delivery_90") {
+        // 90% of remaining balance after ₹500 booking
+        const remaining = Math.max(0, serverAmount - 500);
+        chargeAmount = Math.round(remaining * 0.90);
+      } else if (paymentType === "installation_final") {
+        // Final 10% of remaining balance after ₹500 booking
+        const remaining = Math.max(0, serverAmount - 500);
+        chargeAmount = Math.round(remaining * 0.10);
+      }
     }
 
     if (isNaN(chargeAmount) || chargeAmount <= 0) {
@@ -116,7 +152,10 @@ export async function POST(req: Request) {
       amount: Math.round(chargeAmount * 100), // paise
       currency: "INR",
       accept_partial: false,
-      description: `Security System Installation (${paymentType === "advance" ? "Advance Booking" : "Full Payment"})`,
+      description:
+        paymentType === "site_visit_fee"
+          ? "TEAM CCTV Site Survey & Technician Travel Fee"
+          : `Security System Installation (${paymentType === "advance" ? "Advance Booking" : "Full Payment"})`,
       customer: {
         name: quoteData.customer_name || quoteData.customer?.name || "Customer",
         contact: customerMobile,
@@ -131,9 +170,12 @@ export async function POST(req: Request) {
         ...notes,
         quote_id: quoteId,
         payment_type: paymentType,
-        lead_id: leadId,
+        lead_id: effectiveLeadId,
       },
-      callback_url: `${process.env.NEXT_PUBLIC_BASE_URL || "https://cctvquotation.com"}/payment-success?quoteId=${quoteId}`,
+      callback_url:
+        paymentType === "site_visit_fee"
+          ? `${process.env.NEXT_PUBLIC_BASE_URL || "https://cctvquotation.com"}/track/${effectiveLeadId}?visitPaid=1`
+          : `${process.env.NEXT_PUBLIC_BASE_URL || "https://cctvquotation.com"}/payment-success?quoteId=${quoteId}`,
       callback_method: "get"
     };
 
@@ -158,6 +200,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       payment_url: paymentLink.short_url,
+      short_url: paymentLink.short_url,
     });
   } catch (error: any) {
     console.error("[Razorpay Order Error]:", error);

@@ -23,8 +23,19 @@ export function BookingsClient({ initialBookings }: BookingsClientProps) {
     const matchSearch =
       !q ||
       (b.customer_name || "").toLowerCase().includes(q) ||
-      (b.mobile_number || "").toLowerCase().includes(q);
-    return matchSearch;
+      (b.mobile_number || "").toLowerCase().includes(q) ||
+      (b.pincode || b.address?.pincode || "").toLowerCase().includes(q);
+    if (!matchSearch) return false;
+    if (statusFilter === "coverage_review") {
+      return b.status === "coverage_review_pending" || b.coverage_status === "out_of_coverage";
+    }
+    if (statusFilter === "awaiting_pay") {
+      return b.status === "awaiting_visit_payment" || b.visit_payment_status === "pending_payment";
+    }
+    if (statusFilter === "paid_or_scheduled") {
+      return b.visit_payment_status === "paid" || b.status === "pending" || b.status === "confirmed";
+    }
+    return true;
   });
 
   const pending = bookings.filter((b) => !b.completed_at).length;
@@ -39,12 +50,33 @@ export function BookingsClient({ initialBookings }: BookingsClientProps) {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               type="text"
-              placeholder="Search by name or mobile..."
+              placeholder="Search by name, mobile, or PIN..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-9 h-10 w-full bg-background border-border shadow-sm text-sm"
             />
           </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5 w-full sm:w-auto">
+          {[
+            { id: "all", label: "All Visits" },
+            { id: "coverage_review", label: "Out-of-Coverage Review" },
+            { id: "awaiting_pay", label: "Custom Quoted (Unpaid)" },
+            { id: "paid_or_scheduled", label: "Scheduled / Paid" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStatusFilter(tab.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                statusFilter === tab.id
+                  ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                  : "bg-card text-muted-foreground border-border hover:bg-muted"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -182,11 +214,31 @@ export function BookingsClient({ initialBookings }: BookingsClientProps) {
 
                       {/* Status */}
                       <TableCell className="align-top py-4 text-center">
-                        <div className="flex justify-center">
-                          <Badge variant="secondary" className="bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 font-bold gap-1.5 h-6">
-                            <span className="w-1.5 h-1.5 rounded-full bg-purple-600 animate-pulse" />
-                            Site Visit Booked
-                          </Badge>
+                        <div className="flex flex-col items-center gap-1">
+                          {booking.status === "coverage_review_pending" || booking.coverage_status === "out_of_coverage" ? (
+                            <Badge variant="secondary" className="bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 font-bold gap-1.5 h-6">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-600 animate-pulse" />
+                              Coverage Review Pending
+                            </Badge>
+                          ) : booking.visit_payment_status === "pending_payment" || booking.status === "awaiting_visit_payment" ? (
+                            <Badge variant="secondary" className="bg-blue-100 text-blue-900 border-blue-300 font-bold h-6">
+                              Custom Visit Quoted: ₹{Number(booking.visit_charge || 0).toLocaleString("en-IN")}
+                            </Badge>
+                          ) : booking.visit_payment_status === "paid" ? (
+                            <Badge variant="secondary" className="bg-emerald-100 text-emerald-900 border-emerald-300 font-bold h-6">
+                              Visit Paid: ₹{Number(booking.visit_amount_paid || booking.visit_charge || 0).toLocaleString("en-IN")}
+                            </Badge>
+                          ) : (
+                            <Badge variant="secondary" className="bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 font-bold gap-1.5 h-6">
+                              <span className="w-1.5 h-1.5 rounded-full bg-purple-600 animate-pulse" />
+                              Site Visit Booked
+                            </Badge>
+                          )}
+                          {(Number(booking.installer_visit_payout || 0) > 0 || Number(booking.remote_install_travel_surcharge || 0) > 0) && (
+                            <span className="text-[10px] text-muted-foreground font-semibold">
+                              Tech: ₹{Number(booking.installer_visit_payout || 0)} | Setup Travel: ₹{Number(booking.remote_install_travel_surcharge || 0)}
+                            </span>
+                          )}
                         </div>
                       </TableCell>
 
@@ -198,7 +250,7 @@ export function BookingsClient({ initialBookings }: BookingsClientProps) {
                               href={`/admin/leads/${booking.lead_id}`}
                               className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg border border-border text-xs font-bold hover:bg-muted transition-colors"
                             >
-                              Lead Details
+                              {booking.status === "coverage_review_pending" ? "Consult & Quote" : "Lead Details"}
                             </a>
                           )}
                           <a

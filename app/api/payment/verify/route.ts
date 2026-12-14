@@ -65,10 +65,42 @@ export async function POST(request: Request) {
 
     if (docSnap.exists) {
       const data = docSnap.data() as any;
+      const resolvedLeadId = data?.lead_id || data?.leadId || quoteId;
+
+      if (data?.payment_type === "site_visit_fee") {
+        const visitPaidAmt = Number(data?.razorpay_order_amount || data?.visit_charge || 500);
+        await quoteRef.update({
+          visit_payment_status: "paid",
+          visit_amount_paid: visitPaidAmt,
+          visit_payment_id: paymentId,
+          updated_at: serverTimestamp ? serverTimestamp() : new Date().toISOString(),
+        });
+        const [surveysSnap, bookingsSnap] = await Promise.all([
+          adminDb.collection("site_surveys").where("lead_id", "==", resolvedLeadId).get().catch(() => null),
+          adminDb.collection("site_visit_bookings").where("lead_id", "==", resolvedLeadId).get().catch(() => null),
+        ]);
+        const updates: Promise<any>[] = [
+          adminDb.collection("leads").doc(resolvedLeadId).set({
+            visit_payment_status: "paid",
+            visit_amount_paid: visitPaidAmt,
+            visit_payment_id: paymentId,
+            updated_at: serverTimestamp ? serverTimestamp() : new Date().toISOString(),
+          }, { merge: true }),
+        ];
+        surveysSnap?.docs.forEach((d) =>
+          updates.push(d.ref.set({ visit_payment_status: "paid", visit_amount_paid: visitPaidAmt, visit_payment_id: paymentId, status: "pending" }, { merge: true }))
+        );
+        bookingsSnap?.docs.forEach((d) =>
+          updates.push(d.ref.set({ visit_payment_status: "paid", visit_amount_paid: visitPaidAmt, visit_payment_id: paymentId, status: "pending" }, { merge: true }))
+        );
+        await Promise.all(updates);
+        return NextResponse.json({ success: true, is_site_visit_fee: true, visit_amount_paid: visitPaidAmt });
+      }
+
       const isAlreadyPaid = data?.status === "PAID" || data?.payment_status === "paid" || data?.payment_status === "captured";
 
-      // Calculate totals
-      const totalAmount = Number(
+      // Calculate totals (accounting for any adjusted paid site visit fee credit)
+      const rawTotalAmount = Number(
         data?.total_payable_after_discount ??
         data?.total_amount ??
         data?.pricingSnapshot?.total_payable ??
@@ -76,6 +108,11 @@ export async function POST(request: Request) {
         data?.total ??
         0
       );
+      const visitCredit = Number(data?.visit_fee_credit_applied ?? 0);
+      const totalAmount =
+        visitCredit > 0 && !data?.total_payable_after_discount && data?.visit_fee_adjustment_mode !== "refund_to_source"
+          ? Math.max(0, rawTotalAmount - visitCredit)
+          : rawTotalAmount;
 
       const isFullPayment = 
         data?.payment_type === "full" || 
@@ -114,7 +151,7 @@ export async function POST(request: Request) {
         const leadRef = adminDb.collection("leads").doc(leadId);
         const leadSnap = await leadRef.get();
         if (leadSnap.exists) {
-          await leadRef.update({
+          const leadPatch: Record<string, any> = {
             status: isFullPayment ? "converted" : "booked",
             payment_status: isFullPayment ? "paid" : "advance_paid",
             amount_paid: amountPaid,
@@ -122,7 +159,11 @@ export async function POST(request: Request) {
             payment_id: paymentId,
             paid_at: new Date().toISOString(),
             updated_at: serverTimestamp ? serverTimestamp() : new Date().toISOString(),
-          }).catch(() => {});
+          };
+          if (visitCredit > 0) {
+            leadPatch.visit_payment_status = "adjusted_in_quote";
+          }
+          await leadRef.update(leadPatch).catch(() => {});
         }
       }
     }

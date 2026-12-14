@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import { rateLimit } from "@/lib/rate-limit";
 import { calculatePricing } from "@/lib/pricing-engine";
+import { applyRemoteTravelAndVisitCreditToPricing } from "@/lib/geo/site-visit-policy";
 import { SETTINGS_DOC_ID } from "@/lib/firebase-client";
 import { GenerateQuoteSchema } from "@/lib/validators";
 import { Product, Addon, AppSettings, Lead } from "@/types";
@@ -250,7 +251,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const cleanPricing = JSON.parse(JSON.stringify(pricing));
+    const cleanPricing = applyRemoteTravelAndVisitCreditToPricing(
+      JSON.parse(JSON.stringify(pricing)),
+      leadData,
+      settings
+    );
     
     // 4. PERSIST QUOTE TO DATABASE
     const quoteId = adminDb.collection("quotes").doc().id;
@@ -268,7 +273,7 @@ export async function POST(request: NextRequest) {
       version: 1, // Explicitly set version 1 for original quotes
       accepted_at: accepted_at ? new Date(accepted_at) : null,
       created_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + ((settings as any).quote_validity_days || 7) * 24 * 60 * 60 * 1000).toISOString(),
+      expires_at: new Date(Date.now() + ((settings as any).quote_validity_days || 3) * 24 * 60 * 60 * 1000).toISOString(),
       recalculated_on_server: true,
       lead_id: lead_id, // Ensure lead_id is present for root collection queries
       promoter_id: leadData.promoter_id || null,

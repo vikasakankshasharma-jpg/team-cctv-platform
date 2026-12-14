@@ -222,6 +222,7 @@ export function classifyItem(id: string = "", name: string = "", category: strin
     lowerId.startsWith("commission_") ||
     lowerId.startsWith("amc_") ||
     lowerId === "travel_fee" ||
+    lowerId === "remote_install_travel_surcharge" ||
     lowerId === "promo_free_amc" ||
     lowerCat === "service" ||
     lowerCat === "amc" ||
@@ -401,7 +402,7 @@ export function calculateQuotationProfitBreakup(
     } else if (it.base_cost !== undefined && it.base_cost !== null) {
       unitCost = Number(it.base_cost);
     } else if (isService) {
-      if (id === "travel_fee") {
+      if (id === "travel_fee" || id === "remote_install_travel_surcharge") {
         unitCost = Math.round(unitPrice * (travelFeePayoutPct / 100));
       } else if (id.startsWith("surcharge_") || name.toLowerCase().includes("surcharge")) {
         unitCost = unitPrice;

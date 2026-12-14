@@ -215,6 +215,23 @@ export interface Lead {
   company_name?: string | null;  // Collected in wizard for B2B leads
   gst_number?: string | null;    // GST number for B2B invoice
   billing_details?: BillingDetails | null;
+
+  // Site Visit Fee, Custom Remote Visit Quote, Adjustment/Refund & Remote Travel Allowance
+  visit_charge?: number;
+  installer_visit_payout?: number;
+  remote_install_travel_surcharge?: number;
+  remote_install_installer_payout?: number;
+  min_amount_for_free_survey?: number;
+  adjust_visit_fee_on_order?: boolean;
+  visit_adjustment_mode?: "discount_adjustment" | "refund_to_source";
+  visit_amount_paid?: number;
+  visit_payment_status?: "not_required" | "awaiting_customer_approval" | "pending_payment" | "paid" | "adjusted_in_quote" | "refunded";
+  visit_payment_id?: string | null;
+  visit_fee_credit_applied?: number;
+  visit_fee_refunded_amount?: number;
+  nearest_hub_or_tech_summary?: string | null;
+  visit_quote_notes?: string | null;
+  last_visit_reminder_at?: string | null;
 }
 
 export interface BillingDetails {
@@ -629,6 +646,17 @@ export interface PricingResult {
   gross_profit_percent?: number;
   margin_warnings?: string[];
   margin_breakup?: any;
+
+  // Remote Travel Allowance & Paid Visit Adjustment Snapshot
+  remote_install_travel_surcharge?: number;
+  remote_install_installer_payout?: number;
+  installer_visit_payout?: number;
+  visit_amount_paid?: number;
+  visit_fee_adjustment_mode?: "discount_adjustment" | "refund_to_source";
+  visit_fee_credit_applied?: number;
+  visit_fee_refundable_amount?: number;
+  min_amount_for_free_survey?: number;
+  net_payable_after_visit_adjustment?: number;
   
   // Error state for missing essential hardware
   error?: boolean;

@@ -22,15 +22,30 @@ export default async function BookingsPage() {
   let isQuotaFallback = false;
 
   try {
-    const snapshot = await adminDb.collection("site_visit_bookings")
-      .orderBy("created_at", "desc")
-      .limit(50)
-      .get();
+    const [bookingsSnap, surveysSnap] = await Promise.all([
+      adminDb.collection("site_visit_bookings").orderBy("created_at", "desc").limit(50).get(),
+      adminDb.collection("site_surveys").orderBy("created_at", "desc").limit(50).get().catch(() => null),
+    ]);
 
-    rawBookings = snapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data()
-    }));
+    const seenIds = new Set<string>();
+    const bookingDocs = bookingsSnap.docs.map(doc => {
+      seenIds.add(doc.id);
+      return { id: doc.id, source_collection: "site_visit_bookings", ...doc.data() };
+    });
+    const surveyDocs = (surveysSnap?.docs || [])
+      .filter(doc => !seenIds.has(doc.id))
+      .map(doc => {
+        const d = doc.data() as any;
+        return {
+          id: doc.id,
+          source_collection: "site_surveys",
+          ...d,
+          preferred_date: d.date || d.preferred_date,
+          customer_mobile: d.customer_phone || d.customer_mobile,
+        };
+      });
+
+    rawBookings = [...surveyDocs, ...bookingDocs];
   } catch (err: any) {
     if (err?.code === 8 || err?.message?.includes("Quota exceeded") || err?.message?.includes("RESOURCE_EXHAUSTED")) {
       isQuotaFallback = true;

@@ -28,26 +28,34 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: "Already paid" }, { status: 400 });
     }
 
-    const serverAmount = Number(
+    const rawServerAmount = Number(
       quoteData.negotiated_final_price ??
       quoteData.pricingSnapshot?.total_payable ??
       quoteData.total_payable ??
       quoteData.total ??
       0
     );
+    const visitCreditApplied = Number(quoteData.visit_fee_credit_applied ?? 0);
+    const visitAdjMode = quoteData.visit_fee_adjustment_mode || "discount_adjustment";
+    const serverAmount =
+      visitCreditApplied > 0 && visitAdjMode !== "refund_to_source"
+        ? Math.max(500, rawServerAmount - visitCreditApplied)
+        : rawServerAmount;
 
     let chargeAmount = 500;
     let appliedDiscount = 0;
 
-    if (paymentType === "full_discount" || paymentType === "full_discounted") {
+    if (paymentType === "site_visit_fee") {
+      chargeAmount = Number(quoteData.visit_charge ?? 500);
+    } else if (paymentType === "full_discount" || paymentType === "full_discounted") {
       appliedDiscount = Math.round(serverAmount * 0.02);
       chargeAmount = serverAmount - appliedDiscount;
     } else if (paymentType === "full") {
       chargeAmount = serverAmount;
     } else if (paymentType === "delivery_90") {
-      chargeAmount = Math.round((serverAmount - 500) * 0.90);
+      chargeAmount = Math.round(Math.max(0, serverAmount - 500) * 0.90);
     } else if (paymentType === "installation_final") {
-      chargeAmount = Math.round((serverAmount - 500) * 0.10);
+      chargeAmount = Math.round(Math.max(0, serverAmount - 500) * 0.10);
     }
 
     const key_id = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID;

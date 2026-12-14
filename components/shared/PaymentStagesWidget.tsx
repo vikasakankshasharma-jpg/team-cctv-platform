@@ -30,9 +30,14 @@ export function PaymentStagesWidget({ quoteId, lead, quote, onPaymentSuccess, is
     quote?.payment_status === "paid" || 
     quote?.status === "PAID";
 
-  const totalAmount = (quote?.total_payable_after_discount && (isFullPayment || quote?.full_payment_discount))
+  const rawTotalAmount = (quote?.total_payable_after_discount && (isFullPayment || quote?.full_payment_discount))
     ? quote.total_payable_after_discount
     : (lead?.total_payable || quote?.total_payable || quote?.total || 0);
+  const visitCreditApplied =
+    (quote?.visit_fee_adjustment_mode || lead?.visit_adjustment_mode) !== "refund_to_source"
+      ? Number(quote?.visit_fee_credit_applied ?? lead?.visit_fee_credit_applied ?? 0)
+      : 0;
+  const totalAmount = Math.max(0, rawTotalAmount - (isFullPayment ? 0 : visitCreditApplied));
   
   if (!totalAmount || totalAmount <= 0) return null;
 

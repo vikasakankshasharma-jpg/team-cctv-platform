@@ -140,10 +140,14 @@ export default async function CustomerTrackingPage({ params }: { params: Promise
   const leadLookupId = lead?.id || id;
   const quoteLookupId = quote?.id || id;
 
-  const [jobByLead, jobByQuote] = await Promise.all([
+  const [jobByLead, jobByQuote, surveyByLead] = await Promise.all([
     adminDb.collection("jobs").where("lead_id", "==", leadLookupId).limit(1).get(),
     adminDb.collection("jobs").where("quote_id", "==", quoteLookupId).limit(1).get(),
+    adminDb.collection("site_surveys").where("lead_id", "==", leadLookupId).limit(1).get().catch(() => null),
   ]);
+  const survey = surveyByLead && !surveyByLead.empty
+    ? { id: surveyByLead.docs[0].id, ...surveyByLead.docs[0].data() }
+    : null;
 
   if (!jobByLead.empty) {
     job = { id: jobByLead.docs[0].id, ...jobByLead.docs[0].data() };
@@ -165,6 +169,7 @@ export default async function CustomerTrackingPage({ params }: { params: Promise
       job={job ? JSON.parse(JSON.stringify(job)) : null}
       quote={quote ? JSON.parse(JSON.stringify(quote)) : null}
       invoice={invoice ? JSON.parse(JSON.stringify(invoice)) : null}
+      survey={survey ? JSON.parse(JSON.stringify(survey)) : null}
     />
   );
 }

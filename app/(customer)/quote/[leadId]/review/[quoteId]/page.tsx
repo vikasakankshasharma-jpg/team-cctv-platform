@@ -257,6 +257,12 @@ export default async function QuoteReviewPage({
         version: quote?.version || 1,
         isRevision: !!quote?.is_revision,
         revisionNotes: quote?.revision_notes,
+        visit_amount_paid: Number(quote?.visit_amount_paid ?? lead?.visit_amount_paid ?? 0),
+        visit_fee_credit_applied: Number(quote?.visit_fee_credit_applied ?? lead?.visit_fee_credit_applied ?? 0),
+        visit_fee_refundable_amount: Number(quote?.visit_fee_refundable_amount ?? 0),
+        visit_fee_adjustment_mode: (quote?.visit_fee_adjustment_mode || lead?.visit_adjustment_mode || "discount_adjustment") as any,
+        min_amount_for_free_survey: Number(quote?.min_amount_for_free_survey ?? lead?.min_amount_for_free_survey ?? 15000),
+        remote_install_travel_surcharge: Number(quote?.remote_install_travel_surcharge ?? lead?.remote_install_travel_surcharge ?? 0),
         notes: getQuoteValidityNote(locale, settings.quote_validity_days || 7),
       };
     }

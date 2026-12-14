@@ -298,6 +298,31 @@ export default function InstallerJobDetailClient({
             <span>{t("inst_target_budget", "Customer Estimate Range:")} <strong className="text-foreground">{String(lead.wizard_answers?.budget_range || t("wz_standard", "Standard")).replace(/_/g, ' ')}</strong></span>
           </div>
         )}
+
+        {(Number(lead.installer_visit_payout || 0) > 0 || Number(lead.remote_install_installer_payout || 0) > 0 || Number(lead.visit_amount_paid || 0) > 0) && (
+          <div className="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/50 space-y-1.5 text-xs">
+            <div className="font-bold text-indigo-950 dark:text-indigo-200 flex items-center justify-between flex-wrap gap-2">
+              <span>🚗 Technician Remote Travel & Visit Fee Summary</span>
+              {Number(lead.visit_amount_paid || 0) > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                  Customer Visit Paid: ₹{Number(lead.visit_amount_paid).toLocaleString("en-IN")}
+                  {lead.visit_payment_status === "adjusted_in_quote" ? " (Adjusted in Bill)" : ""}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-4 text-indigo-900 dark:text-indigo-300 font-medium">
+              {Number(lead.installer_visit_payout || 0) > 0 && (
+                <span>Site Visit Travel Allowance: <strong>₹{Number(lead.installer_visit_payout).toLocaleString("en-IN")}</strong></span>
+              )}
+              {Number(lead.remote_install_installer_payout || 0) > 0 && (
+                <span>Remote Installation Travel & Time Payout: <strong>₹{Number(lead.remote_install_installer_payout).toLocaleString("en-IN")}</strong></span>
+              )}
+            </div>
+            {lead.nearest_hub_or_tech_summary && (
+              <p className="text-[11px] text-muted-foreground">{lead.nearest_hub_or_tech_summary}</p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Hardware Requirements & Scanning */}

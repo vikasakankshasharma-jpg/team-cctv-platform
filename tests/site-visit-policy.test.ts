@@ -1,6 +1,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { resolveSiteVisitPolicy } from "../lib/geo/site-visit-policy";
+import {
+  resolveSiteVisitPolicy,
+  calculateVisitFeeAdjustment,
+  calculateRemoteSetupBreakdown,
+  buildSiteVisitWhatsAppSummary,
+  applyRemoteTravelAndVisitCreditToPricing,
+} from "../lib/geo/site-visit-policy";
 import type { GeoPricingRule } from "../types";
 
 describe("Site Visit & Paid Service Call Policy", () => {
@@ -90,5 +96,77 @@ describe("Site Visit & Paid Service Call Policy", () => {
     assert.equal(res.mode, "free_amc");
     assert.equal(res.visit_charge, 0);
     assert.equal(res.eligible_free_survey, true);
+  });
+
+  it("adjusts previously paid ₹500 visit fee as discount when final order reaches ₹15,000+", () => {
+    const res = calculateVisitFeeAdjustment({
+      quoteTotalPayable: 18000,
+      paidVisitAmount: 500,
+      minAmountForFreeSurvey: 15000,
+      adjustVisitFeeOnOrder: true,
+      adjustmentMode: "discount_adjustment",
+    });
+    assert.equal(res.eligible_for_adjustment, true);
+    assert.equal(res.adjusted_discount_amount, 500);
+    assert.equal(res.refundable_visit_amount, 0);
+    assert.equal(res.net_customer_payable, 17500);
+  });
+
+  it("marks custom ₹800 paid visit fee as 100% refundable when refund_to_source mode is used on ₹15,000+ order", () => {
+    const res = calculateVisitFeeAdjustment({
+      quoteTotalPayable: 21000,
+      paidVisitAmount: 800,
+      minAmountForFreeSurvey: 15000,
+      adjustVisitFeeOnOrder: true,
+      adjustmentMode: "refund_to_source",
+    });
+    assert.equal(res.eligible_for_adjustment, true);
+    assert.equal(res.adjusted_discount_amount, 0);
+    assert.equal(res.refundable_visit_amount, 800);
+    assert.equal(res.net_customer_payable, 21000);
+  });
+
+  it("retains shortfall guidance when paid visit order stays below ₹15,000 threshold", () => {
+    const res = calculateVisitFeeAdjustment({
+      quoteTotalPayable: 11500,
+      paidVisitAmount: 500,
+      minAmountForFreeSurvey: 15000,
+    });
+    assert.equal(res.eligible_for_adjustment, false);
+    assert.equal(res.adjusted_discount_amount, 0);
+    assert.equal(res.shortfall_for_free_adjustment, 3500);
+  });
+
+  it("adds remote technician travel allowance cleanly and enriches quote pricing via shared helper", () => {
+    const enriched = applyRemoteTravelAndVisitCreditToPricing(
+      { total_payable: 14500, net_taxable_amount: 12288.14, gst_amount: 2211.86, gst_rate: 18, labor_cost: 1600, items: [] },
+      {
+        remote_install_travel_surcharge: 900,
+        remote_install_installer_payout: 750,
+        visit_amount_paid: 600,
+        visit_payment_status: "paid",
+        min_amount_for_free_survey: 15000,
+        adjust_visit_fee_on_order: true,
+        visit_adjustment_mode: "discount_adjustment",
+      }
+    );
+    assert.equal(enriched.total_payable, 15400); // 14500 + 900 reaches >= 15000!
+    assert.equal(enriched.visit_fee_credit_applied, 600);
+    assert.equal(enriched.net_payable_after_visit_adjustment, 14800);
+    assert.equal(enriched.remote_install_installer_payout, 750);
+    assert.equal(enriched.items.length, 1);
+    assert.equal(enriched.items[0].product_id, "remote_install_travel_surcharge");
+
+    const msg = buildSiteVisitWhatsAppSummary({
+      customerName: "Ramesh",
+      locationLabel: "Dausa",
+      pincode: "303303",
+      visitCharge: 800,
+      minAmountForFreeSurvey: 15000,
+      remoteInstallTravelSurcharge: 900,
+      quoteTotalPayable: 15400,
+      paidVisitAmount: 600,
+    });
+    assert.ok(msg.includes("900") && msg.includes("15,000") && !msg.includes("undefined"));
   });
 });

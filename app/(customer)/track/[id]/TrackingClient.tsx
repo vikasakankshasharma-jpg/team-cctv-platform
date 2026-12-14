@@ -28,15 +28,21 @@ import { saveLastCustomerTrackingId } from "@/lib/auth-lock-policy";
 import { trackBookingTour } from "@/components/tour/tours/track-booking-tour";
 import { trackTourEvent } from "@/lib/analytics/tour-analytics";
 
+import { toast } from "sonner";
+import { getWhatsAppUniversalUrl, SUPPORT_WHATSAPP_NUMBER } from "@/lib/whatsapp";
+import { calculateVisitFeeAdjustment } from "@/lib/geo/site-visit-policy";
+
 interface TrackingClientProps {
   lead: any;
   job: any;
   quote: any;
   invoice?: any;
+  survey?: any;
 }
 
-export default function TrackingClient({ lead, job, quote, invoice }: TrackingClientProps) {
+export default function TrackingClient({ lead, job, quote, invoice, survey }: TrackingClientProps) {
   const [pinRevealed, setPinRevealed] = useState(false);
+  const [payingVisit, setPayingVisit] = useState(false);
   const { t } = useTranslation();
 
   // Determine current step index
@@ -61,10 +67,61 @@ export default function TrackingClient({ lead, job, quote, invoice }: TrackingCl
     }
   }, [lead?.id, targetQuoteId]);
   const totalAmount = quote?.total_payable || quote?.pricingSnapshot?.total_payable || lead?.total_payable || 0;
+  const visitCreditApplied =
+    (quote?.visit_fee_adjustment_mode || lead?.visit_adjustment_mode) !== "refund_to_source"
+      ? Number(quote?.visit_fee_credit_applied ?? lead?.visit_fee_credit_applied ?? 0)
+      : 0;
+  const effectiveTotalAmount = Math.max(0, totalAmount - visitCreditApplied);
   const isAdvancePaid = (quote?.amount_paid || 0) >= 500 || lead?.booking_amount > 0 || lead?.payment_status === "advance_paid" || quote?.status === "BOOKED";
   const isFullyPaid = quote?.status === "PAID" || quote?.payment_status === "paid" || lead?.payment_status === "paid";
   const amountPaid = quote?.amount_paid || (isAdvancePaid ? 500 : 0);
-  const amountDue = isFullyPaid ? 0 : Math.max(0, totalAmount - amountPaid);
+  const amountDue = isFullyPaid ? 0 : Math.max(0, effectiveTotalAmount - amountPaid);
+
+  const visitCharge = Number(lead?.visit_charge ?? survey?.visit_charge ?? 0);
+  const visitPaid = Number(quote?.visit_amount_paid ?? lead?.visit_amount_paid ?? survey?.visit_amount_paid ?? 0);
+  const visitPayStatus = lead?.visit_payment_status ?? survey?.visit_payment_status ?? null;
+  const remoteInstallTravel = Number(quote?.remote_install_travel_surcharge ?? lead?.remote_install_travel_surcharge ?? survey?.remote_install_travel_surcharge ?? 0);
+  const minFreeSurvey = Number(quote?.min_amount_for_free_survey ?? lead?.min_amount_for_free_survey ?? survey?.min_amount_for_free_survey ?? 15000);
+  const showVisitTransparencyCard = Boolean(
+    survey || visitCharge > 0 || visitPaid > 0 || remoteInstallTravel > 0 ||
+    lead?.coverage_status === "out_of_coverage" || survey?.status === "coverage_review_pending"
+  );
+  const visitAdjustment = calculateVisitFeeAdjustment({
+    quoteTotalPayable: totalAmount,
+    paidVisitAmount: visitPaid,
+    minAmountForFreeSurvey: minFreeSurvey,
+    adjustVisitFeeOnOrder: lead?.adjust_visit_fee_on_order !== false,
+    adjustmentMode: (quote?.visit_fee_adjustment_mode || lead?.visit_adjustment_mode || "discount_adjustment") as any,
+  });
+
+  const handlePayVisitFee = async () => {
+    if (lead?.visit_payment_link) {
+      window.location.href = lead.visit_payment_link;
+      return;
+    }
+    try {
+      setPayingVisit(true);
+      const res = await fetch("/api/payment/razorpay-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          quoteId: targetQuoteId || lead.id,
+          leadId: lead.id,
+          paymentType: "site_visit_fee",
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.payment_url) {
+        window.location.href = data.payment_url;
+      } else {
+        throw new Error(data.error || "Unable to open visit payment link");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Payment link failed");
+    } finally {
+      setPayingVisit(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 py-6 md:py-12 px-4 sm:px-6 lg:px-8 font-sans selection:bg-blue-500/30">
@@ -222,6 +279,86 @@ export default function TrackingClient({ lead, job, quote, invoice }: TrackingCl
           </motion.div>
         )}
 
+        {/* Transparent Site Visit, Travel Allowance & Fee Adjustment Card */}
+        {showVisitTransparencyCard && (
+          <div className="bg-white dark:bg-zinc-900 border border-indigo-200 dark:border-indigo-900/50 rounded-3xl p-5 sm:p-6 shadow-sm space-y-3 text-xs sm:text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-black text-indigo-950 dark:text-indigo-200 flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-indigo-600 shrink-0" />
+                <span>साइट विज़िट व लोकेशन ट्रैवल पारदर्शिता</span>
+              </h2>
+              <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
+                visitPayStatus === "adjusted_in_quote" || visitPayStatus === "paid"
+                  ? "bg-emerald-100 text-emerald-800"
+                  : visitPayStatus === "refunded"
+                    ? "bg-blue-100 text-blue-800"
+                    : visitPayStatus === "pending_payment"
+                      ? "bg-amber-100 text-amber-900"
+                      : "bg-indigo-100 text-indigo-800"
+              }`}>
+                {visitPayStatus === "adjusted_in_quote"
+                  ? `₹${visitPaid} विज़िट शुल्क बिल में एडजस्ट`
+                  : visitPayStatus === "refunded"
+                    ? `₹${lead?.visit_fee_refunded_amount || visitPaid} रिफंड किया गया`
+                    : visitPayStatus === "paid"
+                      ? `₹${visitPaid} विज़िट शुल्क प्राप्त`
+                      : visitPayStatus === "pending_payment"
+                        ? `कस्टम साइट विज़िट: ₹${visitCharge}`
+                        : (survey?.status === "coverage_review_pending" || lead?.coverage_status === "out_of_coverage")
+                          ? "बैकएंड उपलब्धता जांच जारी"
+                          : "फ्री साइट सर्वे (₹15,000+ सेटअप)"}
+              </span>
+            </div>
+
+            {(survey?.status === "coverage_review_pending" || lead?.coverage_status === "out_of_coverage") && visitPayStatus !== "pending_payment" && visitPaid === 0 && (
+              <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                आपका क्षेत्र हमारे डायरेक्ट फ्री कवरेज एरिया से बाहर है। हमारी बैकएंड टीम आपके नजदीकी उपलब्ध टेक्नीशियन से बात करके विज़िट की उपलब्धता व सटीक शुल्क आपको WhatsApp / कॉल पर कन्फर्म करेगी।
+              </p>
+            )}
+
+            {lead?.nearest_hub_or_tech_summary && (
+              <p className="text-xs text-indigo-900 dark:text-indigo-300 bg-indigo-50/60 dark:bg-indigo-950/30 p-2.5 rounded-xl border border-indigo-100 dark:border-indigo-900/40">
+                👷 <strong>टेक्नीशियन जानकारी:</strong> {lead.nearest_hub_or_tech_summary}
+              </p>
+            )}
+
+            {remoteInstallTravel > 0 && (
+              <p className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2.5 rounded-xl border border-amber-200 dark:border-amber-900/50">
+                🚗 <strong>दूरस्थ लोकेशन इंस्टॉलेशन ट्रैवल व समय शुल्क: ₹{remoteInstallTravel.toLocaleString("en-IN")}</strong> — यदि आप बाद में सेटअप बुक करते हैं, तो यह शुल्क टेक्नीशियन की यात्रा के लिए अलग से बिल में पारदर्शी रहेगा।
+              </p>
+            )}
+
+            {visitPaid > 0 && visitAdjustment.reason_hi && (
+              <p className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900/50">
+                ✅ {visitAdjustment.reason_hi}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {visitPayStatus === "pending_payment" && visitCharge > 0 && (
+                <button
+                  type="button"
+                  disabled={payingVisit}
+                  onClick={handlePayVisitFee}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+                >
+                  <IndianRupee className="w-3.5 h-3.5" />
+                  <span>{payingVisit ? "लिंक खुल रहा है..." : `₹${visitCharge.toLocaleString("en-IN")} साइट विज़िट शुल्क भरें`}</span>
+                </button>
+              )}
+              <a
+                href={getWhatsAppUniversalUrl(SUPPORT_WHATSAPP_NUMBER, `नमस्ते TEAM CCTV, मेरे ऑर्डर/विज़िट (${lead.id}) के बारे में साइट फोटो/सवाल शेयर करना है।`)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition-colors"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                <span>WhatsApp पर फोटो/सवाल भेजें</span>
+              </a>
+            </div>
+          </div>
+        )}
+
         {/* Payment Stages Timeline */}
         <PaymentStagesWidget quoteId={targetQuoteId} lead={lead} quote={quote} />
 
@@ -283,7 +420,7 @@ export default function TrackingClient({ lead, job, quote, invoice }: TrackingCl
         
         {/* Help */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
-          <a href="https://wa.me/917357612865?text=Hi!%20I%20need%20help%20with%20my%20installation%20or%20need%20to%20reschedule." target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 font-bold text-sm hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-all whitespace-normal text-center leading-snug">
+          <a href="https://wa.me/919772699395?text=Hi!%20I%20need%20help%20with%20my%20installation%20or%20need%20to%20reschedule." target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 font-bold text-sm hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-all whitespace-normal text-center leading-snug">
             <Phone className="w-4 h-4 shrink-0" />
             {t("track_reschedule", "Reschedule / Cancel Booking")}
           </a>

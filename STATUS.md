@@ -1005,6 +1005,7 @@
 - **Site Visit, Coverage Area & Paid Service Call Policy (Verified):**
   - Implemented `lib/geo/site-visit-policy.ts` + `/api/public/site-visit-policy` with `min_amount_for_free_survey = ₹15,000` and `visit_charge / paid_service_visit_charge = ₹500`.
   - Extended `GeoRulesClient.tsx` and `SettingsForm.tsx` for PINCODE / City / State / Coverage-Area site visit plans, updated `BookSurveyClient.tsx`, `SiteVisitBookingModal.tsx`, `/api/public/book-survey`, `SupportPanel.tsx`, `/api/customer/tickets`, and separated `Site Visit & Travel Fee` from `Equipment & Hardware` in `InstantQuotationReview.tsx`.
+  - Added Paid Visit Adjustment (`discount_adjustment` / `refund_to_source`) for `₹15,000+` orders, Admin custom remote visit quote & technician travel payout controls (`/api/admin/leads/[leadId]/visit-quote`, `SiteVisitControlPanel.tsx`, `BookingsClient.tsx`), Razorpay `site_visit_fee` payment flow, Customer `/track/[id]` & Sales `/sales/lead/[id]` sync, WhatsApp reminders, and Installer remote travel payout visibility.
 
 ---
 

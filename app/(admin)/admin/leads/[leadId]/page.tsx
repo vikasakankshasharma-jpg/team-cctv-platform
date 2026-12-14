@@ -11,6 +11,7 @@ import { QuotationRevisionModal } from "@/components/admin/leads/QuotationRevisi
 import { DeleteQuoteModal } from "@/components/admin/leads/DeleteQuoteModal";
 import { PriceMatchReviewModal } from "@/components/admin/PriceMatchReviewModal";
 import { RefundDialog } from "@/components/admin/RefundDialog";
+import { SiteVisitControlPanel } from "@/components/shared/SiteVisitControlPanel";
 import LeadIntelligencePanel from "@/components/admin/leads/LeadIntelligencePanel";
 import { CustomerJourneyBlueprint } from "@/components/admin/leads/CustomerJourneyBlueprint";
 import DispatchPanel from "@/components/admin/leads/DispatchPanel";
@@ -545,6 +546,15 @@ export default function LeadDetailPage() {
               </CardContent>
             </Card>
           )}
+
+          {/* Site Visit Fee, Custom Remote Visit Quote & Adjustment Control */}
+          <SiteVisitControlPanel
+            leadId={lead.leadId || lead.id || quoteId}
+            lead={lead}
+            quoteTotalPayable={Number(lead.total_payable || lead.pricingSnapshot?.total_payable || 0)}
+            isAdmin={true}
+            onUpdated={fetchLead}
+          />
 
           {/* Billing & GST Firm Information Card */}
           <Card className="shadow-sm">

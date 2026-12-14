@@ -392,6 +392,25 @@ export async function GET(
       cash_requested_by_installer_name: quoteData?.cash_requested_by_installer_name || leadData?.cash_requested_by_installer_name || "",
       cash_approved_by: quoteData?.cash_approved_by || leadData?.cash_approved_by || "",
       amount_due: quoteData?.amount_due ?? leadData?.amount_due ?? null,
+
+      // Site Visit Policy, Custom Remote Quote, Adjustment & Installer Travel Allowance
+      visit_charge: leadData?.visit_charge ?? quoteData?.visit_charge ?? null,
+      installer_visit_payout: leadData?.installer_visit_payout ?? quoteData?.installer_visit_payout ?? 0,
+      remote_install_travel_surcharge: quoteData?.remote_install_travel_surcharge ?? leadData?.remote_install_travel_surcharge ?? 0,
+      remote_install_installer_payout: quoteData?.remote_install_installer_payout ?? leadData?.remote_install_installer_payout ?? 0,
+      min_amount_for_free_survey: quoteData?.min_amount_for_free_survey ?? leadData?.min_amount_for_free_survey ?? 15000,
+      adjust_visit_fee_on_order: leadData?.adjust_visit_fee_on_order ?? true,
+      visit_adjustment_mode: quoteData?.visit_fee_adjustment_mode ?? leadData?.visit_adjustment_mode ?? "discount_adjustment",
+      visit_amount_paid: quoteData?.visit_amount_paid ?? leadData?.visit_amount_paid ?? 0,
+      visit_payment_status: leadData?.visit_payment_status ?? null,
+      visit_payment_id: leadData?.visit_payment_id ?? null,
+      visit_payment_link: leadData?.visit_payment_link ?? null,
+      visit_fee_credit_applied: quoteData?.visit_fee_credit_applied ?? leadData?.visit_fee_credit_applied ?? 0,
+      visit_fee_refundable_amount: quoteData?.visit_fee_refundable_amount ?? 0,
+      visit_fee_refunded_amount: leadData?.visit_fee_refunded_amount ?? 0,
+      nearest_hub_or_tech_summary: leadData?.nearest_hub_or_tech_summary ?? null,
+      visit_quote_notes: leadData?.visit_quote_notes ?? null,
+      coverage_status: leadData?.coverage_status ?? null,
     };
     
     return NextResponse.json({ success: true, data: mergedData });

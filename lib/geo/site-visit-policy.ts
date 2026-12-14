@@ -351,3 +351,316 @@ export function resolveSiteVisitPolicy(input: SiteVisitPolicyInput): SiteVisitPo
     reason_en: `Free site survey is available in our coverage area for setups of ₹${minFreeAmount.toLocaleString("en-IN")}+. (Setups under ₹${minFreeAmount.toLocaleString("en-IN")} qualify for free Phone/WhatsApp photo guidance or a ₹${configuredVisitCharge} paid visit.)`,
   };
 }
+
+export type SiteVisitAdjustmentMode = "discount_adjustment" | "refund_to_source";
+
+export interface VisitFeeAdjustmentInput {
+  quoteTotalPayable: number;
+  paidVisitAmount?: number | null;
+  minAmountForFreeSurvey?: number | null;
+  adjustVisitFeeOnOrder?: boolean | null;
+  adjustmentMode?: SiteVisitAdjustmentMode | null;
+}
+
+export interface VisitFeeAdjustmentResult {
+  paid_visit_amount: number;
+  min_amount_for_free_survey: number;
+  adjustment_mode: SiteVisitAdjustmentMode;
+  eligible_for_adjustment: boolean;
+  adjusted_discount_amount: number;
+  refundable_visit_amount: number;
+  net_customer_payable: number;
+  shortfall_for_free_adjustment: number;
+  reason_hi: string;
+  reason_en: string;
+}
+
+/**
+ * Computes whether a customer's previously paid site visit fee (₹500 or custom remote amount)
+ * should be adjusted as a discount credit on the final quotation OR refunded when final setup
+ * reaches the required minimum order threshold (default ₹15,000).
+ */
+export function calculateVisitFeeAdjustment(input: VisitFeeAdjustmentInput): VisitFeeAdjustmentResult {
+  const quoteTotal = Math.max(0, Math.round(Number(input.quoteTotalPayable || 0)));
+  const paidVisit = Math.max(0, Math.round(Number(input.paidVisitAmount || 0)));
+  const minThreshold = Math.max(
+    0,
+    Math.round(Number(input.minAmountForFreeSurvey ?? DEFAULT_MIN_FREE_SITE_VISIT_AMOUNT))
+  );
+  const allowAdjust = input.adjustVisitFeeOnOrder !== false;
+  const mode: SiteVisitAdjustmentMode =
+    input.adjustmentMode === "refund_to_source" ? "refund_to_source" : "discount_adjustment";
+
+  if (paidVisit <= 0) {
+    return {
+      paid_visit_amount: 0,
+      min_amount_for_free_survey: minThreshold,
+      adjustment_mode: mode,
+      eligible_for_adjustment: false,
+      adjusted_discount_amount: 0,
+      refundable_visit_amount: 0,
+      net_customer_payable: quoteTotal,
+      shortfall_for_free_adjustment: Math.max(0, minThreshold - quoteTotal),
+      reason_hi: "",
+      reason_en: "",
+    };
+  }
+
+  const eligible = allowAdjust && quoteTotal >= minThreshold;
+  const adjustedDiscount = eligible && mode === "discount_adjustment" ? Math.min(paidVisit, quoteTotal) : 0;
+  const refundableAmount = eligible && mode === "refund_to_source" ? paidVisit : 0;
+  const netPayable = Math.max(0, quoteTotal - adjustedDiscount);
+  const shortfall = Math.max(0, minThreshold - quoteTotal);
+
+  if (eligible && mode === "discount_adjustment") {
+    return {
+      paid_visit_amount: paidVisit,
+      min_amount_for_free_survey: minThreshold,
+      adjustment_mode: mode,
+      eligible_for_adjustment: true,
+      adjusted_discount_amount: adjustedDiscount,
+      refundable_visit_amount: 0,
+      net_customer_payable: netPayable,
+      shortfall_for_free_adjustment: 0,
+      reason_hi: `आपने पहले ₹${paidVisit.toLocaleString("en-IN")} साइट विज़िट चार्ज दिया था। आपका सेटअप ₹${minThreshold.toLocaleString("en-IN")}+ होने के कारण पूरा ₹${adjustedDiscount.toLocaleString("en-IN")} फाइनल बिल में से घटा दिया गया है (शुद्ध देय: ₹${netPayable.toLocaleString("en-IN")})।`,
+      reason_en: `Your previously paid ₹${paidVisit.toLocaleString("en-IN")} site visit fee has been 100% adjusted against this ₹${minThreshold.toLocaleString("en-IN")}+ setup (Net Payable: ₹${netPayable.toLocaleString("en-IN")}).`,
+    };
+  }
+
+  if (eligible && mode === "refund_to_source") {
+    return {
+      paid_visit_amount: paidVisit,
+      min_amount_for_free_survey: minThreshold,
+      adjustment_mode: mode,
+      eligible_for_adjustment: true,
+      adjusted_discount_amount: 0,
+      refundable_visit_amount: refundableAmount,
+      net_customer_payable: quoteTotal,
+      shortfall_for_free_adjustment: 0,
+      reason_hi: `आपने पहले ₹${paidVisit.toLocaleString("en-IN")} साइट विज़िट चार्ज दिया था। आपका सेटअप ₹${minThreshold.toLocaleString("en-IN")}+ होने के कारण ऑर्डर फाइनल होते ही पूरा ₹${refundableAmount.toLocaleString("en-IN")} आपको रिफंड किया जाएगा।`,
+      reason_en: `Your previously paid ₹${paidVisit.toLocaleString("en-IN")} site visit fee is 100% refundable upon finalizing this ₹${minThreshold.toLocaleString("en-IN")}+ setup.`,
+    };
+  }
+
+  return {
+    paid_visit_amount: paidVisit,
+    min_amount_for_free_survey: minThreshold,
+    adjustment_mode: mode,
+    eligible_for_adjustment: false,
+    adjusted_discount_amount: 0,
+    refundable_visit_amount: 0,
+    net_customer_payable: quoteTotal,
+    shortfall_for_free_adjustment: shortfall,
+    reason_hi: `आपने ₹${paidVisit.toLocaleString("en-IN")} पेड साइट विज़िट दी है। यदि आप ₹${shortfall.toLocaleString("en-IN")} का सामान/स्टोरेज और जोड़कर कोटेशन ₹${minThreshold.toLocaleString("en-IN")}+ करते हैं, तो पूरा ₹${paidVisit.toLocaleString("en-IN")} फाइनल बिल में एडजस्ट या रिफंड हो जाएगा।`,
+    reason_en: `You have paid ₹${paidVisit.toLocaleString("en-IN")} for site visit. Add ₹${shortfall.toLocaleString("en-IN")} more to reach ₹${minThreshold.toLocaleString("en-IN")} and get the full ₹${paidVisit.toLocaleString("en-IN")} adjusted or refunded.`,
+  };
+}
+
+export interface RemoteSetupBreakdownInput {
+  baseQuotePayable: number;
+  remoteInstallTravelSurcharge?: number | null;
+  remoteInstallInstallerPayout?: number | null;
+  paidVisitAmount?: number | null;
+  minAmountForFreeSurvey?: number | null;
+  adjustVisitFeeOnOrder?: boolean | null;
+  adjustmentMode?: SiteVisitAdjustmentMode | null;
+}
+
+export interface RemoteSetupBreakdownResult extends VisitFeeAdjustmentResult {
+  base_quote_payable: number;
+  remote_install_travel_surcharge: number;
+  remote_install_installer_payout: number;
+  gross_with_remote_travel: number;
+}
+
+/**
+ * Combines remote technician travel/time surcharge (if out-of-coverage site) with
+ * paid site-visit fee adjustment/refund rules so every role (customer, sales, admin,
+ * installer) sees identical GST-inclusive math.
+ */
+export function calculateRemoteSetupBreakdown(input: RemoteSetupBreakdownInput): RemoteSetupBreakdownResult {
+  const baseQuote = Math.max(0, Math.round(Number(input.baseQuotePayable || 0)));
+  const remoteTravel = Math.max(0, Math.round(Number(input.remoteInstallTravelSurcharge || 0)));
+  const remotePayout =
+    remoteTravel > 0
+      ? Math.max(
+          0,
+          Math.round(
+            Number(
+              input.remoteInstallInstallerPayout !== undefined && input.remoteInstallInstallerPayout !== null
+                ? input.remoteInstallInstallerPayout
+                : remoteTravel * 0.85
+            )
+          )
+        )
+      : 0;
+  const grossWithRemote = baseQuote + remoteTravel;
+
+  const adjustment = calculateVisitFeeAdjustment({
+    quoteTotalPayable: grossWithRemote,
+    paidVisitAmount: input.paidVisitAmount,
+    minAmountForFreeSurvey: input.minAmountForFreeSurvey,
+    adjustVisitFeeOnOrder: input.adjustVisitFeeOnOrder,
+    adjustmentMode: input.adjustmentMode,
+  });
+
+  return {
+    ...adjustment,
+    base_quote_payable: baseQuote,
+    remote_install_travel_surcharge: remoteTravel,
+    remote_install_installer_payout: remotePayout,
+    gross_with_remote_travel: grossWithRemote,
+  };
+}
+
+/**
+ * Shared helper used across /api/quotes and /api/admin/quotes/revise to enrich
+ * a cleanPricing snapshot with remote technician travel allowance & paid visit
+ * adjustment / refund credits without duplicating calculation logic.
+ */
+export function applyRemoteTravelAndVisitCreditToPricing(
+  cleanPricing: Record<string, any>,
+  leadData: any,
+  settings?: Partial<AppSettings> | null
+): Record<string, any> {
+  const remoteInstallSurcharge = Number(leadData?.remote_install_travel_surcharge || 0);
+  const paidVisitAmount =
+    leadData?.visit_payment_status === "paid" || Number(leadData?.visit_amount_paid || 0) > 0
+      ? Number(leadData?.visit_amount_paid || 0)
+      : 0;
+  const minFreeAmount = Number(
+    leadData?.min_amount_for_free_survey ??
+      settings?.min_amount_for_free_survey ??
+      DEFAULT_MIN_FREE_SITE_VISIT_AMOUNT
+  );
+  const visitAdjMode: SiteVisitAdjustmentMode =
+    leadData?.visit_adjustment_mode === "refund_to_source" ? "refund_to_source" : "discount_adjustment";
+
+  const target: Record<string, any> = {
+    ...cleanPricing,
+    items: Array.isArray(cleanPricing.items) ? [...cleanPricing.items] : [],
+  };
+
+  const breakdown = calculateRemoteSetupBreakdown({
+    baseQuotePayable: target.total_payable || 0,
+    remoteInstallTravelSurcharge: remoteInstallSurcharge,
+    remoteInstallInstallerPayout: leadData?.remote_install_installer_payout,
+    paidVisitAmount,
+    minAmountForFreeSurvey: minFreeAmount,
+    adjustVisitFeeOnOrder: leadData?.adjust_visit_fee_on_order ?? settings?.adjust_visit_fee_on_order ?? true,
+    adjustmentMode: visitAdjMode,
+  });
+
+  if (remoteInstallSurcharge > 0) {
+    const alreadyHasRemote = target.items.some(
+      (i: any) => i.product_id === "remote_install_travel_surcharge"
+    );
+    if (!alreadyHasRemote) {
+      target.items.push({
+        product_id: "remote_install_travel_surcharge",
+        display_name: "Remote Location Technician Travel & Time Allowance",
+        category: "service",
+        qty: 1,
+        unit_price: remoteInstallSurcharge,
+        line_total: remoteInstallSurcharge,
+        base_cost_at_quote: breakdown.remote_install_installer_payout,
+      });
+      target.labor_cost = Number(target.labor_cost || 0) + remoteInstallSurcharge;
+      target.total_payable = breakdown.gross_with_remote_travel;
+      const gstRate = Number(target.gst_rate || 18);
+      target.net_taxable_amount = Number((target.total_payable / (1 + gstRate / 100)).toFixed(2));
+      target.gst_amount = Number((target.total_payable - target.net_taxable_amount).toFixed(2));
+    }
+  }
+
+  return {
+    ...target,
+    remote_install_travel_surcharge: remoteInstallSurcharge,
+    remote_install_installer_payout: breakdown.remote_install_installer_payout,
+    visit_amount_paid: paidVisitAmount,
+    visit_fee_adjustment_mode: visitAdjMode,
+    visit_fee_credit_applied: breakdown.adjusted_discount_amount,
+    visit_fee_refundable_amount: breakdown.refundable_visit_amount,
+    min_amount_for_free_survey: minFreeAmount,
+    net_payable_after_visit_adjustment: breakdown.net_customer_payable,
+  };
+}
+
+export function buildSiteVisitWhatsAppSummary(params: {
+  customerName?: string;
+  locationLabel?: string;
+  pincode?: string;
+  visitCharge: number;
+  minAmountForFreeSurvey: number;
+  adjustVisitFeeOnOrder?: boolean;
+  adjustmentMode?: SiteVisitAdjustmentMode;
+  remoteInstallTravelSurcharge?: number;
+  quoteTotalPayable?: number;
+  paidVisitAmount?: number;
+  paymentUrl?: string;
+  trackingUrl?: string;
+  nearestTechSummary?: string;
+}): string {
+  const name = params.customerName?.trim() || "ग्राहक महोदय";
+  const loc = [params.locationLabel, params.pincode].filter(Boolean).join(" - ") || "आपकी साइट";
+  const lines: string[] = [
+    `नमस्ते ${name} जी! 🙏`,
+    `TEAM CCTV की तरफ से आपकी *${loc}* साइट विज़िट व कोटेशन की पूरी और पारदर्शी जानकारी:`,
+    "",
+  ];
+
+  if (params.visitCharge === 0 && !params.paidVisitAmount) {
+    lines.push(`✅ *फ्री साइट विज़िट मंजूर:* हमारे नजदीकी उपलब्ध टेक्नीशियन द्वारा साइट सर्वे के लिए कोई विज़िट चार्ज नहीं लगेगा।`);
+  } else if (params.paidVisitAmount && params.paidVisitAmount > 0) {
+    lines.push(`🧾 *पहले भुगतान किया गया विज़िट शुल्क:* ₹${params.paidVisitAmount.toLocaleString("en-IN")} (प्राप्त)`);
+  } else if (params.visitCharge > 0) {
+    lines.push(`🛠️ *कस्टमर साइट विज़िट शुल्क (18% GST शामिल):* ₹${params.visitCharge.toLocaleString("en-IN")}`);
+    lines.push(`_(नजदीकी उपलब्ध टेक्नीशियन से परामर्श के बाद दूरस्थ/आने-जाने व निरीक्षण खर्च के अनुसार तय)_`);
+  }
+
+  if (params.nearestTechSummary) {
+    lines.push(`👷 *नजदीकी टेक्नीशियन/हब विवरण:* ${params.nearestTechSummary}`);
+  }
+
+  if (params.adjustVisitFeeOnOrder !== false && (params.visitCharge > 0 || (params.paidVisitAmount ?? 0) > 0)) {
+    const modeNote =
+      params.adjustmentMode === "refund_to_source"
+        ? "पूरा पैसा ऑर्डर फाइनल होने पर रिफंड हो जाएगा"
+        : "पूरा पैसा फाइनल बिल में से घटा दिया (Adjust) जाएगा";
+    lines.push(
+      `🎁 *100% भरोसा गारंटी:* यदि आपका फाइनल सेटअप ₹${params.minAmountForFreeSurvey.toLocaleString("en-IN")}+ का होता है, तो ${modeNote} — कोई अतिरिक्त नुकसान नहीं!`
+    );
+  }
+
+  if (params.remoteInstallTravelSurcharge && params.remoteInstallTravelSurcharge > 0) {
+    lines.push(
+      `🚗 *दूरस्थ लोकेशन इंस्टॉलेशन ट्रैवल व समय शुल्क:* ₹${params.remoteInstallTravelSurcharge.toLocaleString("en-IN")} _(यदि आप बाद में सेटअप बुक करते हैं, तो टेक्नीशियन के आने-जाने व यात्रा समय के रूप में अलग से पारदर्शी रूप से दिखेगा — कोई छिपा हुआ खर्च नहीं)_`
+    );
+  }
+
+  if (params.quoteTotalPayable && params.quoteTotalPayable > 0) {
+    const net = calculateVisitFeeAdjustment({
+      quoteTotalPayable: params.quoteTotalPayable,
+      paidVisitAmount: params.paidVisitAmount ?? 0,
+      minAmountForFreeSurvey: params.minAmountForFreeSurvey,
+      adjustVisitFeeOnOrder: params.adjustVisitFeeOnOrder,
+      adjustmentMode: params.adjustmentMode,
+    });
+    lines.push(`💰 *अनुमानित सेटअप कोटेशन:* ₹${params.quoteTotalPayable.toLocaleString("en-IN")} (18% GST शामिल)`);
+    if (net.adjusted_discount_amount > 0) {
+      lines.push(`➖ *विज़िट शुल्क एडजस्टमेंट:* -₹${net.adjusted_discount_amount.toLocaleString("en-IN")}`);
+      lines.push(`✅ *फाइनल देय राशि:* ₹${net.net_customer_payable.toLocaleString("en-IN")} (केवल ₹500 टोकन से बुकिंग करें)`);
+    }
+  }
+
+  if (params.paymentUrl) {
+    lines.push("", `💳 *ऑनलाइन भुगतान / बुकिंग लिंक:* ${params.paymentUrl}`);
+  }
+  if (params.trackingUrl) {
+    lines.push(`📍 *लाइव स्टेटस व बिल देखें:* ${params.trackingUrl}`);
+  }
+
+  lines.push("", `कोई भी सवाल हो तो बेझिझक रिप्लाई करें — TEAM CCTV`);
+  return lines.join("\n");
+}
+

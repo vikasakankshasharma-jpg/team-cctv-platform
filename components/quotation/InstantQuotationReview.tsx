@@ -10,6 +10,7 @@ import {
   Share2, ArrowRight, AlertTriangle
 } from "lucide-react";
 import { EmiBreakdownModal } from "./EmiBreakdownModal";
+import { calculateRemoteSetupBreakdown } from "@/lib/geo/site-visit-policy";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -1008,6 +1009,12 @@ export function InstantQuotationReview({
                   <span className="font-semibold">₹{(activePricing.items?.find(i => i.product_id === "travel_fee")?.line_total || 0).toLocaleString("en-IN")}</span>
                 </div>
               )}
+              {Number((lead as any)?.remote_install_travel_surcharge || 0) > 0 && (
+                <div className="flex justify-between text-amber-700 dark:text-amber-300">
+                  <span>{t("iqr_remote_install_travel", "Remote Tech Travel Allowance:")}</span>
+                  <span className="font-semibold">+₹{Number((lead as any).remote_install_travel_surcharge).toLocaleString("en-IN")}</span>
+                </div>
+              )}
               {activePricing.labor_cost > 0 && (
                 <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                   <span>{t("wz_installation_labor_prefix")} ({camCount} {t("wz_cameras")}):</span>
@@ -1045,18 +1052,42 @@ export function InstantQuotationReview({
                 <span className="text-lg sm:text-2xl font-black text-blue-600 dark:text-blue-400">₹{activePricing.total_payable.toLocaleString("en-IN")}</span>
               </div>
 
-              <div className={`mt-3 text-[11px] font-medium rounded-xl px-3 py-2 flex items-start gap-2 ${
-                (activePricing.total_payable || 0) >= 15000
-                  ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-900/50"
-                  : "bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-900/50"
-              }`}>
-                <span className="shrink-0">{(activePricing.total_payable || 0) >= 15000 ? "✅" : "📱"}</span>
-                <span>
-                  {(activePricing.total_payable || 0) >= 15000
-                    ? t("iqr_free_survey_ok", "₹15,000+ सेटअप: कवरेज एरिया में फ्री साइट सर्वे उपलब्ध (बाहर होने पर बैकएंड टीम उपलब्धता चेक करके बताएगी)।")
-                    : t("iqr_below_min_survey", "₹15,000 से कम सेटअप: फोन/WhatsApp पर साइट की फोटो-वीडियो भेजकर फ्री गाइडेंस पाएं, या ₹500 पेड साइट विज़िट बुक करें।")}
-                </span>
-              </div>
+              {(() => {
+                const remotePreview = calculateRemoteSetupBreakdown({
+                  baseQuotePayable: activePricing.total_payable || 0,
+                  remoteInstallTravelSurcharge: (lead as any)?.remote_install_travel_surcharge,
+                  remoteInstallInstallerPayout: (lead as any)?.remote_install_installer_payout,
+                  paidVisitAmount: (lead as any)?.visit_amount_paid,
+                  minAmountForFreeSurvey: (lead as any)?.min_amount_for_free_survey ?? 15000,
+                  adjustVisitFeeOnOrder: (lead as any)?.adjust_visit_fee_on_order !== false,
+                  adjustmentMode: ((lead as any)?.visit_adjustment_mode || "discount_adjustment") as any,
+                });
+                const isEligible = remotePreview.gross_with_remote_travel >= remotePreview.min_amount_for_free_survey;
+                return (
+                  <div className="space-y-2 mt-2">
+                    {remotePreview.adjusted_discount_amount > 0 && (
+                      <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-bold text-xs">
+                        <span>{t("iqr_visit_fee_adj", "Paid Site Visit Adjusted:")}</span>
+                        <span>-₹{remotePreview.adjusted_discount_amount.toLocaleString("en-IN")}</span>
+                      </div>
+                    )}
+                    <div className={`mt-1 text-[11px] font-medium rounded-xl px-3 py-2 flex items-start gap-2 ${
+                      isEligible
+                        ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-900/50"
+                        : "bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-900/50"
+                    }`}>
+                      <span className="shrink-0">{isEligible ? "✅" : "📱"}</span>
+                      <span>
+                        {remotePreview.paid_visit_amount > 0 && remotePreview.reason_hi
+                          ? remotePreview.reason_hi
+                          : isEligible
+                            ? t("iqr_free_survey_ok", "₹15,000+ सेटअप: कवरेज एरिया में फ्री साइट सर्वे उपलब्ध (बाहर होने पर बैकएंड टीम उपलब्धता चेक करके बताएगी)।")
+                            : t("iqr_below_min_survey", "₹15,000 से कम सेटअप: फोन/WhatsApp पर साइट की फोटो-वीडियो भेजकर फ्री गाइडेंस पाएं, या ₹500 पेड साइट विज़िट बुक करें।")}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* High-Trust Token Advance Callout */}
               <div className="mt-3 pt-3 border-t border-dashed border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 rounded-xl space-y-1.5">
