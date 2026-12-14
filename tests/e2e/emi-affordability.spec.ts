@@ -10,6 +10,7 @@ test.describe("EMI & Affordability Experience E2E", () => {
         state: { locale: "en", hasSeenWelcome: true, isManuallySet: true },
         version: 0
       }));
+      localStorage.setItem("team_tour_skip_all", "true");
     });
 
     // 1. Navigate to the quotation configurator with mock data
@@ -73,6 +74,7 @@ test.describe("EMI & Affordability Experience E2E", () => {
         state: { locale: "en", hasSeenWelcome: true, isManuallySet: true },
         version: 0
       }));
+      localStorage.setItem("team_tour_skip_all", "true");
     });
 
     await page.goto("http://localhost:3000/quote/mock-lead?name=Vikas+Sharma&mobile=9876543210");
