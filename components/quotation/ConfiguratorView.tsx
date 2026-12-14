@@ -635,9 +635,12 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
     // Preserve catalog-level selection snapshot so returning via Back restores exact catalog state
     preReviewSelectionRef.current = { ...selection };
 
+    const sourceSel = (pricing as any)._source_selection as Partial<ConfiguratorSelection> | undefined;
+
     // 1. Lock selected package configuration into store
     setActiveCheckoutOption({ technology: tech, option: pricing.plan_type, storage_days: pricing.storage_days });
     updateSelection({
+      ...(sourceSel || {}),
       selected_camera_id: undefined,
       selected_recorder_id: undefined,
       selected_power_id: undefined,
@@ -649,11 +652,11 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
       is_hybrid: isHybridPackage,
       plan_type: pricing.plan_type,
       camera_count: totalCams,
-      brand_preference: pricing.camera_device?.brand || selection.brand_preference,
-      resolution_preference: pricing.mixed_camera_requirements?.[0]?.resolution || selection.resolution_preference,
+      brand_preference: sourceSel?.brand_preference || pricing.camera_device?.brand || selection.brand_preference,
+      resolution_preference: sourceSel?.resolution_preference || pricing.mixed_camera_requirements?.[0]?.resolution || selection.resolution_preference,
       mixed_camera_requirements: mixedReqs,
       recording_days: (pricing as any).selected_storage_tier_days === 0 ? 0 : ((pricing as any).selected_storage_tier_days ?? pricing.storage_days),
-      hybrid_storage_mode: (pricing as any).hybrid_storage_mode,
+      hybrid_storage_mode: (pricing as any).hybrid_storage_mode ?? sourceSel?.hybrid_storage_mode,
     });
 
     // 2. Open Instant Quotation Review & Add-ons view
@@ -733,6 +736,8 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
               promoterDiscount={promoterDiscount}
               evaluatedAddonRules={evaluatedRules}
               activeOffer={lead.active_offer}
+              geoRules={pricingCache.geoRules}
+              locationParams={{ pincode: (lead.address?.pincode || lead.wizard_answers?.lead_pincode || lead.wizard_answers?.pincode) as string | undefined }}
               onSelectCheckout={handleSelectPackageAndReview}
               onToggleCompare={handleToggleCompare}
               selectedCompareItems={selectedCompareItems}

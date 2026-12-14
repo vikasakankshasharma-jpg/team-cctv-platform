@@ -53,6 +53,8 @@ interface DynamicVariantGeneratorProps {
   promoterDiscount?: { percent: number; flat: number };
   evaluatedAddonRules: any;
   activeOffer?: any;
+  geoRules?: any[];
+  locationParams?: { pincode?: string; city?: string; state?: string };
   onSelectCheckout: (pricing: PricingResult) => void;
   onToggleCompare: (pricing: PricingResult) => void;
   selectedCompareItems: PricingResult[];
@@ -71,6 +73,8 @@ export function DynamicVariantGenerator({
   promoterDiscount,
   evaluatedAddonRules,
   activeOffer,
+  geoRules,
+  locationParams,
   onSelectCheckout,
   onToggleCompare,
   selectedCompareItems,
@@ -947,13 +951,14 @@ export function DynamicVariantGenerator({
             selection: selStandard, products: effectiveProducts, addons, settings, cablingDone, cablingMeters,
             referralDiscountPercent: promoterDiscount?.percent || 0,
             referralDiscountFlat: promoterDiscount?.flat || 0,
-            evaluatedAddonRules, activeOffer,
+            evaluatedAddonRules, activeOffer, geoRules, locationParams,
           });
 
           const enrichedStandard = enrich(rawStandard, b.brandKey, b.brand, currentWiredTech);
           if (enrichedStandard) {
             enrichedStandard.is_economy_storage = isEconomy;
             (enrichedStandard as any).sensor_type = "standard_ir";
+            (enrichedStandard as any)._source_selection = selStandard;
             if (activeTech === "hybrid") {
               (enrichedStandard as any).hybridWiredTech = currentWiredTech;
               (enrichedStandard as any).key_difference = currentWiredTech === "IP"
@@ -1000,13 +1005,14 @@ export function DynamicVariantGenerator({
             selection: selColor, products: effectiveProducts, addons, settings, cablingDone, cablingMeters,
             referralDiscountPercent: promoterDiscount?.percent || 0,
             referralDiscountFlat: promoterDiscount?.flat || 0,
-            evaluatedAddonRules, activeOffer,
+            evaluatedAddonRules, activeOffer, geoRules, locationParams,
           });
 
           const enrichedColor = enrich(rawColor, b.brandKey, b.brand, currentWiredTech);
           if (enrichedColor) {
             enrichedColor.is_economy_storage = isEconomy;
             (enrichedColor as any).sensor_type = "colorvu";
+            (enrichedColor as any)._source_selection = selColor;
             if (activeTech === "hybrid") {
               (enrichedColor as any).hybridWiredTech = currentWiredTech;
               (enrichedColor as any).key_difference = currentWiredTech === "IP"
@@ -1081,8 +1087,9 @@ export function DynamicVariantGenerator({
       const insertedCards: any[] = [];
 
       // Variation 1: Live View Only (0 Storage)
+      const selNoStorage = makeVariationSel(0, false, 0, "none");
       const rawNoStorage = calculatePricing({
-        selection: makeVariationSel(0, false, 0, "none"),
+        selection: selNoStorage,
         products: effectiveProducts,
         addons,
         settings,
@@ -1092,6 +1099,8 @@ export function DynamicVariantGenerator({
         referralDiscountFlat: promoterDiscount?.flat || 0,
         evaluatedAddonRules,
         activeOffer,
+        geoRules,
+        locationParams,
       });
       const enrichedNoStorage = enrich(rawNoStorage, cheapestBrandKey, cheapestBrandName, noStorageWiredTech) as any;
       if (enrichedNoStorage) {
@@ -1104,6 +1113,7 @@ export function DynamicVariantGenerator({
         enrichedNoStorage.storage_device = undefined;
         enrichedNoStorage.secondary_storage_device = undefined;
         enrichedNoStorage.sensor_type = "standard_ir";
+        enrichedNoStorage._source_selection = selNoStorage;
         if (activeTech === "hybrid") {
           enrichedNoStorage.hybridWiredTech = noStorageWiredTech;
           enrichedNoStorage.hybrid_storage_mode = "none";
@@ -1114,8 +1124,9 @@ export function DynamicVariantGenerator({
 
       // Variation 2: Minimum Storage Option (when higher tier like 15/30/60 days is active)
       if (selectedStorageDays > 7) {
+        const selMinStorage = makeVariationSel(7, true, 0.5, "both");
         const rawMinStorage = calculatePricing({
-          selection: makeVariationSel(7, true, 0.5, "both"),
+          selection: selMinStorage,
           products: effectiveProducts,
           addons,
           settings,
@@ -1125,6 +1136,8 @@ export function DynamicVariantGenerator({
           referralDiscountFlat: promoterDiscount?.flat || 0,
           evaluatedAddonRules,
           activeOffer,
+          geoRules,
+          locationParams,
         });
         const enrichedMinStorage = enrich(rawMinStorage, cheapestBrandKey, cheapestBrandName, noStorageWiredTech) as any;
         if (enrichedMinStorage) {
@@ -1132,6 +1145,7 @@ export function DynamicVariantGenerator({
           enrichedMinStorage.is_min_storage_card = true;
           enrichedMinStorage.selected_storage_tier_days = 7;
           enrichedMinStorage.sensor_type = "standard_ir";
+          enrichedMinStorage._source_selection = selMinStorage;
           if (activeTech === "hybrid") {
             enrichedMinStorage.hybridWiredTech = noStorageWiredTech;
             enrichedMinStorage.hybrid_storage_mode = "both";
@@ -1154,7 +1168,7 @@ export function DynamicVariantGenerator({
       variants: results,
       allHybridCount: activeTech === "hybrid" ? results.length : 0,
     };
-  }, [activeTech, targetBrand, cameraBuckets, isMixed, hasOutdoor, hasIndoor, outdoorCount, indoorCount, selection, products, addons, settings, cablingDone, cablingMeters, promoterDiscount, evaluatedAddonRules, activeOffer, availableResolutions, selectedStorageDays, selectedStorageBrand, selectedSensorType, recorderStrategy, minNewChannelsNeeded, hybridStorageMode, t]);
+  }, [activeTech, targetBrand, cameraBuckets, isMixed, hasOutdoor, hasIndoor, outdoorCount, indoorCount, selection, products, addons, settings, cablingDone, cablingMeters, promoterDiscount, evaluatedAddonRules, activeOffer, geoRules, locationParams, availableResolutions, selectedStorageDays, selectedStorageBrand, selectedSensorType, recorderStrategy, minNewChannelsNeeded, hybridStorageMode, t]);
 
   const variants = useMemo<PricingResult[]>(() => {
     const filtered = activeTech === "hybrid" && hybridWiredTech !== "all"
