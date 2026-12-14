@@ -1007,6 +1007,7 @@
   - Extended `GeoRulesClient.tsx` and `SettingsForm.tsx` for PINCODE / City / State / Coverage-Area site visit plans, updated `BookSurveyClient.tsx`, `SiteVisitBookingModal.tsx`, `/api/public/book-survey`, `SupportPanel.tsx`, `/api/customer/tickets`, and separated `Site Visit & Travel Fee` from `Equipment & Hardware` in `InstantQuotationReview.tsx`.
   - Added Paid Visit Adjustment (`discount_adjustment` / `refund_to_source`) for `₹15,000+` orders, Admin custom remote visit quote & technician travel payout controls (`/api/admin/leads/[leadId]/visit-quote`, `SiteVisitControlPanel.tsx`, `BookingsClient.tsx`), Razorpay `site_visit_fee` payment flow, Customer `/track/[id]` & Sales `/sales/lead/[id]` sync, WhatsApp reminders, and Installer remote travel payout visibility.
   - Added 15-day visit credit validity window, Same-Day 1-Trip Survey + Install savings bonus (`same_day_install_bonus`), and Installer On-Site Technical Survey Report checklist (`/api/installer/survey-report`, `InstallerJobDetailClient.tsx`) synced into Admin/Sales `Revise Quote v2` modals and `/track/[id]`.
+  - Added variation-level site visit policy pills across `DynamicVariantGenerator.tsx` & `InstantQuotationReview.tsx` Hero, `admin_settings_v3` legacy `300 → 500` upgrade in `lib/cached-settings.ts`, and immediate `revalidateTag("settings", "max")` in `/api/admin/settings` (verified live on `https://cctvquotation.com`).
 
 ---
 
