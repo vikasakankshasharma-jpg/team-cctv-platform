@@ -124,9 +124,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 
 export function mergeAppSettings(raw: Partial<AppSettings> | null | undefined): AppSettings {
   if (!raw) return { ...DEFAULT_APP_SETTINGS };
+  const isLegacyVisitCharge = raw.visit_charge === 300 && raw.min_amount_for_free_survey === undefined;
   return {
     ...DEFAULT_APP_SETTINGS,
     ...raw,
+    visit_charge: isLegacyVisitCharge ? 500 : (raw.visit_charge ?? DEFAULT_APP_SETTINGS.visit_charge),
     high_reach_fee: raw.high_reach_fee ?? (raw.site_preparation as any)?.ladderArrangementFee ?? DEFAULT_APP_SETTINGS.high_reach_fee ?? 500,
     minimum_margin_threshold: raw.minimum_margin_threshold ?? DEFAULT_APP_SETTINGS.minimum_margin_threshold ?? 15,
     amc_fulfillment_cost_percent: raw.amc_fulfillment_cost_percent ?? DEFAULT_APP_SETTINGS.amc_fulfillment_cost_percent ?? 35,
@@ -155,6 +157,6 @@ export const getCachedAdminSettings = unstable_cache(
     }
     return mergeAppSettings(null);
   },
-  ["admin_settings_v2"],
+  ["admin_settings_v3"],
   { revalidate: 60, tags: ["settings"] }
 );
