@@ -51,7 +51,7 @@ jobs:
         run: npx playwright install --with-deps chromium
         
       - name: Run Playwright Tests (E2E & Accessibility)
-        run: npx playwright test tests/e2e
+        run: npx playwright test "tests/e2e/"
         env:
           NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}
           NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}

@@ -22,8 +22,7 @@ test.describe("EMI & Affordability Experience E2E", () => {
     await expect(emiCardTeaser).toBeVisible({ timeout: 10000 });
 
     // 3. Click the first package card to open the Instant Quotation Review
-    const firstPackageCard = page.locator(".group", { hasText: /Resolution/i }).first();
-    await firstPackageCard.click();
+    await emiCardTeaser.click();
 
     // 4. Verify we are now on Instant Quotation Review (Hero card)
     await expect(page.locator("text=/CONFIRMED QUOTATION/i")).toBeVisible({ timeout: 10000 });
@@ -81,8 +80,7 @@ test.describe("EMI & Affordability Experience E2E", () => {
     await expect(page.locator("h1", { hasText: /Your security/i })).toBeVisible({ timeout: 15000 });
 
     // Click package card to open review
-    const firstPackageCard = page.locator(".group", { hasText: /Resolution/i }).first();
-    await firstPackageCard.click();
+    await page.locator("text=/or from ₹[0-9,]+\\/mo/i").first().click();
 
     // Verify confirmed quotation card is visible
     await expect(page.locator("text=/CONFIRMED QUOTATION/i")).toBeVisible({ timeout: 10000 });

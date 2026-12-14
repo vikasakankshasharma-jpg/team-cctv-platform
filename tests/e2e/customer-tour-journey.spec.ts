@@ -113,7 +113,7 @@ test.describe('Customer Guided Tour Full Journey Verification', () => {
 
     // Dismiss tour for Step 1 and pick Wired
     await page.locator('div[role="dialog"] button:has-text("Skip"), div[role="dialog"] button:has-text("छोड़ें")').first().click();
-    await page.locator('[data-tour="installation-type"] button').first().click();
+    await page.locator('[data-tour="installation-type"]').first().click();
 
     // Step 2: Cameras
     await expect(page.locator('[data-tour="outdoor-cameras"]')).toBeVisible({ timeout: 10000 });
