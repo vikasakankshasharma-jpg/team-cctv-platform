@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Sparkles, Check, Filter, Tag, ChevronDown, ChevronRight, Plus, Trash2, Info, HelpCircle, ShieldCheck, AlertTriangle, HardDrive } from "lucide-react";
 import { TagGuideModal } from "./TagGuideModal";
 import { StorageAdvisoryModal } from "./StorageAdvisoryModal";
+import { SiteVisitPolicyModal } from "./SiteVisitPolicyModal";
+import { resolveSiteVisitPolicy } from "@/lib/geo/site-visit-policy";
 import { useTranslation } from "@/hooks/useTranslation";
 import { BookSurveyClient } from "@/components/public/BookSurveyClient";
 import { getCanonicalBrandKey, getCanonicalBrandName } from "@/lib/brand-utils";
@@ -61,6 +63,7 @@ interface DynamicVariantGeneratorProps {
   onPriceMatch?: (pricing: PricingResult, allVariants?: PricingResult[]) => void;
   onOpenSpecsModal?: () => void;
   onToggleFeatureTag?: (tag: string) => void;
+  onToggleSiteVisit?: (include: boolean) => void;
 }
 
 export function DynamicVariantGenerator({
@@ -80,11 +83,32 @@ export function DynamicVariantGenerator({
   selectedCompareItems,
   onPriceMatch,
   onOpenSpecsModal,
-  onToggleFeatureTag
+  onToggleFeatureTag,
+  onToggleSiteVisit
 }: DynamicVariantGeneratorProps) {
   const { t } = useTranslation();
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [showStorageModal, setShowStorageModal] = useState(false);
+  const [showSiteVisitModal, setShowSiteVisitModal] = useState(false);
+  const includeSiteVisit = Boolean(selection.include_site_visit);
+  const effectiveSettings = useMemo(
+    () => (includeSiteVisit ? settings : { ...settings, visit_charge: 0 }),
+    [includeSiteVisit, settings]
+  );
+  const minFreeSurveyAmount = Number((settings as any)?.min_amount_for_free_survey ?? 15000);
+  const standardVisitCharge = Number((settings as any)?.visit_charge ?? 500);
+  const siteVisitPolicyPreview = useMemo(
+    () =>
+      resolveSiteVisitPolicy({
+        quoteAmount: 0,
+        pincode: locationParams?.pincode,
+        city: locationParams?.city,
+        state: locationParams?.state,
+        settings,
+        geoRules,
+      }),
+    [locationParams, settings, geoRules]
+  );
 
   const toggleBucketFeature = (bucketId: string, featureTag: string) => {
     setCameraBuckets(prev => prev.map(b => {
@@ -948,7 +972,7 @@ export function DynamicVariantGenerator({
           };
 
           const rawStandard = calculatePricing({
-            selection: selStandard, products: effectiveProducts, addons, settings, cablingDone, cablingMeters,
+            selection: selStandard, products: effectiveProducts, addons, settings: effectiveSettings, cablingDone, cablingMeters,
             referralDiscountPercent: promoterDiscount?.percent || 0,
             referralDiscountFlat: promoterDiscount?.flat || 0,
             evaluatedAddonRules, activeOffer, geoRules, locationParams,
@@ -1002,7 +1026,7 @@ export function DynamicVariantGenerator({
           };
 
           const rawColor = calculatePricing({
-            selection: selColor, products: effectiveProducts, addons, settings, cablingDone, cablingMeters,
+            selection: selColor, products: effectiveProducts, addons, settings: effectiveSettings, cablingDone, cablingMeters,
             referralDiscountPercent: promoterDiscount?.percent || 0,
             referralDiscountFlat: promoterDiscount?.flat || 0,
             evaluatedAddonRules, activeOffer, geoRules, locationParams,
@@ -1092,7 +1116,7 @@ export function DynamicVariantGenerator({
         selection: selNoStorage,
         products: effectiveProducts,
         addons,
-        settings,
+        settings: effectiveSettings,
         cablingDone,
         cablingMeters,
         referralDiscountPercent: promoterDiscount?.percent || 0,
@@ -1129,7 +1153,7 @@ export function DynamicVariantGenerator({
           selection: selMinStorage,
           products: effectiveProducts,
           addons,
-          settings,
+          settings: effectiveSettings,
           cablingDone,
           cablingMeters,
           referralDiscountPercent: promoterDiscount?.percent || 0,
@@ -1168,7 +1192,7 @@ export function DynamicVariantGenerator({
       variants: results,
       allHybridCount: activeTech === "hybrid" ? results.length : 0,
     };
-  }, [activeTech, targetBrand, cameraBuckets, isMixed, hasOutdoor, hasIndoor, outdoorCount, indoorCount, selection, products, addons, settings, cablingDone, cablingMeters, promoterDiscount, evaluatedAddonRules, activeOffer, geoRules, locationParams, availableResolutions, selectedStorageDays, selectedStorageBrand, selectedSensorType, recorderStrategy, minNewChannelsNeeded, hybridStorageMode, t]);
+  }, [activeTech, targetBrand, cameraBuckets, isMixed, hasOutdoor, hasIndoor, outdoorCount, indoorCount, selection, products, addons, effectiveSettings, cablingDone, cablingMeters, promoterDiscount, evaluatedAddonRules, activeOffer, geoRules, locationParams, availableResolutions, selectedStorageDays, selectedStorageBrand, selectedSensorType, recorderStrategy, minNewChannelsNeeded, hybridStorageMode, t]);
 
   const variants = useMemo<PricingResult[]>(() => {
     const filtered = activeTech === "hybrid" && hybridWiredTech !== "all"
@@ -1649,6 +1673,43 @@ export function DynamicVariantGenerator({
             </div>
           </div>
         )}
+
+        {/* Non-Blocking Site Visit Opt-In Banner (Free ₹15,000+ vs Optional ₹500 Paid Visit) */}
+        <div className="w-full mt-2.5 p-3 rounded-2xl bg-gradient-to-r from-blue-50/90 via-white to-emerald-50/70 dark:from-blue-950/30 dark:via-zinc-900 dark:to-emerald-950/20 border border-blue-200/80 dark:border-blue-800/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-left">
+          <label className="flex items-start gap-2.5 cursor-pointer flex-1 min-w-0">
+            <input
+              type="checkbox"
+              checked={includeSiteVisit}
+              onChange={(e) => onToggleSiteVisit?.(e.target.checked)}
+              className="mt-0.5 w-4 h-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs font-extrabold text-zinc-900 dark:text-white">
+                  {includeSiteVisit
+                    ? `🏠 इंजीनियर की साइट विज़िट शामिल है (+₹${standardVisitCharge})`
+                    : `🏠 इंजीनियर की साइट विज़िट जोड़ें (+₹${standardVisitCharge} · वैकल्पिक)`}
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  ₹{minFreeSurveyAmount.toLocaleString("en-IN")}+ पर फ्री
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug mt-0.5">
+                {includeSiteVisit
+                  ? `₹${minFreeSurveyAmount.toLocaleString("en-IN")} से कम सेटअप में विज़िट चार्ज (+₹${standardVisitCharge}) जुड़ा है। यदि फाइनल ऑर्डर ₹${minFreeSurveyAmount.toLocaleString("en-IN")}+ होगा, तो यह ₹${standardVisitCharge} बिल में एडजस्ट हो जाएगा।`
+                  : `₹${minFreeSurveyAmount.toLocaleString("en-IN")} से कम पर WhatsApp फोटो/वीडियो सलाह बिल्कुल फ्री (₹0) है — इसलिए नीचे सबसे कम बेस रेट दिख रहा है।`}
+              </p>
+            </div>
+          </label>
+          <button
+            type="button"
+            onClick={() => setShowSiteVisitModal(true)}
+            className="text-[11px] font-bold text-blue-700 dark:text-blue-300 bg-blue-100/80 dark:bg-blue-900/40 hover:bg-blue-200/70 px-2.5 py-1.5 rounded-xl shrink-0 flex items-center gap-1 cursor-pointer self-end sm:self-auto"
+          >
+            <Info className="w-3.5 h-3.5" />
+            <span>फ्री/पेड नियम देखें</span>
+          </button>
+        </div>
 
         {/* Existing System Recorder Sizing Strategy Selector */}
         {isExistingUpgradeNeeded && (
@@ -2340,22 +2401,34 @@ export function DynamicVariantGenerator({
                     {t("dvg_or_from")} <span className="text-blue-600 dark:text-blue-400 font-bold">{t("dvg_per_mo_emi", "{amt}/mo (EMI)", { amt: `₹${Math.round((variant.total_payable * 1.06) / 12).toLocaleString('en-IN')}` })}</span>
                   </div>
                   {(() => {
-                    const minFree = Number((settings as any)?.min_amount_for_free_survey ?? 15000);
-                    const visitFee = Number((settings as any)?.visit_charge ?? 500);
+                    const minFree = minFreeSurveyAmount;
+                    const visitFee = standardVisitCharge;
                     const isFreeSurvey = variant.total_payable >= minFree;
                     return (
-                      <div className={`mt-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold inline-flex items-center gap-1 ${
-                        isFreeSurvey
-                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50"
-                          : "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50"
-                      }`}>
-                        <span>{isFreeSurvey ? "✅" : "📱"}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowSiteVisitModal(true);
+                        }}
+                        className={`mt-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-opacity hover:opacity-90 ${
+                          isFreeSurvey
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50"
+                            : includeSiteVisit
+                            ? "bg-blue-50 text-blue-800 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/50"
+                            : "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50"
+                        }`}
+                      >
+                        <span>{isFreeSurvey ? "✅" : includeSiteVisit ? "🏠" : "📱"}</span>
                         <span>
                           {isFreeSurvey
                             ? `₹${minFree.toLocaleString("en-IN")}+ · फ्री साइट विज़िट योग्य`
-                            : `₹${minFree.toLocaleString("en-IN")} से कम · WhatsApp सलाह / ₹${visitFee} पेड विज़िट`}
+                            : includeSiteVisit
+                            ? `+₹${visitFee} साइट विज़िट शामिल (एडजस्ट योग्य)`
+                            : `₹${minFree.toLocaleString("en-IN")} से कम · WhatsApp सलाह फ्री (या +₹${visitFee} विज़िट)`}
                         </span>
-                      </div>
+                        <Info className="w-3 h-3 shrink-0 opacity-75" />
+                      </button>
                     );
                   })()}
                   <div className="mt-3 w-full">
@@ -2401,6 +2474,18 @@ export function DynamicVariantGenerator({
         onClose={() => setShowStorageModal(false)}
         onUpgradeTo1TB={() => setSelectedStorageDays(15)}
         currentDays={selectedStorageDays}
+      />
+
+      {/* Free vs Paid Site Visit Policy Modal */}
+      <SiteVisitPolicyModal
+        isOpen={showSiteVisitModal}
+        onClose={() => setShowSiteVisitModal(false)}
+        includeSiteVisit={includeSiteVisit}
+        onToggleSiteVisit={(inc) => onToggleSiteVisit?.(inc)}
+        minFreeAmount={minFreeSurveyAmount}
+        visitCharge={standardVisitCharge}
+        pincode={locationParams?.pincode}
+        isOutOfCoverage={siteVisitPolicyPreview.mode === "out_of_coverage_review"}
       />
     </div>
   );

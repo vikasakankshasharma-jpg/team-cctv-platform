@@ -385,6 +385,14 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
     pricingCache.addon_rules, selection, cablingDone, propertyType, requirements
   ), [pricingCache.addon_rules, selection, cablingDone, propertyType, requirements]);
 
+  const effectiveSettings = useMemo(
+    () =>
+      selection.include_site_visit
+        ? pricingCache.settings
+        : { ...pricingCache.settings, visit_charge: 0 },
+    [selection.include_site_visit, pricingCache.settings]
+  );
+
   useEffect(() => {
     if (!pricingCache.settings) return;
     
@@ -395,12 +403,12 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
       
       return calculatePricing({
         selection: variation, products: currentProducts, addons: currentAddons,
-        settings: pricingCache.settings, cablingDone, cablingMeters, referralDiscountPercent: promoterDiscount?.percent || 0,
+        settings: effectiveSettings, cablingDone, cablingMeters, referralDiscountPercent: promoterDiscount?.percent || 0,
         referralDiscountFlat: promoterDiscount?.flat || 0, evaluatedAddonRules: evaluatedRules, activeOffer: lead.active_offer, geoRules: pricingCache.geoRules, locationParams: { pincode: (lead.address?.pincode || lead.wizard_answers?.lead_pincode || lead.wizard_answers?.pincode) as string | undefined } });
     };
     
     setPricingResults({ budget: calcTier("budget"), recommended: calcTier("recommended"), premium: calcTier("premium") });
-  }, [selection, currentProducts, currentAddons, pricingCache.settings, cablingDone, cablingMeters, propertyType, requirements, setPricingResults, promoterDiscount, lead.active_offer, evaluatedRules]);
+  }, [selection, currentProducts, currentAddons, effectiveSettings, pricingCache.settings, cablingDone, cablingMeters, propertyType, requirements, setPricingResults, promoterDiscount, lead.active_offer, evaluatedRules]);
 
   const activePricing = useMemo(() => {
     const cT = active_checkout_option?.technology ?? selection.technology;
@@ -415,10 +423,10 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
         selected_camera_id: selection.selected_camera_id || (isCameraSku ? cO : undefined),
         recording_days: active_checkout_option?.storage_days ?? selection.recording_days
       },
-      products: currentProducts, addons: currentAddons, settings: pricingCache.settings, cablingDone, cablingMeters,
+      products: currentProducts, addons: currentAddons, settings: effectiveSettings, cablingDone, cablingMeters,
       referralDiscountPercent: promoterDiscount?.percent || 0, referralDiscountFlat: promoterDiscount?.flat || 0,
       evaluatedAddonRules: evaluatedRules, activeOffer: lead.active_offer, geoRules: pricingCache.geoRules, locationParams: { pincode: (lead.address?.pincode || lead.wizard_answers?.lead_pincode || lead.wizard_answers?.pincode) as string | undefined } });
-  }, [active_checkout_option, selection, currentProducts, currentAddons, pricingCache.settings, cablingDone, cablingMeters, promoterDiscount, evaluatedRules, lead.active_offer]);
+  }, [active_checkout_option, selection, currentProducts, currentAddons, effectiveSettings, cablingDone, cablingMeters, promoterDiscount, evaluatedRules, lead.active_offer]);
 
   const addonsTotal = useMemo(() => {
     if (!activePricing) return 0;
@@ -443,10 +451,10 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
         selected_power_id: undefined,
         selected_addons: []
       },
-      products: currentProducts, addons: currentAddons, settings: pricingCache.settings, cablingDone, cablingMeters,
+      products: currentProducts, addons: currentAddons, settings: effectiveSettings, cablingDone, cablingMeters,
       referralDiscountPercent: promoterDiscount?.percent || 0, referralDiscountFlat: promoterDiscount?.flat || 0,
       evaluatedAddonRules: evaluatedRules, activeOffer: lead.active_offer, geoRules: pricingCache.geoRules, locationParams: { pincode: (lead.address?.pincode || lead.wizard_answers?.lead_pincode || lead.wizard_answers?.pincode) as string | undefined } });
-  }, [active_checkout_option, selection, currentProducts, currentAddons, pricingCache.settings, cablingDone, promoterDiscount, evaluatedRules, lead.active_offer, is_compare_mode, base_quote_pricing]);
+  }, [active_checkout_option, selection, currentProducts, currentAddons, effectiveSettings, cablingDone, promoterDiscount, evaluatedRules, lead.active_offer, is_compare_mode, base_quote_pricing]);
 
   const customizationDiff = activePricing.total_payable - basePricing.total_payable;
 
@@ -657,6 +665,7 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
       mixed_camera_requirements: mixedReqs,
       recording_days: (pricing as any).selected_storage_tier_days === 0 ? 0 : ((pricing as any).selected_storage_tier_days ?? pricing.storage_days),
       hybrid_storage_mode: (pricing as any).hybrid_storage_mode ?? sourceSel?.hybrid_storage_mode,
+      include_site_visit: Boolean(sourceSel?.include_site_visit ?? selection.include_site_visit),
     });
 
     // 2. Open Instant Quotation Review & Add-ons view
@@ -744,6 +753,7 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
               onPriceMatch={handleOpenPriceMatch}
               onOpenSpecsModal={() => setShowSpecsModal(true)}
               onToggleFeatureTag={handleToggleFeatureTag}
+              onToggleSiteVisit={(inc) => updateSelection({ include_site_visit: inc })}
             />
             <CompareTray
               selectedItems={selectedCompareItems}

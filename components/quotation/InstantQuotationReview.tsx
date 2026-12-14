@@ -7,9 +7,10 @@ import {
   ArrowLeft, Check, CheckCircle2, ShieldCheck, Camera, HardDrive, Server, 
   Cable, Monitor, Wifi, Box, FileText, Sparkles, 
   ChevronRight, ChevronDown, Wrench, Shield, Layers, X, Plus, Zap, CreditCard,
-  Share2, ArrowRight, AlertTriangle
+  Share2, ArrowRight, AlertTriangle, Info
 } from "lucide-react";
 import { EmiBreakdownModal } from "./EmiBreakdownModal";
+import { SiteVisitPolicyModal } from "./SiteVisitPolicyModal";
 import { calculateRemoteSetupBreakdown } from "@/lib/geo/site-visit-policy";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Button } from "@/components/ui/button";
@@ -94,6 +95,7 @@ export function InstantQuotationReview({
   const { selection, toggleAddon, updateSelection } = useConfiguratorStore();
   const [showAdvancedCustomizer, setShowAdvancedCustomizer] = useState(false);
   const [showEmiModal, setShowEmiModal] = useState(false);
+  const [showSiteVisitModal, setShowSiteVisitModal] = useState(false);
   const [preferredSurveyDate, setPreferredSurveyDate] = useState<string>("Tomorrow");
   const [preferredSurveySlot, setPreferredSurveySlot] = useState<string>("Morning (10 AM - 1 PM)");
   const emiMonthlyAmount = Math.round((activePricing.total_payable * 1.06) / 12);
@@ -423,15 +425,50 @@ export function InstantQuotationReview({
             <span className="text-[10px] text-blue-200 font-medium hidden sm:block">
               {isWireless ? t("iqr_zero_cabling_inc") : `✓ ${t("wz_includes_hardware_wiring_install")}`}
             </span>
-            <div className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border ${
-              (activePricing.total_payable || 0) >= Number((settings as any)?.min_amount_for_free_survey ?? 15000)
-                ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-200"
-                : "bg-amber-500/20 border-amber-400/40 text-amber-100"
-            }`}>
-              {(activePricing.total_payable || 0) >= Number((settings as any)?.min_amount_for_free_survey ?? 15000)
-                ? `✅ ₹${Number((settings as any)?.min_amount_for_free_survey ?? 15000).toLocaleString("en-IN")}+ · फ्री साइट विज़िट योग्य`
-                : `📱 ₹${Number((settings as any)?.min_amount_for_free_survey ?? 15000).toLocaleString("en-IN")} से कम · WhatsApp फ्री सलाह / ₹${Number((settings as any)?.visit_charge ?? 500)} पेड विज़िट`}
-            </div>
+            {(() => {
+              const minFree = Number((settings as any)?.min_amount_for_free_survey ?? 15000);
+              const visitFee = Number((settings as any)?.visit_charge ?? 500);
+              const isFreeSurvey = (activePricing.total_payable || 0) >= minFree;
+              const isVisitChecked = Boolean(selection.include_site_visit);
+              return (
+                <div className="w-full space-y-1.5">
+                  <div className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border flex items-center justify-between gap-1.5 ${
+                    isFreeSurvey
+                      ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-200"
+                      : isVisitChecked
+                      ? "bg-blue-500/20 border-blue-400/40 text-blue-100"
+                      : "bg-amber-500/20 border-amber-400/40 text-amber-100"
+                  }`}>
+                    <span>
+                      {isFreeSurvey
+                        ? `✅ ₹${minFree.toLocaleString("en-IN")}+ · फ्री साइट विज़िट योग्य`
+                        : isVisitChecked
+                        ? `🏠 +₹${visitFee} साइट विज़िट शामिल (एडजस्ट योग्य)`
+                        : `📱 ₹${minFree.toLocaleString("en-IN")} से कम · WhatsApp सलाह फ्री`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowSiteVisitModal(true)}
+                      className="underline font-extrabold shrink-0 cursor-pointer flex items-center gap-0.5 hover:opacity-80"
+                    >
+                      <Info className="w-3 h-3" />
+                      <span>नियम</span>
+                    </button>
+                  </div>
+                  {!isFreeSurvey && (
+                    <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 text-[10px] font-bold text-white cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isVisitChecked}
+                        onChange={(e) => updateSelection({ include_site_visit: e.target.checked })}
+                        className="w-3.5 h-3.5 rounded border-white/40 text-emerald-500 focus:ring-emerald-400 cursor-pointer shrink-0"
+                      />
+                      <span>इंजीनियर साइट विज़िट जोड़ें (+₹{visitFee})</span>
+                    </label>
+                  )}
+                </div>
+              );
+            })()}
             {/* IN-HERO DIRECT BOOKING CTA */}
             <button
               type="button"
@@ -1611,6 +1648,17 @@ export function InstantQuotationReview({
         totalAmount={activePricing.total_payable}
         packageName={`${brandName} ${isWireless ? t("dvg_wireless_full") : techName === "HD" ? t("iqr_standard_hd") : t("iqr_digital_ip")} ${t("wz_setup")}`}
         onProceed={onProceedToActualQuotation}
+      />
+
+      {/* Free vs Paid Site Visit Policy Modal */}
+      <SiteVisitPolicyModal
+        isOpen={showSiteVisitModal}
+        onClose={() => setShowSiteVisitModal(false)}
+        includeSiteVisit={Boolean(selection.include_site_visit)}
+        onToggleSiteVisit={(inc) => updateSelection({ include_site_visit: inc })}
+        minFreeAmount={Number((settings as any)?.min_amount_for_free_survey ?? 15000)}
+        visitCharge={Number((settings as any)?.visit_charge ?? 500)}
+        pincode={(lead.address?.pincode || lead.wizard_answers?.lead_pincode || lead.wizard_answers?.pincode) as string | undefined}
       />
     </div>
   );
