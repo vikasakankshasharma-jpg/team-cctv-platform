@@ -652,28 +652,6 @@ const isWirelessItem = (item: any) => {
 
     try {
       const camCount = getCameraCount();
-
-  const getEffectiveItemQty = (item: any) => {
-    if (item.unit_multiplier === "camera_count") {
-      if (item.id === "PRO_INSTALL_HD" || item.id === "PRO_INSTALL_IP") {
-        return wiredCamCount > 0 ? wiredCamCount : camCount;
-      }
-      if (item.id === "PRO_INSTALL_WIRELESS" || item.id === "labor_wireless_pro_fitting") {
-        return wirelessCamCount > 0 ? wirelessCamCount : camCount;
-      }
-      if (item.id === "PRO_INSTALL_DIY") {
-        return 1;
-      }
-      return camCount;
-    }
-    return item.qty;
-  };
-
-  const cartSubtotal = useMemo(
-    () => items.reduce((sum, item) => sum + item.unit_price * getEffectiveItemQty(item), 0),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, wiredCamCount, wirelessCamCount, camCount]
-  );
       const quoteItems = items.map(i => {
         let finalQty = i.qty;
         if (i.unit_multiplier === "camera_count") {
