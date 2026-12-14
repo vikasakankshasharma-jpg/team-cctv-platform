@@ -1011,6 +1011,20 @@
 
 ---
 
+### Milestone 78: Universal `mergeAppSettings`, `₹0.00` Card-to-Review Parity, Non-Blocking Site Visit Opt-In & Green CI Quality Gates
+- **Date:** December 14, 2026 | **Status:** `VERIFIED & LIVE`
+- **Universal `mergeAppSettings()` Normalization:** Wrapped raw Firestore `settings/app_config` reads in `app/(customer)/quote/[leadId]/page.tsx`, `lib/queries.ts`, `app/(admin)/admin/settings/page.tsx`, and `app/api/admin/settings/route.ts` with `mergeAppSettings()`, permanently eliminating legacy `visit_charge: 300` leaks on live quotation pages.
+- **Exact Catalog-Card to Quotation-Review Price Parity (`DynamicVariantGenerator.tsx`, `ConfiguratorView.tsx`):** Passed `geoRules` and `locationParams` into all 4 `calculatePricing()` calls in `DynamicVariantGenerator.tsx` and attached `_source_selection` per card; `ConfiguratorView.tsx` restores `_source_selection` inside `handleSelectPackageAndReview()`, eliminating the `₹64` card-vs-review drift (`₹0.00` difference).
+- **Non-Blocking Site Visit Opt-In Banner, Checkbox & Rules Modal (`SiteVisitPolicyModal.tsx`, `types/index.ts`, `DynamicVariantGenerator.tsx`, `InstantQuotationReview.tsx`):**
+  - Added `include_site_visit?: boolean` (default `false` so `< ₹15,000` setups show the lowest base price with free WhatsApp photo/video guidance `₹0`).
+  - Added an interactive non-blocking banner + checkbox (`इंजीनियर की साइट विज़िट जोड़ें (+₹500)`) and centered on-demand `SiteVisitPolicyModal` (`[फ्री/पेड नियम देखें]`) synced across catalog and review screens.
+- **CI Quality Gates 100% Green (`ci.yml`, `playwright.config.ts`, `ProBuilderClient.tsx`, `tests/e2e/`):**
+  - Removed duplicate `useMemo` inside `handleCheckout` in `components/builder/ProBuilderClient.tsx` (`npm run lint` 0 errors).
+  - Scoped `playwright.config.ts` (`testMatch: /.*\.spec\.ts/`) and `.github/workflows/ci.yml` (`npx playwright test "tests/e2e/"` + 6 Node unit/policy suites `38/38`), and updated `customer-tour-journey.spec.ts`, `emi-affordability.spec.ts`, and `ai-chat.spec.ts`.
+  - Verified `TEAM CCTV Platform Quality Gates` (Run `49289369100`, `4m 43s`), `TEAM-CCTV-CERT-V1` (`213/213`), and live production deployment on `https://cctvquotation.com`.
+
+---
+
 ## 4. Operational Maintenance & Ongoing Runbooks
 
 1. **Disaster Recovery & Backup:** [`docs/devops/disaster-recovery.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/devops/disaster-recovery.md) and [`runbooks/BACKUP_RESTORE.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/runbooks/BACKUP_RESTORE.md).

@@ -227,8 +227,11 @@ npx tsc --noEmit
 # Production Build Verification (must exit 0)
 npm run build
 
-# Playwright Test Suite
-npx playwright test
+# Active Playwright E2E Suite (CI Quality Gates)
+npx playwright test "tests/e2e/"
+
+# Unit & Policy Verification Suites (38 tests)
+node --import ./tests/certification/production/esm-loader/register.mjs --test tests/site-visit-policy.test.ts tests/no-storage-hybrid.test.ts tests/pack-pricing-and-rj45.test.ts tests/vendor-pid-matcher.test.ts tests/vendor-spec-brain.test.ts tests/vendor-sync-schedule.test.ts
 
 # HDMI Add-ons Verification Suite (12 active catalog SKUs)
 npx tsx scripts/test-hdmi-addons.ts
@@ -262,4 +265,4 @@ npx tsx scratch/verify_db.ts
 - **Paid Service Call Charge:** `₹500` (`paid_service_visit_charge`) in `SupportPanel.tsx` & `/api/customer/tickets` (₹0 when active AMC visits remain or `₹15,000+` setup in coverage).
 - **Out-of-Coverage & Geo Rules:** `BookSurveyClient.tsx` & `/api/public/book-survey` flag out-of-coverage requests as `coverage_review_pending` for backend verification; Admin manages PINCODE / City / State / Coverage-Area rules in `GeoRulesClient.tsx` and global defaults in `SettingsForm.tsx`.
 - **Paid Visit Adjustment, Remote Technician Travel & Cross-Role Sync:** Admin consults nearest technician via `SiteVisitControlPanel.tsx` (`/api/admin/leads/[leadId]/visit-quote`) to quote custom `visit_charge`, `installer_visit_payout`, and `remote_install_travel_surcharge`. When finalized order >= `₹15,000`, previously paid visit charges auto-adjust (`visit_fee_credit_applied`, 15-day validity) or refund cleanly across `QuoteReviewClient.tsx`, `PaymentStagesWidget.tsx`, Razorpay links/orders, Customer `/track/[id]`, Sales `/sales/lead/[id]`, and Installer `/installer/jobs/[id]`, with Same-Day 1-Trip double-travel waiver and Installer `/api/installer/survey-report` feeding 1-click Quote v2 revisions.
-- **Variation Pills & Settings Cache Invalidation:** `DynamicVariantGenerator.tsx` & `InstantQuotationReview.tsx` Hero display live `₹15,000+` Free Visit vs `< ₹15,000` WhatsApp/₹500 Paid Visit badges; `lib/cached-settings.ts` (`admin_settings_v3`) upgrades legacy `300` defaults to `500` and `/api/admin/settings` calls `revalidateTag("settings", "max")`.
+- **Variation Pills, Opt-In Checkbox & Settings Cache Invalidation:** `DynamicVariantGenerator.tsx` & `InstantQuotationReview.tsx` Hero display live `₹15,000+` Free Visit vs `< ₹15,000` WhatsApp/₹500 Paid Visit badges + non-blocking `include_site_visit` (`+₹500`) opt-in checkbox + `SiteVisitPolicyModal` (`[फ्री/पेड नियम देखें]`), with `_source_selection` + `geoRules` guaranteeing `₹0.00` card-to-review price parity. `lib/cached-settings.ts` (`admin_settings_v3`) + `mergeAppSettings()` across `quote/[leadId]/page.tsx`, `lib/queries.ts`, and `admin/settings` upgrade legacy `300` defaults to `500`, and `/api/admin/settings` calls `revalidateTag("settings", "max")`.
