@@ -5,6 +5,9 @@ import { Msg91WhatsAppProvider } from "@/lib/whatsapp/msg91-provider";
 import { addLeadActivity } from "@/app/actions/leads";
 import { getApiMessage, resolveRequestLocale } from "@/lib/i18n/api-messages";
 import { isPastDateIST } from "@/lib/date-utils";
+import { getCachedAdminSettings } from "@/lib/cached-settings";
+import { resolveSiteVisitPolicy } from "@/lib/geo/site-visit-policy";
+import type { GeoPricingRule } from "@/types";
 
 export async function POST(req: Request) {
   let locale = resolveRequestLocale(req);
@@ -25,6 +28,29 @@ export async function POST(req: Request) {
     }
 
     const cleanPhone = parsed.customer_phone.replace(/[^0-9]/g, "").slice(-10);
+
+    // Evaluate Site Visit Policy (Coverage Area + ₹15,000 Minimum + ₹500 Charge)
+    const [settings, geoSnap] = await Promise.all([
+      getCachedAdminSettings(),
+      adminDb.collection("geo_pricing_rules").where("is_active", "==", true).get(),
+    ]);
+    const geoRules: GeoPricingRule[] = geoSnap.docs.map((doc: any) => ({
+      id: doc.id,
+      ...(doc.data() as GeoPricingRule),
+    }));
+    const policy = resolveSiteVisitPolicy({
+      pincode: parsed.pincode,
+      quoteAmount: (payload as any)?.quote_amount ?? null,
+      isPaidServiceCall: Boolean((payload as any)?.is_paid_service_call),
+      geoRules,
+      settings,
+    });
+    const surveyStatus = policy.requires_backend_review ? "coverage_review_pending" : "pending";
+    const surveyType = policy.requires_backend_review
+      ? "coverage_review_pending"
+      : policy.visit_charge > 0
+        ? "paid_visit_500"
+        : "free_survey";
     
     // 2. See if a lead already exists for this phone number
     let leadId = parsed.lead_id;
@@ -62,12 +88,22 @@ export async function POST(req: Request) {
       id: surveyRef.id,
       lead_id: leadId,
       customer_phone: cleanPhone,
-      status: "pending",
+      status: surveyStatus,
+      coverage_status: policy.in_coverage_area ? "in_coverage" : "out_of_coverage",
+      survey_type: surveyType,
+      visit_charge: policy.visit_charge,
+      min_amount_for_free_survey: policy.min_amount_for_free_survey,
+      resolved_city: policy.resolved_city || null,
+      resolved_state: policy.resolved_state || null,
       created_at: serverTimestamp(),
       updated_at: serverTimestamp(),
     });
 
-    await addLeadActivity(leadId, "system", `Customer scheduled a Site Survey for ${parsed.date} (${parsed.time_slot}).`);
+    await addLeadActivity(
+      leadId,
+      "system",
+      `Customer scheduled a Site Survey (${surveyType}, Visit Charge: ₹${policy.visit_charge}) for ${parsed.date} (${parsed.time_slot}).`
+    );
 
     // 4. Send the MSG91 Confirmation WhatsApp!
     try {

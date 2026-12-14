@@ -1000,8 +1000,14 @@ export function InstantQuotationReview({
             <div className="w-full max-w-sm ml-auto space-y-2 text-xs sm:text-sm">
               <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                 <span>{t("wz_equipment_hardware")}</span>
-                <span className="font-semibold text-zinc-900 dark:text-white">₹{activePricing.base_hardware_cost?.toLocaleString("en-IN")}</span>
+                <span className="font-semibold text-zinc-900 dark:text-white">₹{Math.max(0, (activePricing.base_hardware_cost || 0) - (activePricing.items?.find(i => i.product_id === "travel_fee")?.line_total || 0)).toLocaleString("en-IN")}</span>
               </div>
+              {(activePricing.items?.find(i => i.product_id === "travel_fee")?.line_total || 0) > 0 && (
+                <div className="flex justify-between text-amber-700 dark:text-amber-300">
+                  <span>{t("iqr_site_visit_travel", "Site Visit & Travel Fee:")}</span>
+                  <span className="font-semibold">₹{(activePricing.items?.find(i => i.product_id === "travel_fee")?.line_total || 0).toLocaleString("en-IN")}</span>
+                </div>
+              )}
               {activePricing.labor_cost > 0 && (
                 <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                   <span>{t("wz_installation_labor_prefix")} ({camCount} {t("wz_cameras")}):</span>
@@ -1037,6 +1043,19 @@ export function InstantQuotationReview({
               <div className="border-t border-zinc-200 dark:border-zinc-700 pt-2 flex justify-between text-sm sm:text-base font-black text-zinc-900 dark:text-white">
                 <span>{t("wz_total_amount_payable")}</span>
                 <span className="text-lg sm:text-2xl font-black text-blue-600 dark:text-blue-400">₹{activePricing.total_payable.toLocaleString("en-IN")}</span>
+              </div>
+
+              <div className={`mt-3 text-[11px] font-medium rounded-xl px-3 py-2 flex items-start gap-2 ${
+                (activePricing.total_payable || 0) >= 15000
+                  ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-900/50"
+                  : "bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-900/50"
+              }`}>
+                <span className="shrink-0">{(activePricing.total_payable || 0) >= 15000 ? "✅" : "📱"}</span>
+                <span>
+                  {(activePricing.total_payable || 0) >= 15000
+                    ? t("iqr_free_survey_ok", "₹15,000+ सेटअप: कवरेज एरिया में फ्री साइट सर्वे उपलब्ध (बाहर होने पर बैकएंड टीम उपलब्धता चेक करके बताएगी)।")
+                    : t("iqr_below_min_survey", "₹15,000 से कम सेटअप: फोन/WhatsApp पर साइट की फोटो-वीडियो भेजकर फ्री गाइडेंस पाएं, या ₹500 पेड साइट विज़िट बुक करें।")}
+                </span>
               </div>
 
               {/* High-Trust Token Advance Callout */}

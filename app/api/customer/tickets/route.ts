@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import { verifySession } from "@/lib/auth-server";
 import { SupportTicketSchema } from "@/lib/validators";
+import { getCachedAdminSettings } from "@/lib/cached-settings";
+import { DEFAULT_PAID_SERVICE_MIN_FREE_AMOUNT, DEFAULT_PAID_SERVICE_VISIT_CHARGE } from "@/lib/geo/site-visit-policy";
 
 export async function POST(req: Request) {
   try {
@@ -46,6 +48,11 @@ export async function POST(req: Request) {
     }
     const ticketNumber = `TKT-${ticketCount + 1}`;
     
+    const settings = await getCachedAdminSettings();
+    const paidServiceVisitCharge = Number(settings?.paid_service_visit_charge ?? settings?.visit_charge ?? DEFAULT_PAID_SERVICE_VISIT_CHARGE);
+    const paidServiceMinFree = Number(settings?.paid_service_min_free_amount ?? settings?.min_amount_for_free_survey ?? DEFAULT_PAID_SERVICE_MIN_FREE_AMOUNT);
+    const serviceVisitCharge = ticketPaymentStatus === "free_amc" ? 0 : paidServiceVisitCharge;
+
     // 3. Save Ticket
     const ticketRef = adminDb.collection("support_tickets").doc();
     await ticketRef.set({
@@ -54,6 +61,8 @@ export async function POST(req: Request) {
       ticket_number: ticketNumber,
       status: "open",
       payment_status: ticketPaymentStatus,
+      service_visit_charge: serviceVisitCharge,
+      min_amount_for_free_survey: paidServiceMinFree,
       created_at: serverTimestamp(),
       updated_at: serverTimestamp(),
     });
@@ -67,7 +76,9 @@ export async function POST(req: Request) {
       success: true, 
       ticketId: ticketRef.id,
       ticketNumber,
-      paymentStatus: ticketPaymentStatus
+      paymentStatus: ticketPaymentStatus,
+      serviceVisitCharge,
+      minAmountForFreeSurvey: paidServiceMinFree,
     });
 
   } catch (error: any) {

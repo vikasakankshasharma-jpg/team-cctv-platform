@@ -729,6 +729,10 @@ export interface AppSettings {
   connector_bnc_dc_cost: number;
   cable_overage_per_mtr: number;
   visit_charge: number;
+  min_amount_for_free_survey?: number;
+  paid_service_visit_charge?: number;
+  paid_service_min_free_amount?: number;
+  adjust_visit_fee_on_order?: boolean;
   amc_1yr_pct: number;
   amc_2yr_pct: number;
   amc_3yr_pct: number;
@@ -1197,14 +1201,17 @@ export interface LedgerTransaction {
 // Deterministic Geo-Pricing Rules
 export interface GeoPricingRule {
   id?: string;
-  level: "pincode" | "city" | "state" | "surge";
-  target_value: string;                  // e.g., "302001", "Jaipur", "Rajasthan", "diwali2026"
+  level: "pincode" | "city" | "state" | "coverage_area" | "surge";
+  target_value: string;                  // e.g., "302001", "Jaipur", "Rajasthan", "Jaipur Metro", "diwali2026"
   priority: number;                      // 1 = highest priority (Surge), 2 = Pincode...
   
   // Overrides
   labor_multiplier?: number;             // e.g., 1.2 (+20% labor)
   margin_override?: number;              // Fixed margin lock (skips global)
   flat_travel_fee?: number;              // Add Rs 500
+  site_visit_mode?: "free_above_min" | "always_free" | "always_paid" | "out_of_coverage_review";
+  min_amount_for_free_survey?: number;   // Default ₹15,000
+  paid_service_visit_charge?: number;    // Default ₹500
   
   is_active: boolean;
   valid_until?: unknown;                 // For temporary surge/promos

@@ -378,12 +378,15 @@ export type UpdatePromoterInput = z.infer<typeof UpdatePromoterSchema>;
 // ─────────────────────────────────────────────
 
 export const CreateGeoPricingRuleSchema = z.object({
-  level: z.enum(["pincode", "city", "state", "surge"]),
+  level: z.enum(["pincode", "city", "state", "coverage_area", "surge"]),
   target_value: z.string().min(2, "Target value is required").max(100),
   priority: z.number().int().positive(),
   labor_multiplier: z.number().positive().optional(),
   margin_override: z.number().min(0).max(100).optional(),
   flat_travel_fee: MoneySchema.optional(),
+  site_visit_mode: z.enum(["free_above_min", "always_free", "always_paid", "out_of_coverage_review"]).optional(),
+  min_amount_for_free_survey: z.number().min(0).optional(),
+  paid_service_visit_charge: z.number().min(0).optional(),
   is_active: z.boolean().default(true),
   valid_until: z.string().optional().nullable(),
 });

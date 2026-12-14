@@ -22,6 +22,8 @@ import dynamic from "next/dynamic";
 import { extractErrorMessage } from "@/lib/utils";
 import { useTranslation } from "@/hooks/useTranslation";
 import { getTodayIST, getTomorrowIST, isPastDateIST, isPastSlotIST } from "@/lib/date-utils";
+import { trackEvent } from "@/components/shared/TrackingProvider";
+import { getWhatsAppUniversalUrl, SUPPORT_WHATSAPP_NUMBER } from "@/lib/whatsapp";
 
 const HybridMap = dynamic(() => import("@/components/maps/HybridMap"), { ssr: false });
 
@@ -30,6 +32,7 @@ interface SiteVisitBookingModalProps {
   onClose: () => void;
   leadId: string;
   quoteId?: string;
+  quoteAmount?: number;
   customerName?: string;
   customerMobile?: string;
   initialAddress?: string;
@@ -41,6 +44,7 @@ export function SiteVisitBookingModal({
   onClose,
   leadId,
   quoteId,
+  quoteAmount,
   customerName = "",
   customerMobile = "",
   initialAddress = "",
@@ -86,6 +90,7 @@ export function SiteVisitBookingModal({
   const [mapCenter, setMapCenter] = useState({ lat: 26.9124, lng: 75.7873 }); // Default Jaipur
   const [markerPos, setMarkerPos] = useState({ lat: 26.9124, lng: 75.7873 });
   const [isGeocoding, setIsGeocoding] = useState(false);
+  const [visitPolicy, setVisitPolicy] = useState<any>(null);
 
   const handleGeocode = async (lat: number, lng: number) => {
     setMarkerPos({ lat, lng });
@@ -111,8 +116,19 @@ export function SiteVisitBookingModal({
     if (code.length === 6) {
       try {
         setIsGeocoding(true);
-        const res = await fetch(`/api/pincode/${code}`);
-        const data = await res.json();
+        const [pinRes, polRes] = await Promise.all([
+          fetch(`/api/pincode/${code}`),
+          fetch("/api/public/site-visit-policy", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pincode: code, quoteAmount: quoteAmount ?? null }),
+          }),
+        ]);
+        const data = await pinRes.json();
+        const polData = await polRes.json().catch(() => null);
+        if (polData?.success && polData.policy) {
+          setVisitPolicy(polData.policy);
+        }
         if (data && data.areas) {
            setAreaList(data.areas);
            if (data.areas.length > 0) setArea(data.areas[0]);
@@ -130,6 +146,7 @@ export function SiteVisitBookingModal({
     } else {
       setAreaList([]);
       setArea("");
+      setVisitPolicy(null);
     }
   };
 
@@ -205,6 +222,17 @@ export function SiteVisitBookingModal({
       if (res.ok && data.success) {
         setBookingId(data.data?.id || `VISIT-${new Date().getFullYear()}`);
         setBookingConfirmed(true);
+        if (leadId === "HOMEPAGE_DIRECT") {
+          trackEvent("generate_lead", {
+            property_type: "survey",
+            pincode: pincode.trim(),
+            source: "homepage_survey_modal",
+          });
+        }
+        trackEvent("book_visit", {
+          lead_id: leadId,
+          pincode: pincode.trim(),
+        });
         toast.success(t("svb_ok", "Free Site Survey booked successfully!"));
         if (onBookingSuccess) onBookingSuccess();
       } else {
@@ -221,7 +249,7 @@ export function SiteVisitBookingModal({
   if (!isOpen) return null;
 
   const whatsappMessage = `Hi TEAM CCTV, I have booked a Free Physical Site Survey for my premises.\n\nLead ID: ${leadId}\nDate: ${selectedDate}\nTime Slot: ${selectedSlot}\nAddress: ${address}, ${area} - ${pincode}`;
-  const whatsappUrl = `https://wa.me/917357612865?text=${encodeURIComponent(whatsappMessage)}`;
+  const whatsappUrl = getWhatsAppUniversalUrl(SUPPORT_WHATSAPP_NUMBER, whatsappMessage);
 
   return (
     <AnimatePresence>
@@ -245,9 +273,19 @@ export function SiteVisitBookingModal({
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-lg font-bold">{t("svb_title", "Book Free Site Survey")}</h3>
-                  <span className="text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded-full uppercase">
-                    {t("svb_free_badge", "100% Free")}
+                  <h3 className="text-lg font-bold">{t("svb_title", "Book Site Survey")}</h3>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border ${
+                    visitPolicy?.requires_backend_review
+                      ? "bg-amber-500/20 text-amber-200 border-amber-400/30"
+                      : visitPolicy && !visitPolicy.eligible_free_survey
+                        ? "bg-amber-500/20 text-amber-200 border-amber-400/30"
+                        : "bg-emerald-500/20 text-emerald-300 border-emerald-400/30"
+                  }`}>
+                    {visitPolicy?.requires_backend_review
+                      ? t("svb_review_badge", "Backend Availability Check")
+                      : visitPolicy && !visitPolicy.eligible_free_survey
+                        ? `₹${visitPolicy.visit_charge ?? 500} Paid Visit / Free WhatsApp`
+                        : t("svb_free_badge_15k", "Free (₹15,000+ Setup)")}
                   </span>
                 </div>
                 <p className="text-xs text-purple-200/80 mt-0.5">
@@ -548,6 +586,35 @@ export function SiteVisitBookingModal({
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-purple-500 bg-white"
                   />
                 </div>
+
+                {visitPolicy ? (
+                  <div className={`p-3 rounded-2xl border text-xs space-y-2 ${
+                    visitPolicy.requires_backend_review
+                      ? "bg-blue-50 border-blue-200 text-blue-900"
+                      : visitPolicy.eligible_free_survey
+                        ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                        : "bg-amber-50 border-amber-200 text-amber-900"
+                  }`}>
+                    <p className="font-semibold leading-relaxed">
+                      {locale === "en" ? visitPolicy.reason_en : visitPolicy.reason_hi}
+                    </p>
+                    {visitPolicy.telephonic_whatsapp_recommended && (
+                      <a
+                        href={getWhatsAppUniversalUrl(SUPPORT_WHATSAPP_NUMBER, `नमस्ते TEAM CCTV, मेरे एरिया (${pincode}) के लिए मुझे साइट फोटो/वीडियो भेजकर CCTV सलाह चाहिए।`)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-[11px] hover:bg-emerald-700 transition-colors"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        WhatsApp पर साइट फोटो/वीडियो भेजें (फ्री सलाह)
+                      </a>
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-medium">
+                    💡 फ्री साइट सर्वे कवरेज एरिया में ₹15,000+ सेटअप पर उपलब्ध है। ₹15,000 से कम सेटअप पर फोन/WhatsApp से फ्री फोटो-वीडियो सलाह या ₹500 पेड साइट विज़िट विकल्प मिलता है।
+                  </div>
+                )}
               </div>
 
               {/* Actions */}

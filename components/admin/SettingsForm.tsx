@@ -121,6 +121,11 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
     cost_labor_visit_charge: initialSettings.cost_labor_visit_charge ?? 300,
     cost_labor_small_job_rate: initialSettings.cost_labor_small_job_rate ?? 350,
     cost_conduit_per_meter: initialSettings.cost_conduit_per_meter ?? 12,
+    visit_charge: initialSettings.visit_charge ?? 500,
+    min_amount_for_free_survey: initialSettings.min_amount_for_free_survey ?? 15000,
+    paid_service_visit_charge: initialSettings.paid_service_visit_charge ?? 500,
+    paid_service_min_free_amount: initialSettings.paid_service_min_free_amount ?? 15000,
+    adjust_visit_fee_on_order: initialSettings.adjust_visit_fee_on_order ?? true,
     high_reach_fee: initialSettings.high_reach_fee ?? initialSettings.site_preparation?.ladderArrangementFee ?? 500,
     minimum_margin_threshold: initialSettings.minimum_margin_threshold ?? 15,
     site_preparation: {
@@ -1925,7 +1930,7 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
             <div className="space-y-4 p-5 rounded-xl bg-secondary/30 border border-border">
               <div className="flex items-center gap-2 mb-2">
                 <span className="w-2 h-2 rounded-full bg-muted-foreground animate-pulse" />
-                <h3 className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Budget Tier (Value)</h3>
+                <h3 className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Economy Multiplier (0.85x)</h3>
               </div>
               <div className="space-y-1.5">
                 <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Label Prefix</label>
@@ -1955,7 +1960,7 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
             <div className="space-y-4 p-5 rounded-xl bg-primary/5 border border-primary/20">
               <div className="flex items-center gap-2 mb-2">
                 <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                <h3 className="text-[11px] font-semibold text-primary uppercase tracking-wider">Standard Tier (Pro)</h3>
+                <h3 className="text-[11px] font-semibold text-primary uppercase tracking-wider">Standard Baseline (1.0x)</h3>
               </div>
               <div className="space-y-1.5">
                 <label className="text-[10px] font-semibold text-primary/70 uppercase tracking-wider ml-1">Label Prefix</label>
@@ -2105,11 +2110,43 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
             </div>
 
             <div className="space-y-2">
-              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Visit Charge</label>
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Site Visit Charge (₹)</label>
               <input 
-                type="number" name="visit_charge" value={formData.visit_charge} onChange={handleChange}
+                type="number" name="visit_charge" value={formData.visit_charge ?? 500} onChange={handleChange}
                 className="w-full bg-background border border-border text-foreground rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-warning/20 outline-none transition-all font-medium" 
               />
+            </div>
+            <div className="space-y-2">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Min Order for Free Site Visit (₹)</label>
+              <input 
+                type="number" name="min_amount_for_free_survey" value={formData.min_amount_for_free_survey ?? 15000} onChange={handleChange}
+                className="w-full bg-background border border-border text-foreground rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-warning/20 outline-none transition-all font-medium" 
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Paid Service Call Charge (₹)</label>
+              <input 
+                type="number" name="paid_service_visit_charge" value={formData.paid_service_visit_charge ?? 500} onChange={handleChange}
+                className="w-full bg-background border border-border text-foreground rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-warning/20 outline-none transition-all font-medium" 
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Min Order for Free Service Call (₹)</label>
+              <input 
+                type="number" name="paid_service_min_free_amount" value={formData.paid_service_min_free_amount ?? 15000} onChange={handleChange}
+                className="w-full bg-background border border-border text-foreground rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-warning/20 outline-none transition-all font-medium" 
+              />
+            </div>
+            <div className="space-y-2 flex items-end pb-2">
+              <label className="flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.adjust_visit_fee_on_order ?? true}
+                  onChange={(e) => setFormData((prev: any) => ({ ...prev, adjust_visit_fee_on_order: e.target.checked }))}
+                  className="w-4 h-4 rounded"
+                />
+                Adjust ₹500 Visit Fee in Final ₹15,000+ Order
+              </label>
             </div>
             <div className="space-y-2 md:col-span-2 lg:col-span-3">
               <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Affordable Pincodes (Zero Travel Fee) - Comma Separated</label>
@@ -2454,7 +2491,7 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
                   name="admin_notification_phone"
                   value={formData.admin_notification_phone || ""}
                   onChange={(e) => setFormData(prev => ({ ...prev, admin_notification_phone: e.target.value.replace(/\D/g, "") }))}
-                  placeholder="73576 12865"
+                  placeholder="97726 99395"
                   className="w-full bg-background border border-border text-foreground rounded-lg pl-10 pr-4 py-2 focus:ring-2 focus:ring-primary/20 outline-none transition-all text-sm font-medium shadow-sm" 
                 />
               </div>

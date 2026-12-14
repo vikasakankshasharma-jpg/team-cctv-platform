@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/lib/utils";
-import { Calendar as CalendarIcon, Clock, MapPin, User, Phone, CheckCircle2, Loader2 } from "lucide-react";
+import { Calendar as CalendarIcon, Clock, MapPin, User, Phone, CheckCircle2, Loader2, MessageCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { SmartAddressInput } from "@/components/shared/SmartAddressInput";
 import { useTranslation } from "@/hooks/useTranslation";
 import { getTodayIST, isPastDateIST, formatDateIST } from "@/lib/date-utils";
 import { trackEvent } from "@/components/shared/TrackingProvider";
+import { getWhatsAppUniversalUrl, SUPPORT_WHATSAPP_NUMBER } from "@/lib/whatsapp";
 
 export function BookSurveyClient() {
   const { t, locale } = useTranslation();
@@ -17,6 +18,7 @@ export function BookSurveyClient() {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [visitPolicy, setVisitPolicy] = useState<any>(null);
   
   const [formData, setFormData] = useState({
     customer_name: "",
@@ -46,6 +48,28 @@ export function BookSurveyClient() {
   };
 
   const availableDates = getAvailableDates();
+
+  useEffect(() => {
+    const pin = String(formData.pincode || "").replace(/[^0-9]/g, "");
+    if (pin.length !== 6) {
+      setVisitPolicy(null);
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/public/site-visit-policy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pincode: pin }),
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d?.success && d.policy) setVisitPolicy(d.policy);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.pincode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,11 +114,15 @@ export function BookSurveyClient() {
         <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center text-emerald-500 mb-6">
           <CheckCircle2 className="w-10 h-10" />
         </div>
-        <h3 className="text-2xl font-black text-gray-900 mb-2">{t("bs_ok_title", "Visit Scheduled!")}</h3>
+        <h3 className="text-2xl font-black text-gray-900 mb-2">
+          {visitPolicy?.requires_backend_review
+            ? t("bs_ok_review_title", "Request Received — Availability Check Pending!")
+            : t("bs_ok_title", "Visit Scheduled!")}
+        </h3>
         <p className="text-gray-500 font-medium mb-8">
-          {t("bs_ok_desc", "Thank you, {name}. Your site survey is confirmed. We just sent you a WhatsApp confirmation with the details.", {
-            name: formData.customer_name
-          })}
+          {visitPolicy?.requires_backend_review
+            ? t("bs_ok_review_desc", "Thank you, {name}. Your area is outside our direct free coverage zone — our backend team will check free site visit availability and update you via Phone/WhatsApp.", { name: formData.customer_name })
+            : t("bs_ok_desc", "Thank you, {name}. Your site survey is confirmed. We just sent you a WhatsApp confirmation with the details.", { name: formData.customer_name })}
         </p>
         <button 
           onClick={() => router.push("/")}
@@ -238,6 +266,35 @@ export function BookSurveyClient() {
         onStreetAddressChange={(addr) => setFormData(prev => ({ ...prev, address: addr }))}
         required
       />
+
+      {visitPolicy ? (
+        <div className={`p-3.5 rounded-2xl border text-xs space-y-2 ${
+          visitPolicy.requires_backend_review
+            ? "bg-blue-50 border-blue-200 text-blue-900"
+            : visitPolicy.eligible_free_survey
+              ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+              : "bg-amber-50 border-amber-200 text-amber-900"
+        }`}>
+          <p className="font-semibold leading-relaxed">
+            {locale === "en" ? visitPolicy.reason_en : visitPolicy.reason_hi}
+          </p>
+          {visitPolicy.telephonic_whatsapp_recommended && (
+            <a
+              href={getWhatsAppUniversalUrl(SUPPORT_WHATSAPP_NUMBER, `नमस्ते TEAM CCTV, मेरे एरिया (${formData.pincode}) के लिए मुझे साइट फोटो/वीडियो भेजकर CCTV सलाह चाहिए।`)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-[11px] hover:bg-emerald-700 transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              WhatsApp पर साइट फोटो/वीडियो भेजें (फ्री सलाह)
+            </a>
+          )}
+        </div>
+      ) : (
+        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 font-medium">
+          💡 फ्री साइट सर्वे कवरेज एरिया में ₹15,000+ सेटअप पर उपलब्ध है। ₹15,000 से कम सेटअप पर फोन/WhatsApp से फ्री फोटो-वीडियो सलाह या ₹500 पेड साइट विज़िट विकल्प मिलता है।
+        </div>
+      )}
 
       <button
         type="submit"

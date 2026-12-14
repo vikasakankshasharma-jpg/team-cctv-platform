@@ -256,3 +256,8 @@ npx tsx scratch/verify_db.ts
 - [`docs/ROLE_JOURNEYS.md`](./docs/ROLE_JOURNEYS.md): Persona journeys (Customer, Salesperson, Installer, Partner, Admin).
 - [`docs/devops/disaster-recovery.md`](./docs/devops/disaster-recovery.md): Firestore backup and recovery protocol.
 - [`docs/devops/incident-response.md`](./docs/devops/incident-response.md): Production incident response procedures.
+
+### Site Visit & Paid Service Call Policy (`lib/geo/site-visit-policy.ts`)
+- **Free Site Survey Threshold:** `₹15,000` (`min_amount_for_free_survey`) inside coverage area; below `₹15,000` routes to free Phone/WhatsApp site photo-video assessment or `₹500` Paid Site Visit (adjustable on `₹15,000+` orders).
+- **Paid Service Call Charge:** `₹500` (`paid_service_visit_charge`) in `SupportPanel.tsx` & `/api/customer/tickets` (₹0 when active AMC visits remain or `₹15,000+` setup in coverage).
+- **Out-of-Coverage & Geo Rules:** `BookSurveyClient.tsx` & `/api/public/book-survey` flag out-of-coverage requests as `coverage_review_pending` for backend verification; Admin manages PINCODE / City / State / Coverage-Area rules in `GeoRulesClient.tsx` and global defaults in `SettingsForm.tsx`.

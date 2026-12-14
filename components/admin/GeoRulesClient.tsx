@@ -22,11 +22,14 @@ export function GeoRulesClient({ data }: GeoRulesClientProps) {
 
   // Form state
   const [formData, setFormData] = useState<{
-    level: "pincode" | "city" | "state" | "surge";
+    level: "pincode" | "city" | "state" | "coverage_area" | "surge";
     target_value: string;
     priority: number;
     labor_multiplier: number;
     flat_travel_fee: number;
+    site_visit_mode: "free_above_min" | "always_free" | "always_paid" | "out_of_coverage_review";
+    min_amount_for_free_survey: number;
+    paid_service_visit_charge: number;
     is_active: boolean;
   }>({
     level: "pincode",
@@ -34,6 +37,9 @@ export function GeoRulesClient({ data }: GeoRulesClientProps) {
     priority: 10,
     labor_multiplier: 1.0,
     flat_travel_fee: 0,
+    site_visit_mode: "free_above_min",
+    min_amount_for_free_survey: 15000,
+    paid_service_visit_charge: 500,
     is_active: true,
   });
 
@@ -45,6 +51,9 @@ export function GeoRulesClient({ data }: GeoRulesClientProps) {
       priority: (rules.length > 0 ? Math.max(...rules.map(r => r.priority || 0)) + 10 : 10),
       labor_multiplier: 1.0,
       flat_travel_fee: 0,
+      site_visit_mode: "free_above_min",
+      min_amount_for_free_survey: 15000,
+      paid_service_visit_charge: 500,
       is_active: true,
     });
     setIsModalOpen(true);
@@ -58,6 +67,9 @@ export function GeoRulesClient({ data }: GeoRulesClientProps) {
       priority: rule.priority || 10,
       labor_multiplier: rule.labor_multiplier || 1.0,
       flat_travel_fee: rule.flat_travel_fee || 0,
+      site_visit_mode: (rule.site_visit_mode as any) || "free_above_min",
+      min_amount_for_free_survey: rule.min_amount_for_free_survey ?? 15000,
+      paid_service_visit_charge: rule.paid_service_visit_charge ?? 500,
       is_active: rule.is_active ?? true,
     });
     setIsModalOpen(true);
@@ -238,11 +250,22 @@ export function GeoRulesClient({ data }: GeoRulesClientProps) {
                       )}
                     </TableCell>
                     <TableCell className="font-mono text-xs">
-                      {rule.flat_travel_fee ? (
-                        <span className="text-zinc-700 dark:text-zinc-300 font-bold">+₹{rule.flat_travel_fee}</span>
-                      ) : (
-                        <span className="text-zinc-400">₹0 (Free)</span>
-                      )}
+                      <div className="space-y-0.5">
+                        {rule.flat_travel_fee ? (
+                          <div className="text-zinc-700 dark:text-zinc-300 font-bold">+₹{rule.flat_travel_fee}</div>
+                        ) : (
+                          <div className="text-zinc-400">₹0 (Free)</div>
+                        )}
+                        <div className="text-[10px] font-sans text-zinc-500">
+                          {rule.site_visit_mode === "always_free"
+                            ? "Survey: Always Free"
+                            : rule.site_visit_mode === "always_paid"
+                              ? `Survey: Paid ₹${rule.paid_service_visit_charge ?? 500}`
+                              : rule.site_visit_mode === "out_of_coverage_review"
+                                ? "Out of Coverage (Backend Review)"
+                                : `Free ≥ ₹${(rule.min_amount_for_free_survey ?? 15000).toLocaleString("en-IN")} · Paid ₹${rule.paid_service_visit_charge ?? 500}`}
+                        </div>
+                      </div>
                     </TableCell>
                     <TableCell>
                       <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -317,6 +340,7 @@ export function GeoRulesClient({ data }: GeoRulesClientProps) {
                     <option value="pincode">Pincode (6-digit)</option>
                     <option value="city">City</option>
                     <option value="state">State</option>
+                    <option value="coverage_area">Coverage Area</option>
                     <option value="surge">Surge / Festival Rule</option>
                   </select>
                 </div>
@@ -336,16 +360,66 @@ export function GeoRulesClient({ data }: GeoRulesClientProps) {
 
               <div>
                 <label className="text-[10px] font-black text-zinc-500 uppercase tracking-wider block mb-1.5">
-                  Target Value (Pincode / City / State name)
+                  Target Value (Pincode / City / State / Coverage Area)
                 </label>
                 <input
                   type="text"
-                  placeholder={formData.level === "pincode" ? "e.g., 302001" : "e.g., Jaipur"}
+                  placeholder={
+                    formData.level === "pincode"
+                      ? "e.g., 302001"
+                      : formData.level === "coverage_area"
+                        ? "e.g., in_coverage or Jaipur Metro"
+                        : "e.g., Jaipur"
+                  }
                   value={formData.target_value}
                   onChange={(e) => setFormData(prev => ({ ...prev, target_value: e.target.value }))}
                   required
                   className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-sm font-bold text-zinc-900 dark:text-white"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-2xl bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/70 dark:border-blue-900/50">
+                <div>
+                  <label className="text-[10px] font-black text-blue-700 dark:text-blue-300 uppercase tracking-wider block mb-1">
+                    Site Visit Plan
+                  </label>
+                  <select
+                    value={formData.site_visit_mode}
+                    onChange={(e) => setFormData(prev => ({ ...prev, site_visit_mode: e.target.value as any }))}
+                    className="w-full bg-white dark:bg-zinc-800 border border-blue-200 dark:border-zinc-700 rounded-xl px-2.5 py-2 text-xs font-bold text-zinc-900 dark:text-white"
+                  >
+                    <option value="free_above_min">Free ≥ Min Order</option>
+                    <option value="always_free">Always Free</option>
+                    <option value="always_paid">Always Paid</option>
+                    <option value="out_of_coverage_review">Out of Coverage (Backend Review)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-black text-blue-700 dark:text-blue-300 uppercase tracking-wider block mb-1">
+                    Min Free Order (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="500"
+                    value={formData.min_amount_for_free_survey}
+                    onChange={(e) => setFormData(prev => ({ ...prev, min_amount_for_free_survey: parseInt(e.target.value, 10) || 0 }))}
+                    className="w-full bg-white dark:bg-zinc-800 border border-blue-200 dark:border-zinc-700 rounded-xl px-2.5 py-2 text-xs font-bold text-zinc-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-black text-blue-700 dark:text-blue-300 uppercase tracking-wider block mb-1">
+                    Paid Visit / Call (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="50"
+                    value={formData.paid_service_visit_charge}
+                    onChange={(e) => setFormData(prev => ({ ...prev, paid_service_visit_charge: parseInt(e.target.value, 10) || 0 }))}
+                    className="w-full bg-white dark:bg-zinc-800 border border-blue-200 dark:border-zinc-700 rounded-xl px-2.5 py-2 text-xs font-bold text-zinc-900 dark:text-white"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">

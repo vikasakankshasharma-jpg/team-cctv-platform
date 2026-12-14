@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ShieldCheck, ShieldAlert, Wrench, FileText, CheckCircle2, ChevronRight, Loader2 } from "lucide-react";
+import { ShieldCheck, ShieldAlert, Wrench, FileText, CheckCircle2, ChevronRight, Loader2, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/lib/utils";
 import { useTranslation } from "@/hooks/useTranslation";
+import { getWhatsAppUniversalUrl, SUPPORT_WHATSAPP_NUMBER } from "@/lib/whatsapp";
 
 export function SupportPanel({ customerInfo, warranties, activeTickets }: { customerInfo: any, warranties: any[], activeTickets: any[] }) {
   const { t, locale } = useTranslation();
@@ -173,15 +174,41 @@ export function SupportPanel({ customerInfo, warranties, activeTickets }: { cust
             </div>
 
             {selectedWarranty && (
-               <div className="p-4 rounded-xl bg-blue-50 border border-blue-100 text-xs">
-                 <strong className="text-blue-900 block mb-1">{t("sup_bill_est", "Billing Estimate:")}</strong>
+               <div className="p-4 rounded-xl bg-blue-50 border border-blue-100 text-xs space-y-2">
+                 <strong className="text-blue-900 block">{t("sup_bill_est", "Billing Estimate:")}</strong>
                  {new Date(selectedWarranty.expires_at) < new Date() 
-                   ? <span className="text-amber-700">{t("sup_est_out", "Your system is out of warranty. Inspection & repair charges will apply.")}</span>
+                   ? <span className="text-amber-700 block">{t("sup_est_out_500", "आपका सिस्टम वारंटी से बाहर है। पेड सर्विस साइट विज़िट कॉल चार्ज ₹500 लागू होगा (₹15,000+ नए सेटअप/अपग्रेड पर फ्री, या छोटे काम के लिए पहले WhatsApp पर फोटो/वीडियो भेजकर फ्री सलाह लें)।")}</span>
                    : (selectedWarranty.total_amc_visits_allowed - selectedWarranty.amc_visits_used) > 0
-                     ? <span className="text-emerald-700">{t("sup_est_free", "You have a free AMC visit remaining. No visit charges will apply.")}</span>
-                     : <span className="text-amber-700">{t("sup_est_paid", "Your hardware is covered, but you have used all free visits. A standard visit charge (₹1,500) will apply.")}</span>
+                     ? <span className="text-emerald-700 block">{t("sup_est_free", "You have a free AMC visit remaining. No visit charges will apply.")}</span>
+                     : <span className="text-amber-700 block">{t("sup_est_paid_500", "आपका हार्डवेयर कवर है, लेकिन फ्री विज़िट खत्म हो चुकी हैं। पेड सर्विस साइट विज़िट कॉल चार्ज ₹500 लागू होगा (₹15,000+ नए सेटअप पर फ्री)।")}</span>
                  }
+                 <a
+                   href={getWhatsAppUniversalUrl(SUPPORT_WHATSAPP_NUMBER, `नमस्ते TEAM CCTV, मुझे मेरे CCTV सिस्टम के लिए सर्विस/सपोर्ट सलाह चाहिए।\nसमस्या: ${issueCategory}\nविवरण: ${issueDesc || "साइट फोटो/वीडियो भेज रहा हूँ"}`)}
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 underline"
+                 >
+                   <MessageCircle className="w-3.5 h-3.5" />
+                   {t("sup_wa_media", "पहले WhatsApp पर साइट फोटो/वीडियो भेजकर फ्री सलाह लें")}
+                 </a>
                </div>
+            )}
+            {!selectedWarranty && (
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-2">
+                <strong className="text-amber-900 block">{t("sup_paid_call_title", "पेड सर्विस साइट विज़िट नीति:")}</strong>
+                <span className="text-amber-800 block">
+                  {t("sup_paid_call_desc", "पेड सर्विस साइट विज़िट कॉल चार्ज ₹500 लागू होता है (₹15,000+ सेटअप/अपग्रेड पर फ्री)। छोटे रिपेयर या जांच के लिए आप WhatsApp पर फोटो/वीडियो भेजकर फोन पर फ्री गाइडेंस भी ले सकते हैं।")}
+                </span>
+                <a
+                  href={getWhatsAppUniversalUrl(SUPPORT_WHATSAPP_NUMBER, `नमस्ते TEAM CCTV, मुझे CCTV सर्विस/रिपेयर के लिए फोटो-वीडियो शेयर करना है।`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 underline"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  {t("sup_wa_media", "WhatsApp पर साइट फोटो/वीडियो भेजें")}
+                </a>
+              </div>
             )}
 
             <button

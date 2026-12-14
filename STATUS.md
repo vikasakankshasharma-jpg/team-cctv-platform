@@ -1002,6 +1002,9 @@
 - **Variation 1 (Live View) + Variation 2 (Minimum Storage) (`DynamicVariantGenerator.tsx`, `InstantQuotationReview.tsx`):**
   - When customers select `15/30/60` days (`1TB/2TB/4TB` or `64/128/256GB SD`), the catalog now surfaces both **Variation 1** (`🚫 बिना स्टोरेज · Live View`) and **Variation 2** (`⚠️ न्यूनतम स्टोरेज विकल्प`: strictly `500GB HDD` for HD/IP, `32GB SD` for Wireless, and `500GB HDD + 32GB SD` for Hybrid) right alongside the requested storage cards.
   - Added `formatBackupDuration()` displaying exact **`~X घंटे`** whenever backup drops below `24 hours` (e.g., high camera counts on `500GB HDD`) instead of rounding up to `1 दिन`, and enforced strict technology-scoped HDD vs SD Card copy across banners and CTAs.
+- **Site Visit, Coverage Area & Paid Service Call Policy (Verified):**
+  - Implemented `lib/geo/site-visit-policy.ts` + `/api/public/site-visit-policy` with `min_amount_for_free_survey = ₹15,000` and `visit_charge / paid_service_visit_charge = ₹500`.
+  - Extended `GeoRulesClient.tsx` and `SettingsForm.tsx` for PINCODE / City / State / Coverage-Area site visit plans, updated `BookSurveyClient.tsx`, `SiteVisitBookingModal.tsx`, `/api/public/book-survey`, `SupportPanel.tsx`, `/api/customer/tickets`, and separated `Site Visit & Travel Fee` from `Equipment & Hardware` in `InstantQuotationReview.tsx`.
 
 ---
 
