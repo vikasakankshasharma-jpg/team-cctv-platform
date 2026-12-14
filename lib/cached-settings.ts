@@ -155,6 +155,6 @@ export const getCachedAdminSettings = unstable_cache(
     }
     return mergeAppSettings(null);
   },
-  ["admin_settings"],
-  { revalidate: 3600, tags: ["settings"] }
+  ["admin_settings_v2"],
+  { revalidate: 60, tags: ["settings"] }
 );

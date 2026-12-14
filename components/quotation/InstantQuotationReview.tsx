@@ -423,6 +423,15 @@ export function InstantQuotationReview({
             <span className="text-[10px] text-blue-200 font-medium hidden sm:block">
               {isWireless ? t("iqr_zero_cabling_inc") : `✓ ${t("wz_includes_hardware_wiring_install")}`}
             </span>
+            <div className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border ${
+              (activePricing.total_payable || 0) >= Number((settings as any)?.min_amount_for_free_survey ?? 15000)
+                ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-200"
+                : "bg-amber-500/20 border-amber-400/40 text-amber-100"
+            }`}>
+              {(activePricing.total_payable || 0) >= Number((settings as any)?.min_amount_for_free_survey ?? 15000)
+                ? `✅ ₹${Number((settings as any)?.min_amount_for_free_survey ?? 15000).toLocaleString("en-IN")}+ · फ्री साइट विज़िट योग्य`
+                : `📱 ₹${Number((settings as any)?.min_amount_for_free_survey ?? 15000).toLocaleString("en-IN")} से कम · WhatsApp फ्री सलाह / ₹${Number((settings as any)?.visit_charge ?? 500)} पेड विज़िट`}
+            </div>
             {/* IN-HERO DIRECT BOOKING CTA */}
             <button
               type="button"

@@ -1,5 +1,6 @@
 import { requireRoleApi } from "@/lib/auth-server";
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { adminDb } from "@/lib/firebase-admin";
 import { createAuditLog, getRequestMetadata } from "@/lib/audit-logs";
 import { SETTINGS_DOC_ID } from "@/lib/firebase-client";
@@ -38,6 +39,7 @@ export async function PATCH(req: NextRequest) {
       ...updates,
       updated_at: new Date()
     }, { merge: true });
+    try { revalidateTag("settings", "max"); } catch {}
 
     // Log the action
     await createAuditLog({

@@ -2325,6 +2325,25 @@ export function DynamicVariantGenerator({
                   <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium mt-1">
                     {t("dvg_or_from")} <span className="text-blue-600 dark:text-blue-400 font-bold">{t("dvg_per_mo_emi", "{amt}/mo (EMI)", { amt: `₹${Math.round((variant.total_payable * 1.06) / 12).toLocaleString('en-IN')}` })}</span>
                   </div>
+                  {(() => {
+                    const minFree = Number((settings as any)?.min_amount_for_free_survey ?? 15000);
+                    const visitFee = Number((settings as any)?.visit_charge ?? 500);
+                    const isFreeSurvey = variant.total_payable >= minFree;
+                    return (
+                      <div className={`mt-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold inline-flex items-center gap-1 ${
+                        isFreeSurvey
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50"
+                          : "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50"
+                      }`}>
+                        <span>{isFreeSurvey ? "✅" : "📱"}</span>
+                        <span>
+                          {isFreeSurvey
+                            ? `₹${minFree.toLocaleString("en-IN")}+ · फ्री साइट विज़िट योग्य`
+                            : `₹${minFree.toLocaleString("en-IN")} से कम · WhatsApp सलाह / ₹${visitFee} पेड विज़िट`}
+                        </span>
+                      </div>
+                    );
+                  })()}
                   <div className="mt-3 w-full">
                     <div className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm transition-all group-hover:bg-blue-700">
                       <span>{t("dvg_select_proceed")}</span>
