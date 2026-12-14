@@ -554,6 +554,7 @@ export default function LeadDetailPage() {
             quoteTotalPayable={Number(lead.total_payable || lead.pricingSnapshot?.total_payable || 0)}
             isAdmin={true}
             onUpdated={fetchLead}
+            onReviseFromSurvey={() => setShowRevisionModal(true)}
           />
 
           {/* Billing & GST Firm Information Card */}
@@ -886,8 +887,23 @@ export default function LeadDetailPage() {
         leadId={lead.leadId || quoteId}
         parentQuoteId={lead.quoteId || quoteId}
         currentVersion={lead.currentVersion || 1}
-        initialRequirements={lead.requirementSnapshot}
-        initialFlags={lead.site_surcharge_flags}
+        initialRequirements={{
+          ...(lead.requirementSnapshot || {}),
+          ...(lead.site_survey_report?.actual_cable_meters
+            ? { total_cable_length_meters: lead.site_survey_report.actual_cable_meters }
+            : {}),
+          ...(lead.site_survey_report?.recommended_camera_count
+            ? { camera_count: lead.site_survey_report.recommended_camera_count }
+            : {}),
+        }}
+        initialFlags={{
+          ...(lead.site_surcharge_flags || {}),
+          ...(lead.site_survey_report?.ladder_required ? { requiresLadderFee: true } : {}),
+          ...(lead.site_survey_report?.surface_type === "marble" ? { requiresMarbleSurcharge: true } : {}),
+          ...(lead.site_survey_report?.surface_type === "metal" ? { requiresMetalSurcharge: true } : {}),
+          ...(lead.site_survey_report?.surface_type === "furnished" ? { requiresFurnishedSurcharge: true } : {}),
+          ...(lead.site_survey_report?.surface_type === "heavy_drilling" ? { requiresHeavyDrillingSurcharge: true } : {}),
+        }}
         onSuccess={() => fetchLead()}
       />
 

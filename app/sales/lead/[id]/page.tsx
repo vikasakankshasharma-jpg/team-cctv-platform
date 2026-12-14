@@ -136,6 +136,7 @@ export default function Lead360Page({ params }: { params: Promise<{ id: string }
             quoteTotalPayable={Number(quotes?.[0]?.total_payable || lead?.total_payable || 0)}
             isAdmin={false}
             onUpdated={fetchLead360}
+            onReviseFromSurvey={() => quotes?.[0] && setSelectedQuoteForRevision(quotes[0])}
           />
         </div>
 
@@ -270,8 +271,23 @@ export default function Lead360Page({ params }: { params: Promise<{ id: string }
           leadId={leadId}
           parentQuoteId={selectedQuoteForRevision.id}
           currentVersion={selectedQuoteForRevision.version || 1}
-          initialFlags={selectedQuoteForRevision.site_surcharge_flags || lead?.site_surcharge_flags}
-          selection={selectedQuoteForRevision.selection}
+          initialFlags={{
+            ...(selectedQuoteForRevision.site_surcharge_flags || lead?.site_surcharge_flags || {}),
+            ...(lead?.site_survey_report?.ladder_required ? { requiresLadderFee: true } : {}),
+            ...(lead?.site_survey_report?.surface_type === "marble" ? { requiresMarbleSurcharge: true } : {}),
+            ...(lead?.site_survey_report?.surface_type === "metal" ? { requiresMetalSurcharge: true } : {}),
+            ...(lead?.site_survey_report?.surface_type === "furnished" ? { requiresFurnishedSurcharge: true } : {}),
+            ...(lead?.site_survey_report?.surface_type === "heavy_drilling" ? { requiresHeavyDrillingSurcharge: true } : {}),
+          }}
+          selection={{
+            ...(selectedQuoteForRevision.selection || {}),
+            ...(lead?.site_survey_report?.actual_cable_meters
+              ? { total_cable_length_meters: lead.site_survey_report.actual_cable_meters }
+              : {}),
+            ...(lead?.site_survey_report?.recommended_camera_count
+              ? { camera_count: lead.site_survey_report.recommended_camera_count }
+              : {}),
+          }}
           onSuccess={() => {
             fetchLead360();
             setSelectedQuoteForRevision(null);

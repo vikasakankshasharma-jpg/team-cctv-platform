@@ -25,6 +25,7 @@ interface SiteVisitControlPanelProps {
   quoteTotalPayable?: number;
   isAdmin?: boolean;
   onUpdated?: () => void;
+  onReviseFromSurvey?: () => void;
 }
 
 export function SiteVisitControlPanel({
@@ -33,6 +34,7 @@ export function SiteVisitControlPanel({
   quoteTotalPayable = 0,
   isAdmin = true,
   onUpdated,
+  onReviseFromSurvey,
 }: SiteVisitControlPanelProps) {
   const [visitCharge, setVisitCharge] = useState<number>(Number(lead?.visit_charge ?? 500));
   const [installerVisitPayout, setInstallerVisitPayout] = useState<number>(
@@ -53,6 +55,12 @@ export function SiteVisitControlPanel({
   const [adjustOnOrder, setAdjustOnOrder] = useState<boolean>(
     lead?.adjust_visit_fee_on_order !== false
   );
+  const [sameDayBonus, setSameDayBonus] = useState<boolean>(
+    Boolean(lead?.same_day_install_bonus)
+  );
+  const [validityDays, setValidityDays] = useState<number>(
+    Number(lead?.visit_credit_validity_days ?? 15)
+  );
   const [nearestTech, setNearestTech] = useState<string>(lead?.nearest_hub_or_tech_summary || "");
   const [visitNotes, setVisitNotes] = useState<string>(lead?.visit_quote_notes || "");
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
@@ -67,7 +75,10 @@ export function SiteVisitControlPanel({
     minAmountForFreeSurvey: minFreeOrder,
     adjustVisitFeeOnOrder: adjustOnOrder,
     adjustmentMode: adjMode,
+    visitPaidAt: lead?.visit_paid_at || null,
+    validityDays,
   });
+  const surveyReport = lead?.site_survey_report || null;
 
   const runAction = async (action: string, extraBody: Record<string, any> = {}) => {
     setLoadingAction(action);
@@ -84,6 +95,8 @@ export function SiteVisitControlPanel({
           min_amount_for_free_survey: minFreeOrder,
           adjust_visit_fee_on_order: adjustOnOrder,
           visit_adjustment_mode: adjMode,
+          same_day_install_bonus: sameDayBonus,
+          visit_credit_validity_days: validityDays,
           nearest_hub_or_tech_summary: nearestTech,
           visit_quote_notes: visitNotes,
           quote_total_payable: effectiveTotal,
@@ -274,6 +287,31 @@ export function SiteVisitControlPanel({
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-2.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/70 dark:border-emerald-900/40">
+              <div className="flex items-center">
+                <label className="flex items-center gap-2 font-semibold text-emerald-900 dark:text-emerald-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={sameDayBonus}
+                    onChange={(e) => setSameDayBonus(e.target.checked)}
+                    className="w-4 h-4 rounded"
+                  />
+                  Same-Day 1-Trip Survey + Install (Waive Double Remote Travel ₹{remoteSurcharge})
+                </label>
+              </div>
+              <div className="flex items-center gap-2 justify-end">
+                <span className="text-[10px] font-bold uppercase text-muted-foreground">Credit Validity (Days):</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="90"
+                  value={validityDays}
+                  onChange={(e) => setValidityDays(Math.max(1, Number(e.target.value) || 15))}
+                  className="w-16 px-2 py-1 rounded-lg border border-border bg-background font-bold text-center"
+                />
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
@@ -417,6 +455,47 @@ export function SiteVisitControlPanel({
                 <MessageSquare className="w-3.5 h-3.5" />
                 Open WhatsApp Chat (Pre-Filled Breakdown)
               </a>
+            )}
+          </div>
+        )}
+
+        {surveyReport && (
+          <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-zinc-900 dark:text-white">
+                📋 Installer On-Site Survey Report ({surveyReport.submitted_by_installer_name || "Engineer"})
+              </span>
+              {onReviseFromSurvey && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={onReviseFromSurvey}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] h-7 px-3"
+                >
+                  Revise Quote v2 from Survey →
+                </Button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-3 text-[11px] text-zinc-600 dark:text-zinc-300">
+              <span>Cable Measured: <strong>{surveyReport.actual_cable_meters || 0}m</strong></span>
+              {surveyReport.recommended_camera_count && (
+                <span>Recommended Cams: <strong>{surveyReport.recommended_camera_count}</strong></span>
+              )}
+              <span>Ladder &gt;12ft: <strong>{surveyReport.ladder_required ? "Yes" : "No"}</strong></span>
+              <span>Surface: <strong className="capitalize">{surveyReport.surface_type || "standard"}</strong></span>
+            </div>
+            {surveyReport.survey_remarks && (
+              <p className="text-[11px] italic text-zinc-500">"{surveyReport.survey_remarks}"</p>
+            )}
+            {surveyReport.site_photos?.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {surveyReport.site_photos.map((url: string, idx: number) => (
+                  <a key={idx} href={url} target="_blank" rel="noopener noreferrer" className="w-12 h-12 rounded-lg overflow-hidden border border-border block">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={url} alt={`Site ${idx + 1}`} className="w-full h-full object-cover" />
+                  </a>
+                ))}
+              </div>
             )}
           </div>
         )}

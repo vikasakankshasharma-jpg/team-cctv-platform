@@ -232,6 +232,21 @@ export interface Lead {
   nearest_hub_or_tech_summary?: string | null;
   visit_quote_notes?: string | null;
   last_visit_reminder_at?: string | null;
+  visit_paid_at?: string | null;
+  visit_credit_validity_days?: number;
+  visit_credit_expires_at?: string | null;
+  same_day_install_bonus?: boolean;
+  site_survey_report?: {
+    actual_cable_meters?: number;
+    ladder_required?: boolean;
+    surface_type?: "standard" | "marble" | "metal" | "furnished" | "heavy_drilling";
+    recommended_camera_count?: number;
+    site_photos?: string[];
+    survey_remarks?: string;
+    submitted_at?: string;
+    submitted_by_installer_id?: string;
+    submitted_by_installer_name?: string;
+  };
 }
 
 export interface BillingDetails {

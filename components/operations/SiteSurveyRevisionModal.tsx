@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { extractErrorMessage } from "@/lib/utils";
@@ -53,6 +53,18 @@ export function SiteSurveyRevisionModal({
     requiresFurnishedSurcharge: !!initialFlags?.requiresFurnishedSurcharge,
     requiresHeavyDrillingSurcharge: !!initialFlags?.requiresHeavyDrillingSurcharge
   });
+
+  useEffect(() => {
+    if (isOpen && initialFlags) {
+      setFlags({
+        requiresLadderFee: !!initialFlags.requiresLadderFee,
+        requiresMarbleSurcharge: !!initialFlags.requiresMarbleSurcharge,
+        requiresMetalSurcharge: !!initialFlags.requiresMetalSurcharge,
+        requiresFurnishedSurcharge: !!initialFlags.requiresFurnishedSurcharge,
+        requiresHeavyDrillingSurcharge: !!initialFlags.requiresHeavyDrillingSurcharge,
+      });
+    }
+  }, [isOpen, initialFlags]);
 
   if (!isOpen) return null;
 

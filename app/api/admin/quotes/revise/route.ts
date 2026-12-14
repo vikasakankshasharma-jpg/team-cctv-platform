@@ -80,13 +80,21 @@ export async function POST(request: NextRequest) {
     }
 
     const effectiveFlags = site_surcharge_flags || (selection as any).site_surcharge_flags || (selection as any).site_surcharges || {};
+    const cablingDone = Boolean((selection as any).cabling_done ?? leadData.cabling_done ?? false);
+    let cablingMeters: number | undefined = undefined;
+    if (!cablingDone) {
+      const totalMeters = Number((selection as any).total_cable_length_meters ?? (leadData as any).total_cable_length_meters ?? 0);
+      const cams = Math.max(1, Number((selection as any).camera_count || 4));
+      if (totalMeters > 0) cablingMeters = totalMeters / cams;
+    }
 
     const pricing = calculatePricing({
       selection: selection as any,
       products,
       addons,
       settings,
-      cablingDone: (selection as any).cabling_done ?? leadData.cabling_done ?? false,
+      cablingDone,
+      cablingMeters,
       site_surcharge_flags: effectiveFlags,
       referralDiscountPercent: appliedReferralDiscountPercent,
       referralDiscountFlat: 0,

@@ -189,6 +189,9 @@ export async function POST(
         }
       }
 
+      const sameDayBonus = Boolean(body?.same_day_install_bonus);
+      const validityDays = Math.max(1, Math.round(Number(body?.visit_credit_validity_days ?? 15)));
+
       leadPatch.visit_charge = visitCharge;
       leadPatch.installer_visit_payout = installerVisitPayout;
       leadPatch.remote_install_travel_surcharge = remoteInstallSurcharge;
@@ -196,6 +199,8 @@ export async function POST(
       leadPatch.min_amount_for_free_survey = minFreeAmount;
       leadPatch.adjust_visit_fee_on_order = adjustOnOrder;
       leadPatch.visit_adjustment_mode = adjMode;
+      leadPatch.same_day_install_bonus = sameDayBonus;
+      leadPatch.visit_credit_validity_days = validityDays;
       leadPatch.nearest_hub_or_tech_summary = body?.nearest_hub_or_tech_summary || null;
       leadPatch.visit_quote_notes = body?.visit_quote_notes || null;
       leadPatch.visit_payment_status = visitCharge > 0 ? "pending_payment" : "not_required";
@@ -210,6 +215,8 @@ export async function POST(
         min_amount_for_free_survey: minFreeAmount,
         adjust_visit_fee_on_order: adjustOnOrder,
         visit_adjustment_mode: adjMode,
+        same_day_install_bonus: sameDayBonus,
+        visit_credit_validity_days: validityDays,
         nearest_hub_or_tech_summary: body?.nearest_hub_or_tech_summary || null,
         visit_quote_notes: body?.visit_quote_notes || null,
         visit_payment_status: visitCharge > 0 ? "pending_payment" : "not_required",
@@ -227,7 +234,9 @@ export async function POST(
         adjustVisitFeeOnOrder: adjustOnOrder,
         adjustmentMode: adjMode,
         remoteInstallTravelSurcharge: remoteInstallSurcharge,
-        quoteTotalPayable: baseQuoteTotal > 0 ? baseQuoteTotal + remoteInstallSurcharge : undefined,
+        sameDayInstallBonus: sameDayBonus,
+        validityDays,
+        quoteTotalPayable: baseQuoteTotal > 0 ? baseQuoteTotal + (sameDayBonus ? 0 : remoteInstallSurcharge) : undefined,
         nearestTechSummary: body?.nearest_hub_or_tech_summary || undefined,
         paymentUrl: generatedPaymentUrl || trackingUrl,
         trackingUrl,
@@ -247,15 +256,24 @@ export async function POST(
           ? "refund_to_source"
           : "discount_adjustment";
 
+      const paidAtIso = new Date().toISOString();
+      const validityDays = Math.max(1, Math.round(Number(lead.visit_credit_validity_days ?? 15)));
+      const expiresAtIso = new Date(Date.now() + validityDays * 86_400_000).toISOString();
+
       leadPatch.visit_amount_paid = paidAmount;
       leadPatch.visit_payment_status = "paid";
       leadPatch.visit_payment_id = payRef;
       leadPatch.visit_adjustment_mode = adjMode;
+      leadPatch.visit_paid_at = paidAtIso;
+      leadPatch.visit_credit_validity_days = validityDays;
+      leadPatch.visit_credit_expires_at = expiresAtIso;
 
       Object.assign(surveyPatch, {
         visit_amount_paid: paidAmount,
         visit_payment_status: "paid",
         visit_payment_id: payRef,
+        visit_paid_at: paidAtIso,
+        visit_credit_expires_at: expiresAtIso,
         status: "pending",
       });
 
@@ -341,6 +359,8 @@ export async function POST(
         adjustVisitFeeOnOrder: lead.adjust_visit_fee_on_order !== false,
         adjustmentMode: (lead.visit_adjustment_mode || "discount_adjustment") as SiteVisitAdjustmentMode,
         remoteInstallTravelSurcharge: remoteSurcharge,
+        sameDayInstallBonus: Boolean(body?.same_day_install_bonus ?? lead.same_day_install_bonus),
+        validityDays: Number(body?.visit_credit_validity_days ?? lead.visit_credit_validity_days ?? 15),
         quoteTotalPayable: baseQuoteTotal > 0 ? baseQuoteTotal : undefined,
         nearestTechSummary: lead.nearest_hub_or_tech_summary || undefined,
         paymentUrl: lead.visit_payment_status === "pending_payment" && lead.visit_payment_link ? lead.visit_payment_link : reviewLink,

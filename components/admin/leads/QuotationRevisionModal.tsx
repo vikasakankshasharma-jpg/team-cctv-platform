@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { 
   X, 
   Check, 
@@ -45,6 +45,9 @@ export function QuotationRevisionModal({
   const [cameraCount, setCameraCount] = useState<number>(initialRequirements?.camera_count || 4);
   const [technology, setTechnology] = useState<"HD" | "IP">(initialRequirements?.technology_preference === "IP" ? "IP" : "HD");
   const [recordingDays, setRecordingDays] = useState<number>(initialRequirements?.recording_days || 15);
+  const [totalCableMeters, setTotalCableMeters] = useState<string>(
+    initialRequirements?.total_cable_length_meters ? String(initialRequirements.total_cable_length_meters) : ""
+  );
   const [planType, setPlanType] = useState<"recommended" | "budget" | "premium">("recommended");
   const [revisionNotes, setRevisionNotes] = useState<string>("");
 
@@ -57,6 +60,24 @@ export function QuotationRevisionModal({
   });
 
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      if (initialRequirements?.camera_count) setCameraCount(Number(initialRequirements.camera_count));
+      if (initialRequirements?.total_cable_length_meters) {
+        setTotalCableMeters(String(initialRequirements.total_cable_length_meters));
+      }
+      if (initialFlags) {
+        setFlags({
+          requiresLadderFee: !!initialFlags.requiresLadderFee,
+          requiresMarbleSurcharge: !!initialFlags.requiresMarbleSurcharge,
+          requiresMetalSurcharge: !!initialFlags.requiresMetalSurcharge,
+          requiresFurnishedSurcharge: !!initialFlags.requiresFurnishedSurcharge,
+          requiresHeavyDrillingSurcharge: !!initialFlags.requiresHeavyDrillingSurcharge,
+        });
+      }
+    }
+  }, [isOpen, initialRequirements, initialFlags]);
 
   if (!isOpen) return null;
 
@@ -84,6 +105,7 @@ export function QuotationRevisionModal({
           technology,
           camera_count: Number(cameraCount),
           storage_days: Number(recordingDays),
+          ...(Number(totalCableMeters) > 0 ? { total_cable_length_meters: Number(totalCableMeters) } : {}),
           picture_quality: "good",
           selected_addons: []
         }
@@ -260,6 +282,19 @@ export function QuotationRevisionModal({
 
           {/* Site Conditions & Difficulties */}
           <div className="space-y-2">
+            <div>
+              <label className="font-bold uppercase tracking-wider text-muted-foreground text-[10px] block mb-1">
+                Measured Total Cable Length (Meters — from Site Survey, optional)
+              </label>
+              <input
+                type="number"
+                min="0"
+                placeholder="e.g. 90"
+                value={totalCableMeters}
+                onChange={(e) => setTotalCableMeters(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/40 text-xs font-bold"
+              />
+            </div>
             <label className="font-bold uppercase tracking-wider text-muted-foreground text-[10px] block">
               {t("adm_qm_rev_flags_lbl", "Physical Site Difficulties Observed (0% Margin Surcharges):")}
             </label>

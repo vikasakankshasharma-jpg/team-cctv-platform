@@ -92,7 +92,11 @@ export default function TrackingClient({ lead, job, quote, invoice, survey }: Tr
     minAmountForFreeSurvey: minFreeSurvey,
     adjustVisitFeeOnOrder: lead?.adjust_visit_fee_on_order !== false,
     adjustmentMode: (quote?.visit_fee_adjustment_mode || lead?.visit_adjustment_mode || "discount_adjustment") as any,
+    visitPaidAt: lead?.visit_paid_at || null,
+    validityDays: lead?.visit_credit_validity_days ?? 15,
   });
+  const sameDayInstallBonus = Boolean(quote?.same_day_install_bonus_applied || lead?.same_day_install_bonus);
+  const surveyReport = lead?.site_survey_report || survey?.site_survey_report || null;
 
   const handlePayVisitFee = async () => {
     if (lead?.visit_payment_link) {
@@ -323,15 +327,43 @@ export default function TrackingClient({ lead, job, quote, invoice, survey }: Tr
             )}
 
             {remoteInstallTravel > 0 && (
-              <p className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2.5 rounded-xl border border-amber-200 dark:border-amber-900/50">
-                🚗 <strong>दूरस्थ लोकेशन इंस्टॉलेशन ट्रैवल व समय शुल्क: ₹{remoteInstallTravel.toLocaleString("en-IN")}</strong> — यदि आप बाद में सेटअप बुक करते हैं, तो यह शुल्क टेक्नीशियन की यात्रा के लिए अलग से बिल में पारदर्शी रहेगा।
-              </p>
+              <div className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2.5 rounded-xl border border-amber-200 dark:border-amber-900/50 space-y-1">
+                <p>
+                  🚗 <strong>दूरस्थ लोकेशन इंस्टॉलेशन ट्रैवल व समय शुल्क: ₹{remoteInstallTravel.toLocaleString("en-IN")}</strong> — यदि आप बाद में सेटअप बुक करते हैं, तो यह शुल्क टेक्नीशियन की यात्रा के लिए अलग से बिल में पारदर्शी रहेगा।
+                </p>
+                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  {sameDayInstallBonus
+                    ? "⚡ 1-चक्कर (Same-Day) बचत लागू: सर्वे व इंस्टॉलेशन एक ही विज़िट में होने से डबल ट्रैवल चार्ज माफ कर दिया गया है!"
+                    : "💡 बचत टिप: यदि आप पहले से कोटेशन चुनकर सर्वे और इंस्टॉलेशन एक ही चक्कर में करवाएं, तो अलग से दूसरा ट्रैवल खर्च बच सकता है!"}
+                </p>
+              </div>
             )}
 
             {visitPaid > 0 && visitAdjustment.reason_hi && (
-              <p className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900/50">
-                ✅ {visitAdjustment.reason_hi}
-              </p>
+              <div className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900/50 space-y-1">
+                <p>✅ {visitAdjustment.reason_hi}</p>
+                {visitAdjustment.visit_credit_expires_at && (
+                  <p className="text-[11px] font-bold">
+                    ⏳ क्रेडिट वैधता: {new Date(visitAdjustment.visit_credit_expires_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })} तक ({visitAdjustment.validity_days} दिन)
+                  </p>
+                )}
+              </div>
+            )}
+
+            {surveyReport && (
+              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200 dark:border-zinc-700 space-y-1.5 text-xs">
+                <div className="font-bold text-zinc-900 dark:text-zinc-100">
+                  📋 टेक्नीशियन साइट निरीक्षण रिपोर्ट ({surveyReport.submitted_by_installer_name || "Engineer"})
+                </div>
+                <div className="flex flex-wrap gap-3 text-zinc-600 dark:text-zinc-300">
+                  {Number(surveyReport.actual_cable_meters || 0) > 0 && (
+                    <span>केबल माप: <strong>{surveyReport.actual_cable_meters}m</strong></span>
+                  )}
+                  <span>सीढ़ी: <strong>{surveyReport.ladder_required ? "जरूरी (>12ft)" : "सामान्य"}</strong></span>
+                  {surveyReport.surface_type && <span>दीवार प्रकार: <strong className="capitalize">{surveyReport.surface_type}</strong></span>}
+                </div>
+                {surveyReport.survey_remarks && <p className="text-[11px] italic text-zinc-500">"{surveyReport.survey_remarks}"</p>}
+              </div>
             )}
 
             <div className="flex flex-wrap items-center gap-2 pt-1">

@@ -167,6 +167,50 @@ describe("Site Visit & Paid Service Call Policy", () => {
       quoteTotalPayable: 15400,
       paidVisitAmount: 600,
     });
-    assert.ok(msg.includes("900") && msg.includes("15,000") && !msg.includes("undefined"));
+    assert.ok(msg.includes("900") && msg.includes("15,000") && msg.includes("15") && !msg.includes("undefined"));
+  });
+
+  it("enforces 15-day visit credit validity window accurately", () => {
+    const paidAt = "2026-12-01T10:00:00.000Z";
+    const day10 = calculateVisitFeeAdjustment({
+      quoteTotalPayable: 18000,
+      paidVisitAmount: 500,
+      minAmountForFreeSurvey: 15000,
+      visitPaidAt: paidAt,
+      validityDays: 15,
+      nowMs: new Date("2026-12-11T10:00:00.000Z").getTime(),
+    });
+    assert.equal(day10.is_credit_expired, false);
+    assert.equal(day10.eligible_for_adjustment, true);
+    assert.equal(day10.days_remaining, 5);
+    assert.equal(day10.adjusted_discount_amount, 500);
+
+    const day16 = calculateVisitFeeAdjustment({
+      quoteTotalPayable: 18000,
+      paidVisitAmount: 500,
+      minAmountForFreeSurvey: 15000,
+      visitPaidAt: paidAt,
+      validityDays: 15,
+      nowMs: new Date("2026-12-17T10:00:00.000Z").getTime(),
+    });
+    assert.equal(day16.is_credit_expired, true);
+    assert.equal(day16.eligible_for_adjustment, false);
+    assert.equal(day16.adjusted_discount_amount, 0);
+  });
+
+  it("waives double remote travel surcharge when Same-Day 1-Trip Survey + Install bonus is active", () => {
+    const res = calculateRemoteSetupBreakdown({
+      baseQuotePayable: 18000,
+      remoteInstallTravelSurcharge: 900,
+      remoteInstallInstallerPayout: 750,
+      paidVisitAmount: 800,
+      sameDayInstallBonus: true,
+    });
+    assert.equal(res.same_day_install_bonus_applied, true);
+    assert.equal(res.same_day_travel_saved, 900);
+    assert.equal(res.remote_install_travel_surcharge, 0);
+    assert.equal(res.gross_with_remote_travel, 18000);
+    assert.equal(res.adjusted_discount_amount, 800);
+    assert.equal(res.net_customer_payable, 17200);
   });
 });

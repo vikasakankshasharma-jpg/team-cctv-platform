@@ -69,11 +69,17 @@ export async function POST(request: Request) {
 
       if (data?.payment_type === "site_visit_fee") {
         const visitPaidAmt = Number(data?.razorpay_order_amount || data?.visit_charge || 500);
+        const paidAtIso = new Date().toISOString();
+        const validityDays = 15;
+        const expiresAtIso = new Date(Date.now() + validityDays * 86_400_000).toISOString();
         await quoteRef.update({
           visit_payment_status: "paid",
           visit_amount_paid: visitPaidAmt,
           visit_payment_id: paymentId,
-          updated_at: serverTimestamp ? serverTimestamp() : new Date().toISOString(),
+          visit_paid_at: paidAtIso,
+          visit_credit_validity_days: validityDays,
+          visit_credit_expires_at: expiresAtIso,
+          updated_at: serverTimestamp ? serverTimestamp() : paidAtIso,
         });
         const [surveysSnap, bookingsSnap] = await Promise.all([
           adminDb.collection("site_surveys").where("lead_id", "==", resolvedLeadId).get().catch(() => null),
@@ -84,14 +90,17 @@ export async function POST(request: Request) {
             visit_payment_status: "paid",
             visit_amount_paid: visitPaidAmt,
             visit_payment_id: paymentId,
-            updated_at: serverTimestamp ? serverTimestamp() : new Date().toISOString(),
+            visit_paid_at: paidAtIso,
+            visit_credit_validity_days: validityDays,
+            visit_credit_expires_at: expiresAtIso,
+            updated_at: serverTimestamp ? serverTimestamp() : paidAtIso,
           }, { merge: true }),
         ];
         surveysSnap?.docs.forEach((d) =>
-          updates.push(d.ref.set({ visit_payment_status: "paid", visit_amount_paid: visitPaidAmt, visit_payment_id: paymentId, status: "pending" }, { merge: true }))
+          updates.push(d.ref.set({ visit_payment_status: "paid", visit_amount_paid: visitPaidAmt, visit_payment_id: paymentId, visit_paid_at: paidAtIso, visit_credit_expires_at: expiresAtIso, status: "pending" }, { merge: true }))
         );
         bookingsSnap?.docs.forEach((d) =>
-          updates.push(d.ref.set({ visit_payment_status: "paid", visit_amount_paid: visitPaidAmt, visit_payment_id: paymentId, status: "pending" }, { merge: true }))
+          updates.push(d.ref.set({ visit_payment_status: "paid", visit_amount_paid: visitPaidAmt, visit_payment_id: paymentId, visit_paid_at: paidAtIso, visit_credit_expires_at: expiresAtIso, status: "pending" }, { merge: true }))
         );
         await Promise.all(updates);
         return NextResponse.json({ success: true, is_site_visit_fee: true, visit_amount_paid: visitPaidAmt });

@@ -411,6 +411,11 @@ export async function GET(
       nearest_hub_or_tech_summary: leadData?.nearest_hub_or_tech_summary ?? null,
       visit_quote_notes: leadData?.visit_quote_notes ?? null,
       coverage_status: leadData?.coverage_status ?? null,
+      visit_paid_at: leadData?.visit_paid_at ?? null,
+      visit_credit_validity_days: leadData?.visit_credit_validity_days ?? 15,
+      visit_credit_expires_at: leadData?.visit_credit_expires_at ?? null,
+      same_day_install_bonus: Boolean(leadData?.same_day_install_bonus),
+      site_survey_report: leadData?.site_survey_report ?? null,
     };
     
     return NextResponse.json({ success: true, data: mergedData });

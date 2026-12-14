@@ -7,6 +7,7 @@ export const DEFAULT_MIN_FREE_SITE_VISIT_AMOUNT = 15000;
 export const DEFAULT_SITE_VISIT_CHARGE = 500;
 export const DEFAULT_PAID_SERVICE_MIN_FREE_AMOUNT = 15000;
 export const DEFAULT_PAID_SERVICE_VISIT_CHARGE = 500;
+export const DEFAULT_VISIT_CREDIT_VALIDITY_DAYS = 15;
 
 export type SiteVisitPolicyMode =
   | "free_eligible"
@@ -360,6 +361,9 @@ export interface VisitFeeAdjustmentInput {
   minAmountForFreeSurvey?: number | null;
   adjustVisitFeeOnOrder?: boolean | null;
   adjustmentMode?: SiteVisitAdjustmentMode | null;
+  visitPaidAt?: string | null;
+  validityDays?: number | null;
+  nowMs?: number;
 }
 
 export interface VisitFeeAdjustmentResult {
@@ -371,6 +375,10 @@ export interface VisitFeeAdjustmentResult {
   refundable_visit_amount: number;
   net_customer_payable: number;
   shortfall_for_free_adjustment: number;
+  validity_days: number;
+  visit_credit_expires_at: string | null;
+  is_credit_expired: boolean;
+  days_remaining: number | null;
   reason_hi: string;
   reason_en: string;
 }
@@ -378,7 +386,7 @@ export interface VisitFeeAdjustmentResult {
 /**
  * Computes whether a customer's previously paid site visit fee (₹500 or custom remote amount)
  * should be adjusted as a discount credit on the final quotation OR refunded when final setup
- * reaches the required minimum order threshold (default ₹15,000).
+ * reaches the required minimum order threshold (default ₹15,000) within validity window (default 15 days).
  */
 export function calculateVisitFeeAdjustment(input: VisitFeeAdjustmentInput): VisitFeeAdjustmentResult {
   const quoteTotal = Math.max(0, Math.round(Number(input.quoteTotalPayable || 0)));
@@ -390,6 +398,24 @@ export function calculateVisitFeeAdjustment(input: VisitFeeAdjustmentInput): Vis
   const allowAdjust = input.adjustVisitFeeOnOrder !== false;
   const mode: SiteVisitAdjustmentMode =
     input.adjustmentMode === "refund_to_source" ? "refund_to_source" : "discount_adjustment";
+  const validityDays = Math.max(
+    1,
+    Math.round(Number(input.validityDays ?? DEFAULT_VISIT_CREDIT_VALIDITY_DAYS))
+  );
+
+  let expiresAtIso: string | null = null;
+  let isExpired = false;
+  let daysRemaining: number | null = null;
+  if (input.visitPaidAt) {
+    const paidMs = new Date(input.visitPaidAt).getTime();
+    if (!Number.isNaN(paidMs)) {
+      const expMs = paidMs + validityDays * 86_400_000;
+      expiresAtIso = new Date(expMs).toISOString();
+      const nowMs = input.nowMs ?? Date.now();
+      isExpired = nowMs > expMs;
+      daysRemaining = Math.max(0, Math.ceil((expMs - nowMs) / 86_400_000));
+    }
+  }
 
   if (paidVisit <= 0) {
     return {
@@ -401,8 +427,31 @@ export function calculateVisitFeeAdjustment(input: VisitFeeAdjustmentInput): Vis
       refundable_visit_amount: 0,
       net_customer_payable: quoteTotal,
       shortfall_for_free_adjustment: Math.max(0, minThreshold - quoteTotal),
+      validity_days: validityDays,
+      visit_credit_expires_at: null,
+      is_credit_expired: false,
+      days_remaining: null,
       reason_hi: "",
       reason_en: "",
+    };
+  }
+
+  if (isExpired) {
+    return {
+      paid_visit_amount: paidVisit,
+      min_amount_for_free_survey: minThreshold,
+      adjustment_mode: mode,
+      eligible_for_adjustment: false,
+      adjusted_discount_amount: 0,
+      refundable_visit_amount: 0,
+      net_customer_payable: quoteTotal,
+      shortfall_for_free_adjustment: Math.max(0, minThreshold - quoteTotal),
+      validity_days: validityDays,
+      visit_credit_expires_at: expiresAtIso,
+      is_credit_expired: true,
+      days_remaining: 0,
+      reason_hi: `आपकी ₹${paidVisit.toLocaleString("en-IN")} विज़िट क्रेडिट की ${validityDays}-दिन की वैधता समाप्त हो चुकी है (एडमिन विशेष स्वीकृति से इसे बढ़ा सकते हैं)।`,
+      reason_en: `Your ${validityDays}-day validity window for the ₹${paidVisit.toLocaleString("en-IN")} visit credit has expired (Admin can still override if approved).`,
     };
   }
 
@@ -411,6 +460,8 @@ export function calculateVisitFeeAdjustment(input: VisitFeeAdjustmentInput): Vis
   const refundableAmount = eligible && mode === "refund_to_source" ? paidVisit : 0;
   const netPayable = Math.max(0, quoteTotal - adjustedDiscount);
   const shortfall = Math.max(0, minThreshold - quoteTotal);
+  const validitySuffixHi =
+    daysRemaining !== null ? ` (${daysRemaining} दिन शेष वैधता)` : ` (${validityDays} दिन वैधता)`;
 
   if (eligible && mode === "discount_adjustment") {
     return {
@@ -422,7 +473,11 @@ export function calculateVisitFeeAdjustment(input: VisitFeeAdjustmentInput): Vis
       refundable_visit_amount: 0,
       net_customer_payable: netPayable,
       shortfall_for_free_adjustment: 0,
-      reason_hi: `आपने पहले ₹${paidVisit.toLocaleString("en-IN")} साइट विज़िट चार्ज दिया था। आपका सेटअप ₹${minThreshold.toLocaleString("en-IN")}+ होने के कारण पूरा ₹${adjustedDiscount.toLocaleString("en-IN")} फाइनल बिल में से घटा दिया गया है (शुद्ध देय: ₹${netPayable.toLocaleString("en-IN")})।`,
+      validity_days: validityDays,
+      visit_credit_expires_at: expiresAtIso,
+      is_credit_expired: false,
+      days_remaining: daysRemaining,
+      reason_hi: `आपने पहले ₹${paidVisit.toLocaleString("en-IN")} साइट विज़िट चार्ज दिया था। आपका सेटअप ₹${minThreshold.toLocaleString("en-IN")}+ होने के कारण पूरा ₹${adjustedDiscount.toLocaleString("en-IN")} फाइनल बिल में से घटा दिया गया है (शुद्ध देय: ₹${netPayable.toLocaleString("en-IN")})${validitySuffixHi}।`,
       reason_en: `Your previously paid ₹${paidVisit.toLocaleString("en-IN")} site visit fee has been 100% adjusted against this ₹${minThreshold.toLocaleString("en-IN")}+ setup (Net Payable: ₹${netPayable.toLocaleString("en-IN")}).`,
     };
   }
@@ -437,7 +492,11 @@ export function calculateVisitFeeAdjustment(input: VisitFeeAdjustmentInput): Vis
       refundable_visit_amount: refundableAmount,
       net_customer_payable: quoteTotal,
       shortfall_for_free_adjustment: 0,
-      reason_hi: `आपने पहले ₹${paidVisit.toLocaleString("en-IN")} साइट विज़िट चार्ज दिया था। आपका सेटअप ₹${minThreshold.toLocaleString("en-IN")}+ होने के कारण ऑर्डर फाइनल होते ही पूरा ₹${refundableAmount.toLocaleString("en-IN")} आपको रिफंड किया जाएगा।`,
+      validity_days: validityDays,
+      visit_credit_expires_at: expiresAtIso,
+      is_credit_expired: false,
+      days_remaining: daysRemaining,
+      reason_hi: `आपने पहले ₹${paidVisit.toLocaleString("en-IN")} साइट विज़िट चार्ज दिया था। आपका सेटअप ₹${minThreshold.toLocaleString("en-IN")}+ होने के कारण ऑर्डर फाइनल होते ही पूरा ₹${refundableAmount.toLocaleString("en-IN")} आपको रिफंड किया जाएगा${validitySuffixHi}।`,
       reason_en: `Your previously paid ₹${paidVisit.toLocaleString("en-IN")} site visit fee is 100% refundable upon finalizing this ₹${minThreshold.toLocaleString("en-IN")}+ setup.`,
     };
   }
@@ -451,7 +510,11 @@ export function calculateVisitFeeAdjustment(input: VisitFeeAdjustmentInput): Vis
     refundable_visit_amount: 0,
     net_customer_payable: quoteTotal,
     shortfall_for_free_adjustment: shortfall,
-    reason_hi: `आपने ₹${paidVisit.toLocaleString("en-IN")} पेड साइट विज़िट दी है। यदि आप ₹${shortfall.toLocaleString("en-IN")} का सामान/स्टोरेज और जोड़कर कोटेशन ₹${minThreshold.toLocaleString("en-IN")}+ करते हैं, तो पूरा ₹${paidVisit.toLocaleString("en-IN")} फाइनल बिल में एडजस्ट या रिफंड हो जाएगा।`,
+    validity_days: validityDays,
+    visit_credit_expires_at: expiresAtIso,
+    is_credit_expired: false,
+    days_remaining: daysRemaining,
+    reason_hi: `आपने ₹${paidVisit.toLocaleString("en-IN")} पेड साइट विज़िट दी है${validitySuffixHi}। यदि आप ₹${shortfall.toLocaleString("en-IN")} का सामान/स्टोरेज और जोड़कर कोटेशन ₹${minThreshold.toLocaleString("en-IN")}+ करते हैं, तो पूरा ₹${paidVisit.toLocaleString("en-IN")} फाइनल बिल में एडजस्ट या रिफंड हो जाएगा।`,
     reason_en: `You have paid ₹${paidVisit.toLocaleString("en-IN")} for site visit. Add ₹${shortfall.toLocaleString("en-IN")} more to reach ₹${minThreshold.toLocaleString("en-IN")} and get the full ₹${paidVisit.toLocaleString("en-IN")} adjusted or refunded.`,
   };
 }
@@ -464,23 +527,31 @@ export interface RemoteSetupBreakdownInput {
   minAmountForFreeSurvey?: number | null;
   adjustVisitFeeOnOrder?: boolean | null;
   adjustmentMode?: SiteVisitAdjustmentMode | null;
+  sameDayInstallBonus?: boolean | null;
+  visitPaidAt?: string | null;
+  validityDays?: number | null;
 }
 
 export interface RemoteSetupBreakdownResult extends VisitFeeAdjustmentResult {
   base_quote_payable: number;
   remote_install_travel_surcharge: number;
   remote_install_installer_payout: number;
+  same_day_install_bonus_applied: boolean;
+  same_day_travel_saved: number;
   gross_with_remote_travel: number;
 }
 
 /**
- * Combines remote technician travel/time surcharge (if out-of-coverage site) with
- * paid site-visit fee adjustment/refund rules so every role (customer, sales, admin,
- * installer) sees identical GST-inclusive math.
+ * Combines remote technician travel/time surcharge (with optional Same-Day 1-Trip Bonus waiver)
+ * and paid site-visit fee adjustment/refund rules so every role sees identical GST-inclusive math.
  */
 export function calculateRemoteSetupBreakdown(input: RemoteSetupBreakdownInput): RemoteSetupBreakdownResult {
   const baseQuote = Math.max(0, Math.round(Number(input.baseQuotePayable || 0)));
-  const remoteTravel = Math.max(0, Math.round(Number(input.remoteInstallTravelSurcharge || 0)));
+  const rawRemoteTravel = Math.max(0, Math.round(Number(input.remoteInstallTravelSurcharge || 0)));
+  const sameDayApplied = Boolean(input.sameDayInstallBonus) && rawRemoteTravel > 0;
+  const remoteTravel = sameDayApplied ? 0 : rawRemoteTravel;
+  const sameDaySaved = sameDayApplied ? rawRemoteTravel : 0;
+
   const remotePayout =
     remoteTravel > 0
       ? Math.max(
@@ -502,6 +573,8 @@ export function calculateRemoteSetupBreakdown(input: RemoteSetupBreakdownInput):
     minAmountForFreeSurvey: input.minAmountForFreeSurvey,
     adjustVisitFeeOnOrder: input.adjustVisitFeeOnOrder,
     adjustmentMode: input.adjustmentMode,
+    visitPaidAt: input.visitPaidAt,
+    validityDays: input.validityDays,
   });
 
   return {
@@ -509,6 +582,8 @@ export function calculateRemoteSetupBreakdown(input: RemoteSetupBreakdownInput):
     base_quote_payable: baseQuote,
     remote_install_travel_surcharge: remoteTravel,
     remote_install_installer_payout: remotePayout,
+    same_day_install_bonus_applied: sameDayApplied,
+    same_day_travel_saved: sameDaySaved,
     gross_with_remote_travel: grossWithRemote,
   };
 }
@@ -549,9 +624,12 @@ export function applyRemoteTravelAndVisitCreditToPricing(
     minAmountForFreeSurvey: minFreeAmount,
     adjustVisitFeeOnOrder: leadData?.adjust_visit_fee_on_order ?? settings?.adjust_visit_fee_on_order ?? true,
     adjustmentMode: visitAdjMode,
+    sameDayInstallBonus: Boolean(leadData?.same_day_install_bonus),
+    visitPaidAt: leadData?.visit_paid_at || null,
+    validityDays: leadData?.visit_credit_validity_days ?? DEFAULT_VISIT_CREDIT_VALIDITY_DAYS,
   });
 
-  if (remoteInstallSurcharge > 0) {
+  if (breakdown.remote_install_travel_surcharge > 0) {
     const alreadyHasRemote = target.items.some(
       (i: any) => i.product_id === "remote_install_travel_surcharge"
     );
@@ -561,11 +639,11 @@ export function applyRemoteTravelAndVisitCreditToPricing(
         display_name: "Remote Location Technician Travel & Time Allowance",
         category: "service",
         qty: 1,
-        unit_price: remoteInstallSurcharge,
-        line_total: remoteInstallSurcharge,
+        unit_price: breakdown.remote_install_travel_surcharge,
+        line_total: breakdown.remote_install_travel_surcharge,
         base_cost_at_quote: breakdown.remote_install_installer_payout,
       });
-      target.labor_cost = Number(target.labor_cost || 0) + remoteInstallSurcharge;
+      target.labor_cost = Number(target.labor_cost || 0) + breakdown.remote_install_travel_surcharge;
       target.total_payable = breakdown.gross_with_remote_travel;
       const gstRate = Number(target.gst_rate || 18);
       target.net_taxable_amount = Number((target.total_payable / (1 + gstRate / 100)).toFixed(2));
@@ -575,13 +653,16 @@ export function applyRemoteTravelAndVisitCreditToPricing(
 
   return {
     ...target,
-    remote_install_travel_surcharge: remoteInstallSurcharge,
+    remote_install_travel_surcharge: breakdown.remote_install_travel_surcharge,
     remote_install_installer_payout: breakdown.remote_install_installer_payout,
+    same_day_install_bonus_applied: breakdown.same_day_install_bonus_applied,
+    same_day_travel_saved: breakdown.same_day_travel_saved,
     visit_amount_paid: paidVisitAmount,
     visit_fee_adjustment_mode: visitAdjMode,
     visit_fee_credit_applied: breakdown.adjusted_discount_amount,
     visit_fee_refundable_amount: breakdown.refundable_visit_amount,
     min_amount_for_free_survey: minFreeAmount,
+    visit_credit_expires_at: breakdown.visit_credit_expires_at,
     net_payable_after_visit_adjustment: breakdown.net_customer_payable,
   };
 }
@@ -595,6 +676,8 @@ export function buildSiteVisitWhatsAppSummary(params: {
   adjustVisitFeeOnOrder?: boolean;
   adjustmentMode?: SiteVisitAdjustmentMode;
   remoteInstallTravelSurcharge?: number;
+  sameDayInstallBonus?: boolean;
+  validityDays?: number;
   quoteTotalPayable?: number;
   paidVisitAmount?: number;
   paymentUrl?: string;
@@ -603,6 +686,7 @@ export function buildSiteVisitWhatsAppSummary(params: {
 }): string {
   const name = params.customerName?.trim() || "ग्राहक महोदय";
   const loc = [params.locationLabel, params.pincode].filter(Boolean).join(" - ") || "आपकी साइट";
+  const validDays = Number(params.validityDays ?? DEFAULT_VISIT_CREDIT_VALIDITY_DAYS);
   const lines: string[] = [
     `नमस्ते ${name} जी! 🙏`,
     `TEAM CCTV की तरफ से आपकी *${loc}* साइट विज़िट व कोटेशन की पूरी और पारदर्शी जानकारी:`,
@@ -628,14 +712,20 @@ export function buildSiteVisitWhatsAppSummary(params: {
         ? "पूरा पैसा ऑर्डर फाइनल होने पर रिफंड हो जाएगा"
         : "पूरा पैसा फाइनल बिल में से घटा दिया (Adjust) जाएगा";
     lines.push(
-      `🎁 *100% भरोसा गारंटी:* यदि आपका फाइनल सेटअप ₹${params.minAmountForFreeSurvey.toLocaleString("en-IN")}+ का होता है, तो ${modeNote} — कोई अतिरिक्त नुकसान नहीं!`
+      `🎁 *100% भरोसा गारंटी (${validDays} दिन वैधता):* आपका यह विज़िट क्रेडिट अगले *${validDays} दिनों* तक ₹${params.minAmountForFreeSurvey.toLocaleString("en-IN")}+ के किसी भी ऑर्डर पर मान्य है — ऑर्डर फाइनल होते ही ${modeNote}!`
     );
   }
 
   if (params.remoteInstallTravelSurcharge && params.remoteInstallTravelSurcharge > 0) {
-    lines.push(
-      `🚗 *दूरस्थ लोकेशन इंस्टॉलेशन ट्रैवल व समय शुल्क:* ₹${params.remoteInstallTravelSurcharge.toLocaleString("en-IN")} _(यदि आप बाद में सेटअप बुक करते हैं, तो टेक्नीशियन के आने-जाने व यात्रा समय के रूप में अलग से पारदर्शी रूप से दिखेगा — कोई छिपा हुआ खर्च नहीं)_`
-    );
+    if (params.sameDayInstallBonus) {
+      lines.push(
+        `⚡ *1-चक्कर (Same-Day) बचत लागू:* सर्वे और इंस्टॉलेशन एक ही विज़िट में तय होने के कारण ₹${params.remoteInstallTravelSurcharge.toLocaleString("en-IN")} का अतिरिक्त इंस्टॉलेशन ट्रैवल शुल्क *माफ (₹0)* कर दिया गया है!`
+      );
+    } else {
+      lines.push(
+        `🚗 *दूरस्थ लोकेशन इंस्टॉलेशन ट्रैवल व समय शुल्क:* ₹${params.remoteInstallTravelSurcharge.toLocaleString("en-IN")} _(यदि आप बाद में सेटअप बुक करते हैं, तो अलग से पारदर्शी रहेगा। 💡 **बचत टिप:** यदि सर्वे व इंस्टॉलेशन एक ही चक्कर में करवाएं तो यह ₹${params.remoteInstallTravelSurcharge.toLocaleString("en-IN")} ट्रैवल खर्च बच सकता है!)_`
+      );
+    }
   }
 
   if (params.quoteTotalPayable && params.quoteTotalPayable > 0) {
@@ -645,6 +735,7 @@ export function buildSiteVisitWhatsAppSummary(params: {
       minAmountForFreeSurvey: params.minAmountForFreeSurvey,
       adjustVisitFeeOnOrder: params.adjustVisitFeeOnOrder,
       adjustmentMode: params.adjustmentMode,
+      validityDays: validDays,
     });
     lines.push(`💰 *अनुमानित सेटअप कोटेशन:* ₹${params.quoteTotalPayable.toLocaleString("en-IN")} (18% GST शामिल)`);
     if (net.adjusted_discount_amount > 0) {

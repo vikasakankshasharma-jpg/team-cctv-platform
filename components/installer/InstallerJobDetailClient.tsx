@@ -60,6 +60,27 @@ export default function InstallerJobDetailClient({
   const [resending, setResending] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isChangeOrderModalOpen, setIsChangeOrderModalOpen] = useState(false);
+
+  // On-Site Technical Survey Report Checklist State
+  const existingSurveyReport = (lead as any).site_survey_report || null;
+  const [surveyCableMeters, setSurveyCableMeters] = useState<string>(
+    existingSurveyReport?.actual_cable_meters ? String(existingSurveyReport.actual_cable_meters) : ""
+  );
+  const [surveyRecCams, setSurveyRecCams] = useState<string>(
+    existingSurveyReport?.recommended_camera_count ? String(existingSurveyReport.recommended_camera_count) : ""
+  );
+  const [surveyLadderReq, setSurveyLadderReq] = useState<boolean>(
+    Boolean(existingSurveyReport?.ladder_required)
+  );
+  const [surveySurfaceType, setSurveySurfaceType] = useState<string>(
+    existingSurveyReport?.surface_type || "standard"
+  );
+  const [surveyRemarks, setSurveyRemarks] = useState<string>(
+    existingSurveyReport?.survey_remarks || ""
+  );
+  const [surveyFiles, setSurveyFiles] = useState<File[]>([]);
+  const [submittedSurveyReport, setSubmittedSurveyReport] = useState<any>(existingSurveyReport);
+  const [submittingSurvey, setSubmittingSurvey] = useState(false);
   
   // Scanning State
   const [scannedAssets, setScannedAssets] = useState<any[]>([]);
@@ -118,6 +139,53 @@ export default function InstallerJobDetailClient({
       if (photos.after) allFiles.push({ file: photos.after, itemId, type: "after" });
     }
     return allFiles;
+  };
+
+  const handleSubmitSurveyReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmittingSurvey(true);
+    try {
+      const uploadedUrls: string[] = [...(submittedSurveyReport?.site_photos || [])];
+      if (surveyFiles.length > 0) {
+        for (let i = 0; i < Math.min(4, surveyFiles.length); i++) {
+          const compressed = await compressImage(surveyFiles[i], 1200, 0.7);
+          const sRef = ref(storage, `surveys/${leadId}_${Date.now()}_${i}_${surveyFiles[i].name}`);
+          const task = uploadBytesResumable(sRef, compressed);
+          await new Promise<void>((resolve, reject) => {
+            task.on("state_changed", undefined, reject, async () => {
+              const url = await getDownloadURL(task.snapshot.ref);
+              uploadedUrls.push(url);
+              resolve();
+            });
+          });
+        }
+      }
+
+      const res = await fetch("/api/installer/survey-report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          leadId,
+          actual_cable_meters: Number(surveyCableMeters) || 0,
+          recommended_camera_count: Number(surveyRecCams) || undefined,
+          ladder_required: surveyLadderReq,
+          surface_type: surveySurfaceType,
+          site_photos: uploadedUrls,
+          survey_remarks: surveyRemarks,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to submit survey report");
+      }
+      setSubmittedSurveyReport(data.report);
+      setSurveyFiles([]);
+      toast.success("Site Survey Report submitted! Admin & Sales team notified.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to submit survey report");
+    } finally {
+      setSubmittingSurvey(false);
+    }
   };
 
   const totalPhotos = getAllPhotoFiles().length;
@@ -323,6 +391,129 @@ export default function InstallerJobDetailClient({
             )}
           </div>
         )}
+      </div>
+
+      {/* On-Site Technical Survey Report Checklist */}
+      <div className="bg-card border border-border rounded-3xl p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-bold text-foreground flex items-center gap-2">
+            <Camera className="w-5 h-5 text-indigo-600 shrink-0" />
+            <span>On-Site Technical Survey Report</span>
+          </h3>
+          {submittedSurveyReport && (
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+              ✓ Report Saved ({submittedSurveyReport.actual_cable_meters || 0}m Cable)
+            </span>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Measure actual cable length, wall surface & ladder requirement on site so Admin/Sales can send an exact Quote v2 to the customer.
+        </p>
+
+        <form onSubmit={handleSubmitSurveyReport} className="space-y-3 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
+                Measured Cable (Meters)
+              </label>
+              <input
+                type="number"
+                min="0"
+                placeholder="e.g. 95"
+                value={surveyCableMeters}
+                onChange={(e) => setSurveyCableMeters(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-border bg-background font-bold"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
+                Recommended Cameras
+              </label>
+              <input
+                type="number"
+                min="1"
+                placeholder="e.g. 4"
+                value={surveyRecCams}
+                onChange={(e) => setSurveyRecCams(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-border bg-background font-bold"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
+                Wall / Surface Type
+              </label>
+              <select
+                value={surveySurfaceType}
+                onChange={(e) => setSurveySurfaceType(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-border bg-background font-bold"
+              >
+                <option value="standard">Standard Wall</option>
+                <option value="marble">Marble / Tile Drill</option>
+                <option value="metal">Metal / Gate Mount</option>
+                <option value="furnished">Furnished Clean Care</option>
+                <option value="heavy_drilling">Heavy Concrete Drill</option>
+              </select>
+            </div>
+            <div className="flex items-end pb-2">
+              <label className="flex items-center gap-2 font-bold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={surveyLadderReq}
+                  onChange={(e) => setSurveyLadderReq(e.target.checked)}
+                  className="w-4 h-4 rounded"
+                />
+                Ladder (&gt;12ft) Needed
+              </label>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
+                Site Photos (Max 4)
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={(e) => setSurveyFiles(Array.from(e.target.files || []).slice(0, 4))}
+                className="w-full px-3 py-1.5 rounded-xl border border-border bg-background text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
+                Engineer Remarks
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Front gate 35m conduit needed; DVR near TV"
+                value={surveyRemarks}
+                onChange={(e) => setSurveyRemarks(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-border bg-background"
+              />
+            </div>
+          </div>
+
+          {submittedSurveyReport?.site_photos?.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              {submittedSurveyReport.site_photos.map((url: string, idx: number) => (
+                <a key={idx} href={url} target="_blank" rel="noopener noreferrer" className="w-14 h-14 rounded-xl overflow-hidden border border-border block">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={url} alt={`Site ${idx + 1}`} className="w-full h-full object-cover" />
+                </a>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submittingSurvey}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm disabled:opacity-50"
+          >
+            {submittingSurvey ? <Loader2 className="w-4 h-4 animate-spin" /> : <UploadCloud className="w-4 h-4" />}
+            <span>{submittedSurveyReport ? "Update Site Survey Report" : "Submit Site Survey Report"}</span>
+          </button>
+        </form>
       </div>
 
       {/* Hardware Requirements & Scanning */}
