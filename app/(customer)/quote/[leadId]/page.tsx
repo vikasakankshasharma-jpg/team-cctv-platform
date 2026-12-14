@@ -1,4 +1,5 @@
 import { getCachedProducts, getCachedAddons } from "@/lib/cached-catalog";
+import { mergeAppSettings } from "@/lib/cached-settings";
 import { adminDb } from "@/lib/firebase-admin";
 import { SETTINGS_DOC_ID } from "@/lib/firebase-client";
 import { ConfiguratorView } from "@/components/quotation/ConfiguratorView";
@@ -163,7 +164,7 @@ export default async function QuoteResultPage({
     }
     
     if (results[2].status === "fulfilled" && results[2].value && results[2].value.exists) {
-      settings = results[2].value.data() as AppSettings;
+      settings = mergeAppSettings(results[2].value.data() as Partial<AppSettings>);
     }
 
     if (results[3].status === "fulfilled" && results[3].value) {

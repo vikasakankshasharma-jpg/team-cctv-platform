@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/auth-server";
 import { redirect } from "next/navigation";
 import { adminDb } from "@/lib/firebase-admin";
 import { SETTINGS_DOC_ID } from "@/lib/constants";
+import { mergeAppSettings } from "@/lib/cached-settings";
 import { Settings2, Loader2 } from "lucide-react";
 import type { AppSettings } from "@/types";
 import { SettingsForm } from "@/components/admin/SettingsForm";
@@ -153,7 +154,7 @@ export default async function SettingsAdminPage() {
     if (snapshot.exists) {
       const data = snapshot.data();
       if (data) {
-        settings = {
+        settings = mergeAppSettings({
           ...defaultSettings,
           ...data,
           site_preparation: {
@@ -161,7 +162,7 @@ export default async function SettingsAdminPage() {
             ...(data.site_preparation || {})
           },
           updated_at: (data.updated_at as any)?.toDate?.()?.toISOString() || data.updated_at || null,
-        } as AppSettings;
+        } as Partial<AppSettings>);
       }
     }
   } catch (err) {

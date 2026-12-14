@@ -4,6 +4,7 @@ import { revalidateTag } from "next/cache";
 import { adminDb } from "@/lib/firebase-admin";
 import { createAuditLog, getRequestMetadata } from "@/lib/audit-logs";
 import { SETTINGS_DOC_ID } from "@/lib/firebase-client";
+import { mergeAppSettings } from "@/lib/cached-settings";
 
 /**
  * GET: Fetch global settings.
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const doc = await adminDb.collection("settings").doc(SETTINGS_DOC_ID).get();
-    return NextResponse.json({ success: true, settings: doc.data() || {} });
+    return NextResponse.json({ success: true, settings: mergeAppSettings((doc.data() || null) as any) });
   } catch (error) {
     console.error("Error fetching settings:", error);
     return NextResponse.json({ success: false, error: "Failed to fetch settings" }, { status: 500 });
