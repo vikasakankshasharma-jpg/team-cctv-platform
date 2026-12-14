@@ -556,7 +556,11 @@ export function InstantQuotationReview({
               onClick={() => updateSelection({ recording_days: 7, hybrid_storage_mode: "both" as any })}
               className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shrink-0 cursor-pointer shadow-xs"
             >
-              + कम से कम 500GB/32GB जोड़ें
+              {isWireless
+                ? "+ कम से कम 32GB SD जोड़ें"
+                : selection.is_hybrid
+                ? "+ कम से कम 500GB HDD + 32GB SD जोड़ें"
+                : "+ कम से कम 500GB HDD जोड़ें"}
             </button>
           )}
         </div>

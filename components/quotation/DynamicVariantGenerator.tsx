@@ -401,11 +401,35 @@ export function DynamicVariantGenerator({
     return 14; // Modern H.265 / H.265+ encoding
   }, [cameraBuckets, selection.resolution_preference]);
 
+  const formatBackupDuration = (capacityGb: number, dailyGb: number) => {
+    const safeDaily = Math.max(0.5, dailyGb);
+    const totalHours = Math.max(1, Math.round((capacityGb / safeDaily) * 24));
+    if (totalHours < 24) {
+      return {
+        isSub24h: true,
+        hours: totalHours,
+        days: 0,
+        label: `${totalHours} घंटे`,
+      };
+    }
+    const days = Math.max(1, Math.floor(capacityGb / safeDaily));
+    return {
+      isSub24h: false,
+      hours: totalHours,
+      days,
+      label: `${days} ${t("wz_days", "दिन")}`,
+    };
+  };
+
   const totalWiredDailyGb = effectiveWiredCams * estimatedDailyGbPerCam;
-  const days500GB = Math.max(1, Math.floor(465 / totalWiredDailyGb));
-  const days1TB = Math.max(2, Math.floor(930 / totalWiredDailyGb));
-  const days2TB = Math.max(4, Math.floor(1860 / totalWiredDailyGb));
-  const days4TB = Math.max(8, Math.floor(3720 / totalWiredDailyGb));
+  const backup500GB = formatBackupDuration(465, totalWiredDailyGb);
+  const backup1TB = formatBackupDuration(930, totalWiredDailyGb);
+  const backup2TB = formatBackupDuration(1860, totalWiredDailyGb);
+  const backup4TB = formatBackupDuration(3720, totalWiredDailyGb);
+  const days500GB = backup500GB.days || 1;
+  const days1TB = backup1TB.days || 1;
+  const days2TB = backup2TB.days || 2;
+  const days4TB = backup4TB.days || 4;
   
   const { availableBrands, availableResolutions } = useMemo(() => {
     const brandSet = new Set<string>();
@@ -710,6 +734,8 @@ export function DynamicVariantGenerator({
       const storage_device = primaryMeta?.dev;
       const secondary_storage_device = secondaryMeta?.dev;
       let actualCalculatedDays = selectedStorageDays === 0 ? 0 : 7;
+      let actualBackupLabel = selectedStorageDays === 0 ? "0 दिन" : `7 ${t("wz_days", "दिन")}`;
+      let isSub24Hours = false;
       
       if (camera_device) {
         (camera_device as any).brand = brandName;
@@ -717,14 +743,18 @@ export function DynamicVariantGenerator({
       if (primaryMeta && storage_device) {
         const { cap, isSd } = primaryMeta;
 
-        // Technology-aware dynamic backup days
+        // Technology-aware dynamic backup days (supports < 24 hours precision)
         if (isSd || activeTech === "wireless") {
-          // Wireless cameras have dedicated MicroSD cards (each camera records to its own card)
           const cardGb = (typeof cap === "string" && cap.includes("256GB")) ? 256
             : (typeof cap === "string" && cap.includes("128GB")) ? 128
             : (typeof cap === "string" && cap.includes("32GB")) ? 32 : 64;
-          const dailyGbPerCam = 4.5; // per camera daily for wireless motion
-          actualCalculatedDays = (strItem as any)?.approx_days || Math.max(1, Math.floor(cardGb / dailyGbPerCam));
+          const dailyGbPerCam = 4.5;
+          const dur = formatBackupDuration(cardGb, dailyGbPerCam);
+          actualCalculatedDays = (strItem as any)?.approx_days || (dur.isSub24h ? 0 : dur.days);
+          isSub24Hours = dur.isSub24h && !(strItem as any)?.approx_days;
+          actualBackupLabel = (strItem as any)?.approx_days
+            ? `${(strItem as any).approx_days} ${t("wz_days", "दिन")}`
+            : dur.label;
         } else {
           // Wired HD Analog & IP Network (Centralized Shared HDD)
           const capacityGb = (storage_device as any).storage_capacity_tb 
@@ -736,9 +766,13 @@ export function DynamicVariantGenerator({
             : (typeof cap === "string" && cap.includes("6TB")) ? 6000 : 1000;
 
           const effectiveCamCount = Math.max(1, totalWiredCount > 0 ? totalWiredCount : totalHardwareCount);
-          const isIP = activeTech === "ip" || (activeTech === "hybrid" && wiredTech === "IP");
           const dailyGbPerCam = 14.0;
-          actualCalculatedDays = (strItem as any)?.approx_days || Math.max(1, Math.floor(capacityGb / (effectiveCamCount * dailyGbPerCam)));
+          const dur = formatBackupDuration(capacityGb, effectiveCamCount * dailyGbPerCam);
+          actualCalculatedDays = (strItem as any)?.approx_days || (dur.isSub24h ? 0 : dur.days);
+          isSub24Hours = dur.isSub24h && !(strItem as any)?.approx_days;
+          actualBackupLabel = (strItem as any)?.approx_days
+            ? `${(strItem as any).approx_days} ${t("wz_days", "दिन")}`
+            : dur.label;
         }
       }
 
@@ -811,6 +845,8 @@ export function DynamicVariantGenerator({
         secondary_storage_device,
         camera_count: totalHardwareCount, 
         storage_days: actualCalculatedDays,
+        storage_duration_label: actualBackupLabel,
+        is_sub_24h: isSub24Hours,
         selected_storage_tier_days: selectedStorageDays,
         is_no_storage: selectedStorageDays === 0,
         hybrid_storage_mode: activeTech === "hybrid" ? (selectedStorageDays === 0 ? "none" : hybridStorageMode) : undefined,
@@ -998,9 +1034,10 @@ export function DynamicVariantGenerator({
     // Sort full results by price (low to high)
     results.sort((a, b) => a.total_payable - b.total_payable);
 
-    // Always surface 1 explicit No-Storage (Live View Only) quotation card for the active technology
-    // when customer is viewing a storage tier (> 0), so the cheapest possible hardware-only option
-    // with its clear red warning is visible right inside the quotation list.
+    // Always surface out-of-choice budget comparison cards at the start of the active technology:
+    // Variation 1: Live View Only (No Storage) whenever selectedStorageDays > 0
+    // Variation 2: Minimum Storage Option (500GB HDD for HD/IP, 32GB SD for Wireless, 500GB + 32GB SD for Hybrid)
+    //              whenever customer selected higher storage (> 7 days, e.g. 15/30/60 days)
     if (selectedStorageDays !== 0 && results.length > 0 && selectedStorageBrand === "all") {
       const cheapest = results[0] as any;
       const cheapestBrandName = cheapest.camera_device?.brand || brandsToGenerate[0]?.brand || "Budget Brand";
@@ -1011,7 +1048,7 @@ export function DynamicVariantGenerator({
           : activeTech === "ip"
           ? "IP"
           : "HD";
-      const noStorageReqs = cameraBuckets
+      const baseBudgetReqs = cameraBuckets
         .filter((bkt) => bkt.count > 0)
         .map((bkt) => buildBucketCameraReq(bkt, isWireless, noStorageWiredTech))
         .map((r) => ({
@@ -1019,30 +1056,33 @@ export function DynamicVariantGenerator({
           features: (r.features || []).filter((f: string) => f !== "color" && f !== "colorvu" && f !== "dual_light"),
         }));
 
-      const selNoStorage: ConfiguratorSelection = {
+      const makeVariationSel = (days: number, isEcon: boolean, tb: number, hybridMode?: "both" | "none"): ConfiguratorSelection => ({
         ...selection,
         technology: (activeTech === "wireless" ? "Wireless" : noStorageWiredTech) as any,
         hybrid_wired_technology: noStorageWiredTech,
         is_hybrid: activeTech === "hybrid",
         brand_preference: cheapestBrandName,
-        mixed_camera_requirements: noStorageReqs,
+        mixed_camera_requirements: baseBudgetReqs,
         outdoor_camera_count: cameraBuckets.filter((bkt) => bkt.type === "outdoor" && bkt.connection !== "wifi" && bkt.connection !== "4g").reduce((sum, bkt) => sum + bkt.count, 0),
         indoor_camera_count: cameraBuckets.filter((bkt) => bkt.type === "indoor" && bkt.connection !== "wifi" && bkt.connection !== "4g").reduce((sum, bkt) => sum + bkt.count, 0),
         wifi_camera_count: totalWifiCount,
         camera_count: totalHardwareCount,
-        resolution_preference: noStorageReqs[0]?.resolution || (noStorageWiredTech === "IP" ? "3MP" : "2MP"),
+        resolution_preference: baseBudgetReqs[0]?.resolution || (noStorageWiredTech === "IP" ? "3MP" : "2MP"),
         plan_type: "budget",
         sensor_preference: "standard_ir",
-        recording_days: 0,
-        is_economy_storage: false as any,
-        target_storage_tb: 0,
-        hybrid_storage_mode: activeTech === "hybrid" ? "none" : undefined,
+        recording_days: days,
+        is_economy_storage: isEcon as any,
+        target_storage_tb: tb,
+        hybrid_storage_mode: activeTech === "hybrid" ? hybridMode : undefined,
         recorder_mode: recorderStrategy === "single_master" ? "single" : "dual",
         custom_recorder_channels: recorderStrategy === "dual_future" ? (minNewChannelsNeeded <= 4 ? 8 : 16) : undefined,
-      };
+      });
 
+      const insertedCards: any[] = [];
+
+      // Variation 1: Live View Only (0 Storage)
       const rawNoStorage = calculatePricing({
-        selection: selNoStorage,
+        selection: makeVariationSel(0, false, 0, "none"),
         products: effectiveProducts,
         addons,
         settings,
@@ -1053,7 +1093,6 @@ export function DynamicVariantGenerator({
         evaluatedAddonRules,
         activeOffer,
       });
-
       const enrichedNoStorage = enrich(rawNoStorage, cheapestBrandKey, cheapestBrandName, noStorageWiredTech) as any;
       if (enrichedNoStorage) {
         enrichedNoStorage.is_economy_storage = false;
@@ -1061,6 +1100,7 @@ export function DynamicVariantGenerator({
         enrichedNoStorage.is_no_storage_card = true;
         enrichedNoStorage.selected_storage_tier_days = 0;
         enrichedNoStorage.storage_days = 0;
+        enrichedNoStorage.storage_duration_label = "0 दिन";
         enrichedNoStorage.storage_device = undefined;
         enrichedNoStorage.secondary_storage_device = undefined;
         enrichedNoStorage.sensor_type = "standard_ir";
@@ -1069,7 +1109,44 @@ export function DynamicVariantGenerator({
           enrichedNoStorage.hybrid_storage_mode = "none";
         }
         enrichedNoStorage.key_difference = "🚫 बिना स्टोरेज (केवल Live View) · न्यूनतम कीमत";
-        results.unshift(enrichedNoStorage);
+        insertedCards.push(enrichedNoStorage);
+      }
+
+      // Variation 2: Minimum Storage Option (when higher tier like 15/30/60 days is active)
+      if (selectedStorageDays > 7) {
+        const rawMinStorage = calculatePricing({
+          selection: makeVariationSel(7, true, 0.5, "both"),
+          products: effectiveProducts,
+          addons,
+          settings,
+          cablingDone,
+          cablingMeters,
+          referralDiscountPercent: promoterDiscount?.percent || 0,
+          referralDiscountFlat: promoterDiscount?.flat || 0,
+          evaluatedAddonRules,
+          activeOffer,
+        });
+        const enrichedMinStorage = enrich(rawMinStorage, cheapestBrandKey, cheapestBrandName, noStorageWiredTech) as any;
+        if (enrichedMinStorage) {
+          enrichedMinStorage.is_economy_storage = true;
+          enrichedMinStorage.is_min_storage_card = true;
+          enrichedMinStorage.selected_storage_tier_days = 7;
+          enrichedMinStorage.sensor_type = "standard_ir";
+          if (activeTech === "hybrid") {
+            enrichedMinStorage.hybridWiredTech = noStorageWiredTech;
+            enrichedMinStorage.hybrid_storage_mode = "both";
+            enrichedMinStorage.key_difference = "⚠️ न्यूनतम स्टोरेज (500GB HDD + 32GB SD)";
+          } else if (activeTech === "wireless") {
+            enrichedMinStorage.key_difference = "⚠️ न्यूनतम स्टोरेज (32GB SD कार्ड)";
+          } else {
+            enrichedMinStorage.key_difference = "⚠️ न्यूनतम स्टोरेज (500GB HDD) · कम बैकअप";
+          }
+          insertedCards.push(enrichedMinStorage);
+        }
+      }
+
+      if (insertedCards.length > 0) {
+        results.unshift(...insertedCards);
       }
     }
 
@@ -1352,18 +1429,18 @@ export function DynamicVariantGenerator({
                 ) : activeTech === "hybrid" ? (
                   <>
                     <option value={0}>0GB — बिना HDD व SD कार्ड (केवल Live View) • ₹0 स्टोरेज</option>
-                    <option value={7}>500GB + 32GB SD (~{days500GB} {t("wz_days", "दिन")}) • {t("dvg_econ", "इकोनॉमी")}</option>
-                    <option value={15}>1TB + 64GB SD (~{days1TB} {t("wz_days", "दिन")}) • {t("dvg_std", "स्टैंडर्ड (अनुशंसित)")}</option>
-                    <option value={30}>2TB + 128GB SD (~{days2TB} {t("wz_days", "दिन")}) • {t("dvg_ext", "एक्सटेंडेड")}</option>
-                    <option value={60}>4TB + 256GB SD (~{days4TB} {t("wz_days", "दिन")}) • {t("dvg_heavy", "हेवी")}</option>
+                    <option value={7}>500GB + 32GB SD (~{backup500GB.label}) • {t("dvg_econ", "इकोनॉमी")}</option>
+                    <option value={15}>1TB + 64GB SD (~{backup1TB.label}) • {t("dvg_std", "स्टैंडर्ड (अनुशंसित)")}</option>
+                    <option value={30}>2TB + 128GB SD (~{backup2TB.label}) • {t("dvg_ext", "एक्सटेंडेड")}</option>
+                    <option value={60}>4TB + 256GB SD (~{backup4TB.label}) • {t("dvg_heavy", "हेवी")}</option>
                   </>
                 ) : (
                   <>
                     <option value={0}>0GB — बिना HDD (केवल Live View / अपनी डिस्क लगाएं) • ₹0 स्टोरेज</option>
-                    <option value={7}>500GB (~{days500GB} {t("wz_days", "दिन")} बैकअप) • {t("dvg_econ", "इकोनॉमी (न्यूनतम बजट)")}</option>
-                    <option value={15}>1TB (~{days1TB} {t("wz_days", "दिन")} बैकअप) • {t("dvg_std", "स्टैंडर्ड (अनुशंसित)")}</option>
-                    <option value={30}>2TB (~{days2TB} {t("wz_days", "दिन")} बैकअप) • {t("dvg_ext", "एक्सटेंडेड")}</option>
-                    <option value={60}>4TB (~{days4TB} {t("wz_days", "दिन")} बैकअप) • {t("dvg_heavy", "हेवी")}</option>
+                    <option value={7}>500GB HDD (~{backup500GB.label} बैकअप) • {t("dvg_econ", "इकोनॉमी (न्यूनतम बजट)")}</option>
+                    <option value={15}>1TB HDD (~{backup1TB.label} बैकअप) • {t("dvg_std", "स्टैंडर्ड (अनुशंसित)")}</option>
+                    <option value={30}>2TB HDD (~{backup2TB.label} बैकअप) • {t("dvg_ext", "एक्सटेंडेड")}</option>
+                    <option value={60}>4TB HDD (~{backup4TB.label} बैकअप) • {t("dvg_heavy", "हेवी")}</option>
                   </>
                 )}
               </select>
@@ -1464,7 +1541,7 @@ export function DynamicVariantGenerator({
         {selectedStorageDays !== 0 ? (
           <div className="w-full mt-2 px-3 py-1.5 rounded-xl bg-zinc-100/90 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-2 text-[11px]">
             <span className="text-zinc-600 dark:text-zinc-300 font-medium">
-              💡 सिर्फ Live View चाहिए या अपनी पुरानी HDD/SD कार्ड है? <strong className="text-zinc-900 dark:text-white">₹0 स्टोरेज</strong> वैरिएंट देखें।
+              💡 सिर्फ Live View चाहिए या {activeTech === "wireless" ? "अपना SD कार्ड" : activeTech === "hybrid" ? "अपनी पुरानी HDD/SD कार्ड" : "अपनी पुरानी HDD"} है? <strong className="text-zinc-900 dark:text-white">₹0 स्टोरेज</strong> वैरिएंट देखें।
             </span>
             <button
               type="button"
@@ -1503,7 +1580,13 @@ export function DynamicVariantGenerator({
               onClick={() => setSelectedStorageDays(7)}
               className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] shadow-2xs transition-all cursor-pointer flex items-center gap-1 shrink-0 self-end sm:self-auto"
             >
-              <span>+ कम से कम 500GB/32GB जोड़ें</span>
+              <span>
+                {activeTech === "wireless"
+                  ? "+ कम से कम 32GB SD जोड़ें"
+                  : activeTech === "hybrid"
+                  ? "+ कम से कम 500GB HDD + 32GB SD जोड़ें"
+                  : "+ कम से कम 500GB HDD जोड़ें"}
+              </span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -1519,15 +1602,15 @@ export function DynamicVariantGenerator({
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-bold text-amber-900 dark:text-amber-200">
-                    {activeTech === "wireless" ? "⚠️ 32GB बेसिक मेमोरी कार्ड (इकोनॉमी मैच)" : `⚠️ 500GB बेसिक हार्ड डिस्क (${effectiveWiredCams} कैमरों पर ~${days500GB} दिन बैकअप)`}
+                    {activeTech === "wireless" ? "⚠️ 32GB बेसिक मेमोरी कार्ड (इकोनॉमी मैच)" : `⚠️ 500GB बेसिक हार्ड डिस्क (${effectiveWiredCams} कैमरों पर ~${backup500GB.label} बैकअप)`}
                   </span>
                   <span className="text-[10px] bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded-full font-bold">
-                    {activeTech === "wireless" ? "~4 दिन/कैमरा" : `~${days500GB} दिन बैकअप`}
+                    {activeTech === "wireless" ? "~4 दिन/कैमरा" : `~${backup500GB.label} बैकअप`}
                   </span>
                 </div>
                 <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90 leading-snug">
-                  {days500GB <= 3 && activeTech !== "wireless"
-                    ? `⚠️ ध्यान दें: ${effectiveWiredCams} कैमरों के लिए 500GB स्टोरेज बहुत कम (~${days500GB} दिन) है। पुराना वीडियो जल्दी डिलीट होगा। कम से कम 1TB या 2TB चुनें!`
+                  {(backup500GB.isSub24h || days500GB <= 3) && activeTech !== "wireless"
+                    ? `⚠️ ध्यान दें: ${effectiveWiredCams} कैमरों के लिए 500GB स्टोरेज बहुत कम (~${backup500GB.label}) है। पुराना वीडियो जल्दी डिलीट होगा। कम से कम 1TB या 2TB चुनें!`
                     : t("dvg_econ_warn", "लोकल वेंडर अक्सर 500GB रीफर्बिश्ड/डेस्कटॉप डिस्क कोट करते हैं। लंबे बैकअप और 3 साल वारंटी के लिए 1TB+ जेन्युइन सर्विलांस डिस्क की सिफारिश की जाती है।")
                   }
                 </p>
@@ -1996,6 +2079,10 @@ export function DynamicVariantGenerator({
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider px-3.5 py-1 rounded-b-xl z-10 flex items-center gap-1 shadow-sm whitespace-nowrap">
                   <AlertTriangle className="w-3 h-3" /> बिना स्टोरेज · Live View
                 </div>
+              ) : (variant as any).is_min_storage_card ? (
+                <div className="absolute top-0 left-1/2 -translate-x-1/2 bg-amber-600 text-white text-[10px] font-black uppercase tracking-wider px-3.5 py-1 rounded-b-xl z-10 flex items-center gap-1 shadow-sm whitespace-nowrap">
+                  <AlertTriangle className="w-3 h-3" /> न्यूनतम स्टोरेज विकल्प
+                </div>
               ) : variant.is_economy_storage && (
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 bg-amber-500 text-white text-[10px] font-black uppercase tracking-widest px-4 py-1 rounded-b-xl z-10 flex items-center gap-1 shadow-sm">
                   <Tag className="w-3 h-3" />  {t("wz_economy_match")}
@@ -2127,7 +2214,7 @@ export function DynamicVariantGenerator({
                         }}
                         className="text-[10px] font-extrabold text-white bg-rose-600 hover:bg-rose-700 px-2 py-0.5 rounded-md shrink-0 cursor-pointer"
                       >
-                        + स्टोरेज जोड़ें
+                        {variant.technology === "Wireless" ? "+ 32GB SD जोड़ें" : variant.technology === "Hybrid" ? "+ 500GB+32GB जोड़ें" : "+ 500GB HDD जोड़ें"}
                       </button>
                     </div>
                   ) : variant.technology === "Hybrid" && (variant as any).hybrid_storage_mode === "wired_only" ? (
@@ -2181,21 +2268,20 @@ export function DynamicVariantGenerator({
                     </>
                   )}
 
-                  {/* Refurbished / Economy Storage Transparency Alert */}
-                  {variant.storage_device?.is_refurbished && (
+                  {/* Refurbished / Economy / Minimum Storage Transparency Alert */}
+                  {(variant.storage_device?.is_refurbished || (variant as any).is_min_storage_card) && !(variant as any).is_no_storage && (
                     <div className="w-full my-2 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-300 text-[11px] font-bold flex items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                         <span className="leading-snug text-left">
                           {variant.technology === "Wireless"
-                            ? t("dvg_econ_alert_wifi", undefined, { days: String(variant.storage_days) })
+                            ? `बेसिक 32GB SD कार्ड · ~${(variant as any).storage_duration_label || `${variant.storage_days} दिन`} बैकअप`
                             : (() => {
                                 const cap = variant.storage_device?.derivedCapacity || "500GB";
-                                const rawMsg = t("dvg_econ_alert_wired", undefined, {
-                                  days: String(variant.storage_days),
-                                  cap,
-                                });
-                                return rawMsg.includes(cap) ? rawMsg : rawMsg.replace(/500\s*GB/gi, cap);
+                                const durText = (variant as any).storage_duration_label || `${variant.storage_days} दिन`;
+                                return (variant as any).is_sub_24h
+                                  ? `⚠️ बेसिक ${cap} HDD · केवल ~${durText} (< 24 घंटे!)`
+                                  : `बेसिक ${cap} HDD · ~${durText} बैकअप · 1 साल लोकल वारंटी`;
                               })()
                           }
                         </span>

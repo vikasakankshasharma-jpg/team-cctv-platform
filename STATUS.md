@@ -997,6 +997,14 @@
 
 ---
 
+### Milestone 77: Dual Out-of-Choice Variations (Live View + Minimum Storage), `< 24h` Hours Precision & Strict HDD/SD Copy
+- **Date:** December 14, 2026 | **Status:** `VERIFIED & LIVE`
+- **Variation 1 (Live View) + Variation 2 (Minimum Storage) (`DynamicVariantGenerator.tsx`, `InstantQuotationReview.tsx`):**
+  - When customers select `15/30/60` days (`1TB/2TB/4TB` or `64/128/256GB SD`), the catalog now surfaces both **Variation 1** (`🚫 बिना स्टोरेज · Live View`) and **Variation 2** (`⚠️ न्यूनतम स्टोरेज विकल्प`: strictly `500GB HDD` for HD/IP, `32GB SD` for Wireless, and `500GB HDD + 32GB SD` for Hybrid) right alongside the requested storage cards.
+  - Added `formatBackupDuration()` displaying exact **`~X घंटे`** whenever backup drops below `24 hours` (e.g., high camera counts on `500GB HDD`) instead of rounding up to `1 दिन`, and enforced strict technology-scoped HDD vs SD Card copy across banners and CTAs.
+
+---
+
 ## 4. Operational Maintenance & Ongoing Runbooks
 
 1. **Disaster Recovery & Backup:** [`docs/devops/disaster-recovery.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/devops/disaster-recovery.md) and [`runbooks/BACKUP_RESTORE.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/runbooks/BACKUP_RESTORE.md).

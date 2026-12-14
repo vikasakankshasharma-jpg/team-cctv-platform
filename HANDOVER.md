@@ -186,7 +186,7 @@ This document serves as the master engineering and operational handover for the 
 
 ### 2.25 Quotation Catalog Return-State Parity, No-Storage (`Live View Only`) & Hybrid Split-Storage
 - **Exact Pre-Review Snapshot Restore (`ConfiguratorView.tsx`, `DynamicVariantGenerator.tsx`):** Preserves `preReviewSelectionRef` before inspecting any single quotation, stops attaching `hybridWiredTech` / `is_hybrid` on standard HD/IP cards, normalizes `selectedStorageDays` into `[0, 7, 15, 30, 60]`, scopes `sessionStorage` state by `lead_id`, and renders dynamic `{cap}` (`500GB` / `1TB` / `2TB`) inside `dvg_econ_alert_wired`.
-- **No-Storage (`0GB / Live View Only`) & Hybrid Split-Storage (`lib/pricing-engine.ts`, `InstantQuotationReview.tsx`):** Retains `500GB / 32GB` entry defaults while adding `0GB — Live View Only` across HD, IP, Wireless, and Hybrid with explicit red warning banners, plus `hybrid_storage_mode` (`both`, `wired_only`, `wireless_only`, `none`) so Wired DVR HDD can pair with 0-SD Wi-Fi Live View cameras (`tests/no-storage-hybrid.test.ts`).
+- **No-Storage (`0GB / Live View Only`) & Hybrid Split-Storage (`lib/pricing-engine.ts`, `InstantQuotationReview.tsx`):** Retains `500GB / 32GB` entry defaults while adding `0GB — Live View Only` across HD, IP, Wireless, and Hybrid with explicit red warning banners, plus `hybrid_storage_mode` (`both`, `wired_only`, `wireless_only`, `none`) so Wired DVR HDD can pair with 0-SD Wi-Fi Live View cameras (`tests/no-storage-hybrid.test.ts`). When higher storage tiers (`15/30/60` days) are active, surfaces both Variation 1 (`Live View Only`) and Variation 2 (`Minimum Storage`) with `< 24h` hours-vs-days precision and technology-strict HDD vs SD labels.
 
 ---
 

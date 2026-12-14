@@ -495,6 +495,7 @@
 3. **No-Storage (`0 Days / Live View Only`) & Hybrid Split-Storage Modes (`pricing-engine.ts`, `DynamicVariantGenerator.tsx`, `InstantQuotationReview.tsx`):**
    - Preserves the `500GB / 32GB SD` entry default while adding an explicit `0GB — No Storage (Live View Only)` option + 1-click switcher across **HD, IP, Wireless, and Hybrid**, honoring Wizard Step 3 `recording_days === 0` selections with clear red warning banners and 1-click storage restoration.
    - Supports **Hybrid Split-Storage** (`hybrid_storage_mode`: `"both"` | `"wired_only"` | `"wireless_only"` | `"none"`), enabling customers to keep Wired DVR/NVR HDD recording while running Wi-Fi cameras in Live View Only (`0 SD`), or vice versa.
+   - Surfaces **2 Out-of-Choice Budget Comparison Cards** directly inside the catalog when higher storage (`15/30/60 days`) is active: **Variation 1** (`No Storage · Live View Only`) and **Variation 2** (`Minimum Storage`: `500GB HDD` for HD/IP, `32GB SD` for Wireless, `500GB HDD + 32GB SD` for Hybrid), with exact **`< 24 घंटे` (hours) vs `दिन` (days)** backup precision and technology-strict HDD vs SD labels.
 
 
 ## 27. WhatsApp API vs. Non-API Phone Separation & Progressive Fast-Track Flow
