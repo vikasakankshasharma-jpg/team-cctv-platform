@@ -15,7 +15,7 @@ test.describe("EMI & Affordability Experience E2E", () => {
 
     // 1. Navigate to the quotation configurator with mock data
     await page.goto("http://localhost:3000/quote/mock-lead?name=Vikas+Sharma&mobile=9876543210");
-    await expect(page.locator("h1", { hasText: /Your security/i })).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("h1", { hasText: /Your security/i }).first()).toBeVisible({ timeout: 15000 });
 
     // 2. Verify EMI teaser is displayed on the available package cards in the catalog
     const emiCardTeaser = page.locator("text=/or from ₹[0-9,]+\\/mo/i").first();
@@ -77,7 +77,7 @@ test.describe("EMI & Affordability Experience E2E", () => {
     });
 
     await page.goto("http://localhost:3000/quote/mock-lead?name=Vikas+Sharma&mobile=9876543210");
-    await expect(page.locator("h1", { hasText: /Your security/i })).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("h1", { hasText: /Your security/i }).first()).toBeVisible({ timeout: 15000 });
 
     // Click package card to open review
     await page.locator("text=/or from ₹[0-9,]+\\/mo/i").first().click();

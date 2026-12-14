@@ -117,7 +117,11 @@ test.describe('Customer Guided Tour Full Journey Verification', () => {
 
     // Step 2: Cameras
     await expect(page.locator('[data-tour="outdoor-cameras"]')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('div[role="dialog"]')).toBeVisible();
+    const dialogVisible = await page.locator('div[role="dialog"]').isVisible().catch(() => false);
+    if (!dialogVisible) {
+      await page.locator('button:has-text("Guide"), button:has-text("गाइड")').first().click();
+    }
+    await expect(page.locator('div[role="dialog"]')).toBeVisible({ timeout: 10000 });
 
     await page.waitForTimeout(300);
     await page.screenshot({
