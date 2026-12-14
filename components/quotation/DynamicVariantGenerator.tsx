@@ -998,6 +998,81 @@ export function DynamicVariantGenerator({
     // Sort full results by price (low to high)
     results.sort((a, b) => a.total_payable - b.total_payable);
 
+    // Always surface 1 explicit No-Storage (Live View Only) quotation card for the active technology
+    // when customer is viewing a storage tier (> 0), so the cheapest possible hardware-only option
+    // with its clear red warning is visible right inside the quotation list.
+    if (selectedStorageDays !== 0 && results.length > 0 && selectedStorageBrand === "all") {
+      const cheapest = results[0] as any;
+      const cheapestBrandName = cheapest.camera_device?.brand || brandsToGenerate[0]?.brand || "Budget Brand";
+      const cheapestBrandKey = normalizeBrandKey(cheapestBrandName);
+      const noStorageWiredTech: "HD" | "IP" =
+        activeTech === "hybrid"
+          ? ((cheapest.hybridWiredTech as "HD" | "IP") || (hybridWiredTech === "ip" ? "IP" : "HD"))
+          : activeTech === "ip"
+          ? "IP"
+          : "HD";
+      const noStorageReqs = cameraBuckets
+        .filter((bkt) => bkt.count > 0)
+        .map((bkt) => buildBucketCameraReq(bkt, isWireless, noStorageWiredTech))
+        .map((r) => ({
+          ...r,
+          features: (r.features || []).filter((f: string) => f !== "color" && f !== "colorvu" && f !== "dual_light"),
+        }));
+
+      const selNoStorage: ConfiguratorSelection = {
+        ...selection,
+        technology: (activeTech === "wireless" ? "Wireless" : noStorageWiredTech) as any,
+        hybrid_wired_technology: noStorageWiredTech,
+        is_hybrid: activeTech === "hybrid",
+        brand_preference: cheapestBrandName,
+        mixed_camera_requirements: noStorageReqs,
+        outdoor_camera_count: cameraBuckets.filter((bkt) => bkt.type === "outdoor" && bkt.connection !== "wifi" && bkt.connection !== "4g").reduce((sum, bkt) => sum + bkt.count, 0),
+        indoor_camera_count: cameraBuckets.filter((bkt) => bkt.type === "indoor" && bkt.connection !== "wifi" && bkt.connection !== "4g").reduce((sum, bkt) => sum + bkt.count, 0),
+        wifi_camera_count: totalWifiCount,
+        camera_count: totalHardwareCount,
+        resolution_preference: noStorageReqs[0]?.resolution || (noStorageWiredTech === "IP" ? "3MP" : "2MP"),
+        plan_type: "budget",
+        sensor_preference: "standard_ir",
+        recording_days: 0,
+        is_economy_storage: false as any,
+        target_storage_tb: 0,
+        hybrid_storage_mode: activeTech === "hybrid" ? "none" : undefined,
+        recorder_mode: recorderStrategy === "single_master" ? "single" : "dual",
+        custom_recorder_channels: recorderStrategy === "dual_future" ? (minNewChannelsNeeded <= 4 ? 8 : 16) : undefined,
+      };
+
+      const rawNoStorage = calculatePricing({
+        selection: selNoStorage,
+        products: effectiveProducts,
+        addons,
+        settings,
+        cablingDone,
+        cablingMeters,
+        referralDiscountPercent: promoterDiscount?.percent || 0,
+        referralDiscountFlat: promoterDiscount?.flat || 0,
+        evaluatedAddonRules,
+        activeOffer,
+      });
+
+      const enrichedNoStorage = enrich(rawNoStorage, cheapestBrandKey, cheapestBrandName, noStorageWiredTech) as any;
+      if (enrichedNoStorage) {
+        enrichedNoStorage.is_economy_storage = false;
+        enrichedNoStorage.is_no_storage = true;
+        enrichedNoStorage.is_no_storage_card = true;
+        enrichedNoStorage.selected_storage_tier_days = 0;
+        enrichedNoStorage.storage_days = 0;
+        enrichedNoStorage.storage_device = undefined;
+        enrichedNoStorage.secondary_storage_device = undefined;
+        enrichedNoStorage.sensor_type = "standard_ir";
+        if (activeTech === "hybrid") {
+          enrichedNoStorage.hybridWiredTech = noStorageWiredTech;
+          enrichedNoStorage.hybrid_storage_mode = "none";
+        }
+        enrichedNoStorage.key_difference = "🚫 बिना स्टोरेज (केवल Live View) · न्यूनतम कीमत";
+        results.unshift(enrichedNoStorage);
+      }
+    }
+
     return {
       variants: results,
       allHybridCount: activeTech === "hybrid" ? results.length : 0,
@@ -1917,7 +1992,11 @@ export function DynamicVariantGenerator({
               onClick={() => onSelectCheckout(variant)}
               className={`group relative overflow-hidden transition-all duration-300 cursor-pointer hover:shadow-xl hover:border-blue-500 hover:-translate-y-1 ${isSelectedForCompare ? "ring-2 ring-blue-600 shadow-lg" : "hover:shadow-md border-[#d2d2d7] dark:border-[#424245]"}`}
             >
-              {variant.is_economy_storage && (
+              {(variant as any).is_no_storage_card ? (
+                <div className="absolute top-0 left-1/2 -translate-x-1/2 bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider px-3.5 py-1 rounded-b-xl z-10 flex items-center gap-1 shadow-sm whitespace-nowrap">
+                  <AlertTriangle className="w-3 h-3" /> बिना स्टोरेज · Live View
+                </div>
+              ) : variant.is_economy_storage && (
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 bg-amber-500 text-white text-[10px] font-black uppercase tracking-widest px-4 py-1 rounded-b-xl z-10 flex items-center gap-1 shadow-sm">
                   <Tag className="w-3 h-3" />  {t("wz_economy_match")}
                                           </div>
@@ -2028,12 +2107,16 @@ export function DynamicVariantGenerator({
                       {(variant as any).substitution_message}
                     </p>
                   )}
-                  {selectedStorageDays === 0 ? (
+                  {(selectedStorageDays === 0 || (variant as any).is_no_storage) ? (
                     <div className="w-full my-2 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800/70 text-rose-900 dark:text-rose-200 text-[11px] font-bold flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                         <span className="leading-snug text-left">
-                          🚫 कोई रिकॉर्डिंग स्टोरेज नहीं (केवल Live View · पिछला वीडियो सेव नहीं होगा)
+                          {variant.technology === "Wireless"
+                            ? "🚫 कोई SD कार्ड नहीं (केवल मोबाइल Live View · वीडियो रिकॉर्ड नहीं होगा)"
+                            : variant.technology === "Hybrid"
+                            ? "🚫 कोई HDD/SD कार्ड नहीं (केवल Live View · रिकॉर्डिंग शामिल नहीं)"
+                            : "🚫 कोई HDD शामिल नहीं (केवल Live View · पिछला वीडियो रिकॉर्ड नहीं होगा)"}
                         </span>
                       </div>
                       <button
