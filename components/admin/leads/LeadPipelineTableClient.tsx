@@ -11,6 +11,7 @@ import { calculateInactivityAging } from "@/lib/inactivity-tracker";
 import { useTranslation } from "@/hooks/useTranslation";
 import { TranslatedText } from "@/components/shared/TranslatedText";
 import { MapPin, Search, X } from "lucide-react";
+import { HorizontalTableSlider } from "@/components/admin/HorizontalTableSlider";
 
 export type LeadListRow = {
   id: string;
@@ -171,7 +172,7 @@ export function LeadPipelineTableClient({
   };
 
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 space-y-0 pb-4">
         <div className="min-w-0">
           <CardTitle className="leading-snug">
@@ -306,7 +307,7 @@ export function LeadPipelineTableClient({
             </div>
           </div>
         ) : (
-          <div className="rounded-md border overflow-x-auto">
+          <HorizontalTableSlider>
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/50">
@@ -564,7 +565,7 @@ export function LeadPipelineTableClient({
                 })}
               </TableBody>
             </Table>
-          </div>
+          </HorizontalTableSlider>
         )}
       </CardContent>
     </Card>

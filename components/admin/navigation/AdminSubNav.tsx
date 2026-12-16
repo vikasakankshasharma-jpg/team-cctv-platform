@@ -1,8 +1,9 @@
 "use client";
 
+import React, { useRef, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { LucideIcon } from "lucide-react";
+import { LucideIcon, ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "@/hooks/useTranslation";
 import {
   Grid3x3, MapPin, Zap, Workflow, Link2, IndianRupee,
@@ -22,10 +23,43 @@ export interface SubNavItem {
 export function AdminSubNavStrip({ items }: { items: SubNavItem[] }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const stripRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateScrollArrows = useCallback(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    updateScrollArrows();
+    const el = stripRef.current;
+    if (!el) return;
+    el.addEventListener("scroll", updateScrollArrows, { passive: true });
+    window.addEventListener("resize", updateScrollArrows);
+    return () => {
+      el.removeEventListener("scroll", updateScrollArrows);
+      window.removeEventListener("resize", updateScrollArrows);
+    };
+  }, [updateScrollArrows, items.length]);
 
   return (
-    <div className="w-full border-b border-border/70 bg-card/70 backdrop-blur-md sticky top-0 z-20 mb-6 -mt-2">
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2 px-1">
+    <div className="w-full min-w-0 border-b border-border/80 bg-[var(--bg)]/95 backdrop-blur-md sticky top-0 z-30 mb-5 pt-1">
+      <div className="relative flex items-center gap-1">
+        {canScrollLeft && (
+          <button
+            type="button"
+            onClick={() => stripRef.current?.scrollBy({ left: -200, behavior: "smooth" })}
+            aria-label="Scroll sub-navigation left"
+            className="w-7 h-7 rounded-lg border border-border bg-card hover:bg-secondary flex items-center justify-center shrink-0 shadow-xs cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+        )}
+        <div ref={stripRef} className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2 px-1">
         {items.map((item) => {
           let isActive = false;
           if (item.href.includes("?")) {
@@ -63,6 +97,17 @@ export function AdminSubNavStrip({ items }: { items: SubNavItem[] }) {
             </Link>
           );
         })}
+        </div>
+        {canScrollRight && (
+          <button
+            type="button"
+            onClick={() => stripRef.current?.scrollBy({ left: 200, behavior: "smooth" })}
+            aria-label="Scroll sub-navigation right"
+            className="w-7 h-7 rounded-lg border border-border bg-card hover:bg-secondary flex items-center justify-center shrink-0 shadow-xs cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        )}
       </div>
     </div>
   );

@@ -70,7 +70,7 @@ export default async function AdminLayout({
       <OmniSearch />
       <Sidebar />
 
-      <div className="flex-1 flex flex-col h-full overflow-hidden relative">
+      <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden relative">
         <div className="hidden md:block">
           <AdminHeader 
             userEmail={session.user?.email || session.user?.phone_number || "Unknown"} 
@@ -78,8 +78,8 @@ export default async function AdminLayout({
           />
         </div>
 
-        <main className="flex-1 overflow-y-auto p-3.5 sm:p-5 lg:p-6 pt-16 md:pt-4 lg:pt-6 relative scrollbar-none bg-[var(--bg)]">
-          <div className="max-w-7xl mx-auto">
+        <main className="flex-1 min-w-0 overflow-y-auto p-3.5 sm:p-5 lg:p-6 pt-16 md:pt-4 lg:pt-6 relative bg-[var(--bg)]">
+          <div className="max-w-7xl mx-auto min-w-0">
             {children}
           </div>
         </main>
