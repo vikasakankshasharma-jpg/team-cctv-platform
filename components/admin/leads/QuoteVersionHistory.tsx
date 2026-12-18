@@ -131,6 +131,28 @@ export function QuoteVersionHistory({
         )}
       </div>
 
+      {/* Notice if live product/service prices drifted during 7-day lock-in */}
+      {currentQuote?.price_drift?.has_any_drift && (
+        <div className="p-3 bg-amber-50/90 dark:bg-amber-950/30 rounded-xl border border-amber-300 dark:border-amber-800/60 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950 dark:text-amber-200">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-extrabold">
+              ⚠️ Live Catalog Cost Drift ({currentQuote.price_drift.changed_items_count} items):
+            </span>
+            <span className="font-mono font-bold">
+              Old Cost ₹{Math.round(currentQuote.price_drift.old_total_cost).toLocaleString("en-IN")} → Live Cost ₹
+              {Math.round(currentQuote.price_drift.new_total_cost).toLocaleString("en-IN")} (
+              {currentQuote.price_drift.total_cost_delta > 0 ? "+" : ""}₹
+              {Math.round(currentQuote.price_drift.total_cost_delta).toLocaleString("en-IN")})
+            </span>
+          </div>
+          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/80 dark:bg-zinc-900 border border-amber-300">
+            {currentQuote.price_drift.is_within_lock_in
+              ? `🔒 ${currentQuote.price_drift.lock_in_days_total}d Lock-In (${currentQuote.price_drift.lock_in_days_remaining}d left) · Live Net Profit: ₹${Math.round(currentQuote.price_drift.recalculated_net_profit).toLocaleString("en-IN")}`
+              : `⏱️ Lock-In Ended · Live Retail: ₹${Math.round(currentQuote.price_drift.new_total_sell).toLocaleString("en-IN")}`}
+          </span>
+        </div>
+      )}
+
       {/* Notice if completed */}
       {isPaidOrCompleted && (
         <div className="p-3 bg-emerald-50/80 dark:bg-emerald-950/30 rounded-xl border border-emerald-200 dark:border-emerald-900/40 flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200">

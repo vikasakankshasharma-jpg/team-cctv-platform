@@ -3,7 +3,9 @@ import { adminDb } from "@/lib/firebase-admin";
 import { toIsoStringSafe } from "@/lib/date-utils";
 import { getOrCreateLeadQuote } from "@/lib/baseline-quote";
 import { calculateQuotationProfitBreakup } from "@/lib/quotation-profit";
+import { computeQuotePriceDrift } from "@/lib/quotation-price-drift";
 import { fetchSingleQuoteProfitContext } from "@/lib/profit-context";
+import { getCachedProducts, getCachedAddons } from "@/lib/cached-catalog";
 import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
 
 export async function GET(
@@ -88,13 +90,17 @@ export async function GET(
       return dateA - dateB;
     });
 
-    // Fetch promoter/referral, Paid AMC contracts, commission records & global settings
-    const { settings: profitSettings, context: profitContext } = await fetchSingleQuoteProfitContext({
-      leadId,
-      quoteId,
-      quoteData,
-      leadData,
-    });
+    // Fetch promoter/referral, Paid AMC contracts, commission records, global settings & live catalog for drift audit
+    const [{ settings: profitSettings, context: profitContext }, liveCatalogProducts, liveCatalogAddons] = await Promise.all([
+      fetchSingleQuoteProfitContext({
+        leadId,
+        quoteId,
+        quoteData,
+        leadData,
+      }),
+      getCachedProducts().catch(() => []),
+      getCachedAddons().catch(() => []),
+    ]);
 
     const latestQuoteId = leadData?.latest_quote_id || leadData?.last_quote_id || quoteId;
 
@@ -298,6 +304,13 @@ export async function GET(
       null;
 
     const liveMarginBreakup = calculateQuotationProfitBreakup(activePricingSource, profitSettings, profitContext);
+    const livePriceDrift = computeQuotePriceDrift({
+      quoteData: quoteData || leadData || {},
+      profitBreakup: liveMarginBreakup,
+      currentProducts: liveCatalogProducts as any[],
+      currentAddons: liveCatalogAddons as any[],
+      currentSettings: profitSettings as any,
+    });
 
     const mergedData = {
       id: quoteId,
@@ -318,8 +331,10 @@ export async function GET(
       pricingSnapshot: {
         ...activePricingSource,
         margin_breakup: liveMarginBreakup,
+        price_drift: livePriceDrift,
       },
       margin_breakup: liveMarginBreakup,
+      price_drift: livePriceDrift,
       profit_settings: profitSettings,
       profit_context: profitContext,
       promoter_id: quoteData?.promoter_id || leadData?.promoter_id || null,

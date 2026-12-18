@@ -31,11 +31,13 @@ import {
   QuotationProfitBreakup, 
   calculateQuotationProfitBreakup 
 } from "@/lib/quotation-profit";
+import type { QuotePriceDriftReport, QuoteItemPriceDrift } from "@/lib/quotation-price-drift";
 import { useTranslation } from "@/hooks/useTranslation";
 
 interface QuotationProfitBreakupCardProps {
   quote: any;
   settings?: any;
+  priceDrift?: QuotePriceDriftReport | null;
   className?: string;
   defaultExpanded?: boolean;
 }
@@ -43,12 +45,14 @@ interface QuotationProfitBreakupCardProps {
 export function QuotationProfitBreakupCard({
   quote,
   settings,
+  priceDrift,
   className = "",
   defaultExpanded = true
 }: QuotationProfitBreakupCardProps) {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<"categories" | "items" | "supply_only">("categories");
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const [showChangedOnly, setShowChangedOnly] = useState(false);
 
   if (!quote) return null;
 
@@ -62,6 +66,9 @@ export function QuotationProfitBreakupCard({
     calculateQuotationProfitBreakup(pricingData, resolvedSettings, resolvedContext);
 
   const { products, services, overall, overheads, health, categories, items, supply_only_estimate } = breakup;
+  const resolvedDrift: QuotePriceDriftReport | null =
+    priceDrift ?? quote?.price_drift ?? pricingData?.price_drift ?? null;
+  const driftByItemIndex = resolvedDrift?.items || [];
 
   // Formatting helpers
   const formatInr = (val: number) => `₹${Math.round(val || 0).toLocaleString("en-IN")}`;
@@ -513,6 +520,104 @@ export function QuotationProfitBreakupCard({
               </div>
             )}
 
+            {/* Live Price/Cost Drift & 7-Day Lock-In Impact Banner */}
+            {resolvedDrift?.has_any_drift && (
+              <div className="p-3.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/90 dark:bg-amber-950/30 space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span className="font-extrabold text-amber-950 dark:text-amber-200">
+                      Live Product / Service Price Change Detected ({resolvedDrift.changed_items_count} items)
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        resolvedDrift.is_within_lock_in
+                          ? "bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200"
+                          : "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                      }`}
+                    >
+                      {resolvedDrift.is_within_lock_in
+                        ? `🔒 ${resolvedDrift.lock_in_days_total}-Day Lock-In Active · ${resolvedDrift.lock_in_days_remaining}d left`
+                        : `⏱️ ${resolvedDrift.lock_in_days_total}-Day Lock-In Expired`}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setActiveTab("items");
+                      setShowChangedOnly(true);
+                    }}
+                    className="h-7 px-2.5 text-[11px] font-bold border-amber-400 bg-white/80 dark:bg-zinc-900 hover:bg-amber-100 text-amber-900 dark:text-amber-200"
+                  >
+                    Inspect Changed Items →
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="p-2.5 rounded-lg bg-white/90 dark:bg-zinc-900/70 border border-amber-200/80 dark:border-amber-800/50">
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                      Total Direct Cost (Old → Live)
+                    </span>
+                    <div className="flex items-baseline gap-1.5 flex-wrap mt-0.5 font-mono">
+                      <span className="text-zinc-500 line-through text-[11px]">{formatInr(resolvedDrift.old_total_cost)}</span>
+                      <span className="font-black text-zinc-900 dark:text-white text-sm">{formatInr(resolvedDrift.new_total_cost)}</span>
+                      {resolvedDrift.total_cost_delta !== 0 && (
+                        <span
+                          className={`text-[10px] font-extrabold ${
+                            resolvedDrift.total_cost_delta > 0 ? "text-rose-600" : "text-emerald-600"
+                          }`}
+                        >
+                          ({resolvedDrift.total_cost_delta > 0 ? "+" : ""}
+                          {formatInr(resolvedDrift.total_cost_delta)})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-white/90 dark:bg-zinc-900/70 border border-amber-200/80 dark:border-amber-800/50">
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                      Recalculated Net Pocket Profit
+                    </span>
+                    <div className="flex items-baseline gap-1.5 flex-wrap mt-0.5 font-mono">
+                      <span className="text-zinc-500 line-through text-[11px]">{formatInr(resolvedDrift.old_net_profit)}</span>
+                      <span
+                        className={`font-black text-sm ${
+                          resolvedDrift.recalculated_net_profit < 0 ? "text-rose-600" : "text-emerald-700 dark:text-emerald-400"
+                        }`}
+                      >
+                        {formatInr(resolvedDrift.recalculated_net_profit)}
+                      </span>
+                      <span className="text-[10px] font-bold text-muted-foreground">
+                        ({formatPct(resolvedDrift.recalculated_net_margin_percent)})
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-white/90 dark:bg-zinc-900/70 border border-amber-200/80 dark:border-amber-800/50">
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                      Catalog Retail Value (Old → Live)
+                    </span>
+                    <div className="flex items-baseline gap-1.5 flex-wrap mt-0.5 font-mono">
+                      <span className="text-zinc-500 line-through text-[11px]">{formatInr(resolvedDrift.old_total_sell)}</span>
+                      <span className="font-black text-zinc-900 dark:text-white text-sm">{formatInr(resolvedDrift.new_total_sell)}</span>
+                      {resolvedDrift.total_sell_delta !== 0 && (
+                        <span
+                          className={`text-[10px] font-extrabold ${
+                            resolvedDrift.total_sell_delta > 0 ? "text-blue-600" : "text-amber-700"
+                          }`}
+                        >
+                          ({resolvedDrift.total_sell_delta > 0 ? "+" : ""}
+                          {formatInr(resolvedDrift.total_sell_delta)})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Navigation Tabs */}
             <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-2">
               <Button
@@ -532,6 +637,11 @@ export function QuotationProfitBreakupCard({
               >
                 <Cpu className="w-3.5 h-3.5 mr-1.5 shrink-0" />
                 {t("adm_qpb_tab_items", "Itemized BOM Profit Audit ({count})", { count: String(items.length) })}
+                {resolvedDrift?.has_any_drift && (
+                  <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-black">
+                    {resolvedDrift.changed_items_count} Drift
+                  </span>
+                )}
               </Button>
               <Button
                 size="sm"
@@ -607,40 +717,115 @@ export function QuotationProfitBreakupCard({
 
             {/* Tab 2: Itemized BOM Profit Audit */}
             {activeTab === "items" && (
-              <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800 max-h-80 overflow-y-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-zinc-50 dark:bg-zinc-800/70 border-b text-zinc-500 dark:text-zinc-400 uppercase text-[10px] font-bold sticky top-0 z-10">
-                    <tr>
-                      <th className="py-2 px-3">{t("adm_qpb_th_line_item", "Line Item")}</th>
-                      <th className="py-2 px-3">{t("adm_qpb_th_cat", "Category")}</th>
-                      <th className="py-2 px-3 text-right">{t("adm_qpb_th_qty", "Qty")}</th>
-                      <th className="py-2 px-3 text-right">{t("adm_qpb_th_uprice", "Unit Price")}</th>
-                      <th className="py-2 px-3 text-right">{t("adm_qpb_th_ucost", "Unit Cost")}</th>
-                      <th className="py-2 px-3 text-right">{t("adm_qpb_th_tprofit", "Total Profit")}</th>
-                      <th className="py-2 px-3 text-right">{t("adm_qpb_th_margin", "Margin (%)")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 font-medium">
-                    {items.map((it, idx) => (
-                      <tr key={idx} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-800/40">
-                        <td className="py-2 px-3">
-                          <p className="font-bold text-zinc-900 dark:text-zinc-100">{it.name}</p>
-                          {it.brand && <p className="text-[10px] text-zinc-500">{t("adm_qpb_brand_pfx", "Brand: {brand}", { brand: it.brand })}</p>}
-                        </td>
-                        <td className="py-2 px-3 text-[11px] text-muted-foreground whitespace-normal leading-snug">
-                          {getCategoryLabel(it.category, it.category_label)}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono">{it.qty}</td>
-                        <td className="py-2 px-3 text-right font-mono font-semibold">{formatInr(it.unit_price)}</td>
-                        <td className="py-2 px-3 text-right font-mono text-zinc-500">{formatInr(it.unit_cost)}</td>
-                        <td className={`py-2 px-3 text-right font-mono font-bold ${it.profit_value < 0 ? "text-rose-600 dark:text-rose-400" : "text-zinc-900 dark:text-zinc-100"}`}>{formatInr(it.profit_value)}</td>
-                        <td className={`py-2 px-3 text-right font-mono font-black ${getMarginTextColor(it.profit_percent)}`}>
-                          {formatPct(it.profit_percent)}
-                        </td>
+              <div className="space-y-2">
+                {resolvedDrift?.has_any_drift && (
+                  <div className="flex items-center justify-between gap-2 text-xs px-1">
+                    <span className="text-muted-foreground">
+                      Showing Old vs Current prices for locked quote items ({resolvedDrift.changed_items_count} changed)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowChangedOnly((v) => !v)}
+                      className={`px-2.5 py-1 rounded-lg font-bold text-[11px] border cursor-pointer transition-colors ${
+                        showChangedOnly
+                          ? "bg-amber-600 text-white border-amber-600"
+                          : "bg-background text-foreground border-border hover:bg-muted"
+                      }`}
+                    >
+                      {showChangedOnly ? "Showing Changed Only ✓" : "Filter: Changed Prices Only"}
+                    </button>
+                  </div>
+                )}
+                <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800 max-h-80 overflow-y-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-zinc-50 dark:bg-zinc-800/70 border-b text-zinc-500 dark:text-zinc-400 uppercase text-[10px] font-bold sticky top-0 z-10">
+                      <tr>
+                        <th className="py-2 px-3">{t("adm_qpb_th_line_item", "Line Item")}</th>
+                        <th className="py-2 px-3">{t("adm_qpb_th_cat", "Category")}</th>
+                        <th className="py-2 px-3 text-right">{t("adm_qpb_th_qty", "Qty")}</th>
+                        <th className="py-2 px-3 text-right">{t("adm_qpb_th_uprice", "Unit Price")}</th>
+                        <th className="py-2 px-3 text-right">{t("adm_qpb_th_ucost", "Unit Cost")}</th>
+                        <th className="py-2 px-3 text-right">{t("adm_qpb_th_tprofit", "Total Profit")}</th>
+                        <th className="py-2 px-3 text-right">{t("adm_qpb_th_margin", "Margin (%)")}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 font-medium">
+                      {items.map((it, idx) => {
+                        const d: QuoteItemPriceDrift | undefined = driftByItemIndex[idx];
+                        if (showChangedOnly && !d?.has_change) return null;
+                        const liveProfitVal = d?.has_cost_change ? it.profit_value - d.cost_diff_total : it.profit_value;
+                        const liveProfitPct = it.selling_total > 0 ? (liveProfitVal / it.selling_total) * 100 : it.profit_percent;
+                        return (
+                          <tr
+                            key={idx}
+                            className={`hover:bg-zinc-50/60 dark:hover:bg-zinc-800/40 ${
+                              d?.has_change ? "bg-amber-50/40 dark:bg-amber-950/15" : ""
+                            }`}
+                          >
+                            <td className="py-2 px-3">
+                              <p className="font-bold text-zinc-900 dark:text-zinc-100">{it.name}</p>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {it.brand && (
+                                  <p className="text-[10px] text-zinc-500">
+                                    {t("adm_qpb_brand_pfx", "Brand: {brand}", { brand: it.brand })}
+                                  </p>
+                                )}
+                                {d?.has_change && (
+                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
+                                    {d.source_note}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-2 px-3 text-[11px] text-muted-foreground whitespace-normal leading-snug">
+                              {getCategoryLabel(it.category, it.category_label)}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono">{it.qty}</td>
+                            <td className="py-2 px-3 text-right font-mono font-semibold">
+                              <div>{formatInr(it.unit_price)}</div>
+                              {d?.has_sell_change && (
+                                <div className="text-[10px] text-blue-600 dark:text-blue-400 font-bold">
+                                  Now: {formatInr(d.new_unit_sell)} ({d.sell_diff_per_unit > 0 ? "+" : ""}
+                                  {formatInr(d.sell_diff_per_unit)})
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono text-zinc-500">
+                              <div className={d?.has_cost_change ? "line-through text-[10px]" : ""}>
+                                {formatInr(it.unit_cost)}
+                              </div>
+                              {d?.has_cost_change && (
+                                <div
+                                  className={`text-[11px] font-extrabold ${
+                                    d.cost_diff_per_unit > 0 ? "text-rose-600" : "text-emerald-600"
+                                  }`}
+                                >
+                                  {formatInr(d.new_unit_cost)} ({d.cost_diff_per_unit > 0 ? "+" : ""}
+                                  {formatInr(d.cost_diff_per_unit)})
+                                </div>
+                              )}
+                            </td>
+                            <td className={`py-2 px-3 text-right font-mono font-bold ${liveProfitVal < 0 ? "text-rose-600 dark:text-rose-400" : "text-zinc-900 dark:text-zinc-100"}`}>
+                              {d?.has_cost_change ? (
+                                <>
+                                  <div className="line-through text-[10px] text-zinc-400 font-normal">
+                                    {formatInr(it.profit_value)}
+                                  </div>
+                                  <div>{formatInr(liveProfitVal)}</div>
+                                </>
+                              ) : (
+                                formatInr(it.profit_value)
+                              )}
+                            </td>
+                            <td className={`py-2 px-3 text-right font-mono font-black ${getMarginTextColor(liveProfitPct)}`}>
+                              {formatPct(liveProfitPct)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
