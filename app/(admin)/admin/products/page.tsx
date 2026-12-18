@@ -17,6 +17,7 @@ import { BUILTIN_SPEC_BRAIN, deriveProductCapabilitiesFromSpecs, type SpecKnowle
 import { buildVendorLiveCheckUrl, normalizeVendorUrl } from "@/lib/vendor/vendor-url";
 import { normalizeVendorPid } from "@/lib/vendor/pid-matcher";
 import { CatalogSubNav } from "@/components/admin/navigation/AdminSubNav";
+import { LockInExposureBanner } from "@/components/admin/LockInExposureBanner";
 import Link from "next/link";
 import { auth } from "@/lib/firebase-client";
 
@@ -2300,6 +2301,18 @@ export default function AdminProductsPage() {
                         </div>
                       </div>
                     </div>
+
+                    {editingProduct.id && (
+                      <LockInExposureBanner
+                        targetType="product"
+                        productId={editingProduct.id}
+                        newUnitCost={Number(editingProduct.base_cost ?? 0)}
+                        newUnitSell={derivedPreGstSelling}
+                        priceStorageBasis={editingProduct.price_storage_basis || "ex_gst"}
+                        gstRate={currentGstRate}
+                        enabled={Boolean(editingProduct.id)}
+                      />
+                    )}
                   </div>
                   );
                 })()}

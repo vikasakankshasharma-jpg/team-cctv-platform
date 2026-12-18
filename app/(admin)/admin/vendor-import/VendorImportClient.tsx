@@ -11,6 +11,7 @@ import { getCanonicalSupplierKey, getCanonicalSupplierLabel } from "@/lib/vendor
 import { getRegisteredCanonicalBrands } from "@/lib/brand-utils";
 import { BrandSelector } from "@/components/admin/BrandSelector";
 import { SpecBadgePicker } from "@/components/admin/SpecBadgePicker";
+import { LockInExposureBanner } from "@/components/admin/LockInExposureBanner";
 import { BUILTIN_SPEC_BRAIN, type SpecKnowledgeEntry } from "@/lib/vendor/spec-brain";
 import { useTranslation } from "@/hooks/useTranslation";
 
@@ -2914,6 +2915,19 @@ export default function VendorImportClient() {
                                    {product.in_stock !== false ? t("adm_vi_in_stock") : t("adm_vi_out_stock")}
                                  </button>
                               </div>
+                              {(product.matched_product_id || (product as any).linked_product_id) && (
+                                <div className="sm:col-span-2 lg:col-span-12">
+                                  <LockInExposureBanner
+                                    targetType="product"
+                                    productId={String(product.matched_product_id || (product as any).linked_product_id)}
+                                    newUnitCost={Number(product.base_cost ?? 0)}
+                                    newUnitSell={Number(product.unit_price ?? 0)}
+                                    priceStorageBasis="ex_gst"
+                                    gstRate={18}
+                                    compact
+                                  />
+                                </div>
+                              )}
                               <div className="sm:col-span-2 lg:col-span-4">
                                  <SpecBadgePicker
                                    value={product.technologies || []}

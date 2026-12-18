@@ -9,6 +9,7 @@ import Image from "next/image";
 import { toast } from "sonner";
 import { ActiveSessionsCard } from "@/components/admin/ActiveSessionsCard";
 import { QuickLockSecurityCard } from "@/components/admin/QuickLockSecurityCard";
+import { LockInExposureBanner } from "@/components/admin/LockInExposureBanner";
 
 export const SETTINGS_TABS = [
   { id: "company", label: "Company & Invoicing", icon: Building2, desc: "Branding, Address, GSTIN, Bank Settlement" },
@@ -1362,6 +1363,21 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
                     </div>
                   </div>
                 </div>
+                <LockInExposureBanner
+                  targetType="service"
+                  serviceUpdates={{
+                    visit_charge: Number(formData.visit_charge ?? 500),
+                    travel_fee_payout_percent: Number(formData.travel_fee_payout_percent ?? 85),
+                    labor_hd_per_camera: Number(formData.labor_hd_per_camera ?? 400),
+                    cost_labor_hd_per_camera: Number(formData.cost_labor_hd_per_camera ?? 250),
+                    labor_ip_per_camera: Number(formData.labor_ip_per_camera ?? 500),
+                    cost_labor_ip_per_camera: Number(formData.cost_labor_ip_per_camera ?? 300),
+                    labor_wireless_per_camera: Number(formData.labor_wireless_pro_per_camera ?? 350),
+                    cost_labor_wireless_per_camera: Number(formData.cost_labor_wireless_per_camera ?? 200),
+                    labor_no_cabling_visit_charge: Number(formData.labor_no_cabling_visit_charge ?? 500),
+                    cost_labor_visit_charge: Number(formData.cost_labor_visit_charge ?? 300),
+                  }}
+                />
               </div>
 
               {/* Group 3: Site Difficulty Surcharges (0% Margin Pass-Through) */}

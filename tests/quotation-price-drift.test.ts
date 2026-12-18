@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { computeQuotePriceDrift } from "../lib/quotation-price-drift";
+import { computeQuotePriceDrift, calculateLockInExposure } from "../lib/quotation-price-drift";
 import { calculateQuotationProfitBreakup } from "../lib/quotation-profit";
 
 describe("Quotation Live Price Drift & 7-Day Lock-In Recalculation", () => {
@@ -107,5 +107,67 @@ describe("Quotation Live Price Drift & 7-Day Lock-In Recalculation", () => {
     assert.equal(drift.is_within_lock_in, false);
     assert.equal(drift.lock_in_days_remaining, 0);
     assert.equal(drift.has_any_drift, false);
+  });
+
+  it("calculates total profit/loss exposure across pending 7-day locked quotes when altering product or service prices", () => {
+    const recentCreated = new Date(Date.now() - 2 * 86400000).toISOString();
+    const expiredCreated = new Date(Date.now() - 10 * 86400000).toISOString();
+    const quotes = [
+      {
+        id: "q-pending-1",
+        customer_name: "ArockiyaSamy",
+        created_at: recentCreated,
+        status: "GENERATED",
+        items: [{ product_id: "cam-hd-2mp", qty: 4, unit_price: 1500, base_cost_at_quote: 1000 }],
+      },
+      {
+        id: "q-paid-skip",
+        customer_name: "Paid Customer",
+        created_at: recentCreated,
+        status: "PAID",
+        isPaid: true,
+        items: [{ product_id: "cam-hd-2mp", qty: 4, unit_price: 1500, base_cost_at_quote: 1000 }],
+      },
+      {
+        id: "q-expired-skip",
+        customer_name: "Old Customer",
+        created_at: expiredCreated,
+        status: "GENERATED",
+        items: [{ product_id: "cam-hd-2mp", qty: 4, unit_price: 1500, base_cost_at_quote: 1000 }],
+      },
+    ];
+
+    // Cost rises from 1000 -> 1200 on 4 cameras => -800 loss on q-pending-1 only
+    const prodExposure = calculateLockInExposure({
+      quotes,
+      targetType: "product",
+      productId: "cam-hd-2mp",
+      newUnitCost: 1200,
+      newUnitSell: 1700,
+      priceStorageBasis: "gst_paid",
+    });
+
+    assert.equal(prodExposure.affected_quotes_count, 1);
+    assert.equal(prodExposure.affected_units_count, 4);
+    assert.equal(prodExposure.total_profit_loss_impact, -800);
+    assert.equal(prodExposure.total_sell_delta, 800);
+    assert.equal(prodExposure.affected_quotes[0].quote_id, "q-pending-1");
+
+    // Service rate change: travel_fee 300 (cost 255) -> 500 (85% payout = 425) => -170 loss
+    const svcExposure = calculateLockInExposure({
+      quotes: [
+        {
+          id: "q-svc-1",
+          customer_name: "Harshit",
+          created_at: recentCreated,
+          status: "GENERATED",
+          items: [{ product_id: "travel_fee", qty: 1, unit_price: 300, base_cost_at_quote: 255 }],
+        },
+      ],
+      targetType: "service",
+      serviceUpdates: { visit_charge: 500, travel_fee_payout_percent: 85 },
+    });
+    assert.equal(svcExposure.affected_quotes_count, 1);
+    assert.equal(svcExposure.total_profit_loss_impact, -170);
   });
 });
