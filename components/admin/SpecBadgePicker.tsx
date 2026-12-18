@@ -21,6 +21,7 @@ import {
   getRemainingSpecsByNature,
   SPEC_NATURE_META,
   SPEC_USAGE_OPTIONS,
+  suggestSpecBrainDetails,
   SpecKnowledgeEntry,
   SpecNature,
   SpecUsageScope,
@@ -204,20 +205,33 @@ export function SpecBadgePicker({
       const candidate = (prefillName ?? search).trim();
       setInspectingEntry(null);
       setFormSpecName(candidate);
-      setFormNature("imaging");
-      setFormCategories(category ? [category] : ["cctv_camera"]);
-      setFormAliases(candidate ? candidate.toLowerCase() : "");
-      setFormMapsToFeature("");
-      setFormWhereUsed([
-        "auto_detect",
-        "pricing_engine",
-        "customer_catalog",
-        "installer_bom",
-      ]);
-      setFormRelatedCategories([]);
-      setFormProductImpact("");
-      setFormTooltipEn("");
-      setFormTooltipHi("");
+      if (candidate) {
+        const suggested = suggestSpecBrainDetails(candidate, category || "cctv_camera");
+        setFormNature(suggested.nature);
+        setFormCategories(suggested.categories);
+        setFormAliases(suggested.aliases.join(", "));
+        setFormMapsToFeature(suggested.maps_to_feature);
+        setFormWhereUsed(suggested.where_used);
+        setFormRelatedCategories(suggested.related_categories);
+        setFormProductImpact(suggested.product_impact);
+        setFormTooltipEn(suggested.customer_tooltip_en);
+        setFormTooltipHi(suggested.customer_tooltip_hi);
+      } else {
+        setFormNature("imaging");
+        setFormCategories(category ? [category] : ["cctv_camera"]);
+        setFormAliases("");
+        setFormMapsToFeature("");
+        setFormWhereUsed([
+          "auto_detect",
+          "pricing_engine",
+          "customer_catalog",
+          "installer_bom",
+        ]);
+        setFormRelatedCategories([]);
+        setFormProductImpact("");
+        setFormTooltipEn("");
+        setFormTooltipHi("");
+      }
     }
     setDropdownOpen(false);
     setBrainModalOpen(true);
@@ -396,7 +410,7 @@ export function SpecBadgePicker({
 
       {/* Dropdown Popover: Remaining Related Badges + Teach New Badge */}
       {dropdownOpen && (
-        <div className="absolute left-0 right-0 z-50 mt-1 rounded-xl border border-border bg-popover text-popover-foreground shadow-xl overflow-hidden min-w-[270px] max-w-[440px]">
+        <div className="absolute left-0 z-50 mt-1.5 rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl overflow-hidden min-w-[320px] sm:w-[390px] max-w-[92vw]">
           {/* Search Input */}
           <div className="p-2 border-b border-border bg-muted/30 flex items-center gap-2">
             <Search className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
@@ -570,15 +584,41 @@ export function SpecBadgePicker({
                 {/* 1. Badge Name + Customer Feature Mapping */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-foreground block">
-                      1. Badge Name *
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-bold text-foreground block">
+                        1. Badge Name *
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!formSpecName.trim()) {
+                            toast.error("First enter a Badge Name to auto-suggest details.");
+                            return;
+                          }
+                          const s = suggestSpecBrainDetails(formSpecName, category || "cctv_camera");
+                          setFormNature(s.nature);
+                          setFormCategories(s.categories);
+                          setFormAliases(s.aliases.join(", "));
+                          setFormMapsToFeature(s.maps_to_feature);
+                          setFormWhereUsed(s.where_used);
+                          setFormRelatedCategories(s.related_categories);
+                          setFormProductImpact(s.product_impact);
+                          setFormTooltipEn(s.customer_tooltip_en);
+                          setFormTooltipHi(s.customer_tooltip_hi);
+                          toast.success("Auto-suggested System Brain details!");
+                        }}
+                        className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/25 border border-indigo-500/30 cursor-pointer"
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        <span>Auto-Fill Details</span>
+                      </button>
+                    </div>
                     <input
                       type="text"
                       required
                       value={formSpecName}
                       onChange={(e) => setFormSpecName(e.target.value)}
-                      placeholder="e.g. Smart Hybrid Light, DarkFighter, PoE+"
+                      placeholder="e.g. Pole Mount, ANPR, DarkFighter, PoE+"
                       className="w-full h-9 rounded-lg border border-input bg-background px-3 text-sm font-semibold"
                     />
                   </div>

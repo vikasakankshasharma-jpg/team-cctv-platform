@@ -916,3 +916,165 @@ export function formatSpecKnowledgeForPrompt(
     })
     .join("\n");
 }
+
+/**
+ * Deterministic ₹0 Auto-Suggest helper for Teach New Badge modal.
+ * Infers Nature, Customer Filter Mapping, Usage Scopes, Aliases, Product Impact,
+ * and colloquial EN/HI customer tooltips from a newly typed specification name.
+ */
+export function suggestSpecBrainDetails(
+  specName: string,
+  activeCategory = "cctv_camera"
+): {
+  nature: SpecNature;
+  categories: string[];
+  maps_to_feature: string;
+  where_used: SpecUsageScope[];
+  aliases: string[];
+  related_categories: string[];
+  product_impact: string;
+  customer_tooltip_en: string;
+  customer_tooltip_hi: string;
+} {
+  const clean = specName.trim();
+  const lower = clean.toLowerCase();
+  const compact = lower.replace(/[^a-z0-9]/g, "");
+
+  const baseAliases = Array.from(
+    new Set([lower, lower.replace(/\s+/g, "-"), compact].filter(Boolean))
+  );
+
+  const defaultScopes: SpecUsageScope[] = [
+    "auto_detect",
+    "pricing_engine",
+    "customer_catalog",
+    "installer_bom",
+  ];
+
+  // 1. Pole / Wall / Corner Mounts & Physical Brackets
+  if (/(pole|wall|corner|bracket|mount|junction|waterproof|ip6[5678]|ik10|metal)/i.test(lower)) {
+    const isPole = /pole/i.test(lower);
+    const isIp = /ip6[5678]|waterproof|weatherproof/i.test(lower);
+    return {
+      nature: "body_placement",
+      categories: [activeCategory || "accessory"],
+      maps_to_feature: isIp ? "outdoor" : /metal/i.test(lower) ? "metal_body" : "",
+      where_used: defaultScopes,
+      aliases: baseAliases,
+      related_categories: ["cctv_camera", "accessory"],
+      product_impact: isPole
+        ? `${clean} enables secure pole/pillar mounting; installer BOM should include heavy-duty pole clamps & weatherproof PVC junction box.`
+        : `${clean} defines physical durability and mounting placement in quotation BOM & installer checklist.`,
+      customer_tooltip_en: isPole
+        ? `${clean}: Ideal for mounting cameras securely on poles, gates, or outdoor pillars.`
+        : `${clean}: Rugged outdoor-ready build designed for harsh weather protection.`,
+      customer_tooltip_hi: isPole
+        ? `${clean}: खंभे (पोल), गेट या बाहर पिलर पर कैमरा मज़बूती से लगाने के लिए उपयुक्त।`
+        : `${clean}: धूप, बारिश और धूल से सुरक्षित मज़बूत बॉडी।`,
+    };
+  }
+
+  // 2. Solar / 4G / Battery / PoE / Transmission
+  if (/(solar|4g|sim|lte|poe|wifi|wi-fi|wireless|hybrid|hd|ip)/i.test(lower)) {
+    const isSolar = /solar/i.test(lower);
+    const is4g = /4g|sim|lte/i.test(lower);
+    const isPoe = /poe/i.test(lower);
+    return {
+      nature: isSolar ? "storage_power" : "transmission",
+      categories: [activeCategory || "cctv_camera"],
+      maps_to_feature: isSolar ? "solar" : is4g ? "4g" : isPoe ? "poe" : /wifi|wi-fi|wireless/i.test(lower) ? "wifi" : "",
+      where_used: defaultScopes,
+      aliases: baseAliases,
+      related_categories: isPoe ? ["poe_switch", "recorder"] : ["storage", "accessory"],
+      product_impact: isSolar
+        ? `${clean} runs off-grid on solar + battery; excludes AC SMPS & grid wiring from BOM.`
+        : is4g
+        ? `${clean} works with 4G SIM cellular data; no Wi-Fi router or DVR/NVR cabling needed.`
+        : isPoe
+        ? `${clean} transmits power + video over single CAT6 cable via PoE switch/NVR.`
+        : `${clean} determines transmission compatibility in quotation topology.`,
+      customer_tooltip_en: isSolar
+        ? `${clean}: Works without electricity using solar panel & built-in battery.`
+        : is4g
+        ? `${clean}: Works anywhere with a 4G SIM card — no Wi-Fi broadband needed.`
+        : `${clean}: Reliable connectivity & clean single-cable installation.`,
+      customer_tooltip_hi: isSolar
+        ? `${clean}: बिना बिजली के सोलर पैनल और बैटरी से चलता है।`
+        : is4g
+        ? `${clean}: बिना Wi-Fi ब्रॉडबैंड के सीधे 4G सिम से चलता है।`
+        : `${clean}: भरोसेमंद कनेक्शन और साफ-सुथरी वायरिंग के लिए।`,
+    };
+  }
+
+  // 3. AI Analytics (ANPR, Face, Line Crossing, Siren, Active Deterrence)
+  if (/(anpr|lpr|face|ai|human|vehicle|siren|alarm|deterrence|motion|perimeter)/i.test(lower)) {
+    const isSiren = /siren|alarm|deterrence/i.test(lower);
+    return {
+      nature: "analytics",
+      categories: [activeCategory || "cctv_camera"],
+      maps_to_feature: isSiren ? "siren" : "",
+      where_used: defaultScopes,
+      aliases: baseAliases,
+      related_categories: ["recorder"],
+      product_impact: `${clean} adds smart AI event detection; enables targeted customer recommendations and smart motion recording efficiency.`,
+      customer_tooltip_en: `${clean}: Smart detection that alerts you on real activity and reduces false alarms.`,
+      customer_tooltip_hi: `${clean}: स्मार्ट AI अलर्ट — असली हरकत पहचानकर तुरंत मोबाइल पर सूचना देता है।`,
+    };
+  }
+
+  // 4. Audio (Mic, Two-Way, Speaker)
+  if (/(mic|audio|two-way|2-way|talk|speaker|intercom)/i.test(lower)) {
+    const isTwoWay = /two-way|2-way|talk|speaker|intercom/i.test(lower);
+    return {
+      nature: "audio",
+      categories: [activeCategory || "cctv_camera"],
+      maps_to_feature: isTwoWay ? "2-way" : "mic",
+      where_used: defaultScopes,
+      aliases: baseAliases,
+      related_categories: ["recorder"],
+      product_impact: `${clean} enables live voice ${isTwoWay ? "communication (mic + speaker)" : "recording (built-in mic)"} in customer catalog filters.`,
+      customer_tooltip_en: isTwoWay
+        ? `${clean}: Listen and speak live through the camera from your mobile app.`
+        : `${clean}: Records clear live audio along with video.`,
+      customer_tooltip_hi: isTwoWay
+        ? `${clean}: मोबाइल ऐप से कैमरे के ज़रिए सुनें और सामने वाले से बात भी करें।`
+        : `${clean}: वीडियो के साथ साफ आवाज़ भी रिकॉर्ड करता है।`,
+    };
+  }
+
+  // 5. Resolution / Night Vision / Lens
+  if (/(mp|4k|uhd|color|night|starlight|darkfighter|wdr|varifocal|dual|lens|ptz)/i.test(lower)) {
+    const isColor = /color|starlight|darkfighter/i.test(lower);
+    const isDual = /dual/i.test(lower);
+    const isPtz = /ptz/i.test(lower);
+    const isVarifocal = /varifocal/i.test(lower);
+    return {
+      nature: isPtz ? "body_placement" : "imaging",
+      categories: [activeCategory || "cctv_camera"],
+      maps_to_feature: isColor ? "color" : isDual ? "dual_lens" : isPtz ? "ptz" : isVarifocal ? "varifocal" : "",
+      where_used: defaultScopes,
+      aliases: baseAliases,
+      related_categories: ["recorder", "storage"],
+      product_impact: `${clean} enhances video clarity / night performance; higher resolutions may require proportional HDD backup sizing.`,
+      customer_tooltip_en: isColor
+        ? `${clean}: Full-color crystal-clear night vision even in low light.`
+        : `${clean}: Sharp, high-detail surveillance clarity for accurate identification.`,
+      customer_tooltip_hi: isColor
+        ? `${clean}: रात के अंधेरे में भी साफ और रंगीन वीडियो दिखाता है।`
+        : `${clean}: चेहरे और नंबर प्लेट साफ पहचानने के लिए बेहतर क्लैरिटी।`,
+    };
+  }
+
+  // Default fallback for any custom specification
+  return {
+    nature: "other",
+    categories: [activeCategory || "cctv_camera"],
+    maps_to_feature: "",
+    where_used: defaultScopes,
+    aliases: baseAliases,
+    related_categories: [],
+    product_impact: `${clean} specification tag for accurate product identification, catalog matching, and customer quotation clarity.`,
+    customer_tooltip_en: `${clean}: Verified hardware capability included in this setup.`,
+    customer_tooltip_hi: `${clean}: इस सेटअप में शामिल सत्यापित हार्डवेयर सुविधा।`,
+  };
+}
