@@ -1,4 +1,5 @@
 import type { QuotationProfitBreakup, ItemProfitDetail } from "./quotation-profit";
+import { extractPackSize } from "./vendor/pack-pricing";
 
 export interface QuoteItemPriceDrift {
   product_id: string;
@@ -60,6 +61,88 @@ function normalizeExGstToGstPaid(item: Record<string, any>, defaultGstRate = 18)
   };
 }
 
+function resolveRollLengthMeters(prod: Record<string, any>): number {
+  const explicit = Number(prod?.cable_length_m || prod?.roll_length_meters || prod?.bundle_meters || 0);
+  if (Number.isFinite(explicit) && explicit > 1) return explicit;
+  const text = `${prod?.display_name || ""} ${prod?.technical_name || ""} ${prod?.name || ""}`;
+  const match = text.match(/(\d+)\s*(?:m|mtr|mtrs|meter|meters|roll|rolls)\b/i);
+  if (match) {
+    const parsed = parseInt(match[1], 10);
+    if (Number.isFinite(parsed) && parsed > 1) return parsed;
+  }
+  return 0;
+}
+
+function resolveComparableUnitRates(params: {
+  matchedProd: Record<string, any>;
+  itemName: string;
+  itemCategory: string;
+  oldUnitCost: number;
+  oldUnitSell: number;
+}): { newUnitCost: number; newUnitSell: number; sourceNote: string } {
+  const { matchedProd, itemName, itemCategory, oldUnitCost, oldUnitSell } = params;
+  const rawSell = Number(matchedProd.unit_price ?? matchedProd.price ?? oldUnitSell);
+  const rawCost = Number(matchedProd.base_cost ?? matchedProd.cost_price ?? oldUnitCost);
+  const catSell = Number.isFinite(rawSell) && rawSell > 0 ? rawSell : oldUnitSell;
+  const catCost =
+    Number.isFinite(rawCost) && rawCost >= 0 && (matchedProd.base_cost !== undefined || matchedProd.cost_price !== undefined)
+      ? rawCost
+      : oldUnitCost;
+
+  // 1. Per-meter cable normalization (handles 90m, 180m, 305m coils even if per_meter_price is unset)
+  const isCable =
+    matchedProd.category === "cable" ||
+    itemCategory === "cable" ||
+    /@\s*₹\s*\d+(?:\.\d+)?\s*\/\s*m\b/i.test(itemName);
+  const isPerMeterQuoteLine =
+    isCable &&
+    (/@\s*₹\s*\d+(?:\.\d+)?\s*\/\s*m\b/i.test(itemName) || (catSell > 0 && oldUnitSell > 0 && oldUnitSell < catSell * 0.5));
+
+  if (isPerMeterQuoteLine) {
+    const rollLen = resolveRollLengthMeters(matchedProd);
+    const explicitPerMeterSell = Number(matchedProd.per_meter_price || 0);
+    const explicitPerMeterCost = Number(matchedProd.cost_per_meter || matchedProd.per_meter_cost || 0);
+
+    const newUnitSell =
+      explicitPerMeterSell > 0
+        ? explicitPerMeterSell
+        : rollLen > 1 && catSell > 0
+        ? Math.round((catSell / rollLen) * 100) / 100
+        : oldUnitSell;
+
+    const newUnitCost =
+      explicitPerMeterCost > 0
+        ? explicitPerMeterCost
+        : rollLen > 1 && catCost > 0
+        ? Math.round((catCost / rollLen) * 100) / 100
+        : oldUnitCost;
+
+    return {
+      newUnitCost,
+      newUnitSell,
+      sourceNote: rollLen > 1 ? `Live Cable Rate (${rollLen}m -> /m)` : "Live Cable Rate (/m)",
+    };
+  }
+
+  // 2. Pack-of-N normalization (handles Pack of 100 RJ45 / BNC / DC Pin)
+  const packSize = extractPackSize(matchedProd as any) || 0;
+  if (packSize > 1 && catSell > 0 && oldUnitSell > 0 && oldUnitSell < catSell * 0.5) {
+    const explicitPieceSell = Number(matchedProd.per_piece_price || 0);
+    const explicitPieceCost = Number(matchedProd.per_piece_cost || 0);
+    return {
+      newUnitSell: explicitPieceSell > 0 ? explicitPieceSell : Math.round((catSell / packSize) * 100) / 100,
+      newUnitCost: explicitPieceCost > 0 ? explicitPieceCost : Math.round((catCost / packSize) * 100) / 100,
+      sourceNote: `Live Pack Rate (${packSize}pcs -> /pc)`,
+    };
+  }
+
+  return {
+    newUnitCost: catCost,
+    newUnitSell: catSell,
+    sourceNote: "Live Product Catalog",
+  };
+}
+
 function toMs(val: unknown): number | null {
   if (!val) return null;
   if (typeof (val as any)?.toDate === "function") {
@@ -115,31 +198,16 @@ export function computeQuotePriceDrift(params: {
     const matchedProd = productMap.get(pid) || addonMap.get(pid);
 
     if (matchedProd) {
-      const catSell = Number(matchedProd.unit_price ?? matchedProd.price ?? oldUnitSell);
-      const catCost = Number(matchedProd.base_cost ?? matchedProd.cost_price ?? oldUnitCost);
-
-      // Handle per-meter cable line items vs bundle products
-      const perMeterSell = Number(matchedProd.per_meter_price || 0);
-      if (
-        (matchedProd.category === "cable" || it.category === "cable") &&
-        perMeterSell > 0 &&
-        catSell > 0 &&
-        oldUnitSell < catSell * 0.5
-      ) {
-        newUnitSell = perMeterSell;
-        const bundleMeters = Number(matchedProd.roll_length_meters || matchedProd.bundle_meters || 90);
-        const derivedCostPerMeter =
-          Number(matchedProd.cost_per_meter || 0) ||
-          (bundleMeters > 0 && catCost > 0 ? Math.round((catCost / bundleMeters) * 100) / 100 : oldUnitCost);
-        newUnitCost = derivedCostPerMeter;
-        sourceNote = "Live Cable Rate (per m)";
-      } else {
-        if (Number.isFinite(catSell) && catSell > 0) newUnitSell = catSell;
-        if (Number.isFinite(catCost) && catCost >= 0 && (matchedProd.base_cost !== undefined || matchedProd.cost_price !== undefined)) {
-          newUnitCost = catCost;
-        }
-        sourceNote = "Live Product Catalog";
-      }
+      const resolved = resolveComparableUnitRates({
+        matchedProd,
+        itemName: String(it.name || ""),
+        itemCategory: String(it.category || ""),
+        oldUnitCost,
+        oldUnitSell,
+      });
+      newUnitCost = resolved.newUnitCost;
+      newUnitSell = resolved.newUnitSell;
+      sourceNote = resolved.sourceNote;
     } else if (pid === "travel_fee") {
       const liveVisit = Number(settings.visit_charge ?? oldUnitSell);
       const payoutPct = Number(settings.travel_fee_payout_percent ?? 85);
@@ -285,6 +353,7 @@ export function calculateLockInExposure(params: {
   quotes: Record<string, any>[];
   targetType: "product" | "service";
   productId?: string;
+  productMeta?: Record<string, any> | null;
   newUnitCost?: number;
   newUnitSell?: number;
   priceStorageBasis?: string;
@@ -297,6 +366,7 @@ export function calculateLockInExposure(params: {
     quotes = [],
     targetType,
     productId,
+    productMeta = null,
     newUnitCost,
     newUnitSell,
     priceStorageBasis,
@@ -354,8 +424,24 @@ export function calculateLockInExposure(params: {
       const oldSell = Number(it?.unit_price ?? 0);
 
       if (targetType === "product" && productId && pid === productId) {
-        const effNewCost = normalizedNewCost !== undefined ? normalizedNewCost : oldCost;
-        const effNewSell = normalizedNewSell !== undefined ? normalizedNewSell : oldSell;
+        let effNewCost = normalizedNewCost !== undefined ? normalizedNewCost : oldCost;
+        let effNewSell = normalizedNewSell !== undefined ? normalizedNewSell : oldSell;
+        if (productMeta) {
+          const resolved = resolveComparableUnitRates({
+            matchedProd: {
+              ...productMeta,
+              ...(normalizedNewCost !== undefined ? { base_cost: normalizedNewCost } : {}),
+              ...(normalizedNewSell !== undefined ? { unit_price: normalizedNewSell } : {}),
+              price_storage_basis: "gst_paid",
+            },
+            itemName: String(it?.display_name || it?.name || ""),
+            itemCategory: String(it?.category || ""),
+            oldUnitCost: oldCost,
+            oldUnitSell: oldSell,
+          });
+          effNewCost = resolved.newUnitCost;
+          effNewSell = resolved.newUnitSell;
+        }
         const cDelta = (effNewCost - oldCost) * qty;
         const sDelta = (effNewSell - oldSell) * qty;
         if (Math.abs(cDelta) >= 1 || Math.abs(sDelta) >= 1) {

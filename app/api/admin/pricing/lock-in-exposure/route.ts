@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { requireRoleApi } from "@/lib/auth-server";
 import { getCachedAdminSettings } from "@/lib/cached-settings";
+import { getCachedProducts, getCachedAddons } from "@/lib/cached-catalog";
 import { calculateLockInExposure } from "@/lib/quotation-price-drift";
 
 export async function POST(req: NextRequest) {
@@ -14,17 +15,28 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const targetType = body?.targetType === "service" ? "service" : "product";
 
-    const [quotesSnap, settings] = await Promise.all([
+    const productId = body?.productId ? String(body.productId) : undefined;
+
+    const [quotesSnap, settings, cachedProducts, cachedAddons] = await Promise.all([
       adminDb.collection("quotes").orderBy("created_at", "desc").limit(120).get(),
       getCachedAdminSettings(),
+      productId ? getCachedProducts().catch(() => []) : Promise.resolve([]),
+      productId ? getCachedAddons().catch(() => []) : Promise.resolve([]),
     ]);
+
+    const productMeta = productId
+      ? (cachedProducts as any[]).find((p) => p.id === productId) ||
+        (cachedAddons as any[]).find((a) => a.id === productId) ||
+        null
+      : null;
 
     const quotes = quotesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
     const exposure = calculateLockInExposure({
       quotes,
       targetType,
-      productId: body?.productId ? String(body.productId) : undefined,
+      productId,
+      productMeta,
       newUnitCost: body?.newUnitCost !== undefined ? Number(body.newUnitCost) : undefined,
       newUnitSell: body?.newUnitSell !== undefined ? Number(body.newUnitSell) : undefined,
       priceStorageBasis: body?.priceStorageBasis ? String(body.priceStorageBasis) : undefined,

@@ -170,4 +170,82 @@ describe("Quotation Live Price Drift & 7-Day Lock-In Recalculation", () => {
     assert.equal(svcExposure.affected_quotes_count, 1);
     assert.equal(svcExposure.total_profit_loss_impact, -170);
   });
+
+  it("derives per-meter cable rates from 90m/180m/305m rolls even when per_meter_price is unset", () => {
+    const recentCreated = new Date(Date.now() - 1 * 86400000).toISOString();
+    const quoteData = {
+      created_at: recentCreated,
+      status: "GENERATED",
+      total_payable: 1700,
+      items: [
+        {
+          product_id: "CAB-3PLUS1-90M",
+          display_name: "Multybyte 3+1 Pure Copper CCTV Camera Cable (Open) (~85m) @ ₹20/m",
+          category: "cable",
+          qty: 85,
+          unit_price: 20,
+          line_total: 1700,
+          base_cost_at_quote: 13,
+        },
+      ],
+    };
+
+    const breakup = calculateQuotationProfitBreakup(quoteData, { gst_rate: 18 });
+
+    // 90m roll at ₹1,800 sell / ₹1,170 cost => ₹20/m sell, ₹13/m cost => ZERO false drift!
+    const noDrift = computeQuotePriceDrift({
+      quoteData,
+      profitBreakup: breakup,
+      currentProducts: [
+        {
+          id: "CAB-3PLUS1-90M",
+          display_name: "Multybyte 3+1 Pure Copper CCTV Cable 90mtr",
+          category: "cable",
+          unit_price: 1800,
+          base_cost: 1170,
+          price_storage_basis: "gst_paid",
+        },
+      ],
+      currentAddons: [],
+    });
+
+    assert.equal(noDrift.has_any_drift, false);
+    assert.equal(noDrift.items[0].new_unit_sell, 20);
+    assert.equal(noDrift.items[0].new_unit_cost, 13);
+
+    // 305m CAT6 roll rises from ₹10/m to ₹12/m cost (₹3,660 roll cost) => +₹2/m = -₹170 profit impact on 85m
+    const cat6Exposure = calculateLockInExposure({
+      quotes: [
+        {
+          id: "q-cat6-85m",
+          customer_name: "ArockiyaSamy",
+          created_at: recentCreated,
+          status: "GENERATED",
+          items: [
+            {
+              product_id: "CAB-CAT6-305M",
+              display_name: "D-Link CAT6 Cable (Open) (~85m) @ ₹15/m",
+              category: "cable",
+              qty: 85,
+              unit_price: 15,
+              base_cost_at_quote: 10,
+            },
+          ],
+        },
+      ],
+      targetType: "product",
+      productId: "CAB-CAT6-305M",
+      productMeta: {
+        id: "CAB-CAT6-305M",
+        display_name: "D-Link CAT6 Pure Copper 305mtr Box",
+        category: "cable",
+      },
+      newUnitCost: 3660,
+      newUnitSell: 4575,
+      priceStorageBasis: "gst_paid",
+    });
+
+    assert.equal(cat6Exposure.affected_quotes_count, 1);
+    assert.equal(cat6Exposure.total_profit_loss_impact, -170);
+  });
 });
