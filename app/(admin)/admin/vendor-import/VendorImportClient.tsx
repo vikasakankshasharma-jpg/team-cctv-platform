@@ -8,6 +8,7 @@ import { guessCategory, guessBrand, guessTechnologies, guessResolution, guessCha
 import { classifyCCTVProduct } from "@/lib/vendor/cctv-domain-filter";
 import { buildVendorLiveCheckUrl, isDirectVendorProductUrl, resolveVendorSyncPricing } from "@/lib/vendor/vendor-url";
 import { getCanonicalSupplierKey, getCanonicalSupplierLabel } from "@/lib/vendor/pid-matcher";
+import { computeSyncedLooseRates, resolveLooseUnitInfo } from "@/lib/vendor/loose-rate-sync";
 import { getRegisteredCanonicalBrands } from "@/lib/brand-utils";
 import { BrandSelector } from "@/components/admin/BrandSelector";
 import { SpecBadgePicker } from "@/components/admin/SpecBadgePicker";
@@ -2928,6 +2929,46 @@ export default function VendorImportClient() {
                                   />
                                 </div>
                               )}
+                              {(() => {
+                                const looseInfo = resolveLooseUnitInfo(product);
+                                if (looseInfo.kind === "none") return null;
+                                const synced = computeSyncedLooseRates(product);
+                                const unitLbl = looseInfo.unitLabel;
+                                const lCost = looseInfo.kind === "cable" ? synced.cost_per_meter || 0 : synced.per_piece_cost || 0;
+                                const lSell = looseInfo.kind === "cable" ? synced.per_meter_price || 0 : synced.per_piece_price || 0;
+                                return (
+                                  <div className="sm:col-span-2 lg:col-span-12 p-2.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-800/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="font-bold text-indigo-900 dark:text-indigo-200">
+                                        Loose ({unitLbl}) Rate ({looseInfo.divisor}{looseInfo.kind === "cable" ? "m" : " pcs"}):
+                                      </span>
+                                      <span className="font-mono">Cost ₹{lCost}{unitLbl}</span>
+                                      <span>→</span>
+                                      <span className="font-mono font-black text-emerald-700 dark:text-emerald-300">
+                                        Sell ₹{lSell}{unitLbl} (GST: ₹{Math.round(lSell * 1.18)})
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                      <label className="text-[10px] font-semibold text-muted-foreground">Loose Margin %:</label>
+                                      <input
+                                        type="number"
+                                        step="0.5"
+                                        value={(product as any).loose_margin_percentage ?? ""}
+                                        placeholder={String(product.margin_percentage ?? 20)}
+                                        onChange={(e) => {
+                                          const val = e.target.value === "" ? undefined : Number(e.target.value);
+                                          setStagedProducts(
+                                            stagedProducts.map((p) =>
+                                              p.id === product.id ? ({ ...p, loose_margin_percentage: val } as any) : p
+                                            )
+                                          );
+                                        }}
+                                        className="w-16 bg-background border rounded px-1.5 py-0.5 text-xs font-mono text-center"
+                                      />
+                                    </div>
+                                  </div>
+                                );
+                              })()}
                               <div className="sm:col-span-2 lg:col-span-4">
                                  <SpecBadgePicker
                                    value={product.technologies || []}

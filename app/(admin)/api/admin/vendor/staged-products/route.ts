@@ -7,6 +7,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { normalizeVendorUrl } from "@/lib/vendor/vendor-url";
 import { normalizeVendorPid, extractModelCode, resolveActiveSupplierOffer } from "@/lib/vendor/pid-matcher";
 import { extractPackSize } from "@/lib/vendor/pack-pricing";
+import { buildLooseRateFields } from "@/lib/vendor/loose-rate-sync";
 import { mergeSpecKnowledge, deriveProductCapabilitiesFromSpecs, normalizeSpecDocId } from "@/lib/vendor/spec-brain";
 
 function toMillis(ts: any): number {
@@ -174,6 +175,12 @@ export async function POST(request: Request) {
             base_cost,
             unit_price,
             margin_percentage,
+            ...buildLooseRateFields({
+              ...updatedProduct,
+              base_cost,
+              unit_price,
+              margin_percentage,
+            }),
             taxable_base,
             cgst_9,
             sgst_9,
@@ -341,6 +348,10 @@ export async function POST(request: Request) {
          productUpdate.stock_status = activeOffer.in_stock !== false ? "in_stock" : "out_of_stock";
          productUpdate.price_updated_at = FieldValue.serverTimestamp();
          productUpdate.price_update_source = "Multi-Vendor Link";
+         if ((updatedProduct as any)?.loose_margin_percentage !== undefined) {
+           productUpdate.loose_margin_percentage = Number((updatedProduct as any).loose_margin_percentage);
+         }
+         Object.assign(productUpdate, buildLooseRateFields({ ...existing, ...productUpdate }));
        }
 
        await prodRef.update(productUpdate);

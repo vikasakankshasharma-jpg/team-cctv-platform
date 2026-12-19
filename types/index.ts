@@ -299,7 +299,12 @@ export interface Product {
   category: VendorCategory;
   technologies: Technology[];
   base_cost?: number;            // Cost to business
-  margin_percentage?: number;    // Expected profit margin
+  margin_percentage?: number;    // Expected profit margin (bundle / full roll / standard)
+  loose_margin_percentage?: number; // Separate profit margin % for loose /m or /pc sales
+  cost_per_meter?: number;       // Derived or explicit per-meter cost for cables
+  per_meter_price?: number;      // Derived or explicit per-meter selling price for cables
+  per_piece_price?: number;      // Derived or explicit per-piece selling price for Pack-of-N items
+  manual_loose_rate_override?: boolean; // Pin loose /m or /pc selling rate instead of auto-deriving
   unit_price: number;            // Computed or manual final selling price
   unit_price_budget?: number;    // Manual Budget price override
   unit_price_premium?: number;   // Manual Premium price override

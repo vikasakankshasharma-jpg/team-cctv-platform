@@ -2,6 +2,7 @@ import { revalidateTag } from "next/cache";
 import { requireRoleApi } from "@/lib/auth-server";
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
+import { buildLooseRateFields } from "@/lib/vendor/loose-rate-sync";
 import { Product } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -120,6 +121,9 @@ export async function POST(req: NextRequest) {
       const calculatedPrice = product.base_cost + (product.base_cost * (product.margin_percentage / 100));
       product.unit_price = Math.round(calculatedPrice); // Round to nearest rupee
     }
+
+    // Auto-sync per-meter (/m) or per-piece (/pc) rates using separate loose_margin_percentage if set
+    Object.assign(product, buildLooseRateFields(product));
 
     let docRef;
     if (product.id) {
@@ -311,6 +315,16 @@ export async function PATCH(req: NextRequest) {
       const priceChanged =
         (updates.unit_price !== undefined && Number(updates.unit_price) !== Number(prev.unit_price)) ||
         (updates.base_cost !== undefined && Number(updates.base_cost) !== Number(prev.base_cost));
+      const looseSettingsChanged =
+        updates.loose_margin_percentage !== undefined ||
+        updates.manual_loose_rate_override !== undefined ||
+        updates.per_meter_price !== undefined ||
+        updates.per_piece_price !== undefined ||
+        updates.cable_length_m !== undefined;
+
+      if (priceChanged || looseSettingsChanged) {
+        Object.assign(updates, buildLooseRateFields({ ...prev, ...updates }));
+      }
       if (priceChanged) {
         updates.price_updated_at = new Date();
         updates.last_synced_at = new Date();

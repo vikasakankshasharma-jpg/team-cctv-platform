@@ -9,6 +9,7 @@ import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import { extractPackSize } from "@/lib/vendor/pack-pricing";
+import { buildLooseRateFields } from "@/lib/vendor/loose-rate-sync";
 import { verifyCronRequest } from "@/lib/automation/cron-auth";
 import {
   classifyCCTVProduct,
@@ -466,6 +467,11 @@ async function handleVendorSync(
               } : {}),
               unit_price: targetUnitPrice,
               base_cost: targetBaseCost,
+              ...buildLooseRateFields({
+                ...existing,
+                unit_price: targetUnitPrice,
+                base_cost: targetBaseCost,
+              }),
               price_storage_basis: "ex_gst",
               taxable_base: retailGstBreakup.taxable_base,
               cgst_9: retailGstBreakup.cgst_9,

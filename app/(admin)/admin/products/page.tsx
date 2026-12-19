@@ -16,6 +16,7 @@ import { getRegisteredCanonicalBrands } from "@/lib/brand-utils";
 import { BUILTIN_SPEC_BRAIN, deriveProductCapabilitiesFromSpecs, type SpecKnowledgeEntry } from "@/lib/vendor/spec-brain";
 import { buildVendorLiveCheckUrl, normalizeVendorUrl } from "@/lib/vendor/vendor-url";
 import { normalizeVendorPid } from "@/lib/vendor/pid-matcher";
+import { computeSyncedLooseRates, resolveLooseUnitInfo } from "@/lib/vendor/loose-rate-sync";
 import { CatalogSubNav } from "@/components/admin/navigation/AdminSubNav";
 import { LockInExposureBanner } from "@/components/admin/LockInExposureBanner";
 import Link from "next/link";
@@ -2313,6 +2314,104 @@ export default function AdminProductsPage() {
                         enabled={Boolean(editingProduct.id)}
                       />
                     )}
+
+                    {(() => {
+                      const looseInfo = resolveLooseUnitInfo(editingProduct);
+                      if (looseInfo.kind === "none") return null;
+                      const synced = computeSyncedLooseRates(editingProduct);
+                      const unitLbl = looseInfo.unitLabel;
+                      const derivedCost = looseInfo.kind === "cable" ? synced.cost_per_meter || 0 : synced.per_piece_cost || 0;
+                      const derivedSell = looseInfo.kind === "cable" ? synced.per_meter_price || 0 : synced.per_piece_price || 0;
+                      const isManual = Boolean((editingProduct as any).manual_loose_rate_override);
+                      return (
+                        <div className="bg-indigo-50/60 dark:bg-indigo-950/20 rounded-2xl p-5 border border-indigo-200 dark:border-indigo-800/50 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <h4 className="text-sm font-bold text-foreground">
+                                Loose ({unitLbl}) Margin &amp; Auto-Synced Rate ({looseInfo.divisor}{looseInfo.kind === "cable" ? "m roll" : " pcs pack"})
+                              </h4>
+                              <p className="text-xs text-muted-foreground">
+                                Separate margin % for open/loose {looseInfo.kind === "cable" ? "per-meter" : "per-piece"} billing (independent of full bundle margin).
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingProduct({
+                                  ...editingProduct,
+                                  manual_loose_rate_override: !isManual,
+                                } as any)
+                              }
+                              className={`text-[11px] font-bold px-2.5 py-1 rounded-full border cursor-pointer ${
+                                isManual
+                                  ? "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/50 dark:text-amber-200"
+                                  : "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-200"
+                              }`}
+                            >
+                              {isManual ? "🔒 Manual Loose Rate" : "✓ Auto from Loose Margin %"}
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                            <div className="space-y-1">
+                              <label className="font-semibold text-muted-foreground uppercase text-[10px]">
+                                Loose {unitLbl} Margin %
+                              </label>
+                              <input
+                                type="number"
+                                step="0.5"
+                                value={(editingProduct as any).loose_margin_percentage ?? ""}
+                                placeholder={String(editingProduct.margin_percentage ?? 20)}
+                                onChange={(e) =>
+                                  setEditingProduct({
+                                    ...editingProduct,
+                                    loose_margin_percentage: e.target.value === "" ? undefined : Number(e.target.value),
+                                  } as any)
+                                }
+                                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm font-mono"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="font-semibold text-muted-foreground uppercase text-[10px]">
+                                Derived Cost ({unitLbl} Ex-GST)
+                              </label>
+                              <div className="h-9 px-3 rounded-md border border-border bg-muted/40 flex items-center font-mono font-bold">
+                                ₹{derivedCost.toLocaleString("en-IN")} {unitLbl}
+                              </div>
+                            </div>
+                            <div className="space-y-1">
+                              <label className="font-semibold text-muted-foreground uppercase text-[10px]">
+                                Loose Selling ({unitLbl} Ex-GST)
+                              </label>
+                              {isManual ? (
+                                <input
+                                  type="number"
+                                  value={
+                                    looseInfo.kind === "cable"
+                                      ? (editingProduct as any).per_meter_price ?? derivedSell
+                                      : (editingProduct as any).per_piece_price ?? derivedSell
+                                  }
+                                  onChange={(e) =>
+                                    setEditingProduct({
+                                      ...editingProduct,
+                                      ...(looseInfo.kind === "cable"
+                                        ? { per_meter_price: Number(e.target.value || 0) }
+                                        : { per_piece_price: Number(e.target.value || 0) }),
+                                    } as any)
+                                  }
+                                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm font-mono font-bold"
+                                />
+                              ) : (
+                                <div className="h-9 px-3 rounded-md border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center justify-between font-mono font-black text-emerald-700 dark:text-emerald-300">
+                                  <span>₹{derivedSell.toLocaleString("en-IN")} {unitLbl}</span>
+                                  <span className="text-[10px] font-semibold">GST: ₹{Math.round(derivedSell * (1 + currentGstRate / 100))}</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                   );
                 })()}
