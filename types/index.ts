@@ -363,7 +363,7 @@ export interface Product {
   previous_unit_price?: number;
   include_in_auto_sync?: boolean; // Default true; set false to lock price from automated vendor sync
   vendor_missing_streak?: number;
-  vendor_status?: "active" | "delisted_in_stock" | "delisted_deactivated";
+  vendor_status?: "active" | "delisted_in_stock" | "delisted_deactivated" | "missing_review_pending" | "out_of_stock";
 
   // Resolution in megapixels — used by wizard to dynamically show available options.
   // Set this on every camera product: 2, 4, 5, 6, or 8.
@@ -1642,6 +1642,7 @@ export interface VendorSyncSettings {
   drift_threshold_percent: number; // default: 5%
   auto_apply_safe_updates: boolean; // default: true for <=5%
   auto_deactivate_missing_zero_stock?: boolean; // default: true (only when stock <= 0)
+  missing_review_only?: boolean; // default: true — flag missing SKUs for review instead of silently deactivating
   history_retention_days?: number; // 30, 60, or 90 days (default: 60) for Firestore TTL
   price_source_mode?: "retail_public" | "dealer_b2b"; // Public customer vs logged-in dealer
   source_gst_mode?: "pre_gst" | "gst_paid"; // Whether vendor feed price is Ex-GST or 18% GST-Paid

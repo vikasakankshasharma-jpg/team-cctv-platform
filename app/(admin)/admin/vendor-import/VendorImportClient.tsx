@@ -100,6 +100,7 @@ export default function VendorImportClient() {
       (syncSettings.drift_threshold_percent ?? 5) !== (savedSyncSettings.drift_threshold_percent ?? 5) ||
       (syncSettings.auto_apply_safe_updates ?? true) !== (savedSyncSettings.auto_apply_safe_updates ?? true) ||
       (syncSettings.auto_deactivate_missing_zero_stock ?? true) !== (savedSyncSettings.auto_deactivate_missing_zero_stock ?? true) ||
+      (syncSettings.missing_review_only ?? true) !== (savedSyncSettings.missing_review_only ?? true) ||
       (syncSettings.price_source_mode || "retail_public") !== (savedSyncSettings.price_source_mode || "retail_public") ||
       (syncSettings.source_gst_mode || "gst_paid") !== (savedSyncSettings.source_gst_mode || "gst_paid") ||
       (syncSettings.source_price_role || "customer_selling") !== (savedSyncSettings.source_price_role || "customer_selling")
@@ -785,8 +786,20 @@ export default function VendorImportClient() {
         if (completed === 0 && !isFullDiscovery) vendorLoggedIn = !/You are not logged in/i.test(html);
         const doc = new DOMParser().parseFromString(html, 'text/html');
         const items = extractCards(doc, location.origin + '/search?q=' + encodeURIComponent(pid));
+        let foundPid = false;
         for (const it of items) {
-          if (it.pid === pid) { byKey.set('PID:' + pid, it); break; }
+          if (it.pid === pid) { byKey.set('PID:' + pid, it); foundPid = true; break; }
+        }
+        if (!foundPid) {
+          const bodyTxt = doc.body?.innerText || '';
+          const hasPid = new RegExp('PID:\\\\s*' + pid + '\\\\b', 'i').test(bodyTxt);
+          const singlePriceMatch = (doc.querySelector('.price, .product-price, h2.price, .pcard-price')?.textContent || '').match(/₹\\s*([\\d,]+)/);
+          const singleTitle = doc.querySelector('h1, .product-title, .pcard-title')?.textContent?.trim() || '';
+          const singlePrice = singlePriceMatch ? parseFloat(singlePriceMatch[1].replace(/,/g, '')) : 0;
+          if (hasPid && singleTitle && singlePrice > 0) {
+            const inStockSingle = !/out of stock|sold out/i.test(bodyTxt);
+            byKey.set('PID:' + pid, { pid, vendor_product_id: pid, title: singleTitle, unit_price: singlePrice, in_stock: inStockSingle, product_url: r.url || undefined, sourceUrl: location.origin + '/search?q=' + encodeURIComponent(pid) });
+          }
         }
       } catch (e) { failedRequests++; console.warn('Failed PID', pid, e); }
       completed++;
@@ -1789,14 +1802,23 @@ export default function VendorImportClient() {
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
+                      checked={syncSettings?.missing_review_only ?? true}
+                      onChange={e => setSyncSettings(s => s ? { ...s, missing_review_only: e.target.checked } : s)}
+                      className="rounded border-border text-emerald-600 focus:ring-emerald-500 h-4 w-4"
+                    />
+                    <span className="text-xs font-medium">Review-Only Mode: Flag missing SKUs instead of auto-deactivating (Recommended)</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
                       checked={syncSettings?.auto_deactivate_missing_zero_stock ?? true}
                       onChange={e => setSyncSettings(s => s ? { ...s, auto_deactivate_missing_zero_stock: e.target.checked } : s)}
                       className="rounded border-border text-indigo-600 focus:ring-indigo-500 h-4 w-4"
                     />
-                    <span className="text-xs font-medium">Auto-deactivate vendor-missing SKUs (stock = 0)</span>
+                    <span className="text-xs font-medium">Check vendor-missing SKUs (stock = 0)</span>
                   </label>
                   <p className="text-[11px] text-muted-foreground">
-                    SKUs with stock in hand (&gt; 0) stay active; 0-stock SKUs missing across 2 full crawls deactivate automatically.
+                    SKUs with stock in hand (&gt; 0) stay active. With Review-Only ON, missing 0-stock SKUs stay Active with a ⚠️ Missing Review badge instead of silently deactivating.
                   </p>
                 </div>
 

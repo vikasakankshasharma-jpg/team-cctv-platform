@@ -652,6 +652,14 @@ function SubCategoryGroup({
                                   Vendor Delisted
                                 </span>
                               )}
+                              {p.vendor_status === "missing_review_pending" && (
+                                <span
+                                  className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                                  title="Missing in last vendor full crawl — kept Active in Review-Only mode"
+                                >
+                                  ⚠️ Missing Review
+                                </span>
+                              )}
                             </div>
                             <p className="text-[10px] font-mono text-muted-foreground leading-tight">
                               {syncFresh.exactIST}
@@ -1005,10 +1013,21 @@ function getEffectiveSyncTimestamp(p: Product): any {
   return p.price_updated_at || p.updated_at || p.created_at;
 }
 
+function isVendorDelistedOrReview(p: Product): boolean {
+  return (
+    p.vendor_status === "delisted_deactivated" ||
+    p.vendor_status === "missing_review_pending" ||
+    (p.is_active === false && p.price_update_source === "Vendor Missing (0 Stock)")
+  );
+}
+
 function matchesStatusFilter(p: Product, filterStatus: string): boolean {
   if (filterStatus === "all") return true;
   if (filterStatus === "stale_price") {
     return formatPriceFreshness(getEffectiveSyncTimestamp(p)).tier === "stale";
+  }
+  if (filterStatus === "vendor_delisted") {
+    return isVendorDelistedOrReview(p);
   }
   return filterStatus === "active" ? Boolean(p.is_active) : !p.is_active;
 }
@@ -1062,6 +1081,36 @@ export function ProductInventory({
   const [visibleCount, setVisibleCount] = useState<number>(50);
   const [sortField, setSortField]       = useState<SortField>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [isReactivatingDelisted, setIsReactivatingDelisted] = useState(false);
+
+  const vendorDelistedTotal = useMemo(
+    () => products.filter((p) => isVendorDelistedOrReview(p)).length,
+    [products]
+  );
+
+  const handleReactivateDelisted = async () => {
+    if (vendorDelistedTotal === 0 || isReactivatingDelisted) return;
+    setIsReactivatingDelisted(true);
+    try {
+      const res = await fetch("/api/admin/products/reactivate-delisted", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast.success(data.message || `Reactivated ${data.reactivatedCount} product(s)`);
+        if (onRefresh) onRefresh();
+        else window.location.reload();
+      } else {
+        toast.error(data.error || "Failed to reactivate products");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to reactivate products");
+    } finally {
+      setIsReactivatingDelisted(false);
+    }
+  };
 
   const handleToggleSort = (field: SortField) => {
     if (sortField !== field) {
@@ -1178,7 +1227,7 @@ export function ProductInventory({
 
   // Dynamic status counts based on category, brand, technology, supplier, and search
   const statusCounts = useMemo(() => {
-    const counts = { all: 0, active: 0, inactive: 0, stale: 0 };
+    const counts = { all: 0, active: 0, inactive: 0, stale: 0, vendorDelisted: 0 };
     for (const p of products) {
       if (search && !matchesSearch(p, search)) continue;
       if (!matchesSupplierFilter(p, filterSupplier)) continue;
@@ -1191,6 +1240,9 @@ export function ProductInventory({
       else counts.inactive += 1;
       if (formatPriceFreshness(getEffectiveSyncTimestamp(p)).tier === "stale") {
         counts.stale += 1;
+      }
+      if (isVendorDelistedOrReview(p)) {
+        counts.vendorDelisted += 1;
       }
     }
     return counts;
@@ -1428,15 +1480,28 @@ export function ProductInventory({
               </p>
             </div>
           </div>
-          {hasActiveFilters && (
-            <button
-              onClick={handleClearAllFilters}
-              className="text-xs text-primary hover:underline font-semibold flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              <X className="w-3.5 h-3.5" />
-              Reset All
-            </button>
-          )}
+          <div className="flex items-center gap-2 flex-wrap">
+            {vendorDelistedTotal > 0 && (
+              <button
+                type="button"
+                onClick={handleReactivateDelisted}
+                disabled={isReactivatingDelisted}
+                className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                title="Restore all products falsely marked Vendor Delisted / Missing Review back to Active"
+              >
+                {isReactivatingDelisted ? "Reactivating..." : `Reactivate All Vendor-Delisted (${vendorDelistedTotal})`}
+              </button>
+            )}
+            {hasActiveFilters && (
+              <button
+                onClick={handleClearAllFilters}
+                className="text-xs text-primary hover:underline font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+                Reset All
+              </button>
+            )}
+          </div>
         </div>
         
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-2.5">
@@ -1493,6 +1558,9 @@ export function ProductInventory({
             <option value="all">All Status ({statusCounts.all})</option>
             <option value="active">Active Deployment ({statusCounts.active})</option>
             <option value="inactive">Off-line / Archive ({statusCounts.inactive})</option>
+            {statusCounts.vendorDelisted > 0 && (
+              <option value="vendor_delisted">Vendor Delisted / Review ({statusCounts.vendorDelisted})</option>
+            )}
             <option value="stale_price">Stale Prices (&gt;30d) ({statusCounts.stale})</option>
           </select>
 

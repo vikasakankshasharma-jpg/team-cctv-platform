@@ -426,7 +426,7 @@ async function handleVendorSync(
                   stock_status: targetInStock ? "in_stock" : "out_of_stock",
                   vendor_missing_streak: 0,
                   vendor_status: targetInStock ? "active" : "out_of_stock",
-                  ...(existing.price_update_source === "Vendor Missing (0 Stock)"
+                  ...(existing.price_update_source === "Vendor Missing (0 Stock)" || existing.price_update_source === "Vendor Missing Review"
                     ? { price_update_source: isLivePayload ? "Vendor Live" : "Vendor Sync" }
                     : {}),
                   updated_at: serverTimestamp(),
@@ -708,21 +708,35 @@ async function handleVendorSync(
             updated_at: serverTimestamp(),
           });
         } else if (decision.action === "deactivate_zero_stock") {
-          deactivatedZeroStock++;
-          deactivatedItems.push({
-            id: prod.id,
-            pid: prodPid,
-            title: prod.display_name || prod.technical_name || prod.id,
-            stock: 0,
-          });
-          productsToUpdate.push({
-            id: prod.id,
-            is_active: false,
-            vendor_status: "delisted_deactivated",
-            vendor_missing_streak: decision.nextStreak,
-            price_update_source: "Vendor Missing (0 Stock)",
-            updated_at: serverTimestamp(),
-          });
+          const reviewOnlyMode = settings.missing_review_only !== false;
+          if (reviewOnlyMode) {
+            // Safe Alert-Only Mode: keep product active so quotes never break, flag for admin review
+            if (prod.vendor_status !== "missing_review_pending" || Number(prod.vendor_missing_streak || 0) !== decision.nextStreak) {
+              productsToUpdate.push({
+                id: prod.id,
+                vendor_status: "missing_review_pending",
+                vendor_missing_streak: decision.nextStreak,
+                price_update_source: "Vendor Missing Review",
+                updated_at: serverTimestamp(),
+              });
+            }
+          } else {
+            deactivatedZeroStock++;
+            deactivatedItems.push({
+              id: prod.id,
+              pid: prodPid,
+              title: prod.display_name || prod.technical_name || prod.id,
+              stock: 0,
+            });
+            productsToUpdate.push({
+              id: prod.id,
+              is_active: false,
+              vendor_status: "delisted_deactivated",
+              vendor_missing_streak: decision.nextStreak,
+              price_update_source: "Vendor Missing (0 Stock)",
+              updated_at: serverTimestamp(),
+            });
+          }
         }
       }
     }
