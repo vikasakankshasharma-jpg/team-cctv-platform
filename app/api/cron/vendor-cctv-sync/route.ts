@@ -25,7 +25,13 @@ import {
   normalizeVendorPid,
 } from "@/lib/vendor/pid-matcher";
 import { guessBrand } from "@/lib/vendor/ai-parser";
-import { normalizeVendorUrl, resolveVendorSyncPricing, evaluateMissingVendorProduct } from "@/lib/vendor/vendor-url";
+import {
+  normalizeVendorUrl,
+  resolveVendorSyncPricing,
+  evaluateMissingVendorProduct,
+  isProductLinkedToSyncVendor,
+  shouldRunMissingVendorDeactivation,
+} from "@/lib/vendor/vendor-url";
 import { evaluateVendorSyncSchedule } from "@/lib/vendor/sync-schedule";
 import type { VendorSyncSettings, VendorSyncRunRecord } from "@/types";
 
@@ -56,6 +62,7 @@ export async function POST(req: Request) {
     source_gst_mode: body?.source_gst_mode as "pre_gst" | "gst_paid" | undefined,
     source_price_role: body?.source_price_role as "customer_selling" | "purchase_cost" | undefined,
     is_full_crawl: typeof body?.is_full_crawl === "boolean" ? body.is_full_crawl : undefined,
+    crawl_had_failures: typeof body?.crawl_had_failures === "boolean" ? body.crawl_had_failures : undefined,
     single_url: typeof body?.single_url === "string" ? body.single_url : undefined,
     feed_source: (body?.feed_source === "live_browser" ? "live_browser" : undefined) as "live_browser" | "static_snapshot" | undefined,
     vendor_id: typeof body?.vendor_id === "string" && body.vendor_id.trim() ? body.vendor_id.trim() : undefined,
@@ -71,6 +78,7 @@ async function handleVendorSync(
     source_gst_mode?: "pre_gst" | "gst_paid";
     source_price_role?: "customer_selling" | "purchase_cost";
     is_full_crawl?: boolean;
+    crawl_had_failures?: boolean;
     single_url?: string;
     feed_source?: "live_browser" | "static_snapshot";
     vendor_id?: string;
@@ -399,6 +407,7 @@ async function handleVendorSync(
           const needsMetaBackfill =
             (vendorProductUrl && !existing.vendor_product_url) ||
             existing.price_storage_basis !== "ex_gst" ||
+            existing.is_active !== targetInStock ||
             existing.stock_status !== (targetInStock ? "in_stock" : "out_of_stock") ||
             Number(existing.vendor_missing_streak || 0) > 0 ||
             (existing.vendor_status && existing.vendor_status !== (targetInStock ? "active" : "out_of_stock")) ||
@@ -413,9 +422,13 @@ async function handleVendorSync(
                   ...(activeOffer ? { active_supplier_vendor_id: activeOffer.vendor_id } : {}),
                   ...(vendorProductUrl && !existing.vendor_product_url ? { vendor_product_url: vendorProductUrl } : {}),
                   ...(existing.price_storage_basis !== "ex_gst" ? { price_storage_basis: "ex_gst" } : {}),
+                  is_active: targetInStock,
                   stock_status: targetInStock ? "in_stock" : "out_of_stock",
                   vendor_missing_streak: 0,
                   vendor_status: targetInStock ? "active" : "out_of_stock",
+                  ...(existing.price_update_source === "Vendor Missing (0 Stock)"
+                    ? { price_update_source: isLivePayload ? "Vendor Live" : "Vendor Sync" }
+                    : {}),
                   updated_at: serverTimestamp(),
                 }
               : {}),
@@ -621,14 +634,29 @@ async function handleVendorSync(
       }
     }
 
-    // Missing-from-Vendor Check (Live Full Crawl Only + Stock-in-Hand Protection)
-    // NEVER deactivate products based on a stale static JSON snapshot.
-    const isFullVendorCrawl =
-      feedSource === "live_browser" &&
-      (syncOverrides?.is_full_crawl === true ||
-        (!syncOverrides?.single_url && vendorProducts.length >= 25));
+    // Missing-from-Vendor Check (Strict Explicit Live Full Crawl + Vendor Scope + Coverage Guard)
+    // NEVER deactivate products based on partial crawls, failed fetches, or another vendor's feed.
+    const vendorScopedActiveItems = activeCatalogItems.filter((prod) =>
+      isProductLinkedToSyncVendor(prod, syncVendorKey)
+    );
+    const vendorLinkedActiveCount = vendorScopedActiveItems.filter(
+      (prod) =>
+        prod.is_active === true &&
+        prod.is_deleted !== true &&
+        Boolean(normalizeVendorPid(prod.vendor_product_id || prod.vendor_pid))
+    ).length;
 
-    if (isFullVendorCrawl && (settings.auto_deactivate_missing_zero_stock ?? true)) {
+    const missingCheckGate = shouldRunMissingVendorDeactivation({
+      feedSource,
+      explicitFullCrawl: syncOverrides?.is_full_crawl === true && !syncOverrides?.single_url,
+      autoDeactivateEnabled: settings.auto_deactivate_missing_zero_stock ?? true,
+      crawlHadFailures: syncOverrides?.crawl_had_failures === true,
+      vendorProductsCount: vendorProducts.length,
+      vendorLinkedActiveCount,
+    });
+    const isFullVendorCrawl = missingCheckGate.allowed;
+
+    if (isFullVendorCrawl) {
       const invSnapshot = await adminDb.collection("inventory").get();
       const invByKey = new Map<string, any>();
       invSnapshot.docs.forEach((doc) => {
@@ -638,7 +666,7 @@ async function handleVendorSync(
         if (d.internal_sku) invByKey.set(String(d.internal_sku), d);
       });
 
-      for (const prod of activeCatalogItems) {
+      for (const prod of vendorScopedActiveItems) {
         if (seenProductIds.has(prod.id)) continue;
         const prodPid = normalizeVendorPid(prod.vendor_product_id || prod.vendor_pid);
         const inv =

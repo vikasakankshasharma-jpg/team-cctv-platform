@@ -633,8 +633,22 @@ export async function runLiveCCTVBrowserSync(options: {
 
         if (drift.status === "NO_CHANGE") {
           fsExactMatches++;
-          if (vendorUrl && !existing.vendor_product_url) {
-            productsToUpdate.push({ id: existing.id, vendor_product_url: vendorUrl, vendor_missing_streak: 0, vendor_status: "active", updated_at: serverTimestamp() });
+          const needsReactivationOrMeta =
+            (vendorUrl && !existing.vendor_product_url) ||
+            existing.is_active !== item.in_stock ||
+            existing.vendor_status === "delisted_deactivated" ||
+            Number(existing.vendor_missing_streak || 0) > 0;
+          if (needsReactivationOrMeta) {
+            productsToUpdate.push({
+              id: existing.id,
+              ...(vendorUrl && !existing.vendor_product_url ? { vendor_product_url: vendorUrl } : {}),
+              is_active: item.in_stock,
+              stock_status: item.in_stock ? "in_stock" : "out_of_stock",
+              vendor_missing_streak: 0,
+              vendor_status: item.in_stock ? "active" : "out_of_stock",
+              ...(existing.price_update_source === "Vendor Missing (0 Stock)" ? { price_update_source: "Vendor Live" } : {}),
+              updated_at: serverTimestamp(),
+            });
           }
         } else {
           if (drift.status === "SAFE_AUTO_UPDATE") fsSafeUpdates++;

@@ -716,6 +716,7 @@ export default function VendorImportClient() {
   const categories = ${JSON.stringify(categoryPaths)};
   const isFullDiscovery = categories.length > 0;
   const byKey = new Map();
+  let failedRequests = 0;
   let vendorLoggedIn = !/You are not logged in/i.test(document.body?.innerText || '');
   const old = document.getElementById('team-live-sync-pill'); if (old) old.remove();
   const pill = document.createElement('div');
@@ -754,6 +755,7 @@ export default function VendorImportClient() {
         try {
           const u = catPath + (catPath.includes('?') ? '&' : '?') + (pg > 1 ? 'page=' + pg + '&' : '') + '_cb=' + Date.now();
           const r = await fetch(u, { credentials: 'same-origin' });
+          if (!r.ok) { failedRequests++; break; }
           const html = await r.text();
           if (pg === 1 && ci === 0) vendorLoggedIn = !/You are not logged in/i.test(html);
           const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -766,7 +768,7 @@ export default function VendorImportClient() {
           }
           if (msgEl) msgEl.textContent = 'Scanning category ' + (ci + 1) + '/' + categories.length + ' (P' + pg + ') · ' + byKey.size + ' found...';
           if (added === 0) break;
-        } catch (e) { console.warn('Cat scan failed', catPath, pg, e); break; }
+        } catch (e) { failedRequests++; console.warn('Cat scan failed', catPath, pg, e); break; }
         await new Promise(res => setTimeout(res, 50));
       }
     }
@@ -778,6 +780,7 @@ export default function VendorImportClient() {
       const pid = remainingPids[cursor++];
       try {
         const r = await fetch('/search?q=' + encodeURIComponent(pid) + '&_cb=' + Date.now(), { credentials: 'same-origin' });
+        if (!r.ok) { failedRequests++; completed++; continue; }
         const html = await r.text();
         if (completed === 0 && !isFullDiscovery) vendorLoggedIn = !/You are not logged in/i.test(html);
         const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -785,7 +788,7 @@ export default function VendorImportClient() {
         for (const it of items) {
           if (it.pid === pid) { byKey.set('PID:' + pid, it); break; }
         }
-      } catch (e) { console.warn('Failed PID', pid, e); }
+      } catch (e) { failedRequests++; console.warn('Failed PID', pid, e); }
       completed++;
       if (msgEl && (completed % 5 === 0 || completed === remainingPids.length)) {
         msgEl.textContent = 'Checking remaining PIDs ' + completed + '/' + remainingPids.length + ' · Total: ' + byKey.size;
@@ -795,7 +798,7 @@ export default function VendorImportClient() {
   }
   if (remainingPids.length > 0) await Promise.all([worker(), worker(), worker(), worker()]);
   const results = Array.from(byKey.values());
-  const out = JSON.stringify({ meta: { vendor_id: ${JSON.stringify(activeVendorId)}, vendor_name: ${JSON.stringify(activeVendorName)}, vendor_logged_in: vendorLoggedIn, mode: isFullDiscovery ? 'full_discovery' : 'fast_pids', extracted_count: results.length, scanned_at: new Date().toISOString() }, products: results });
+  const out = JSON.stringify({ meta: { vendor_id: ${JSON.stringify(activeVendorId)}, vendor_name: ${JSON.stringify(activeVendorName)}, vendor_logged_in: vendorLoggedIn, mode: isFullDiscovery ? 'full_discovery' : 'fast_pids', extracted_count: results.length, failed_requests: failedRequests, scanned_at: new Date().toISOString() }, products: results });
   let autoCopied = false;
   try { await navigator.clipboard.writeText(out); autoCopied = true; } catch {}
   pill.style.borderColor = '#10b981';
@@ -868,7 +871,8 @@ export default function VendorImportClient() {
     const effectiveVendorId = meta?.vendor_id || companionVendorId || undefined;
     const activeVendor = vendors.find((v) => v.id === effectiveVendorId);
     const effectiveVendorName = meta?.vendor_name || activeVendor?.name || undefined;
-    const effectiveFullCrawl = meta?.mode === "full_discovery" ? true : isFullLiveSync;
+    const crawlHadFailures = Number(meta?.failed_requests || 0) > 0;
+    const effectiveFullCrawl = !crawlHadFailures && (meta?.mode === "full_discovery" ? true : isFullLiveSync);
     setIsApplyingLiveBrowserJson(true);
     const toastId = toast.loading(`Applying ${parsed.length} live items${effectiveVendorName ? ` from ${effectiveVendorName}` : ""}...`);
     try {
@@ -884,6 +888,7 @@ export default function VendorImportClient() {
           products: parsed,
           feed_source: "live_browser",
           is_full_crawl: effectiveFullCrawl,
+          crawl_had_failures: crawlHadFailures,
           vendor_id: effectiveVendorId,
           vendor_name: effectiveVendorName,
           source_gst_mode: activeVendor?.source_gst_mode || syncSettings?.source_gst_mode || "gst_paid",

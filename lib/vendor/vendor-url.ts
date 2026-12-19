@@ -183,3 +183,73 @@ export function evaluateMissingVendorProduct(params: {
     nextStreak,
   };
 }
+
+/**
+ * Checks whether a catalog product actually belongs to the vendor currently being synced.
+ * Prevents syncing Vendor B from falsely marking Vendor A's products as "Vendor Missing".
+ */
+export function isProductLinkedToSyncVendor(
+  prod: {
+    vendor_id?: string | null;
+    active_supplier_vendor_id?: string | null;
+    vendor_offers?: Record<string, any> | null;
+  },
+  syncVendorKey: string
+): boolean {
+  const key = String(syncVendorKey || "default_mcw").trim() || "default_mcw";
+  if (prod.vendor_offers && Object.prototype.hasOwnProperty.call(prod.vendor_offers, key)) {
+    return true;
+  }
+  if (prod.active_supplier_vendor_id && String(prod.active_supplier_vendor_id).trim() === key) {
+    return true;
+  }
+  if (prod.vendor_id && String(prod.vendor_id).trim() === key) {
+    return true;
+  }
+  const hasAnyOffers = Boolean(prod.vendor_offers && Object.keys(prod.vendor_offers).length > 0);
+  if (!prod.vendor_id && !prod.active_supplier_vendor_id && !hasAnyOffers && key === "default_mcw") {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Strict gate before running missing-from-vendor auto-deactivation:
+ * 1. Only allowed on verified `live_browser` crawls.
+ * 2. Requires explicit `explicitFullCrawl === true` (never inferred from item count when false/unset).
+ * 3. Aborts if the browser crawl reported network/fetch failures (`crawlHadFailures`).
+ * 4. Enforces minimum coverage (>= 40% of active linked products for this vendor, min 25 items)
+ *    so a partial/aborted category crawl can never deactivate the rest of the catalog.
+ */
+export function shouldRunMissingVendorDeactivation(params: {
+  feedSource: "live_browser" | "static_snapshot";
+  explicitFullCrawl?: boolean;
+  autoDeactivateEnabled: boolean;
+  crawlHadFailures?: boolean;
+  vendorProductsCount: number;
+  vendorLinkedActiveCount: number;
+}): { allowed: boolean; reason: string } {
+  if (params.feedSource !== "live_browser") {
+    return { allowed: false, reason: "non_live_feed" };
+  }
+  if (!params.autoDeactivateEnabled) {
+    return { allowed: false, reason: "setting_disabled" };
+  }
+  if (params.explicitFullCrawl !== true) {
+    return { allowed: false, reason: "not_explicit_full_crawl" };
+  }
+  if (params.crawlHadFailures === true) {
+    return { allowed: false, reason: "crawl_had_failures" };
+  }
+  const minRequired =
+    params.vendorLinkedActiveCount > 0
+      ? Math.max(25, Math.floor(params.vendorLinkedActiveCount * 0.4))
+      : 25;
+  if (params.vendorProductsCount < minRequired) {
+    return {
+      allowed: false,
+      reason: `insufficient_coverage_${params.vendorProductsCount}_of_${minRequired}`,
+    };
+  }
+  return { allowed: true, reason: "verified_full_crawl" };
+}
