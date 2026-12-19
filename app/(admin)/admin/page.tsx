@@ -11,6 +11,7 @@ import { getDashboardPathForRole } from "@/lib/auth-lock-policy";
 import { TranslatedText } from "@/components/shared/TranslatedText";
 import { PwaNotificationPrompt } from "@/components/shared/PwaNotificationPrompt";
 import { DailyBriefingCard } from "@/components/shared/DailyBriefingCard";
+import { DashboardCostPulseCard } from "@/components/admin/finance/DashboardCostPulseCard";
 import type { Metadata } from "next";
 import type { Promoter, Lead } from "@/types";
 import fs from "fs";
@@ -279,6 +280,9 @@ export default async function AdminDashboard() {
           { label: "Gross Volume", value: `₹${Math.floor(totalExTaxBusiness / 1000)}k`, subtext: "Ex-tax business" },
         ]}
       />
+
+      {/* ── Monthly Platform Cost & Budget Pulse (5m client-cached, ₹0 extra cost) ── */}
+      <DashboardCostPulseCard />
       {/* ── Quota Fallback Alert ── */}
       {isQuotaFallback && (
         <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-3">
