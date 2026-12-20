@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { auth } from "@/lib/firebase-client";
 import { toast } from "sonner";
 import { useTranslation } from "@/hooks/useTranslation";
+import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
 import {
   LayoutDashboard,
   Users,
@@ -117,7 +118,11 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="p-2.5 border-t border-[#E2E6ED] dark:border-slate-800 shrink-0">
+      <div className="p-2.5 border-t border-[#E2E6ED] dark:border-slate-800 shrink-0 space-y-1.5">
+        <RoleHelpDrawer
+          helpRole="salesperson"
+          className="w-full !justify-start !h-10 !px-3"
+        />
         <button
           onClick={handleLogout}
           className="flex items-center gap-2.5 px-3 min-h-[44px] w-full text-left rounded-lg text-[13px] font-medium text-[#4B5563] dark:text-slate-400 hover:text-[#B91C1C] hover:bg-[#FEF2F2] dark:hover:bg-red-950/30 transition-colors cursor-pointer"
@@ -138,13 +143,16 @@ export function Sidebar() {
           </div>
           <span className="text-[14px] font-bold text-[#111827] dark:text-white">Sales Portal</span>
         </div>
-        <button
-          aria-label={t("inst_side_open_menu", "Open menu")}
-          onClick={() => setMobileOpen(true)}
-          className="w-11 h-11 rounded-lg hover:bg-[#F1F3F6] dark:hover:bg-slate-800 flex items-center justify-center text-[#111827] dark:text-white"
-        >
-          <Menu className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-1">
+          <RoleHelpDrawer helpRole="salesperson" compact />
+          <button
+            aria-label={t("inst_side_open_menu", "Open menu")}
+            onClick={() => setMobileOpen(true)}
+            className="w-11 h-11 rounded-lg hover:bg-[#F1F3F6] dark:hover:bg-slate-800 flex items-center justify-center text-[#111827] dark:text-white"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        </div>
       </header>
 
       <aside className="hidden md:flex w-60 bg-white dark:bg-[#121721] border-r border-[#E2E6ED] dark:border-slate-800 flex-col h-screen sticky top-0 overflow-hidden shrink-0">

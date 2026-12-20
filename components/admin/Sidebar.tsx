@@ -16,6 +16,7 @@ import {
   type AdminNavItem,
 } from "@/lib/admin/admin-nav-config";
 import { useAdminBadges } from "@/lib/admin/use-admin-badges";
+import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
 import {
   ShieldCheck,
   LogOut,
@@ -350,6 +351,8 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          <RoleHelpDrawer userRole={userRole} compact allowRolePreview className="!h-9 !w-9 !px-0 !border-transparent !bg-transparent text-[var(--muted)]" />
+
           <button
             type="button"
             onClick={() => setOmniSearchOpen(true)}

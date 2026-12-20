@@ -19,6 +19,7 @@ import type {
 import { usePageTour } from "./usePageTour";
 import { useI18nStore } from "@/lib/i18n/store";
 import { useTourDictionary } from "@/lib/i18n/tour-translations";
+import { syncHelpPreferenceToServer } from "@/lib/tour/tour-storage";
 
 type InteractivePageTourProps = {
   config: PageTourConfig;
@@ -138,6 +139,7 @@ export function InteractivePageTour({
       stepIndex: tour.currentIndex,
       totalSteps: tour.applicableSteps.length,
     });
+    syncHelpPreferenceToServer({ dismissPageId: config.pageId });
     tour.skipPage();
   }, [tour, config.pageId, contextKey, emitTourEvent]);
 
@@ -148,6 +150,7 @@ export function InteractivePageTour({
       contextKey,
       stepId: tour.currentStep?.id,
     });
+    syncHelpPreferenceToServer({ skipAll: true, dismissPageId: config.pageId });
     tour.skipAll();
   }, [tour, config.pageId, contextKey, emitTourEvent]);
 
@@ -350,7 +353,7 @@ export function InteractivePageTour({
         aria-hidden="true"
       />
 
-      {/* Explanation Card */}
+      {/* Explanation Card — Pinned header + scrollable body + pinned footer (never clips Next/Back) */}
       <div
         role="dialog"
         aria-modal="true"
@@ -361,81 +364,88 @@ export function InteractivePageTour({
               ? `calc(${Math.max(160, Math.floor((typeof window !== "undefined" ? window.innerHeight - (targetRect.top + targetRect.height) : 500) - 20))}px - env(safe-area-inset-bottom, 0px))`
               : `calc(${Math.max(160, Math.floor(targetRect.top - 20))}px - env(safe-area-inset-top, 0px))`,
         }}
-        className={`fixed left-3 right-3 sm:left-auto sm:right-6 sm:w-[380px] overflow-y-auto z-[9999] rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 sm:p-4.5 shadow-2xl animate-tour-card-enter transition-all duration-200 ${
+        className={`fixed left-3 right-3 sm:left-auto sm:right-6 sm:w-[380px] flex flex-col overflow-hidden z-[9999] rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl animate-tour-card-enter transition-all duration-200 ${
           position === "bottom"
             ? "bottom-[calc(0.75rem+env(safe-area-inset-bottom))] sm:bottom-[calc(1rem+env(safe-area-inset-bottom))]"
             : "top-[calc(0.75rem+env(safe-area-inset-top))] sm:top-[calc(1rem+env(safe-area-inset-top))]"
         }`}
       >
-        {/* Progress & Skip */}
-        <div className="mb-1.5 sm:mb-2 flex items-center justify-between">
-          <span className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-400">
-            Step {tour.currentIndex + 1} of {tour.applicableSteps.length}
-          </span>
+        {/* Pinned Header: Progress & Skip */}
+        <div className="shrink-0 px-3 pt-2.5 sm:px-4.5 sm:pt-3.5 pb-1.5">
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-400">
+              Step {tour.currentIndex + 1} of {tour.applicableSteps.length}
+            </span>
 
-          <button
-            type="button"
-            onClick={handleSkipPage}
-            className="min-h-[36px] sm:min-h-[44px] px-2 text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
-          >
-            Skip
-          </button>
-        </div>
-
-        {/* Progress Bar */}
-        <div className="mb-2 sm:mb-3.5 h-1 sm:h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-zinc-800">
-          <div
-            className="h-full rounded-full bg-blue-600 transition-all duration-300"
-            style={{ width: `${tour.progress}%` }}
-          />
-        </div>
-
-        {/* Title */}
-        <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-snug">
-          {title}
-        </h3>
-
-        {/* Description */}
-        <p className="mt-1 sm:mt-1.5 text-xs sm:text-sm leading-normal sm:leading-relaxed text-slate-600 dark:text-zinc-300">
-          {description}
-        </p>
-
-        {/* Action Prompt */}
-        {actionPrompt && (
-          <div className="mt-2 sm:mt-3 rounded-lg sm:rounded-xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-900/40 px-2.5 py-1.5 sm:px-3 sm:py-2 text-[11px] sm:text-xs font-medium text-blue-800 dark:text-blue-300">
-            👉 {actionPrompt}
-          </div>
-        )}
-
-        {/* Next / Back Buttons */}
-        <div className="mt-3 sm:mt-4 flex items-center gap-2">
-          {!tour.isFirstStep && (
             <button
               type="button"
-              onClick={tour.previous}
-              className="min-h-[38px] sm:min-h-[44px] rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 sm:px-4 text-xs sm:text-sm font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
+              onClick={handleSkipPage}
+              className="min-h-[32px] sm:min-h-[36px] px-2 text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
             >
-              Back
+              Skip
             </button>
-          )}
+          </div>
 
-          <button
-            type="button"
-            onClick={handleNext}
-            className="min-h-[38px] sm:min-h-[44px] flex-1 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] px-3.5 sm:px-4 text-xs sm:text-sm font-bold text-white shadow-sm transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-          >
-            {nextLabel}
-          </button>
+          {/* Progress Bar */}
+          <div className="h-1 sm:h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-zinc-800">
+            <div
+              className="h-full rounded-full bg-blue-600 transition-all duration-300"
+              style={{ width: `${tour.progress}%` }}
+            />
+          </div>
         </div>
 
-        {/* Skip All (Global) */}
-        <button
-          type="button"
-          onClick={handleSkipAll}
-          className="mt-1.5 sm:mt-2.5 min-h-[30px] sm:min-h-[40px] w-full text-center text-[10px] sm:text-[11px] font-medium text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300 cursor-pointer"
-        >
-          Don't show guides automatically again
-        </button>
+        {/* Scrollable Middle Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4.5 py-1.5">
+          {/* Title */}
+          <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-snug">
+            {title}
+          </h3>
+
+          {/* Description */}
+          <p className="mt-1 sm:mt-1.5 text-xs sm:text-sm leading-normal sm:leading-relaxed text-slate-600 dark:text-zinc-300">
+            {description}
+          </p>
+
+          {/* Action Prompt */}
+          {actionPrompt && (
+            <div className="mt-2 sm:mt-3 rounded-lg sm:rounded-xl bg-blue-50/80 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-900/40 px-2.5 py-1.5 sm:px-3 sm:py-2 text-[11px] sm:text-xs font-medium text-blue-800 dark:text-blue-300">
+              👉 {actionPrompt}
+            </div>
+          )}
+        </div>
+
+        {/* Pinned Footer: Back / Next & Global Skip (NEVER clipped) */}
+        <div className="shrink-0 border-t border-slate-100 dark:border-zinc-800/80 bg-white dark:bg-zinc-950 px-3 pt-2 pb-2.5 sm:px-4.5 sm:pt-2.5 sm:pb-3.5">
+          <div className="flex items-center gap-2">
+            {!tour.isFirstStep && (
+              <button
+                type="button"
+                onClick={tour.previous}
+                className="min-h-[38px] sm:min-h-[42px] rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-3.5 sm:px-4 text-xs sm:text-sm font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                Back
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleNext}
+              className="min-h-[38px] sm:min-h-[42px] flex-1 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] px-3.5 sm:px-4 text-xs sm:text-sm font-bold text-white shadow-sm transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            >
+              {nextLabel}
+            </button>
+          </div>
+
+          {/* Skip All (Global) */}
+          <button
+            type="button"
+            onClick={handleSkipAll}
+            className="mt-1 sm:mt-2 min-h-[28px] w-full text-center text-[10px] sm:text-[11px] font-medium text-slate-400 dark:text-zinc-500 hover:text-slate-600 dark:hover:text-zinc-300 cursor-pointer"
+          >
+            Don&apos;t show guides automatically again
+          </button>
+        </div>
       </div>
     </>
   );

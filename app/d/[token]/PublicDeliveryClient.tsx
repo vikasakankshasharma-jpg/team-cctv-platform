@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTranslation } from "@/hooks/useTranslation";
 import { reportPublicDeliveryFailure } from "@/app/actions/dispatch";
+import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
+import { ActionHelpTooltip } from "@/components/help/ActionHelpTooltip";
 
 export default function PublicDeliveryClient({ quoteId, quote }: { quoteId: string; quote: any }) {
   const { t } = useTranslation();
@@ -133,9 +135,12 @@ export default function PublicDeliveryClient({ quoteId, quote }: { quoteId: stri
           <Shield className="w-5 h-5" />
           <span className="text-sm font-bold tracking-tight text-[#111827] dark:text-white">TEAM CCTV Dispatch</span>
         </div>
-        <span className="text-[11px] font-mono font-semibold text-[#6B7280] dark:text-slate-400 bg-[#F7F8FA] dark:bg-[#0B0E14] border border-[#E2E6ED] dark:border-slate-800 px-2 py-0.5 rounded">
-          #{String(quoteId).slice(0, 8).toUpperCase()}
-        </span>
+        <div className="flex items-center gap-2">
+          <RoleHelpDrawer helpRole="logistics" compact className="!h-7 !px-2" />
+          <span className="text-[11px] font-mono font-semibold text-[#6B7280] dark:text-slate-400 bg-[#F7F8FA] dark:bg-[#0B0E14] border border-[#E2E6ED] dark:border-slate-800 px-2 py-0.5 rounded">
+            #{String(quoteId).slice(0, 8).toUpperCase()}
+          </span>
+        </div>
       </div>
 
       {/* Recipient card */}
@@ -153,6 +158,7 @@ export default function PublicDeliveryClient({ quoteId, quote }: { quoteId: stri
       <div className="bg-red-50 dark:bg-red-950/30 text-[#B91C1C] dark:text-red-300 border border-red-200 dark:border-red-900/60 rounded-lg p-3 text-xs font-semibold flex items-start gap-2">
         <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
         <span>{t("pdel_no_cash", "Zero Cash Authority: Do NOT collect cash or UPI directly. Online payment only.")}</span>
+        <ActionHelpTooltip pageId="delivery-handover" actionId="del-otp" className="ml-auto shrink-0" />
       </div>
 
       {needsPaymentConfirmation ? (

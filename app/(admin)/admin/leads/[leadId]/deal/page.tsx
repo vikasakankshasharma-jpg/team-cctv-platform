@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { InteractivePageTour } from "@/components/tour/InteractivePageTour";
 import { adminDealTour } from "@/components/tour/tours/admin-deal-tour";
 import { trackTourEvent } from "@/lib/analytics/tour-analytics";
+import { ActionHelpTooltip } from "@/components/help/ActionHelpTooltip";
 
 export default function DealConversionPage() {
   const { t } = useTranslation();
@@ -165,7 +166,10 @@ export default function DealConversionPage() {
 
       <Card>
         <CardHeader data-tour="deal-price-breakup">
-          <CardTitle className="leading-snug">{t("adm_deal_fin_sum", "Financial Summary")}</CardTitle>
+          <CardTitle className="leading-snug flex items-center gap-2">
+            <span>{t("adm_deal_fin_sum", "Financial Summary")}</span>
+            <ActionHelpTooltip pageId="admin-deal" actionId="dl-price" />
+          </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-4 gap-x-8 text-sm">
@@ -198,7 +202,10 @@ export default function DealConversionPage() {
 
       <Card>
         <CardHeader data-tour="deal-commission-bucket">
-          <CardTitle className="leading-snug">{t("adm_deal_mgn_stat", "Margin Status")}</CardTitle>
+          <CardTitle className="leading-snug flex items-center gap-2">
+            <span>{t("adm_deal_mgn_stat", "Margin Status")}</span>
+            <ActionHelpTooltip pageId="admin-deal" actionId="dl-comm" />
+          </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -252,15 +259,18 @@ export default function DealConversionPage() {
         >
           {t("adm_qm_del_cancel", "Cancel")}
         </button>
-        <button 
-          type="button"
-          data-tour="deal-send-customer"
-          onClick={handleSendToCustomer}
-          disabled={saving}
-          className="px-6 py-2.5 bg-blue-600 text-white rounded-md font-bold hover:bg-blue-700 disabled:opacity-50 whitespace-normal leading-snug cursor-pointer"
-        >
-          {saving ? t("adm_deal_sending", "Sending...") : t("adm_deal_send_btn", "Send Revised Quote to Customer")}
-        </button>
+        <div className="inline-flex items-center gap-2">
+          <button 
+            type="button"
+            data-tour="deal-send-customer"
+            onClick={handleSendToCustomer}
+            disabled={saving}
+            className="px-6 py-2.5 bg-blue-600 text-white rounded-md font-bold hover:bg-blue-700 disabled:opacity-50 whitespace-normal leading-snug cursor-pointer"
+          >
+            {saving ? t("adm_deal_sending", "Sending...") : t("adm_deal_send_btn", "Send Revised Quote to Customer")}
+          </button>
+          <ActionHelpTooltip pageId="admin-deal" actionId="dl-send" />
+        </div>
       </div>
     </div>
   );

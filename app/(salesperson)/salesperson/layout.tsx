@@ -6,6 +6,7 @@ import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { TranslatedText } from "@/components/shared/TranslatedText";
 import { InactivityGuard } from "@/components/auth/InactivityGuard";
 import { RolePwaInstallPrompt } from "@/components/shared/RolePwaInstallPrompt";
+import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
 
 export const metadata = {
   manifest: "/manifest-salesperson.json",
@@ -49,7 +50,8 @@ export default async function SalespersonLayout({
              </div>
           </div>
           
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            <RoleHelpDrawer userRole={session.role} helpRole="salesperson" showFirstVisitChip />
             <div className="flex items-center gap-3 bg-zinc-50 dark:bg-white/5 border border-zinc-200/80 dark:border-white/10 rounded-xl py-1.5 px-3.5 shadow-xs hover:border-zinc-300 dark:hover:border-white/20 transition-all group">
               <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-white/5 flex items-center justify-center text-blue-600 dark:text-white/50 group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
                 <UserCheck className="w-4 h-4" />

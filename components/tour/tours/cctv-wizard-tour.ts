@@ -2,7 +2,7 @@ import type { PageTourConfig } from "../tour.types";
 
 export const cctvWizardTour: PageTourConfig = {
   pageId: "cctv-quotation-wizard",
-  autoStart: true,
+  autoStart: false,
   steps: [
     // Step 0: Welcome / Choice
     {

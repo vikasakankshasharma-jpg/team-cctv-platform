@@ -25,6 +25,9 @@ import { extractErrorMessage } from "@/lib/utils";
 import { InteractivePageTour } from "@/components/tour/InteractivePageTour";
 import { cctvWizardTour } from "@/components/tour/tours/cctv-wizard-tour";
 import { trackTourEvent } from "@/lib/analytics/tour-analytics";
+import { QuickGuideModal } from "@/components/help/QuickGuideModal";
+import { getHelpGuideById } from "@/lib/help/help-registry";
+import { isQuickGuideDismissed } from "@/lib/tour/tour-storage";
 import { trackEvent } from "@/components/shared/TrackingProvider";
 import { SUPPORT_WHATSAPP_NUMBER, getWhatsAppUniversalUrl } from "@/lib/whatsapp";
 import { ContinueOnWhatsAppSheet } from "@/components/omnichannel/ContinueOnWhatsAppSheet";
@@ -49,6 +52,9 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
     return Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
   });
   const [step, setStep] = useState(0);
+  const [quickGuideOpen, setQuickGuideOpen] = useState(false);
+  const wizardQuickGuide = getHelpGuideById("cctv-quotation-wizard");
+  const spotlightOpenRef = useRef<(() => void) | null>(null);
   const [waTransferOpen, setWaTransferOpen] = useState(false);
   const [activeSyncCode, setActiveSyncCode] = useState<string | null>(null);
   const [isProBuilderFlow, setIsProBuilderFlow] = useState(false);
@@ -98,6 +104,14 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
 
   useEffect(() => {
     setIsMounted(true);
+    if (typeof window === "undefined") return;
+    if (!isQuickGuideDismissed("cctv-quotation-wizard")) {
+      const tmr = window.setTimeout(() => setQuickGuideOpen(true), 250);
+      return () => window.clearTimeout(tmr);
+    }
+  }, []);
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
 
     const initRecaptcha = () => {
@@ -4173,18 +4187,31 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
               activeStep={step}
               translate={(key) => t(key)}
               onTourEvent={trackTourEvent}
-              renderTrigger={(openTour) => (
-                <button
-                  type="button"
-                  onClick={openTour}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-gray-200 dark:border-zinc-700 bg-gray-50/90 dark:bg-zinc-800 text-[11px] font-bold text-gray-700 dark:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-700 transition-all cursor-pointer shadow-none active:scale-95"
-                  aria-label={t("tour_open_guide", "How this step works")}
-                >
-                  <span aria-hidden="true">💡</span>
-                  <span>{t("tour_guide", "Guide")}</span>
-                </button>
-              )}
+              renderTrigger={(openTour) => {
+                spotlightOpenRef.current = openTour;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setQuickGuideOpen(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-gray-200 dark:border-zinc-700 bg-gray-50/90 dark:bg-zinc-800 text-[11px] font-bold text-gray-700 dark:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-700 transition-all cursor-pointer shadow-none active:scale-95"
+                    aria-label={t("tour_open_guide", "How this step works")}
+                  >
+                    <span aria-hidden="true">💡</span>
+                    <span>{t("tour_guide", "Guide")}</span>
+                  </button>
+                );
+              }}
             />
+            {wizardQuickGuide && (
+              <QuickGuideModal
+                guide={wizardQuickGuide}
+                open={quickGuideOpen}
+                onClose={() => setQuickGuideOpen(false)}
+                onLaunchSpotlight={() => {
+                  window.setTimeout(() => spotlightOpenRef.current?.(), 120);
+                }}
+              />
+            )}
             <button
               type="button"
               onClick={() => setWaTransferOpen(true)}

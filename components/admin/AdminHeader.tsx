@@ -27,6 +27,7 @@ import { auth } from "@/lib/firebase-client";
 import { ADMIN_ROUTE_TITLE_MAP } from "@/lib/admin/admin-nav-config";
 import { emitAdminSync } from "@/lib/admin/sync-bus";
 import { useAdminBadges } from "@/lib/admin/use-admin-badges";
+import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
 
 interface AdminHeaderProps {
   userEmail: string;
@@ -181,6 +182,9 @@ export function AdminHeader({ userEmail, userRole }: AdminHeaderProps) {
             <Command className="w-2.5 h-2.5" />K
           </span>
         </button>
+
+        {/* Role-Aware Help Drawer & First-Visit Guide */}
+        <RoleHelpDrawer userRole={userRole} allowRolePreview showFirstVisitChip />
 
         {/* Live Action Alerts Bell Popover */}
         <div ref={bellRef} className="relative">

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { auth } from "@/lib/firebase-client";
 import { toast } from "sonner";
 import { useTranslation } from "@/hooks/useTranslation";
+import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
 import {
   Image as ImageIcon,
   LayoutDashboard,
@@ -90,7 +91,12 @@ export function PartnerSidebar({ partnerName }: { partnerName: string }) {
         })}
       </nav>
 
-      <div className="p-2.5 border-t border-[#E2E6ED] dark:border-slate-800 shrink-0">
+      <div className="p-2.5 border-t border-[#E2E6ED] dark:border-slate-800 shrink-0 space-y-1.5">
+        <RoleHelpDrawer
+          helpRole="promoter"
+          showFirstVisitChip
+          className="w-full !justify-start !h-10 !px-3"
+        />
         <button
           onClick={handleLogout}
           className="flex items-center gap-2.5 px-3 min-h-[44px] w-full text-left rounded-lg text-[13px] font-medium text-[#4B5563] dark:text-slate-400 hover:text-[#B91C1C] hover:bg-[#FEF2F2] dark:hover:bg-red-950/30 transition-colors cursor-pointer"
@@ -114,13 +120,16 @@ export function PartnerSidebar({ partnerName }: { partnerName: string }) {
             <div className="text-[10.5px] text-[#6B7280] dark:text-slate-400 truncate leading-tight">{displayName}</div>
           </div>
         </div>
-        <button
-          onClick={() => setMobileOpen(true)}
-          aria-label={t("inst_side_open_menu", "Open menu")}
-          className="w-11 h-11 rounded-lg hover:bg-[#F1F3F6] dark:hover:bg-slate-800 flex items-center justify-center text-[#111827] dark:text-white shrink-0"
-        >
-          <Menu className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <RoleHelpDrawer helpRole="promoter" compact />
+          <button
+            onClick={() => setMobileOpen(true)}
+            aria-label={t("inst_side_open_menu", "Open menu")}
+            className="w-11 h-11 rounded-lg hover:bg-[#F1F3F6] dark:hover:bg-slate-800 flex items-center justify-center text-[#111827] dark:text-white shrink-0"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        </div>
       </header>
 
       <aside className="hidden md:flex w-60 bg-white dark:bg-[#121721] border-r border-[#E2E6ED] dark:border-slate-800 flex-col h-screen sticky top-0 overflow-hidden shrink-0">
