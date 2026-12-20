@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
+import { requireAdminApi } from "@/lib/auth-server";
 
 export async function GET(request: Request) {
   try {
+    await requireAdminApi();
     const { searchParams } = new URL(request.url);
     const limit = parseInt(searchParams.get("limit") || "50", 10);
     const status = searchParams.get("status"); // LeadStatus filter
@@ -66,6 +68,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ success: true, data: leads });
   } catch (error: any) {
+    if (error?.message === "Unauthorized") return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
     console.error("Error fetching leads:", error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

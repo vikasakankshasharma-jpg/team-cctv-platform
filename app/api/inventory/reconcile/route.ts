@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
+import { requireAdminApi } from "@/lib/auth-server";
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
+    await requireAdminApi();
     const invSnapshot = await adminDb.collection("inventory").get();
     const ledgerSnapshot = await adminDb.collection("stock_ledger").get();
     
@@ -52,6 +54,9 @@ export async function GET(request: Request) {
        issues 
     });
   } catch (error: any) {
+    if (error?.message === "Unauthorized") {
+      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    }
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }
 }

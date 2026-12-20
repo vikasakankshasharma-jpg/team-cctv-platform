@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import PriceSimulator from "@/components/admin/pricing/PriceSimulator";
 import WaterfallVisualizer from "@/components/admin/pricing/WaterfallVisualizer";
-import { PricingSubNav } from "@/components/admin/navigation/AdminSubNav";
-import { IndianRupee } from "lucide-react";
+import { PricingStudioTabs } from "@/components/admin/pricing/PricingStudioTabs";
+import { emitAdminSync } from "@/lib/admin/sync-bus";
+import { IndianRupee, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 export default function PricingControlCenter() {
   const [rules, setRules] = useState<any>(null);
@@ -75,6 +77,8 @@ export default function PricingControlCenter() {
       if (data.success) {
         setPreviewData(null);
         setMessage(`Success! Updated ${data.updatedCount} products.`);
+        toast.success(`Pricing rules synced across ${data.updatedCount} products.`);
+        emitAdminSync(["pricing", "catalog"]);
       } else {
         setMessage("Failed to save rules.");
       }
@@ -84,24 +88,39 @@ export default function PricingControlCenter() {
     setSaving(false);
   };
 
-  if (loading) return <div className="p-4 md:p-8">Loading Pricing Rules...</div>;
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <PricingStudioTabs />
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-10 flex items-center justify-center gap-2 text-sm text-[var(--muted)]">
+          <Loader2 className="w-4 h-4 animate-spin text-[#0057D9]" />
+          Loading pricing rules...
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      <PricingSubNav />
-      <div className="flex justify-between items-center mb-6">
+    <div className="space-y-5">
+      <PricingStudioTabs />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border)]">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <IndianRupee className="w-6 h-6" /> Pricing Control Center
+          <h1 className="text-lg sm:text-xl font-bold text-[var(--text)] flex items-center gap-2.5 tracking-tight">
+            <span className="w-9 h-9 rounded-lg bg-[#EFF6FF] dark:bg-blue-950/50 border border-[#0057D9]/20 flex items-center justify-center shrink-0">
+              <IndianRupee className="w-4 h-4 text-[#0057D9] dark:text-blue-400" />
+            </span>
+            Pricing &amp; Rules Studio
           </h1>
-          <p className="text-sm text-gray-500">Manage Waterfall Markups across the catalog.</p>
+          <p className="text-xs sm:text-sm text-[var(--muted)] mt-0.5">
+            GST-inclusive waterfall markups, live impact simulator, and single source of truth across packages.
+          </p>
         </div>
-        <button 
+        <button
           onClick={handlePreview}
           disabled={saving}
-          className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50 font-medium"
+          className="h-10 bg-[#0057D9] hover:bg-[#0044AD] text-white px-4 rounded-lg disabled:opacity-50 font-semibold text-xs cursor-pointer shrink-0 transition-colors"
         >
-          {saving ? "Generating..." : "Preview & Sync"}
+          {saving ? "Generating..." : "Preview Impact & Sync"}
         </button>
       </div>
       
@@ -176,42 +195,42 @@ export default function PricingControlCenter() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left Column: Editor */}
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* Global Rule */}
-          <div className="bg-white p-6 rounded-lg border shadow-sm">
-            <h2 className="font-semibold text-lg mb-4 text-gray-800 border-b pb-2">1. Global Default Markup</h2>
-            <div className="flex items-center gap-4">
-              <input 
-                type="number" 
+          <div className="bg-[var(--surface)] p-5 rounded-xl border border-[var(--border)]">
+            <h2 className="font-semibold text-sm mb-3 text-[var(--text)] border-b border-[var(--border)] pb-2">1. Global Default Markup</h2>
+            <div className="flex items-center gap-2.5">
+              <input
+                type="number"
                 value={rules.GLOBAL_DEFAULT}
-                onChange={e => setRules({...rules, GLOBAL_DEFAULT: Number(e.target.value)})}
-                className="w-24 border p-2 rounded focus:ring-blue-500 focus:border-blue-500"
+                onChange={e => setRules({ ...rules, GLOBAL_DEFAULT: Number(e.target.value) })}
+                className="w-24 border border-[var(--border2)] bg-[var(--bg)] text-[var(--text)] font-mono p-2 rounded-lg text-right focus:ring-2 focus:ring-[#0057D9]/20 focus:border-[#0057D9] outline-none"
               />
-              <span className="text-gray-600 font-medium">%</span>
+              <span className="text-[var(--muted)] font-mono font-medium">%</span>
             </div>
-            <p className="text-sm text-gray-500 mt-2">Fallback markup applied if no category or brand rule matches.</p>
+            <p className="text-xs text-[var(--muted)] mt-2">Fallback markup applied if no category or brand rule matches.</p>
           </div>
 
           {/* Category Rules */}
-          <div className="bg-white p-6 rounded-lg border shadow-sm">
-            <h2 className="font-semibold text-lg mb-4 text-gray-800 border-b pb-2">2. Category Markups</h2>
-            <div className="space-y-4">
+          <div className="bg-[var(--surface)] p-5 rounded-xl border border-[var(--border)]">
+            <h2 className="font-semibold text-sm mb-3 text-[var(--text)] border-b border-[var(--border)] pb-2">2. Category Markups</h2>
+            <div className="space-y-2.5">
               {Object.keys(rules.CATEGORY || {}).map(cat => (
                 <div key={cat} className="flex justify-between items-center">
-                  <span className="font-medium capitalize text-gray-700">{cat.replace("_", " ")}</span>
+                  <span className="font-medium text-xs capitalize text-[var(--text)]">{cat.replace("_", " ")}</span>
                   <div className="flex items-center gap-2">
-                    <input 
-                      type="number" 
+                    <input
+                      type="number"
                       value={rules.CATEGORY[cat]}
                       onChange={e => setRules({
-                        ...rules, 
+                        ...rules,
                         CATEGORY: { ...rules.CATEGORY, [cat]: Number(e.target.value) }
                       })}
-                      className="w-24 border p-2 rounded text-right focus:ring-blue-500 focus:border-blue-500"
+                      className="w-24 border border-[var(--border2)] bg-[var(--bg)] text-[var(--text)] font-mono p-2 rounded-lg text-right focus:ring-2 focus:ring-[#0057D9]/20 focus:border-[#0057D9] outline-none"
                     />
-                    <span className="text-gray-600 font-medium">%</span>
+                    <span className="text-[var(--muted)] font-mono font-medium">%</span>
                   </div>
                 </div>
               ))}
@@ -219,23 +238,23 @@ export default function PricingControlCenter() {
           </div>
 
           {/* Brand Rules */}
-          <div className="bg-white p-6 rounded-lg border shadow-sm">
-            <h2 className="font-semibold text-lg mb-4 text-gray-800 border-b pb-2">3. Brand Markups</h2>
-            <div className="space-y-4">
+          <div className="bg-[var(--surface)] p-5 rounded-xl border border-[var(--border)]">
+            <h2 className="font-semibold text-sm mb-3 text-[var(--text)] border-b border-[var(--border)] pb-2">3. Brand Markups</h2>
+            <div className="space-y-2.5">
               {Object.keys(rules.BRAND || {}).map(brand => (
                 <div key={brand} className="flex justify-between items-center">
-                  <span className="font-medium text-gray-700">{brand}</span>
+                  <span className="font-medium text-xs text-[var(--text)]">{brand}</span>
                   <div className="flex items-center gap-2">
-                    <input 
-                      type="number" 
+                    <input
+                      type="number"
                       value={rules.BRAND[brand]}
                       onChange={e => setRules({
-                        ...rules, 
+                        ...rules,
                         BRAND: { ...rules.BRAND, [brand]: Number(e.target.value) }
                       })}
-                      className="w-24 border p-2 rounded text-right focus:ring-blue-500 focus:border-blue-500"
+                      className="w-24 border border-[var(--border2)] bg-[var(--bg)] text-[var(--text)] font-mono p-2 rounded-lg text-right focus:ring-2 focus:ring-[#0057D9]/20 focus:border-[#0057D9] outline-none"
                     />
-                    <span className="text-gray-600 font-medium">%</span>
+                    <span className="text-[var(--muted)] font-mono font-medium">%</span>
                   </div>
                 </div>
               ))}

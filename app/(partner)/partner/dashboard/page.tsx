@@ -16,17 +16,19 @@ export default async function PartnerDashboardPage() {
   // 2. Fetch Recent Won Leads
   // 3. Count Total Leads and aggregate statuses
   // 4. Fetch Promoter details for referral code
-  const [commsSnap, recentCommsSnap, leadsSnap, promoterDoc, templatesSnap] = await Promise.all([
+  const [commsSnap, leadsSnap, promoterDoc, templatesSnap] = await Promise.all([
     adminDb.collection(COLLECTIONS.COMMISSION_RECORDS).where("promoter_id", "==", promoterId).get(),
-    adminDb.collection(COLLECTIONS.COMMISSION_RECORDS).where("promoter_id", "==", promoterId).orderBy("created_at", "desc").limit(5).get(),
     adminDb.collection(COLLECTIONS.LEADS).where("promoter_id", "==", promoterId).get(),
     adminDb.collection(COLLECTIONS.PROMOTERS).doc(promoterId).get(),
-    adminDb.collection("marketing_templates").where("is_active", "==", true).get()
+    adminDb.collection("marketing_templates").where("is_active", "==", true).get(),
   ]);
 
   let totalEarned = 0;
   let pendingPayout = 0;
   let totalPaid = 0;
+
+  const toIso = (val: any): string =>
+    val?.toDate?.()?.toISOString?.() || (typeof val === "string" ? val : "");
 
   commsSnap.docs.forEach((doc) => {
     const data = doc.data() as CommissionRecord;
@@ -35,7 +37,16 @@ export default async function PartnerDashboardPage() {
     if (data.status === "paid") totalPaid += data.commission_amount;
   });
 
-  const recentWinsPromises = recentCommsSnap.docs.map(async (doc) => {
+  // Sort in memory from commsSnap to avoid requiring a composite index on (promoter_id, created_at)
+  const recentDocs = [...commsSnap.docs]
+    .sort((a, b) => {
+      const ta = new Date(toIso(a.data().created_at)).getTime() || 0;
+      const tb = new Date(toIso(b.data().created_at)).getTime() || 0;
+      return tb - ta;
+    })
+    .slice(0, 5);
+
+  const recentWinsPromises = recentDocs.map(async (doc) => {
     const data = doc.data() as CommissionRecord;
     let customerName = "";
     try {
@@ -43,7 +54,7 @@ export default async function PartnerDashboardPage() {
       if (leadSnap.exists) {
         customerName = (leadSnap.data() as Lead).customer_name;
       }
-    } catch (e) {}
+    } catch {}
 
     return {
       id: doc.id,
@@ -51,7 +62,7 @@ export default async function PartnerDashboardPage() {
       customer_name: customerName,
       commission_amount: data.commission_amount,
       status: data.status,
-      created_at: (data.created_at as any)?.toDate?.()?.toISOString() || data.created_at,
+      created_at: toIso(data.created_at),
     };
   });
 

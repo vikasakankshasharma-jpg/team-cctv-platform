@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/auth-server";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { MapPin } from "lucide-react";
 import ExpansionClient from "@/components/admin/ExpansionClient";
+import { TerritoriesHubTabs } from "@/components/admin/territories/TerritoriesHubTabs";
 import { getGeoHierarchyData } from "@/lib/geo/geoHierarchyServer";
 import { resolveStaticHierarchy } from "@/lib/geo/geoHierarchy";
 import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
@@ -92,6 +93,7 @@ export default async function AdminExpansionPage() {
 
   return (
     <div className="space-y-4">
+      <TerritoriesHubTabs />
       <PageHeader 
         icon={MapPin} 
         title="Regional Expansion Hub" 

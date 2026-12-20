@@ -176,9 +176,15 @@ export function PromotersClient({ initialPromoters, availableLayouts = [] }: Pro
               <QrCode className="w-3.5 h-3.5" />
               Pre-Printed QR Batches
             </button>
+            <a
+              href="/admin/promoters/create"
+              className="inline-flex items-center gap-1.5 bg-card hover:bg-muted text-foreground border border-border px-3 py-2 rounded-lg font-semibold text-xs transition-colors min-h-[36px] whitespace-nowrap"
+            >
+              + Onboard B2B Partner
+            </a>
             <button
               onClick={handleCreateNew}
-              className="inline-flex items-center gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground px-3.5 py-2 rounded-lg font-semibold text-xs transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground px-3.5 py-2 rounded-lg font-semibold text-xs transition-colors shadow-xs min-h-[36px] whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Partner

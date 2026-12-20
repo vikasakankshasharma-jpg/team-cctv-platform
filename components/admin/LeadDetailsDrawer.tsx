@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { PaymentStagesWidget } from "@/components/shared/PaymentStagesWidget";
 import { useTranslation } from "@/hooks/useTranslation";
 import { getTodayIST, isPastDateIST } from "@/lib/date-utils";
+import { formatAddressSafe, formatPincodeSafe } from "@/lib/utils";
 
 const LOCALE_MAP: Record<string, string> = {
   en: "en-IN", hi: "hi-IN", mr: "mr-IN", gu: "gu-IN", ta: "ta-IN",
@@ -180,8 +181,10 @@ export function LeadDetailsDrawer({ lead, isOpen, onClose, currentUser, onStatus
               {lead.address && (
                 <div className="p-4 rounded-xl bg-secondary/50 border border-border">
                   <span className="block text-xs font-medium text-muted-foreground mb-2"><MapPin className="inline w-3 h-3 mr-1"/> {t("adm_lc_col_loc", "Location")}</span>
-                  <p className="text-sm font-medium">{lead.address.pincode}</p>
-                  <p className="text-sm text-muted-foreground mt-1">{lead.address.landmark1}</p>
+                  <p className="text-sm font-medium">{formatPincodeSafe(lead.address) || formatAddressSafe(lead.address)}</p>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {formatAddressSafe(lead.address)}
+                  </p>
                 </div>
               )}
 
@@ -198,7 +201,7 @@ export function LeadDetailsDrawer({ lead, isOpen, onClose, currentUser, onStatus
                               <div className="flex flex-col gap-1 text-xs">
                                 {val.map((item, i) => (
                                   <div key={i} className="bg-secondary/50 p-1.5 rounded-md">
-                                    {Object.entries(item).map(([k, v]) => `${k}: ${v}`).join(' | ')}
+                                    {Object.entries(item).map(([k, v]) => `${k}: ${typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)}`).join(' | ')}
                                   </div>
                                 ))}
                               </div>

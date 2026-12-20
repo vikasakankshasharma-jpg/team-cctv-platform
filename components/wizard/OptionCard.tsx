@@ -18,106 +18,75 @@ export function OptionCard({ label, isSelected, isMulti, onClick, prospectiveCou
 
   return (
     <motion.button
-      whileHover={isDisabled ? {} : { scale: 1.02, y: -2 }}
-      whileTap={isDisabled ? {} : { scale: 0.98 }}
+      whileTap={isDisabled ? {} : { scale: 0.99 }}
       onClick={isDisabled ? undefined : onClick}
       disabled={isDisabled}
       role={isMulti ? "checkbox" : "radio"}
       aria-checked={isSelected}
       aria-disabled={isDisabled}
-      style={{ minHeight: "64px" }}
       className={[
-        // base
-        "relative w-full flex items-center gap-5 px-6 py-5 rounded-3xl text-left",
-        "select-none backdrop-blur-sm",
-        isDisabled ? "cursor-not-allowed opacity-50 grayscale" : "cursor-pointer",
-        // transition
-        "transition-colors duration-300",
-        // selected vs idle vs disabled
+        "relative w-full min-h-[56px] flex items-center gap-3.5 px-4 py-3.5 rounded-xl text-left select-none transition-colors",
+        isDisabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
         isSelected && !isDisabled
-          ? [
-              "bg-white/90 dark:bg-zinc-800/90",
-              "border-[2.5px] border-blue-600",
-              "shadow-[0_10px_40px_-10px_rgba(37,99,235,0.25)]",
-            ].join(" ")
-          : isDisabled 
-            ? "bg-zinc-50/50 dark:bg-zinc-900/50 border-[2.5px] border-zinc-200/50 dark:border-zinc-800/50"
-            : [
-                "bg-white/70 dark:bg-zinc-900/70",
-                "border-[2.5px] border-zinc-100 dark:border-zinc-800",
-                "hover:border-zinc-200 dark:hover:border-zinc-700 hover:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)]",
-              ].join(" "),
+          ? "bg-[#EFF6FF] dark:bg-blue-950/40 border-2 border-[#0057D9] dark:border-blue-500"
+          : isDisabled
+            ? "bg-[#F3F4F6] dark:bg-slate-900/50 border border-[#E2E6ED] dark:border-slate-800"
+            : "bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-slate-800 hover:border-[#0057D9]/50 dark:hover:border-blue-500/50",
       ].join(" ")}
     >
-      {/* Icon bubble */}
-      <motion.div
-        animate={isSelected && !isDisabled ? { scale: 1.1 } : { scale: 1 }}
+      <div
         className={[
-          "w-9 h-9 rounded-xl shrink-0 flex items-center justify-center",
-          "transition-colors duration-300",
+          "w-7 h-7 rounded-lg shrink-0 flex items-center justify-center transition-colors border",
           isSelected && !isDisabled
-            ? "bg-blue-600 text-white shadow-md shadow-blue-600/30"
-            : "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500",
+            ? "bg-[#0057D9] border-[#0057D9] text-white"
+            : "bg-[#F7F8FA] dark:bg-slate-900 border-[#CBD5E1] dark:border-slate-700 text-transparent",
         ].join(" ")}
       >
-        {isSelected ? (
-          <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 300 }}>
-            <Check className="w-4 h-4 stroke-[3px]" />
-          </motion.div>
-        ) : (
-          <span className="w-2 h-2 rounded-full bg-current opacity-30" />
-        )}
-      </motion.div>
+        <Check className="w-3.5 h-3.5 stroke-[2.75]" />
+      </div>
 
-      {/* Label */}
       <div className="flex-1 min-w-0">
         <span
           className={[
-            "block text-[16px] leading-snug tracking-tight",
-            "transition-colors duration-300",
+            "block text-[14.5px] leading-snug",
             isSelected && !isDisabled
-              ? "font-black text-blue-900 dark:text-white"
-              : "font-bold text-zinc-900 dark:text-zinc-100",
+              ? "font-semibold text-[#0F172A] dark:text-white"
+              : "font-medium text-[#111827] dark:text-slate-100",
           ].join(" ")}
         >
           {label}
         </span>
         {isDisabled && (
-          <span className="block text-xs sm:text-sm font-bold text-zinc-500 mt-1">
+          <span className="block text-xs text-[#6B7280] dark:text-slate-400 mt-0.5">
             {t("opt_not_avail", "Not available with current selection")}
           </span>
         )}
         {isMulti && !isSelected && !isDisabled && (
-          <span className="block text-xs sm:text-sm font-black text-zinc-500 dark:text-zinc-400 uppercase tracking-widest mt-1">
+          <span className="block text-[11px] font-medium text-[#6B7280] dark:text-slate-400 mt-0.5">
             {t("opt_tap_select", "Tap to select")}
           </span>
         )}
         {isMulti && isSelected && !isDisabled && (
-          <span className="block text-xs sm:text-sm font-black text-blue-600 uppercase tracking-widest mt-1">
+          <span className="block text-[11px] font-semibold text-[#0057D9] dark:text-blue-400 mt-0.5">
             {t("opt_added", "✓ Added")}
           </span>
         )}
       </div>
 
-      {/* Prospective Count Badge */}
       {prospectiveCount !== undefined && prospectiveCount !== null && (
-        <div className={[
-          "shrink-0 ml-2 px-3 py-1.5 rounded-full text-xs sm:text-sm font-black tracking-widest uppercase transition-all duration-300 shadow-sm",
-          prospectiveCount === 0 
-            ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-500 border border-zinc-200 dark:border-zinc-700" 
-            : isSelected 
-              ? "bg-blue-600 text-white shadow-blue-600/30 border border-blue-600"
-              : "bg-white dark:bg-zinc-900 text-blue-600 border border-blue-200 dark:border-blue-900/50"
-        ].join(" ")}>
-          {prospectiveCount} {prospectiveCount === 1 ? t('opt_count_single', 'Option') : t('opt_count_multi', 'Options')}
+        <div
+          className={[
+            "shrink-0 px-2 py-0.5 rounded-md text-[11px] font-semibold font-mono tabular-nums border",
+            prospectiveCount === 0
+              ? "bg-[#F3F4F6] dark:bg-slate-900 text-[#6B7280] border-[#E2E6ED] dark:border-slate-800"
+              : isSelected
+                ? "bg-[#0057D9] text-white border-[#0057D9]"
+                : "bg-white dark:bg-[#0B0E14] text-[#0057D9] dark:text-blue-400 border-[#CBD5E1] dark:border-slate-700",
+          ].join(" ")}
+        >
+          {prospectiveCount} {prospectiveCount === 1 ? t("opt_count_single", "Option") : t("opt_count_multi", "Options")}
         </div>
-      )}
-
-      {/* Selection ring glow (non-layout) */}
-      {isSelected && !isDisabled && (
-        <div className="pointer-events-none absolute inset-0 rounded-[22px] bg-blue-500/5 dark:bg-blue-500/10 -z-10" />
       )}
     </motion.button>
   );
 }
-

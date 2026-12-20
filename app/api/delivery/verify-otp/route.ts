@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
+import { verifySession } from "@/lib/auth-server";
 
 export async function POST(req: Request) {
   try {
-    const { quoteId, otp, cashCollected, cashAmount } = await req.json();
+    const { quoteId, otp, token } = await req.json();
 
     if (!quoteId || !otp) {
       return NextResponse.json({ error: "Missing quoteId or otp" }, { status: 400 });
@@ -18,7 +19,31 @@ export async function POST(req: Request) {
 
     const quoteData = quoteDoc.data() as any;
 
-    if (quoteData.delivery_otp !== otp) {
+    // Require either valid delivery magic token OR authenticated internal staff/installer session
+    const hasValidToken = Boolean(token && quoteData.delivery_token && token === quoteData.delivery_token);
+    if (!hasValidToken) {
+      const session = await verifySession();
+      const role = String(session.role || "").toLowerCase();
+      if (!session.isAuthenticated || role === "customer" || role === "partner") {
+        return NextResponse.json({ error: "Unauthorized delivery verification" }, { status: 401 });
+      }
+    }
+
+    // Rule 9: Strict Zero-Cash Authority — block OTP completion if 90% milestone remains unpaid
+    const paymentStatus = String(quoteData.payment_status || "").toLowerCase();
+    const isOnlineCleared =
+      paymentStatus === "delivery_paid" ||
+      paymentStatus === "paid" ||
+      paymentStatus === "captured" ||
+      quoteData.payment_preference === "online_all";
+    if (!isOnlineCleared && quoteData.payment_preference !== "advance_paid_waived") {
+      return NextResponse.json(
+        { error: "PAYMENT_REQUIRED: 90% milestone balance must be paid online before handover. Zero cash allowed." },
+        { status: 402 }
+      );
+    }
+
+    if (String(quoteData.delivery_otp || "") !== String(otp).trim()) {
       return NextResponse.json({ error: "Invalid OTP" }, { status: 400 });
     }
 
@@ -37,23 +62,6 @@ export async function POST(req: Request) {
       delivered_at: new Date().toISOString(),
       updated_at: serverTimestamp(),
     };
-
-    // If this is a cash collection
-    if (cashCollected && cashAmount) {
-      updatePayload.cash_collection_status = "COLLECTED_BY_STAFF";
-      updatePayload.cash_collected_amount = cashAmount;
-      updatePayload.cash_collected_at = serverTimestamp();
-
-      await adminDb.collection("pending_cash_settlements").add({
-        quote_id: quoteId,
-        staff_name: quoteData.assigned_delivery_staff?.name || null,
-        staff_phone: quoteData.assigned_delivery_staff?.phone || null,
-        amount: cashAmount,
-        status: "pending",
-        collected_at: new Date().toISOString(),
-        settled_at: null,
-      });
-    }
 
     await quoteRef.update(updatePayload);
 
@@ -77,11 +85,15 @@ export async function POST(req: Request) {
       notif.deliveryConfirmedStartOtp({ otp: String(installStartOtp) })
     );
 
-    // Notify Installer (if assigned)
+    // Notify Installer via authenticated field portal route
     if (quoteData.assigned_installer?.phone) {
       const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://cctvquotation.com";
-      const installerLink = `${baseUrl}/installer/${quoteId}`;
-      await sendCustomerWhatsApp(quoteData.assigned_installer.phone, `Items have been delivered to ${quoteData.customer_name}'s site. You are clear to proceed with installation. Access your portal here: ${installerLink}`);
+      const jobTarget = quoteData.job_id || quoteId;
+      const installerLink = `${baseUrl}/installer/jobs/${encodeURIComponent(jobTarget)}`;
+      await sendCustomerWhatsApp(
+        quoteData.assigned_installer.phone,
+        `Items have been delivered to ${quoteData.customer_name}'s site. You are clear to proceed with installation. Open job: ${installerLink}`
+      );
     }
 
     return NextResponse.json({ success: true });

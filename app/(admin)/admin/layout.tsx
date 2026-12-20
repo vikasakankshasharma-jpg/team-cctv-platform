@@ -68,17 +68,21 @@ export default async function AdminLayout({
       />
       <RolePwaInstallPrompt role="admin" hideFloatingPill disableAutoPrompt />
       <OmniSearch />
-      <Sidebar />
+      <Sidebar
+        userRole={session.role || "admin"}
+        userPermissions={session.permissions || null}
+        userEmail={session.user?.email || session.user?.phone_number || "Admin User"}
+      />
 
       <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden relative">
-        <div className="hidden md:block">
-          <AdminHeader 
-            userEmail={session.user?.email || session.user?.phone_number || "Unknown"} 
-            userRole={session.role || "admin"} 
+        <div className="hidden md:block shrink-0">
+          <AdminHeader
+            userEmail={session.user?.email || session.user?.phone_number || "Unknown"}
+            userRole={session.role || "admin"}
           />
         </div>
 
-        <main className="flex-1 min-w-0 overflow-y-auto p-3.5 sm:p-5 lg:p-6 pt-16 md:pt-4 lg:pt-6 relative bg-[var(--bg)]">
+        <main className="flex-1 min-w-0 overflow-y-auto px-3.5 sm:px-5 lg:px-6 pt-16 pb-20 md:pt-5 md:pb-6 lg:pt-6 relative bg-[var(--bg)]">
           <div className="max-w-7xl mx-auto min-w-0">
             {children}
           </div>

@@ -27,7 +27,7 @@ export default async function OperationsLayout({ children }: { children: React.R
           </div>
           <div className="flex flex-wrap gap-2 sm:gap-4 items-center">
             <Link 
-              href="/operations/dispatch" 
+              href="/admin/dispatch" 
               className="text-xs font-bold text-zinc-700 hover:text-blue-600 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 transition-colors"
             >
               <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />

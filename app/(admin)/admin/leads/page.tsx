@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense } from "react";
 import Link from "next/link";
 import { toIsoStringSafe } from "@/lib/date-utils";
 import { extractLeadLocation } from "@/lib/geo/pincode-resolver";
@@ -7,6 +7,7 @@ import { adminDb } from "@/lib/firebase-admin";
 import { requireAdmin } from "@/lib/auth-server";
 import { TranslatedText } from "@/components/shared/TranslatedText";
 import { LeadPipelineTableClient, type LeadListRow } from "@/components/admin/leads/LeadPipelineTableClient";
+import { LeadsHubClient } from "@/components/admin/leads/LeadsHubClient";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AlertTriangle, CheckCircle2, Users } from "lucide-react";
 import fs from "fs";
@@ -17,12 +18,13 @@ export const dynamic = "force-dynamic";
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ show_test?: string; filter?: string }>;
+  searchParams?: Promise<{ show_test?: string; filter?: string; tab?: string }>;
 }) {
   await requireAdmin();
   const params = searchParams ? await searchParams : {};
   const showTest = params.show_test === "true";
   const filterParam = params.filter || "";
+  const tabParam = params.tab || "pipeline";
 
   let isQuotaFallback = false;
   let leadsDocs: any[] = [];
@@ -294,30 +296,8 @@ export default async function LeadsPage({
   }
   displayLeads = displayLeads.filter((l) => l.leadStatus !== "ARCHIVED" && l.status !== "ARCHIVED");
 
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        icon={Users}
-        title={<TranslatedText tKey="adm_leads_title" defaultText="Lead Management" />}
-        description={<TranslatedText tKey="adm_leads_desc" defaultText="Track quotations, site survey bookings, and B2B GST tax invoices" />}
-        badge={`${leads.length} Leads`}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            {!isQuotaFallback && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg font-medium">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <TranslatedText tKey="adm_leads_live_sync" defaultText="Live Firestore Sync" />
-              </span>
-            )}
-            <Link href="/admin/wizard" className="shrink-0">
-              <Button size="sm" className="h-9 px-3.5 text-xs font-semibold rounded-lg">
-                <TranslatedText tKey="adm_leads_new_manual" defaultText="+ Create Manual Quote" />
-              </Button>
-            </Link>
-          </div>
-        }
-      />
-
+  const pipelineNode = (
+    <div className="space-y-4">
       {isQuotaFallback && (
         <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3.5 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-3">
           <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
@@ -386,6 +366,40 @@ export default async function LeadsPage({
         currentFilter={currentFilter}
         testLeadsCount={testLeads.length}
       />
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        icon={Users}
+        title={<TranslatedText tKey="adm_leads_title" defaultText="Leads & Deals" />}
+        description={<TranslatedText tKey="adm_leads_desc" defaultText="Track quotations, competitor price match approvals, site surveys, and B2B GST tax invoices" />}
+        badge={`${leads.length} Leads`}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {!isQuotaFallback && (
+              <span className="inline-flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg font-medium">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <TranslatedText tKey="adm_leads_live_sync" defaultText="Live Sync" />
+              </span>
+            )}
+            <Link href="/admin/wizard" className="shrink-0">
+              <Button size="sm" className="h-9 px-3.5 text-xs font-semibold rounded-lg bg-[#0057D9] hover:bg-[#0044AD] text-white">
+                <TranslatedText tKey="adm_leads_new_manual" defaultText="+ Create Manual Quote" />
+              </Button>
+            </Link>
+          </div>
+        }
+      />
+
+      <Suspense fallback={pipelineNode}>
+        <LeadsHubClient
+          pipelineContent={pipelineNode}
+          leadsCount={leads.length}
+          defaultTab={tabParam}
+        />
+      </Suspense>
     </div>
   );
 }

@@ -3,9 +3,11 @@ import { adminDb } from "@/lib/firebase-admin";
 import { AuditLogger } from "@/lib/audit-logger";
 import crypto from "crypto";
 import { checkRole } from "@/lib/rbac";
+import { requireAdminApi } from "@/lib/auth-server";
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
+    await requireAdminApi();
     const [invSnap, quotesSnap] = await Promise.all([
       adminDb.collection("invoices").orderBy("issueDate", "desc").limit(50).get().catch(() => ({ docs: [] })),
       adminDb.collection("quotes").where("status", "in", ["PAID", "BOOKED"]).limit(50).get().catch(() => ({ docs: [] }))
@@ -77,6 +79,9 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ success: true, data: invoiceList });
   } catch (error: any) {
+    if (error?.message === "Unauthorized") {
+      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    }
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }
 }

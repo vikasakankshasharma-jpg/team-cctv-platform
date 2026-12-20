@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { TrendingUp, Users, DollarSign, Star, AlertCircle, Wrench } from "lucide-react";
+import { TrendingUp, Users, IndianRupee, Star, AlertCircle, Wrench } from "lucide-react";
 import { toast } from "sonner";
 
 export function AnalyticsClient() {
@@ -22,11 +22,11 @@ export function AnalyticsClient() {
       });
   }, []);
 
-  if (loading) return <div className="p-8 text-center text-gray-500 font-bold">Loading God-Mode Analytics...</div>;
+  if (loading) return <div className="p-8 text-center text-sm text-[var(--muted)]">Loading analytics...</div>;
   if (!data) return <div className="p-8 text-center text-rose-500 font-bold">Failed to load data.</div>;
 
   const cards = [
-    { title: "Total Revenue", value: `₹${data.totalRevenue.toLocaleString()}`, icon: DollarSign, color: "bg-green-100 text-green-600" },
+    { title: "Total Revenue", value: `₹${data.totalRevenue.toLocaleString("en-IN")}`, icon: IndianRupee, color: "bg-green-100 text-green-600 dark:bg-emerald-950/40 dark:text-emerald-400" },
     { title: "Conversion Rate", value: `${data.conversionRate}%`, icon: TrendingUp, color: "bg-blue-100 text-blue-600" },
     { title: "Avg. Customer Rating", value: `${data.averageRating} / 5.0`, icon: Star, color: "bg-amber-100 text-amber-500" },
     { title: "Active Installations", value: data.openTickets.toString(), icon: Wrench, color: "bg-purple-100 text-purple-600" },

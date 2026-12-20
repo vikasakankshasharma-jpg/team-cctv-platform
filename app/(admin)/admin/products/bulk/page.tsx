@@ -4,6 +4,7 @@ import { getBaselineCatalogData } from "@/lib/baseline-quote";
 import { serializeDoc, toPlainSerializable } from "@/lib/serialization";
 import type { Product } from "@/types";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { CatalogHubTabs } from "@/components/admin/catalog/CatalogHubTabs";
 import { Database } from "lucide-react";
 import { BulkOperationsClient } from "./BulkOperationsClient";
 
@@ -28,7 +29,8 @@ export default async function BulkOperationsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      <CatalogHubTabs />
       <PageHeader
         icon={Database}
         title="Bulk Catalog Import & Export"

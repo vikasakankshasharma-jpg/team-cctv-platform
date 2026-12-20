@@ -41,6 +41,7 @@ import {
 import { format } from "date-fns";
 import { safeFormatDate, isPastDateIST } from "@/lib/date-utils";
 import { formatLocationDisplay } from "@/lib/geo/pincode-resolver";
+import { formatPincodeSafe } from "@/lib/utils";
 import Link from "next/link";
 import { toast } from "sonner";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -515,8 +516,8 @@ export default function LeadDetailPage() {
                             pincode: lead.address?.pincode,
                           }) || billing?.address_line1 || t("adm_ld_addr_rec", "Customer address on record")}
                     </p>
-                    {lead.address?.pincode && (
-                      <p className="text-zinc-500 font-bold mt-1">PIN: {lead.address.pincode}</p>
+                    {formatPincodeSafe(lead.address) && (
+                      <p className="text-zinc-500 font-bold mt-1">PIN: {formatPincodeSafe(lead.address)}</p>
                     )}
                   </div>
                 </div>

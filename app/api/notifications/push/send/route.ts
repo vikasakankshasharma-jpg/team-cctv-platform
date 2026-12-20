@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { sendAdminNotification } from "@/lib/notification-service";
+import { requireAdminApi } from "@/lib/auth-server";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
+    await requireAdminApi();
     const body = await req.json();
     const { role, userId, title, message, url = "/", tag = "team-alert", broadcastWhatsApp = false } = body;
 
@@ -51,6 +53,9 @@ export async function POST(req: Request) {
       },
     });
   } catch (error: unknown) {
+    if (error instanceof Error && error.message === "Unauthorized") {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
     console.error("Push Send Error:", error);
     const errMessage = error instanceof Error ? error.message : "Failed to dispatch notification";
     return NextResponse.json({ success: false, error: errMessage }, { status: 500 });

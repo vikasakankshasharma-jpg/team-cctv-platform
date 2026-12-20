@@ -2,9 +2,21 @@ import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import { ChangeOrder, Invoice, Job, InvoiceItemSnapshot } from "@/types";
 import { MarginEngine, DEFAULT_MARGIN_POLICY } from "@/lib/margin-engine";
+import { verifySession } from "@/lib/auth-server";
+import { verifyInstallerSession } from "@/lib/auth-installer";
 
 export async function POST(request: Request) {
   try {
+    const instSession = await verifyInstallerSession();
+    const globalSession = instSession?.isAuthenticated ? null : await verifySession();
+    const role = String(globalSession?.role || "").toLowerCase();
+    const authorized =
+      Boolean(instSession?.isAuthenticated) ||
+      Boolean(globalSession?.isAuthenticated && !["customer", "partner"].includes(role));
+    if (!authorized) {
+      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    }
+
     const data = await request.json();
     const { 
       base_invoice_id, 

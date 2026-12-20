@@ -12,6 +12,11 @@ function E2ELoginPageContent() {
   const [status, setStatus] = useState("Initializing E2E Auth...");
 
   useEffect(() => {
+    if (process.env.NODE_ENV === "production") {
+      setStatus("Disabled in production.");
+      router.replace("/");
+      return;
+    }
     const role = searchParams.get("role") || "admin";
     const redirectTo = searchParams.get("redirect") || (role === "dealer" ? "/dealer" : "/admin");
 

@@ -114,21 +114,21 @@ export function CustomerDashboardClient({ user, quotes }: CustomerDashboardProps
   const paidQuotesCount = bookedQuotes.length + invoicedQuotes.length;
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 py-4 md:py-8 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-6xl mx-auto space-y-8">
-        
+    <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#0B0E14] py-4 md:py-6 px-4 sm:px-6">
+      <div className="max-w-6xl mx-auto space-y-4 sm:space-y-5">
+
         {/* Top Bar: Profile & Logout */}
-        <div className="bg-white dark:bg-zinc-900 rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-zinc-200 dark:border-zinc-800 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 sm:gap-6">
-          <div className="flex items-center gap-3 sm:gap-4 w-full sm:w-auto">
-            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-black text-lg sm:text-xl shadow-md shrink-0">
+        <div className="bg-white dark:bg-[#121721] rounded-xl p-4 sm:p-5 border border-[#E2E6ED] dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 w-full sm:w-auto min-w-0">
+            <div className="w-11 h-11 rounded-lg bg-[#0057D9] text-white flex items-center justify-center font-bold text-base shrink-0">
               {String(safeUser.name || "C").charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-lg sm:text-2xl font-black text-zinc-900 dark:text-white break-words leading-snug">
+                <h1 className="text-base sm:text-xl font-bold text-[#111827] dark:text-white break-words leading-snug">
                   {safeUser.name || t("dash_valued_client", "Valued Client")}
                 </h1>
-                <span className="bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-900 text-[10px] sm:text-xs font-black uppercase px-2 py-0.5 rounded-full whitespace-nowrap">
+                <span className="bg-[#EFF6FF] dark:bg-blue-950/50 text-[#0057D9] dark:text-blue-400 border border-[#0057D9]/20 text-[10px] font-semibold uppercase px-2 py-0.5 rounded whitespace-nowrap">
                   {t("dash_role_customer", "Customer")}
                 </span>
                 <InteractivePageTour
@@ -139,7 +139,7 @@ export function CustomerDashboardClient({ user, quotes }: CustomerDashboardProps
                     <button
                       type="button"
                       onClick={openTour}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-[11px] font-bold text-gray-700 dark:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-700 transition-all cursor-pointer shadow-xs active:scale-95"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E2E6ED] dark:border-slate-700 bg-white dark:bg-[#0B0E14] text-[11px] font-semibold text-[#111827] dark:text-slate-200 hover:bg-[#F3F4F6] dark:hover:bg-slate-800 transition-colors cursor-pointer"
                       aria-label="How this page works"
                     >
                       <span aria-hidden="true">💡</span>
@@ -148,133 +148,113 @@ export function CustomerDashboardClient({ user, quotes }: CustomerDashboardProps
                   )}
                 />
               </div>
-              <p className="text-xs sm:text-sm font-semibold text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
+              <p className="text-xs font-mono text-[#6B7280] dark:text-slate-400 mt-0.5 truncate">
                 {safeUser.mobile ? `+91 ${safeUser.mobile}` : t("dash_auth_customer", "Authenticated Customer")}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-row flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto justify-start sm:justify-end">
-            <Link
-              href="/customer/support"
-              data-tour="cust-support-tickets"
-              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 text-center bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-400 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all whitespace-normal leading-snug hover:bg-emerald-100 dark:hover:bg-emerald-900"
-            >
-              <Headphones className="w-4 h-4 shrink-0" />
-              {t("dash_nav_support", "Support")}
-            </Link>
-            <Link href="/customer/profile" className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 text-center bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all whitespace-normal leading-snug hover:bg-zinc-200 dark:hover:bg-zinc-700"><User className="w-4 h-4 shrink-0" />{t("dash_nav_profile", "Profile")}</Link>
-            <Link href="/customer/documents" className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 text-center bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-900 text-indigo-700 dark:text-indigo-400 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all whitespace-normal leading-snug hover:bg-indigo-100 dark:hover:bg-indigo-900"><FileText className="w-4 h-4 shrink-0" />{t("dash_nav_documents", "Documents")}</Link><Link href="/customer/amc" data-tour="cust-amc-contracts" className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 text-center bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-400 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all whitespace-normal leading-snug hover:bg-emerald-100 dark:hover:bg-emerald-900"><ShieldCheck className="w-4 h-4 shrink-0" />{t("dash_nav_warranties", "Warranties & AMC")}</Link>
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end">
             <Link
               href="/wizard"
-              className="flex-1 sm:flex-none flex items-center justify-center text-center bg-blue-600 hover:bg-blue-700 text-white px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-sm whitespace-normal leading-snug"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[40px] bg-[#0057D9] hover:bg-[#0044AD] text-white px-3.5 rounded-lg font-semibold text-xs transition-colors whitespace-nowrap"
             >
               {t("dash_nav_new_quote", "+ New Quotation")}
             </Link>
             <button
               onClick={handleLogout}
               disabled={loggingOut}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-normal text-center leading-snug"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-lg border border-[#E2E6ED] dark:border-slate-700 hover:bg-[#F3F4F6] dark:hover:bg-slate-800 text-[#374151] dark:text-slate-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
-              <LogOut className="w-4 h-4 shrink-0" />
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
               <span>{loggingOut ? t("dash_nav_logging_out", "Signing out...") : t("dash_nav_logout", "Log Out")}</span>
             </button>
           </div>
         </div>
 
-        {/* Metrics Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-6">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm flex items-center justify-between sm:block">
-            <div>
-              <div className="flex items-center gap-2 text-zinc-500 mb-1 sm:mb-2">
-                <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-blue-600" />
-                <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider">{t("dash_metric_total_quotes", "Total Quotations")}</span>
-              </div>
-              <div className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white">
-                {totalQuotesCount}
-              </div>
+        {/* Metrics Grid — compact 3-up on all sizes */}
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+          <div className="bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-slate-800 rounded-xl p-3 sm:p-4">
+            <div className="flex items-center gap-1.5 text-[#6B7280] dark:text-slate-400">
+              <FileText className="w-3.5 h-3.5 text-[#0057D9] shrink-0 hidden sm:block" />
+              <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider leading-tight">{t("dash_metric_total_quotes", "Quotations")}</span>
             </div>
-            <p className="hidden sm:block text-xs text-zinc-400 mt-1 font-medium">{t("dash_metric_total_desc", "Lifetime generated estimates")}</p>
-            <FileText className="w-8 h-8 text-blue-600/20 sm:hidden" />
+            <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#111827] dark:text-white mt-1.5">
+              {totalQuotesCount}
+            </div>
+            <p className="hidden sm:block text-xs text-[#6B7280] mt-0.5">{t("dash_metric_total_desc", "Lifetime generated estimates")}</p>
           </div>
 
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm flex items-center justify-between sm:block">
-            <div>
-              <div className="flex items-center gap-2 text-zinc-500 mb-1 sm:mb-2">
-                <Truck className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />
-                <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider">{t("dash_metric_active_bookings", "Active Bookings")}</span>
-              </div>
-              <div className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white">
-                {bookedQuotes.length}
-              </div>
+          <div className="bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-slate-800 rounded-xl p-3 sm:p-4">
+            <div className="flex items-center gap-1.5 text-[#6B7280] dark:text-slate-400">
+              <Truck className="w-3.5 h-3.5 text-[#0F7B4D] shrink-0 hidden sm:block" />
+              <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider leading-tight">{t("dash_metric_active_bookings", "Bookings")}</span>
             </div>
-            <p className="hidden sm:block text-xs text-zinc-400 mt-1 font-medium">{t("dash_metric_active_desc", "Orders confirmed with advance payment")}</p>
-            <Truck className="w-8 h-8 text-emerald-600/20 sm:hidden" />
+            <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#0F7B4D] dark:text-emerald-400 mt-1.5">
+              {bookedQuotes.length}
+            </div>
+            <p className="hidden sm:block text-xs text-[#6B7280] mt-0.5">{t("dash_metric_active_desc", "Confirmed with advance")}</p>
           </div>
 
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm flex items-center justify-between sm:block">
-            <div>
-              <div className="flex items-center gap-2 text-zinc-500 mb-1 sm:mb-2">
-                <Download className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600" />
-                <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider">{t("dash_metric_tax_invoices", "Tax Invoices")}</span>
-              </div>
-              <div className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-white">
-                {invoicedQuotes.length}
-              </div>
+          <div className="bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-slate-800 rounded-xl p-3 sm:p-4">
+            <div className="flex items-center gap-1.5 text-[#6B7280] dark:text-slate-400">
+              <Download className="w-3.5 h-3.5 text-[#111827] dark:text-slate-300 shrink-0 hidden sm:block" />
+              <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider leading-tight">{t("dash_metric_tax_invoices", "Invoices")}</span>
             </div>
-            <p className="hidden sm:block text-xs text-zinc-400 mt-1 font-medium">{t("dash_metric_tax_desc", "Official GST tax invoices available")}</p>
-            <Download className="w-8 h-8 text-indigo-600/20 sm:hidden" />
+            <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#111827] dark:text-white mt-1.5">
+              {invoicedQuotes.length}
+            </div>
+            <p className="hidden sm:block text-xs text-[#6B7280] mt-0.5">{t("dash_metric_tax_desc", "Official GST tax invoices")}</p>
           </div>
         </div>
 
         {/* Quotations & Bookings Section */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-sm overflow-hidden">
-          
+        <div className="bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-slate-800 rounded-xl overflow-hidden">
+
           {/* Section Header with Filters */}
-          <div className="p-6 sm:p-8 border-b border-zinc-100 dark:border-zinc-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="p-4 sm:p-5 border-b border-[#E2E6ED] dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg sm:text-xl font-black text-zinc-900 dark:text-white flex items-center gap-2">
-                <Layers className="w-5 h-5 text-blue-600" />
+              <h2 className="text-sm sm:text-base font-bold text-[#111827] dark:text-white flex items-center gap-2">
+                <Layers className="w-4 h-4 text-[#0057D9]" />
                 <span>{t("dash_section_title", "Your Quotations & Orders")}</span>
               </h2>
-              <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
+              <p className="text-xs text-[#6B7280] dark:text-slate-400 mt-0.5">
                 {t("dash_section_desc", "Review details, download official PDFs, or track live installation milestones.")}
               </p>
             </div>
 
-                        {/* Filter Pills / Tabs */}
-            <div data-tour="cust-invoices" className="flex items-center gap-2 bg-zinc-100 dark:bg-zinc-800 p-1.5 rounded-xl w-full sm:w-auto overflow-x-auto scrollbar-hide shrink-0">
+            <div data-tour="cust-invoices" className="flex items-center gap-1 border-b border-[#E2E6ED] dark:border-slate-800 w-full sm:w-auto overflow-x-auto scrollbar-none shrink-0">
               <button
                 onClick={() => setActiveTab('active')}
-                className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold transition-all whitespace-nowrap ${
-                  activeTab === 'active' 
-                    ? 'bg-white dark:bg-zinc-900 text-emerald-600 shadow-sm' 
-                    : 'text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 min-h-[40px] text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === 'active'
+                    ? 'border-[#0F7B4D] text-[#0F7B4D] dark:text-emerald-400'
+                    : 'border-transparent text-[#6B7280] hover:text-[#111827] dark:hover:text-white'
                 }`}
               >
-                <CheckCircle2 className="w-4 h-4" />
-                {t("dash_tab_active", `Active Bookings (${bookedQuotes.length})`, { count: String(bookedQuotes.length) })}
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {t("dash_tab_active", `Active (${bookedQuotes.length})`, { count: String(bookedQuotes.length) })}
               </button>
               <button
                 onClick={() => setActiveTab('pending')}
-                className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold transition-all whitespace-nowrap ${
-                  activeTab === 'pending' 
-                    ? 'bg-white dark:bg-zinc-900 text-amber-500 shadow-sm' 
-                    : 'text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 min-h-[40px] text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === 'pending'
+                    ? 'border-[#B45309] text-[#B45309] dark:text-amber-400'
+                    : 'border-transparent text-[#6B7280] hover:text-[#111827] dark:hover:text-white'
                 }`}
               >
-                <Clock className="w-4 h-4" />
-                {t("dash_tab_pending", `Pending Quotations (${unbookedQuotes.length})`, { count: String(unbookedQuotes.length) })}
+                <Clock className="w-3.5 h-3.5" />
+                {t("dash_tab_pending", `Quotes (${unbookedQuotes.length})`, { count: String(unbookedQuotes.length) })}
               </button>
               <button
                 onClick={() => setActiveTab('invoiced')}
-                className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold transition-all whitespace-nowrap ${
-                  activeTab === 'invoiced' 
-                    ? 'bg-white dark:bg-zinc-900 text-indigo-600 shadow-sm' 
-                    : 'text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 min-h-[40px] text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === 'invoiced'
+                    ? 'border-[#0057D9] text-[#0057D9] dark:text-blue-400'
+                    : 'border-transparent text-[#6B7280] hover:text-[#111827] dark:hover:text-white'
                 }`}
               >
-                <Download className="w-4 h-4" />
+                <Download className="w-3.5 h-3.5" />
                 {t("dash_tab_invoiced", `Invoiced (${invoicedQuotes.length})`, { count: String(invoicedQuotes.length) })}
               </button>
             </div>

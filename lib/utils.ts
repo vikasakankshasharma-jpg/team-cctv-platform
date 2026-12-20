@@ -66,3 +66,84 @@ export function extractErrorMessage(err: unknown, fallback = "An unexpected erro
 
   return fallback;
 }
+
+/**
+ * Safely extracts a 6-digit/text pincode string from either a string, number,
+ * or Firestore address object ({ pincode, city, district, state }).
+ * Never returns "[object Object]" or throws on React rendering.
+ */
+export function formatPincodeSafe(value: unknown, fallback = ""): string {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === "string" || typeof value === "number") {
+    const cleaned = String(value).trim();
+    if (!cleaned || cleaned === "[object Object]" || cleaned.toLowerCase() === "unknown") {
+      return fallback;
+    }
+    return cleaned;
+  }
+  if (typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    if (obj.pincode !== undefined && obj.pincode !== null) {
+      return formatPincodeSafe(obj.pincode, fallback);
+    }
+  }
+  return fallback;
+}
+
+/**
+ * Safely formats any Firestore address field (string or nested object such as
+ * { pincode, city, district, state } / { full_address, street, landmark1, ... })
+ * into a human-readable string. Prevents React error #31 and "[object Object]".
+ */
+export function formatAddressSafe(value: unknown, fallback = ""): string {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed || trimmed === "[object Object]" || trimmed.toLowerCase() === "unknown") {
+      return fallback;
+    }
+    return trimmed;
+  }
+  if (typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    const clean = (v: unknown): string => {
+      if (typeof v !== "string" && typeof v !== "number") return "";
+      const s = String(v).trim();
+      if (!s || s === "[object Object]" || ["unknown", "null", "undefined"].includes(s.toLowerCase())) {
+        return "";
+      }
+      return s;
+    };
+
+    const pin = formatPincodeSafe(obj.pincode);
+    const full = clean(obj.full_address);
+    if (full) {
+      return pin && !full.includes(pin) ? `${full} (${pin})` : full;
+    }
+
+    const rawParts = [
+      clean(obj.address_line1),
+      clean(obj.address_line2),
+      clean(obj.street),
+      clean(obj.landmark1),
+      clean(obj.area),
+      clean(obj.city),
+      clean(obj.district),
+      clean(obj.state),
+    ].filter(Boolean);
+
+    const uniqueParts: string[] = [];
+    for (const part of rawParts) {
+      if (!uniqueParts.some((p) => p.toLowerCase() === part.toLowerCase())) {
+        uniqueParts.push(part);
+      }
+    }
+
+    if (uniqueParts.length === 0) {
+      return pin || fallback;
+    }
+    const base = uniqueParts.join(", ");
+    return pin && !base.includes(pin) ? `${base} (${pin})` : base;
+  }
+  return fallback;
+}

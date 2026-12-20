@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
+import { requireAdminApi } from "@/lib/auth-server";
 
 
 export async function POST(req: NextRequest) {
   try {
+    await requireAdminApi();
     const body = await req.json();
     const { 
       lead_id, items, addons, discount_percent, discount_amount, 
@@ -129,6 +131,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ id: quoteId, message: "Manual Quote generated successfully" }, { status: 201 });
   } catch (err: any) {
+    if (err?.message === "Unauthorized") {
+      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    }
     console.error("[Manual Quote Error]", err);
     return NextResponse.json({ success: false, message: err.message }, { status: 500 });
   }

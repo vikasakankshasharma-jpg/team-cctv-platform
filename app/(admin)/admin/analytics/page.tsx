@@ -1,27 +1,35 @@
+import { Suspense } from "react";
+import { TrendingUp } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-server";
-import { AnalyticsClient } from "@/components/admin/AnalyticsClient";
-import { PipelineSubNav } from "@/components/admin/navigation/AdminSubNav";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { AnalyticsHubClient } from "@/components/admin/analytics/AnalyticsHubClient";
 
 export const metadata = {
-  title: "Analytics Trends | Admin | TEAM CCTV",
+  title: "Analytics & Reports Hub | TEAM CCTV",
+  description: "Unified business intelligence, profitability waterfalls, funnel telemetry, product demand, and executive reports.",
 };
 
 export const dynamic = "force-dynamic";
 
-export default async function AnalyticsPage() {
+export default async function AnalyticsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ tab?: string }>;
+}) {
   await requireAdmin();
+  const sp = searchParams ? await searchParams : {};
 
   return (
-    <div className="space-y-6">
-      <PipelineSubNav />
-      <div className="flex justify-between items-end">
-        <div>
-          <h1 className="text-2xl font-black text-zinc-900 dark:text-white tracking-tight">Analytics Trends & Insights</h1>
-          <p className="text-zinc-500 font-medium text-xs mt-1">Real-time overview of business performance and pipeline velocity.</p>
-        </div>
-      </div>
-      
-      <AnalyticsClient />
+    <div className="space-y-4">
+      <PageHeader
+        icon={TrendingUp}
+        title="Analytics & Reports"
+        description="Unified business intelligence, true net pocket profitability, conversion funnels, demand insights, and exports."
+      />
+
+      <Suspense fallback={null}>
+        <AnalyticsHubClient defaultTab={sp.tab || "overview"} />
+      </Suspense>
     </div>
   );
 }

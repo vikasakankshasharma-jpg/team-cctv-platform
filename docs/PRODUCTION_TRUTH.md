@@ -1,6 +1,6 @@
 # Production Truth & Credential Tracking
 
-> **Last Updated:** December 7, 2026  
+> **Last Updated:** December 20, 2026  
 > **Production Domain:** `https://cctvquotation.com`  
 > **Vercel Project:** `secure-easy` / `team-cctv-platform`  
 > **Rule:** Never mark a credential as `ROTATED` or `VERIFIED` based solely on local files. Evidence from the actual deployment/environment is mandatory.
@@ -40,6 +40,15 @@
 - Hardcoded OTPs and testing bypass tokens (e.g. `9999999999` OTP bypass) removed from production authentication flows.
 - Strict Content Security Policy (CSP) and HTTP Strict Transport Security (HSTS) enforced across all Next.js response headers.
 - Route isolation: `/admin`, `/staff`, and `/installer` guarded by server-side session checks (`verifySession`). Public customer logins via `/portal` receive zero administrative elevation.
+- **Dec 20, 2026 API & Portal Hardening:**
+  - Consolidated all 16 deprecated `app/(admin)/api/admin/*` routes into canonical `app/api/admin/*` and removed the split folder.
+  - Added `requireAdminApi()` across all moved vendor/products routes plus `action-center`, `hubs`, `search`, `warranty-matrix`, `inventory/*`, `finance/invoices`, `analytics/*`, `crm/quotes/*`, `quotes/manual`, `notifications/push/send`, and `daily-briefing/trigger` (`CRON_SECRET` Bearer or admin).
+  - `app/api/admin/vendor/trigger-live-sync` returns `410 Gone` per Rule 15 (cloud auto-sync permanently removed).
+  - `app/api/delivery/verify-otp` and `app/d/[token]/PublicDeliveryClient.tsx` enforce strict **Rule 9 Zero-Cash Authority**, sending `delivery_token` and blocking handover (`402 PAYMENT_REQUIRED`) if the 90% online milestone is unpaid.
+  - `app/api/admin/pricing/lock-in-exposure/route.ts` safely parses empty POST bodies (`req.json().catch(() => ({}))`).
+  - `app/__e2e/login/page.tsx` redirects immediately in production (`NODE_ENV === "production"`).
+  - `app/(partner)/partner/dashboard/page.tsx` sorts commission records in memory to eliminate the Firestore composite-index `FAILED_PRECONDITION` crash.
+  - `lib/utils.ts` provides `formatAddressSafe()` and `formatPincodeSafe()` to prevent React error `#31` on `{ pincode, city, district, state }` objects across WhatsApp Inbox and 11 other components.
 
 ---
 

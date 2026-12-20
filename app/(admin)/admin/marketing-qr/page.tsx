@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { Megaphone } from "lucide-react";
 import { COLLECTIONS } from "@/lib/constants";
 import MarketingQRClient from "@/components/admin/MarketingQRClient";
+import { MarketingHubTabs } from "@/components/admin/marketing/MarketingHubTabs";
 import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +38,8 @@ export default async function MarketingQRAdminPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      <MarketingHubTabs />
       <PageHeader
         icon={Megaphone}
         title="Marketing QR Codes"

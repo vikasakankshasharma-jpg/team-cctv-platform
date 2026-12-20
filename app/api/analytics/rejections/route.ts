@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
+import { requireAdminApi } from "@/lib/auth-server";
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
+    await requireAdminApi();
     const snapshot = await adminDb.collection("analytics_rejections")
         .orderBy("timestamp", "desc")
         .limit(50)
@@ -25,6 +27,9 @@ export async function GET(request: Request) {
       }
     });
   } catch (error: any) {
+    if (error?.message === "Unauthorized") {
+      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    }
     console.error("Analytics Error:", error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }

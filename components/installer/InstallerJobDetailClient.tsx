@@ -19,6 +19,7 @@ import type { Lead } from "@/types";
 import { InteractivePageTour } from "@/components/tour/InteractivePageTour";
 import { installerJobTour } from "@/components/tour/tours/installer-job-tour";
 import { trackTourEvent } from "@/lib/analytics/tour-analytics";
+import { formatAddressSafe } from "@/lib/utils";
 
 export default function InstallerJobDetailClient({ 
   leadId, 
@@ -293,7 +294,7 @@ export default function InstallerJobDetailClient({
             <h1 className="text-2xl font-black text-foreground tracking-tight">{lead.customer_name}</h1>
             <div className="flex items-start gap-2 text-muted-foreground mt-2 font-medium text-sm">
               <MapPin className="w-4 h-4 shrink-0 mt-0.5" /> 
-              <span>{lead.address?.full_address || (lead as any).detected_city || t("inst_addr_missing", "Address not provided")}</span>
+              <span>{formatAddressSafe(lead.address) || (lead as any).detected_city || t("inst_addr_missing", "Address not provided")}</span>
             </div>
             {lead.mobile_number && (
               <div className="flex items-center gap-2 text-muted-foreground mt-1 font-medium text-sm">
@@ -318,7 +319,7 @@ export default function InstallerJobDetailClient({
           {job.hub_id && hub ? (
             <div>
               <p className="text-sm font-bold text-foreground mb-1">{t("inst_pickup_from", "Pick up from: {hub}", { hub: hub.name })}</p>
-              <p className="text-sm text-muted-foreground flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 shrink-0" /> {hub.address}</p>
+              <p className="text-sm text-muted-foreground flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 shrink-0" /> {formatAddressSafe(hub.address) || "Hub address on file"}</p>
               {hub.contact_phone && (
                  <p className="text-sm text-muted-foreground flex items-center gap-1.5 mt-1"><Phone className="w-3.5 h-3.5 shrink-0" /> {hub.contact_phone}</p>
               )}

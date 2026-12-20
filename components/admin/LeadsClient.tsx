@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { KanbanBoard } from "./kanban/KanbanBoard";
 import { useTranslation } from "@/hooks/useTranslation";
+import { formatAddressSafe, formatPincodeSafe } from "@/lib/utils";
 
 const LOCALE_MAP: Record<string, string> = {
   en: "en-IN", hi: "hi-IN", mr: "mr-IN", gu: "gu-IN", ta: "ta-IN",
@@ -539,10 +540,10 @@ export function LeadsClient({ initialLeads, industrialLeads, nextCursor, salespe
                           <div className="flex flex-col gap-1">
                             <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--text)]">
                               <MapPin className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" /> 
-                              {(lead as Lead).address!.pincode}
+                              {formatPincodeSafe((lead as Lead).address) || formatAddressSafe((lead as Lead).address)}
                             </div>
-                            <div className="text-[11px] text-[var(--muted)] truncate max-w-[160px]" title={(lead as Lead).address!.landmark1}>
-                                {(lead as Lead).address!.landmark1 || t("adm_lc_no_landmark", "No Landmark")}
+                            <div className="text-[11px] text-[var(--muted)] truncate max-w-[160px]" title={formatAddressSafe((lead as Lead).address)}>
+                                {formatAddressSafe((lead as Lead).address) || t("adm_lc_no_landmark", "No Landmark")}
                             </div>
                           </div>
                         ) : (

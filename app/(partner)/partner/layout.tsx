@@ -41,8 +41,8 @@ export default async function PartnerLayout({
       <RolePwaInstallPrompt role="partner" />
       <PartnerSidebar partnerName={session.promoterName || ""} />
       <div className="flex-1 flex flex-col h-full overflow-hidden relative">
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10 pt-18 md:pt-4 lg:pt-10 scrollbar-none">
-          <div className="max-w-6xl mx-auto pb-20">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pt-[72px] pb-24 md:pt-6 md:pb-8 scrollbar-none bg-[#F7F8FA] dark:bg-[#0B0E14]">
+          <div className="max-w-6xl mx-auto">
             {children}
           </div>
         </main>

@@ -1,11 +1,11 @@
 import VendorImportClient from "./VendorImportClient";
-import { CatalogSubNav } from "@/components/admin/navigation/AdminSubNav";
+import { CatalogHubTabs } from "@/components/admin/catalog/CatalogHubTabs";
 
 export default function VendorImportPage() {
   return (
-    <div className="space-y-6">
-      <CatalogSubNav />
-      <div className="flex flex-col h-[calc(100vh-8rem)]">
+    <div className="space-y-4">
+      <CatalogHubTabs />
+      <div className="flex flex-col h-[calc(100vh-10rem)]">
         <div className="flex-1 overflow-y-auto">
           <VendorImportClient />
         </div>

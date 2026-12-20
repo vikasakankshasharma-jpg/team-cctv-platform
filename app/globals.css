@@ -403,57 +403,57 @@ body::before {
 
 /* ─── Admin Panel Redesign CSS ───────────────────────────────── */
 :root, .admin-theme {
-  --bg: #F8F9FA;
+  --bg: #F7F8FA;
   --surface: #FFFFFF;
-  --surface2: #F1F5F9;
-  --surface3: #E2E8F0;
-  --border: #E2E8F0;
-  --border2: #CBD5E1;
-  --text: #0F172A;
-  --muted: #64748B;
-  --surface-muted: #F1F5F9;
-  --dim: #94A3B8;
-  --gold: #2563EB;
-  --gold-dim: rgba(37,99,235,0.08);
-  --gold-border: rgba(37,99,235,0.2);
-  --blue: #2563EB;
-  --blue-dim: rgba(37,99,235,0.08);
-  --green: #10B981;
-  --green-dim: rgba(16,185,129,0.08);
-  --red: #EF4444;
-  --red-dim: rgba(239,68,68,0.08);
-  --amber: #F59E0B;
-  --amber-dim: rgba(245,158,11,0.08);
-  --purple: #6366F1;
-  --purple-dim: rgba(99,102,241,0.08);
+  --surface2: #F1F3F6;
+  --surface3: #E2E6ED;
+  --border: #E2E6ED;
+  --border2: #CBD2DF;
+  --text: #111827;
+  --muted: #4B5563;
+  --surface-muted: #F1F3F6;
+  --dim: #6B7280;
+  --gold: #0057D9;
+  --gold-dim: #EFF6FF;
+  --gold-border: rgba(0,87,217,0.22);
+  --blue: #0057D9;
+  --blue-dim: #EFF6FF;
+  --green: #0F7B4D;
+  --green-dim: #ECFDF5;
+  --red: #B91C1C;
+  --red-dim: #FEF2F2;
+  --amber: #B45309;
+  --amber-dim: #FFFBEB;
+  --purple: #4338CA;
+  --purple-dim: rgba(67,56,202,0.08);
   --r: 8px;
   --r2: 12px;
 }
 
 .dark, .dark .admin-theme, .admin-theme.dark {
-  --bg: #0A0E1A;
-  --surface: #111827;
-  --surface2: #1A2234;
-  --surface3: #212B3F;
-  --border: #1E2D45;
-  --border2: #263550;
+  --bg: #0B0E14;
+  --surface: #121721;
+  --surface2: #181F2C;
+  --surface3: #222B3C;
+  --border: #232D3F;
+  --border2: #2F3C54;
   --text: #E8EDF5;
-  --muted: #8A98B4;
-  --surface-muted: #1E293B;
-  --dim: #4A5670;
+  --muted: #9AA6BC;
+  --surface-muted: #181F2C;
+  --dim: #6B7A94;
   --gold: #3B82F6;
-  --gold-dim: rgba(59,130,246,0.15);
+  --gold-dim: rgba(59,130,246,0.14);
   --gold-border: rgba(59,130,246,0.3);
   --blue: #3B82F6;
-  --blue-dim: rgba(59,130,246,0.15);
+  --blue-dim: rgba(59,130,246,0.14);
   --green: #10B981;
-  --green-dim: rgba(16,185,129,0.15);
-  --red: #EF4444;
-  --red-dim: rgba(239,68,68,0.15);
-  --amber: #F59E0B;
-  --amber-dim: rgba(245,158,11,0.15);
-  --purple: #8B5CF6;
-  --purple-dim: rgba(139,92,246,0.15);
+  --green-dim: rgba(16,185,129,0.14);
+  --red: #F87171;
+  --red-dim: rgba(239,68,68,0.14);
+  --amber: #FBBF24;
+  --amber-dim: rgba(245,158,11,0.14);
+  --purple: #A5B4FC;
+  --purple-dim: rgba(129,140,248,0.14);
 }
 
 .admin-theme {

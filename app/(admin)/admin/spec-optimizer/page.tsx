@@ -1,4 +1,5 @@
 import SpecOptimizerClient from "./SpecOptimizerClient";
+import { CatalogHubTabs } from "@/components/admin/catalog/CatalogHubTabs";
 
 export const metadata = {
   title: "Spec Optimizer | CCTV Quotation Admin",
@@ -7,7 +8,8 @@ export const metadata = {
 
 export default function SpecOptimizerPage() {
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="space-y-4">
+      <CatalogHubTabs />
       <SpecOptimizerClient />
     </div>
   );

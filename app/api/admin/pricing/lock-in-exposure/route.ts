@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const targetType = body?.targetType === "service" ? "service" : "product";
 
     const productId = body?.productId ? String(body.productId) : undefined;

@@ -67,22 +67,22 @@ export function FinanceDashboardClient() {
   const totalPendingAmount = payouts.reduce((acc, curr) => acc + (curr.amount || 0), 0);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-border">
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-lg sm:text-xl font-bold text-foreground tracking-tight flex items-center gap-2">
-            <IndianRupee className="w-5 h-5 text-emerald-600" /> Accounts Payable
-          </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">Manage overdue commissions and installer payouts.</p>
+          <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
+            <IndianRupee className="w-4 h-4 text-emerald-600" /> Overdue Commissions &amp; Installer Payouts
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">Verify bank UTR numbers to settle verified payouts.</p>
         </div>
-        
-        <div className="bg-card border border-border px-4 py-2.5 rounded-xl shadow-xs flex items-center gap-3">
-          <div className="p-2 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg text-red-600 dark:text-red-400">
+
+        <div className="bg-card border border-border px-3.5 py-2 rounded-xl flex items-center gap-2.5">
+          <div className="p-1.5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg text-red-600 dark:text-red-400">
             <Clock className="w-4 h-4" />
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">Total Pending Outflow</p>
-            <p className="text-lg font-bold tabular-nums text-foreground">₹{totalPendingAmount.toLocaleString('en-IN')}</p>
+            <p className="text-base font-bold font-mono tabular-nums text-foreground">₹{totalPendingAmount.toLocaleString('en-IN')}</p>
           </div>
         </div>
       </div>

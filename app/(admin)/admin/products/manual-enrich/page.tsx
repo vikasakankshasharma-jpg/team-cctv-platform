@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth-server";
 import { adminDb } from "@/lib/firebase-admin";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { CatalogHubTabs } from "@/components/admin/catalog/CatalogHubTabs";
 import { FileEdit } from "lucide-react";
 import type { Product } from "@/types";
 import { ManualEnrichmentClient } from "@/components/admin/ManualEnrichmentClient";
@@ -28,7 +29,8 @@ export default async function ManualEnrichmentPage() {
   }) as Product[];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      <CatalogHubTabs />
       <PageHeader
         icon={FileEdit}
         title="Manual Spec Editor"

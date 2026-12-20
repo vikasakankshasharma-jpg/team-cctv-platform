@@ -7,11 +7,17 @@ import { computeQuotePriceDrift } from "@/lib/quotation-price-drift";
 import { fetchSingleQuoteProfitContext } from "@/lib/profit-context";
 import { getCachedProducts, getCachedAddons } from "@/lib/cached-catalog";
 import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
+import { requireAdminApi } from "@/lib/auth-server";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ quoteId: string }> }
 ) {
+  try {
+    await requireAdminApi();
+  } catch {
+    return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+  }
   try {
     const { quoteId } = await params;
     
@@ -445,6 +451,11 @@ export async function PATCH(
   { params }: { params: Promise<{ quoteId: string }> }
 ) {
   try {
+    await requireAdminApi();
+  } catch {
+    return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+  }
+  try {
     const { quoteId } = await params;
     const body = await request.json();
     
@@ -503,6 +514,11 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ quoteId: string }> }
 ) {
+  try {
+    await requireAdminApi();
+  } catch {
+    return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+  }
   try {
     const { quoteId } = await params;
     const url = new URL(request.url);

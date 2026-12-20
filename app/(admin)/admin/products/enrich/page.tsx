@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth-server";
 import { adminDb } from "@/lib/firebase-admin";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { CatalogHubTabs } from "@/components/admin/catalog/CatalogHubTabs";
 import { Sparkles } from "lucide-react";
 import { ProductEnrichmentClient } from "@/components/admin/ProductEnrichmentClient";
 import type { Product, AppSettings } from "@/types";
@@ -31,7 +32,8 @@ export default async function ProductEnrichPage() {
   const settings = (await getSettingsConfig()) as unknown as AppSettings;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      <CatalogHubTabs />
       <PageHeader
         icon={Sparkles}
         title="AI Spec Enrichment"

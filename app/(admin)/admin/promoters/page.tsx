@@ -68,9 +68,5 @@ export default async function PromotersAdminPage() {
     );
   }
 
-  return (
-    <div className="space-y-5">
-      <PromotersClient initialPromoters={promoters} availableLayouts={cardLayouts} />
-    </div>
-  );
+  return <PromotersClient initialPromoters={promoters} availableLayouts={cardLayouts} />;
 }

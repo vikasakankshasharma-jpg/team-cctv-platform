@@ -13,6 +13,7 @@ import { normalizePhoneNumber } from "./deduplication";
 import { MessageBuilder } from "./message-builder";
 import { Msg91WhatsAppProvider } from "./msg91-provider";
 import { getConversationalStrings } from "./conversational-i18n";
+import { formatAddressSafe, formatPincodeSafe } from "../utils";
 import { logWhatsAppChatMessage, sendOutboundWhatsAppPayload, WhatsAppSenderType } from "./chat-logger";
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
@@ -195,8 +196,8 @@ function buildWizardSummary(
   const tech = a.technology_choice || a.technology || leadData?.technology_choice;
   if (tech) parts.push(String(tech));
   if (a.property_type) parts.push(String(a.property_type));
-  const pin = a.lead_pincode || a.pincode;
-  if (pin) parts.push(String(pin));
+  const pin = formatPincodeSafe(a.lead_pincode || a.pincode);
+  if (pin) parts.push(pin);
   return parts.join(" • ") || "New Enquiry";
 }
 
@@ -401,8 +402,8 @@ export async function listWhatsAppInbox(
       utm_campaign: s.utm_campaign || leadData?.utm_campaign || null,
       lead_status: leadData?.status || null,
       lead_priority: leadData?.priority || null,
-      lead_address: leadData?.address || null,
-      pincode: s.wizard_answers?.lead_pincode || s.wizard_answers?.pincode || null,
+      lead_address: formatAddressSafe(leadData?.address) || null,
+      pincode: formatPincodeSafe(s.wizard_answers?.lead_pincode || s.wizard_answers?.pincode || leadData?.address) || null,
       wizard_summary: buildWizardSummary(s.wizard_answers || leadData?.wizard_answers, leadData),
       has_media_attachments: Boolean(leadData?.has_media_attachments || leadData?.competitor_quote_received),
       assigned_salesperson_id:
@@ -712,7 +713,7 @@ export async function getWhatsAppThread(rawPhone: string, scope: InboxScope) {
           id: leadId,
           status: leadData?.status || null,
           priority: leadData?.priority || null,
-          address: leadData?.address || null,
+          address: formatAddressSafe(leadData?.address) || null,
           partner_id: sessionData?.partner_id || leadData?.partner_id || null,
           utm_source: sessionData?.utm_source || leadData?.utm_source || null,
           utm_campaign: sessionData?.utm_campaign || leadData?.utm_campaign || null,

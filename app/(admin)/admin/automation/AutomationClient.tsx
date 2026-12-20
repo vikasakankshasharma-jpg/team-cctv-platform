@@ -428,7 +428,7 @@ export default function AutomationClient() {
                           <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-muted text-muted-foreground border">
                             {def.category}
                           </span>
-                          {def.customerFacing && (
+                          {def.customerFacing && def.category !== "Customer Messaging" && (
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-500 border border-indigo-500/20">
                               Customer Messaging
                             </span>

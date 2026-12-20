@@ -5,6 +5,7 @@ import type { RecommendationRule } from "@/types";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Zap } from "lucide-react";
 import RulesClient from "@/components/admin/RulesClient";
+import { PricingStudioTabs } from "@/components/admin/pricing/PricingStudioTabs";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ export default async function AdminRulesPage() {
 
   return (
     <div className="space-y-4">
+      <PricingStudioTabs />
       <PageHeader 
         icon={Zap} 
         title="Recommendation Logic" 

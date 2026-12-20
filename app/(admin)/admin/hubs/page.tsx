@@ -4,6 +4,7 @@ import { serializeDoc } from "@/lib/serialization";
 import type { Hub } from "@/types";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { HubsClient } from "@/components/admin/HubsClient";
+import { TerritoriesHubTabs } from "@/components/admin/territories/TerritoriesHubTabs";
 import { Building2 } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -39,16 +40,15 @@ export default async function HubsAdminPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <TerritoriesHubTabs />
       <PageHeader
         title="City Hubs (Hardware & Inventory)"
         description="Manage micro-franchise hubs holding and dispatching regional surveillance hardware."
         icon={Building2}
       />
 
-      <div className="bg-card rounded-xl border border-border shadow-xs p-4 md:p-6">
-        <HubsClient data={hubs} />
-      </div>
+      <HubsClient data={hubs} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebase-admin";
 import { serializeDoc } from "@/lib/serialization";
 import type { Installer, InstallerApplication } from "@/types";
 import { InstallersClient } from "@/components/admin/InstallersClient";
+import { TeamHubTabs } from "@/components/admin/team/TeamHubTabs";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -37,7 +38,8 @@ export default async function InstallersAdminPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <TeamHubTabs />
       <InstallersClient initialInstallers={installers} initialApplications={applications} />
     </div>
   );

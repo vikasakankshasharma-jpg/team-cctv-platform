@@ -22,6 +22,7 @@ import { assignJob } from "@/app/actions/dispatch";
 import { toast } from "sonner";
 import { MaterialDispatchModal } from "@/components/admin/MaterialDispatchModal";
 import { DispatchMapWidget } from "@/components/admin/DispatchMapWidget";
+import { formatAddressSafe, formatPincodeSafe } from "@/lib/utils";
 
 export function DispatchClient({
   jobs,
@@ -226,8 +227,9 @@ export function DispatchClient({
                           <div className="flex items-center gap-1.5 font-medium text-[var(--text)]">
                             <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                             <span>
-                              {job.address?.pincode ||
-                                (typeof job.address === "string" ? job.address : "Pending PIN")}
+                              {formatPincodeSafe(job.address) ||
+                                formatAddressSafe(job.address) ||
+                                "Pending PIN"}
                             </span>
                           </div>
                           {Boolean(job.scheduled_at) && (
@@ -318,7 +320,7 @@ export function DispatchClient({
                         </p>
                         <p className="text-[11px] text-[var(--muted)] flex items-center gap-1 mt-0.5">
                           <MapPin className="w-3 h-3 text-blue-600 shrink-0" />
-                          <span>{job.address?.pincode || "Pending PIN"}</span>
+                          <span>{formatPincodeSafe(job.address) || formatAddressSafe(job.address) || "Pending PIN"}</span>
                         </p>
                       </div>
                       <span className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold capitalize shrink-0 ${statusPill(job.status)}`}>

@@ -31,7 +31,7 @@ import type {
   InboxMessageItem,
   InboxQuoteSummary,
 } from "@/lib/whatsapp/inbox-service";
-import { extractErrorMessage } from "@/lib/utils";
+import { extractErrorMessage, formatAddressSafe, formatPincodeSafe } from "@/lib/utils";
 
 interface ThreadDetail {
   phone_number: string;
@@ -181,6 +181,7 @@ export function BusinessWhatsAppWebView({
   });
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesScrollRef = useRef<HTMLDivElement | null>(null);
   const lastConvSigRef = useRef<string>("");
   const prevUnreadSumRef = useRef<number | null>(null);
   const prevAttentionPhonesRef = useRef<Set<string> | null>(null);
@@ -223,7 +224,7 @@ export function BusinessWhatsAppWebView({
         c.customer_name.toLowerCase().includes(q) ||
         c.phone_number.includes(q) ||
         c.display_phone.toLowerCase().includes(q) ||
-        (c.pincode || "").includes(q) ||
+        formatPincodeSafe(c.pincode).includes(q) ||
         (c.partner_id || "").toLowerCase().includes(q) ||
         (c.utm_campaign || "").toLowerCase().includes(q) ||
         c.last_message_preview.toLowerCase().includes(q)
@@ -353,8 +354,11 @@ export function BusinessWhatsAppWebView({
   }, [conversations, selectedPhone, loadThread]);
 
   useEffect(() => {
-    if (thread?.messages?.length) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (thread?.messages?.length && messagesScrollRef.current) {
+      messagesScrollRef.current.scrollTo({
+        top: messagesScrollRef.current.scrollHeight,
+        behavior: "smooth",
+      });
     }
   }, [thread?.messages?.length, selectedPhone]);
 
@@ -859,6 +863,7 @@ export function BusinessWhatsAppWebView({
 
             {/* Chat Wallpaper + Messages */}
             <div
+              ref={messagesScrollRef}
               className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 space-y-2.5"
               style={{
                 backgroundImage:
@@ -1172,13 +1177,13 @@ export function BusinessWhatsAppWebView({
                 <div className="p-2 rounded-lg bg-zinc-50 dark:bg-white/5 border border-zinc-200/60 dark:border-white/10">
                   <div className="text-zinc-400">Pincode</div>
                   <div className="font-bold text-zinc-900 dark:text-white">
-                    {thread.wizard_answers?.lead_pincode || thread.wizard_answers?.pincode || "—"}
+                    {formatPincodeSafe(thread.wizard_answers?.lead_pincode || thread.wizard_answers?.pincode || thread.lead?.address) || "—"}
                   </div>
                 </div>
               </div>
-              {thread.lead?.address && (
+              {formatAddressSafe(thread.lead?.address) && (
                 <div className="p-2 rounded-lg bg-zinc-50 dark:bg-white/5 text-[11px] text-zinc-600 dark:text-zinc-300">
-                  📍 {thread.lead.address}
+                  📍 {formatAddressSafe(thread.lead?.address)}
                 </div>
               )}
             </div>

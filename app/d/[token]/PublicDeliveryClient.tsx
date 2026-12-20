@@ -15,26 +15,25 @@ export default function PublicDeliveryClient({ quoteId, quote }: { quoteId: stri
   const [isSuccess, setIsSuccess] = useState(quote.delivery_status === "DELIVERED");
   const [isFailed, setIsFailed] = useState(quote.delivery_status === "FAILED");
   const [failureReason, setFailureReason] = useState(quote.delivery_failure_reason || "");
-  const [cashCollected, setCashCollected] = useState(false);
   const [isFailureModalOpen, setIsFailureModalOpen] = useState(false);
   const [selectedReason, setSelectedReason] = useState("");
   const [isReportingFailure, setIsReportingFailure] = useState(false);
 
-  const isThirdParty = quote.delivery_method === "third_party";
-  const needsPaymentConfirmation = isThirdParty && quote.payment_status !== "delivery_paid" && quote.payment_status !== "completed";
-  
-  const balanceToCollect = quote.total_payable - quote.advance_payment_amount;
-  const isInternalCashCollection = !isThirdParty && balanceToCollect > 0;
+  // Rule 9: Strict Zero-Cash Authority — 90% milestone must be cleared online before handover OTP
+  const paymentStatus = String(quote.payment_status || "").toLowerCase();
+  const isOnlineCleared =
+    paymentStatus === "delivery_paid" ||
+    paymentStatus === "paid" ||
+    paymentStatus === "captured" ||
+    paymentStatus === "completed" ||
+    quote.payment_preference === "online_all" ||
+    quote.payment_preference === "advance_paid_waived";
+  const needsPaymentConfirmation = !isOnlineCleared;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (otp.length !== 4) {
       toast.error(t("pdel_err_otp", "Please enter a valid 4-digit OTP"));
-      return;
-    }
-    
-    if (isInternalCashCollection && !cashCollected) {
-      toast.error(t("pdel_err_cash", "Please confirm cash collection"));
       return;
     }
 
@@ -43,20 +42,19 @@ export default function PublicDeliveryClient({ quoteId, quote }: { quoteId: stri
       const res = await fetch("/api/delivery/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          quoteId, 
+        body: JSON.stringify({
+          quoteId,
           otp,
-          cashCollected: isInternalCashCollection ? cashCollected : false,
-          cashAmount: isInternalCashCollection ? balanceToCollect : 0
+          token: quote.delivery_token,
         }),
       });
-      
+
       const data = await res.json();
-      
+
       if (!res.ok) {
         throw new Error(data.error || t("pdel_err_verify", "Failed to verify OTP"));
       }
-      
+
       setIsSuccess(true);
       toast.success(t("pdel_ok", "Delivery confirmed successfully!"));
     } catch (err: any) {
@@ -73,8 +71,7 @@ export default function PublicDeliveryClient({ quoteId, quote }: { quoteId: stri
     }
     setIsReportingFailure(true);
     try {
-      const token = quote.delivery_token;
-      const res = await reportPublicDeliveryFailure(token, selectedReason);
+      const res = await reportPublicDeliveryFailure(quote.delivery_token, selectedReason);
       if (res.success) {
         toast.success("Delivery issue reported successfully");
         setIsFailed(true);
@@ -91,24 +88,26 @@ export default function PublicDeliveryClient({ quoteId, quote }: { quoteId: stri
   };
 
   const FAILURE_REASONS = [
-    { value: "Customer Not Available / Phone Switched Off", label: "Customer Not Available / Phone Switched Off" },
-    { value: "Address Incomplete or Incorrect", label: "Address Incomplete or Incorrect" },
-    { value: "Customer Refused Delivery", label: "Customer Refused Delivery" },
-    { value: "Package Damaged in Transit", label: "Package Damaged in Transit" },
+    "Customer Not Available / Phone Switched Off",
+    "Address Incomplete or Incorrect",
+    "Customer Refused Delivery",
+    "Package Damaged in Transit",
   ];
 
   if (isFailed) {
     return (
-      <div className="w-full max-w-md bg-white rounded-3xl p-8 shadow-xl border border-zinc-100 text-center animate-in fade-in zoom-in duration-500">
-        <div className="mx-auto w-24 h-24 bg-red-50 rounded-full flex items-center justify-center mb-6">
-          <AlertCircle className="w-12 h-12 text-red-500" />
+      <div className="w-full max-w-md bg-white dark:bg-[#121721] rounded-xl p-6 border border-[#E2E6ED] dark:border-slate-800 text-center space-y-4">
+        <div className="mx-auto w-14 h-14 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl flex items-center justify-center">
+          <AlertCircle className="w-7 h-7 text-[#B91C1C] dark:text-red-400" />
         </div>
-        <h2 className="text-2xl font-bold text-zinc-900 mb-2">{t("pdel_fail_title", "Delivery Exception")}</h2>
-        <p className="text-zinc-600 font-medium mb-4">
-          Reason: <strong className="text-red-700">{failureReason || "Package Not Delivered"}</strong>
-        </p>
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900 font-medium leading-relaxed">
-          Please return the package to the TEAM CCTV Hub. The customer support desk has been alerted.
+        <div>
+          <h2 className="text-lg font-bold text-[#111827] dark:text-white">{t("pdel_fail_title", "Delivery Exception")}</h2>
+          <p className="text-sm text-[#6B7280] dark:text-slate-400 mt-1">
+            Reason: <strong className="text-[#B91C1C] dark:text-red-400">{failureReason || "Package Not Delivered"}</strong>
+          </p>
+        </div>
+        <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-lg p-3.5 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+          Please return the package to the TEAM CCTV Hub. Dispatch support has been alerted.
         </div>
       </div>
     );
@@ -116,56 +115,70 @@ export default function PublicDeliveryClient({ quoteId, quote }: { quoteId: stri
 
   if (isSuccess) {
     return (
-      <div className="w-full max-w-md bg-white rounded-3xl p-8 shadow-xl border border-zinc-100 text-center animate-in fade-in zoom-in duration-500">
-        <div className="mx-auto w-24 h-24 bg-green-50 rounded-full flex items-center justify-center mb-6">
-          <CheckCircle2 className="w-12 h-12 text-green-500" />
+      <div className="w-full max-w-md bg-white dark:bg-[#121721] rounded-xl p-6 border border-[#E2E6ED] dark:border-slate-800 text-center space-y-3">
+        <div className="mx-auto w-14 h-14 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl flex items-center justify-center">
+          <CheckCircle2 className="w-7 h-7 text-[#0F7B4D] dark:text-emerald-400" />
         </div>
-        <h2 className="text-3xl font-bold text-zinc-900 mb-2">{t("pdel_confirmed", "Delivery Confirmed ✓")}</h2>
-        <p className="text-zinc-500 mb-8">{t("pdel_confirmed_desc", "Thank you! The material delivery has been successfully verified.")}</p>
+        <h2 className="text-xl font-bold text-[#111827] dark:text-white">{t("pdel_confirmed", "Delivery Confirmed ✓")}</h2>
+        <p className="text-sm text-[#6B7280] dark:text-slate-400">{t("pdel_confirmed_desc", "Thank you! The material delivery has been verified.")}</p>
       </div>
     );
   }
 
   return (
-    <div className="w-full max-w-md bg-white rounded-3xl p-6 md:p-8 shadow-xl border border-zinc-100">
-      <div className="flex items-center justify-center gap-2 text-indigo-600 mb-8">
-        <Shield className="w-8 h-8" />
-        <span className="text-2xl font-bold tracking-tight">TEAM CCTV</span>
+    <div className="w-full max-w-md bg-white dark:bg-[#121721] rounded-xl p-5 sm:p-6 border border-[#E2E6ED] dark:border-slate-800 space-y-5">
+      {/* Brand header */}
+      <div className="flex items-center justify-between pb-3.5 border-b border-[#E2E6ED] dark:border-slate-800">
+        <div className="flex items-center gap-2 text-[#0057D9] dark:text-blue-400">
+          <Shield className="w-5 h-5" />
+          <span className="text-sm font-bold tracking-tight text-[#111827] dark:text-white">TEAM CCTV Dispatch</span>
+        </div>
+        <span className="text-[11px] font-mono font-semibold text-[#6B7280] dark:text-slate-400 bg-[#F7F8FA] dark:bg-[#0B0E14] border border-[#E2E6ED] dark:border-slate-800 px-2 py-0.5 rounded">
+          #{String(quoteId).slice(0, 8).toUpperCase()}
+        </span>
       </div>
-      
-      <div className="bg-zinc-50 rounded-2xl p-5 mb-8 border border-zinc-100">
-        <div className="flex items-start gap-4">
-          <div className="bg-indigo-100 p-3 rounded-xl">
-            <PackageCheck className="w-6 h-6 text-indigo-600" />
-          </div>
-          <div>
-            <h3 className="font-semibold text-zinc-900 text-lg mb-1">{quote.customer_name}</h3>
-            <p className="text-sm text-zinc-600 leading-relaxed">{quote.address}</p>
-          </div>
+
+      {/* Recipient card */}
+      <div className="bg-[#F7F8FA] dark:bg-[#0B0E14] rounded-xl p-4 border border-[#E2E6ED] dark:border-slate-800 flex items-start gap-3">
+        <div className="bg-[#EFF6FF] dark:bg-blue-950/50 border border-[#0057D9]/20 p-2.5 rounded-lg shrink-0">
+          <PackageCheck className="w-5 h-5 text-[#0057D9] dark:text-blue-400" />
+        </div>
+        <div className="min-w-0">
+          <h3 className="font-bold text-[#111827] dark:text-white text-sm">{quote.customer_name}</h3>
+          <p className="text-xs text-[#6B7280] dark:text-slate-400 leading-relaxed mt-0.5">{quote.address}</p>
         </div>
       </div>
 
+      {/* Strict Zero-Cash Rule 9 Banner */}
+      <div className="bg-red-50 dark:bg-red-950/30 text-[#B91C1C] dark:text-red-300 border border-red-200 dark:border-red-900/60 rounded-lg p-3 text-xs font-semibold flex items-start gap-2">
+        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+        <span>{t("pdel_no_cash", "Zero Cash Authority: Do NOT collect cash or UPI directly. Online payment only.")}</span>
+      </div>
+
       {needsPaymentConfirmation ? (
-        <div className="space-y-4 mb-6">
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex gap-3 text-amber-800">
-            <Clock className="w-5 h-5 shrink-0 mt-0.5 text-amber-600" />
-            <p className="text-sm font-medium">
-              {t("pdel_wait_pay", "⏳ Waiting for Customer Payment. The customer needs to complete their 90% payment before you can verify delivery. Please wait or contact support.")}
-            </p>
+        <div className="space-y-3">
+          <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-lg p-4 flex gap-2.5 text-amber-900 dark:text-amber-200">
+            <Clock className="w-4 h-4 shrink-0 mt-0.5 text-[#B45309] dark:text-amber-400" />
+            <div className="text-xs space-y-1">
+              <p className="font-bold">PAYMENT_REQUIRED — Handover Locked</p>
+              <p className="leading-relaxed">
+                {t("pdel_wait_pay", "The customer must complete their 90% milestone payment online before handover OTP can be verified.")}
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={() => setIsFailureModalOpen(true)}
-            className="w-full py-3 px-4 bg-zinc-100 hover:bg-zinc-200 text-zinc-600 font-bold rounded-2xl text-sm transition-all whitespace-normal text-center"
+            className="w-full min-h-[44px] py-2.5 px-4 bg-[#F3F4F6] dark:bg-slate-800 hover:bg-[#E5E7EB] dark:hover:bg-slate-700 text-[#111827] dark:text-slate-200 font-semibold rounded-lg text-xs transition-colors cursor-pointer"
           >
             {t("del_report_failure", "Report Delivery Issue")}
           </button>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="space-y-4">
-            <label className="flex items-center gap-2 text-sm font-medium text-zinc-700">
-              <KeyRound className="w-4 h-4 shrink-0" />
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-[#374151] dark:text-slate-300">
+              <KeyRound className="w-3.5 h-3.5 shrink-0 text-[#0057D9] dark:text-blue-400" />
               {t("pdel_ask_pin", "Ask customer for 4-digit Delivery PIN")}
             </label>
             <Input
@@ -176,50 +189,23 @@ export default function PublicDeliveryClient({ quoteId, quote }: { quoteId: stri
               value={otp}
               onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
               placeholder="••••"
-              className="text-center text-4xl tracking-[1em] font-mono h-16 rounded-2xl bg-zinc-50 border-zinc-200 placeholder:text-zinc-300 focus:bg-white focus:border-indigo-500 focus:ring-indigo-500 transition-all"
+              className="text-center text-3xl tracking-[0.6em] font-mono tabular-nums h-14 rounded-xl bg-[#F7F8FA] dark:bg-[#0B0E14] border-[#CBD5E1] dark:border-slate-700 focus:border-[#0057D9] focus:ring-[#0057D9]/20"
               required
             />
           </div>
 
-          {isThirdParty && (
-             <div className="bg-red-50 text-red-700 border border-red-200 rounded-xl p-4 text-sm font-medium flex items-start gap-2">
-               <AlertCircle className="w-5 h-5 shrink-0" />
-               <p>{t("pdel_no_cash", "Do NOT collect cash. Online payment only.")}</p>
-             </div>
-          )}
-
-          {isInternalCashCollection && (
-            <div className="bg-blue-50 border border-blue-200 rounded-2xl p-5 space-y-4">
-              <div>
-                <p className="text-sm text-blue-800 font-medium mb-1">{t("pdel_bal_collect", "Balance to Collect")}</p>
-                <p className="text-2xl font-bold text-blue-900">₹{balanceToCollect.toLocaleString('en-IN')}</p>
-              </div>
-              <label className="flex items-start gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={cashCollected}
-                  onChange={(e) => setCashCollected(e.target.checked)}
-                  className="mt-1 w-4 h-4 text-indigo-600 rounded border-blue-300 focus:ring-indigo-500"
-                />
-                <span className="text-sm text-blue-900 font-medium">
-                  {t("pdel_confirm_cash", "I confirm I have collected ₹{amount} in cash/UPI", { amount: balanceToCollect.toLocaleString('en-IN') })}
-                </span>
-              </label>
-            </div>
-          )}
-
           <Button
             type="submit"
-            className="w-full min-h-[56px] h-auto py-3 text-lg rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-200 transition-all active:scale-[0.98] whitespace-normal text-center leading-snug"
-            disabled={isSubmitting || otp.length !== 4 || (isInternalCashCollection && !cashCollected)}
+            className="w-full min-h-[48px] text-sm font-semibold rounded-lg bg-[#0057D9] hover:bg-[#0044AD] text-white cursor-pointer"
+            disabled={isSubmitting || otp.length !== 4}
           >
-            {isSubmitting ? t("pdel_verifying", "Verifying...") : t("pdel_verify_btn", "Verify Delivery")}
+            {isSubmitting ? t("pdel_verifying", "Verifying...") : t("pdel_verify_btn", "Verify Handover OTP")}
           </Button>
 
           <button
             type="button"
             onClick={() => setIsFailureModalOpen(true)}
-            className="w-full py-3 px-4 bg-zinc-100 hover:bg-zinc-200 text-zinc-600 font-bold rounded-2xl text-sm transition-all whitespace-normal text-center"
+            className="w-full min-h-[44px] py-2.5 px-4 bg-[#F3F4F6] dark:bg-slate-800 hover:bg-[#E5E7EB] dark:hover:bg-slate-700 text-[#374151] dark:text-slate-200 font-semibold rounded-lg text-xs transition-colors cursor-pointer"
           >
             {t("del_report_failure", "Report Delivery Issue")}
           </button>
@@ -228,60 +214,60 @@ export default function PublicDeliveryClient({ quoteId, quote }: { quoteId: stri
 
       {/* Failure Reporting Modal */}
       {isFailureModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
-            <div className="bg-red-50 p-6 flex items-start justify-between border-b border-red-100">
-              <div className="flex items-center gap-3 text-red-600">
-                <AlertCircle className="w-6 h-6 shrink-0" />
-                <h3 className="font-black text-lg">Report Delivery Issue</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div className="bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-slate-800 rounded-xl w-full max-w-md overflow-hidden">
+            <div className="bg-red-50 dark:bg-red-950/30 p-4 flex items-center justify-between border-b border-red-200 dark:border-red-900/60">
+              <div className="flex items-center gap-2 text-[#B91C1C] dark:text-red-400">
+                <AlertCircle className="w-5 h-5 shrink-0" />
+                <h3 className="font-bold text-sm">Report Delivery Issue</h3>
               </div>
-              <button onClick={() => setIsFailureModalOpen(false)} className="p-1 rounded-full hover:bg-red-100 text-red-600 transition-colors">
-                <X className="w-5 h-5" />
+              <button onClick={() => setIsFailureModalOpen(false)} className="p-1.5 rounded-lg hover:bg-red-100 dark:hover:bg-red-950/60 text-[#B91C1C] dark:text-red-400 cursor-pointer" aria-label="Close">
+                <X className="w-4 h-4" />
               </button>
             </div>
-            
-            <div className="p-6 space-y-4">
-              <p className="text-sm text-zinc-600 font-medium">
-                Select the reason why the package could not be delivered to {quote.customer_name}:
+
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-[#6B7280] dark:text-slate-400">
+                Select why the package could not be delivered to <strong className="text-[#111827] dark:text-white">{quote.customer_name}</strong>:
               </p>
 
               <div className="space-y-2">
-                {FAILURE_REASONS.map(r => (
-                  <label 
-                    key={r.value} 
-                    className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
-                      selectedReason === r.value ? 'border-red-500 bg-red-50' : 'border-zinc-200 hover:bg-zinc-50'
+                {FAILURE_REASONS.map((reason) => (
+                  <label
+                    key={reason}
+                    className={`flex items-center gap-3 p-3 min-h-[44px] rounded-lg border cursor-pointer transition-colors ${
+                      selectedReason === reason
+                        ? "border-[#B91C1C] bg-red-50 dark:bg-red-950/30"
+                        : "border-[#E2E6ED] dark:border-slate-800 hover:bg-[#F7F8FA] dark:hover:bg-slate-800/50"
                     }`}
                   >
-                    <input 
-                      type="radio" 
-                      name="failure_reason" 
-                      value={r.value}
-                      checked={selectedReason === r.value}
+                    <input
+                      type="radio"
+                      name="failure_reason"
+                      value={reason}
+                      checked={selectedReason === reason}
                       onChange={(e) => setSelectedReason(e.target.value)}
-                      className="accent-red-600 shrink-0"
+                      className="accent-[#B91C1C] shrink-0"
                     />
-                    <span className={`text-sm font-semibold ${selectedReason === r.value ? 'text-red-700' : 'text-zinc-700'}`}>
-                      {r.label}
+                    <span className={`text-xs font-medium ${selectedReason === reason ? "text-[#B91C1C] dark:text-red-300 font-semibold" : "text-[#111827] dark:text-slate-200"}`}>
+                      {reason}
                     </span>
                   </label>
                 ))}
               </div>
 
-              <div className="pt-2">
-                <Button
-                  type="button"
-                  onClick={handleReportFailure}
-                  disabled={isReportingFailure || !selectedReason}
-                  className="w-full min-h-[48px] bg-red-600 hover:bg-red-700 text-white font-bold rounded-2xl"
-                >
-                  {isReportingFailure ? (
-                    <span className="flex items-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin" /> Submitting...
-                    </span>
-                  ) : "Submit Issue Report"}
-                </Button>
-              </div>
+              <Button
+                type="button"
+                onClick={handleReportFailure}
+                disabled={isReportingFailure || !selectedReason}
+                className="w-full min-h-[48px] bg-[#B91C1C] hover:bg-red-800 text-white font-semibold rounded-lg text-sm cursor-pointer"
+              >
+                {isReportingFailure ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" /> Submitting...
+                  </span>
+                ) : "Submit Issue Report"}
+              </Button>
             </div>
           </div>
         </div>

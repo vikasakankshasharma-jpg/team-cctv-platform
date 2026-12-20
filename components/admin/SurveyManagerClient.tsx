@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Calendar, MapPin, Phone, User, Clock, CheckCircle2, Navigation2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { formatAddressSafe, formatPincodeSafe } from "@/lib/utils";
 
 export function SurveyManagerClient({ initialSurveys, availableInstallers }: { initialSurveys: any[], availableInstallers: any[] }) {
   const [surveys, setSurveys] = useState(initialSurveys);
@@ -91,7 +92,7 @@ export function SurveyManagerClient({ initialSurveys, availableInstallers }: { i
                   
                   <h4 className="font-bold text-foreground text-base leading-snug">{survey.customer_name}</h4>
                   <p className="text-xs text-muted-foreground truncate flex items-center gap-1 mt-1">
-                    <MapPin className="w-3 h-3 shrink-0" /> {survey.address}, {survey.pincode}
+                    <MapPin className="w-3 h-3 shrink-0" /> {[formatAddressSafe(survey.address), formatPincodeSafe(survey.pincode)].filter(Boolean).join(", ")}
                   </p>
                   
                   <div className="mt-2.5 pt-2.5 border-t border-border flex items-center justify-between">
@@ -131,7 +132,7 @@ export function SurveyManagerClient({ initialSurveys, availableInstallers }: { i
                   </div>
                   <div className="flex items-start gap-2.5 text-sm">
                     <MapPin className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
-                    <span className="font-medium text-foreground leading-snug">{selectedSurvey.address}<br/>{selectedSurvey.pincode}</span>
+                    <span className="font-medium text-foreground leading-snug">{formatAddressSafe(selectedSurvey.address)}{formatPincodeSafe(selectedSurvey.pincode) ? (<><br/>{formatPincodeSafe(selectedSurvey.pincode)}</>) : null}</span>
                   </div>
                   <div className="flex items-center gap-2.5 text-sm pt-2 border-t border-border">
                     <Calendar className="w-4 h-4 text-primary shrink-0" />

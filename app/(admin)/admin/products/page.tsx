@@ -19,6 +19,7 @@ import { normalizeVendorPid } from "@/lib/vendor/pid-matcher";
 import { computeSyncedLooseRates, resolveLooseUnitInfo } from "@/lib/vendor/loose-rate-sync";
 import { LockInExposureBanner } from "@/components/admin/LockInExposureBanner";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { CatalogHubTabs } from "@/components/admin/catalog/CatalogHubTabs";
 import Link from "next/link";
 import { auth } from "@/lib/firebase-client";
 
@@ -550,7 +551,8 @@ export default function AdminProductsPage() {
   ] as const;
 
   return (
-    <div className="space-y-5 pb-16">
+    <div className="space-y-4 pb-16">
+      <CatalogHubTabs />
       <PageHeader
         icon={Package}
         title="Product Master"

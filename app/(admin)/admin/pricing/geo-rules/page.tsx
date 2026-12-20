@@ -4,6 +4,7 @@ import { serializeDoc } from "@/lib/serialization";
 import type { GeoPricingRule } from "@/types";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { GeoRulesClient } from "@/components/admin/GeoRulesClient";
+import { PricingStudioTabs } from "@/components/admin/pricing/PricingStudioTabs";
 import { MapPin } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -31,7 +32,8 @@ export default async function GeoRulesPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <PricingStudioTabs />
       <PageHeader
         title="Geo-Pricing Rules Engine"
         description="Deterministic pricing priority: Surge > Pincode > City > State."

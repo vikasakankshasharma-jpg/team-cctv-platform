@@ -2,7 +2,7 @@ import { requireAdmin } from "@/lib/auth-server";
 import { adminDb } from "@/lib/firebase-admin";
 import type { FollowUpCampaign } from "@/types";
 import { PageHeader } from "@/components/admin/PageHeader";
-import { GrowthSubNav } from "@/components/admin/navigation/AdminSubNav";
+import { MarketingHubTabs } from "@/components/admin/marketing/MarketingHubTabs";
 import { Megaphone } from "lucide-react";
 import CampaignsClient from "@/components/admin/CampaignsClient";
 
@@ -33,8 +33,8 @@ export default async function AdminCampaignsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <GrowthSubNav />
+    <div className="space-y-4">
+      <MarketingHubTabs />
       <PageHeader 
         icon={Megaphone} 
         title="Smart Follow-Up Engine" 

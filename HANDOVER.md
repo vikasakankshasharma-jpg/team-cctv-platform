@@ -1,7 +1,7 @@
 # TEAM CCTV Platform - Master Operational Handover Guide
 
 > **Author:** Antigravity Engineering Pair  
-> **Date:** December 10, 2026  
+> **Date:** December 20, 2026  
 > **Target Environment:** Production (`https://cctvquotation.com`)  
 > **Repository:** `team-cctv-platform` (`master` branch)  
 
@@ -16,6 +16,12 @@ This document serves as the master engineering and operational handover for the 
 - **Styling:** Tailwind CSS 4.0, Lucide Icons, responsive layouts (iPhone SE to 4K displays)
 - **State Management:** Zustand stores (`lib/ui-store.ts`, `lib/configurator-store.ts`) for real-time customer state.
 - **Language:** TypeScript (`strict: true`) with zero compilation errors (`npx tsc --noEmit`).
+- **Admin & Role Shell Architecture (Dec 20, 2026):** 18 unified Admin Hubs across 4 collapsible pillars driven by `lib/admin/admin-nav-config.ts`, URL-synced `HubTabs.tsx` / `RouteTabs.tsx`, cross-component `lib/admin/sync-bus.ts`, and cached `lib/admin/use-admin-badges.ts`. Mobile-first 5-tab bottom navigation bars implemented across Admin, Customer (`CustomerPortalNav.tsx`), Installer (`InstallerSidebar.tsx`), Partner (`PartnerSidebar.tsx`), and Salesperson (`Sidebar.tsx`) portals.
+- **Defensive Data Formatters (`lib/utils.ts`):** `extractErrorMessage()`, `formatAddressSafe()`, and `formatPincodeSafe()` prevent `[object Object]` UI errors and React error `#31` when Firestore documents contain nested `{ pincode, city, district, state }` objects instead of flat strings.
+- **Decomposed Admin Modules:**
+  - `components/admin/SettingsForm.tsx` (`2,615L → 356L`) → per-tab modules in `components/admin/settings/tabs/*.tsx`.
+  - `app/(admin)/admin/vendor-import/VendorImportClient.tsx` (`3,798L → 3,053L`) → `components/admin/vendor/{VendorSyncRulesPanel,VendorRunDetailsModal,VendorManagementModal}.tsx`.
+  - `app/(admin)/admin/salespersons/SalespersonsClient.tsx` (`2,257L → 1,437L`) → `components/admin/salespersons/{SearchableDropdown,AddAgentModal,EditAgentModal,CoverageZoneModal}.tsx`.
 
 ### Backend & Cloud Infrastructure
 - **Database & Object Storage:** Firebase Firestore & Firebase Storage with role-based security rules.

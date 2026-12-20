@@ -745,77 +745,77 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
           {/* Affordability & Flexibility Twin-Trust Strip */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 px-4 sm:px-0">
             {/* Card 1: Easy EMI */}
-            <div 
+            <div
               onClick={() => setShowEmiModal(true)}
-              className="flex items-center justify-between p-3.5 rounded-2xl bg-gradient-to-r from-blue-50/80 to-indigo-50/50 border border-blue-200/80 hover:border-blue-400 transition-all cursor-pointer group shadow-2xs"
+              className="flex items-center justify-between p-3.5 rounded-xl bg-white border border-[#E2E6ED] hover:border-[#0057D9]/50 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+                <div className="w-9 h-9 rounded-lg bg-[#EFF6FF] border border-[#0057D9]/20 text-[#0057D9] flex items-center justify-center shrink-0">
                   <CreditCard className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-xs font-black text-slate-900">
+                    <span className="text-xs font-bold text-[#111827] tabular-nums">
                       {t("qrc_easy_emi_from", "Easy EMI from ₹{amt}/mo", { amt: emiMonthlyAmount.toLocaleString("en-IN") })}
                     </span>
-                    <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-[#0F7B4D] border border-emerald-200">
                       {t("qrc_no_cost_avail", "No Cost Available")}
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-600 leading-snug mt-0.5">
+                  <p className="text-[11px] text-[#6B7280] leading-snug mt-0.5">
                     {t("qrc_emi_banks_razorpay", "HDFC, ICICI, SBI, Axis, Bajaj Finserv & more • Powered by Razorpay")}
                   </p>
                 </div>
               </div>
-              <div className="text-[11px] font-bold text-blue-600 group-hover:translate-x-0.5 transition-transform flex items-center shrink-0 ml-2">
+              <div className="text-[11px] font-semibold text-[#0057D9] flex items-center shrink-0 ml-2">
                 <span>{t("qrc_plans_btn", "Plans")}</span> <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
               </div>
             </div>
 
             {/* Card 2: Zero Risk Advance */}
-            <div 
+            <div
               onClick={() => openBillingModal("advance_500")}
-              className="flex items-center justify-between p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50/80 to-teal-50/50 border border-emerald-200/80 hover:border-emerald-400 transition-all cursor-pointer group shadow-2xs"
+              className="flex items-center justify-between p-3.5 rounded-xl bg-white border border-[#E2E6ED] hover:border-[#0F7B4D]/50 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+                <div className="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 text-[#0F7B4D] flex items-center justify-center shrink-0">
                   <ShieldCheck className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-xs font-black text-slate-900">
+                    <span className="text-xs font-bold text-[#111827]">
                       {t("qrc_pay_after_install", "Pay After Installation (Zero Risk)")}
                     </span>
-                    <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-[#0F7B4D] border border-emerald-200">
                       {t("qrc_token_badge_500", "₹500 Booking Token")}
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-600 leading-snug mt-0.5">
+                  <p className="text-[11px] text-[#6B7280] leading-snug mt-0.5">
                     {t("qrc_token_desc", "Book your technician slot with ₹500 token, pay balance only after live camera testing")}
                   </p>
                 </div>
               </div>
-              <div className="text-[11px] font-bold text-emerald-600 group-hover:translate-x-0.5 transition-transform flex items-center shrink-0 ml-2">
+              <div className="text-[11px] font-semibold text-[#0F7B4D] flex items-center shrink-0 ml-2">
                 <span>{t("qrc_book_btn", "Book")}</span> <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
               </div>
             </div>
           </div>
 
-          {/* Itemized Bill of Materials (Edge-to-Edge on Mobile) */}
-          <motion.div variants={fadeIn} className="bg-white rounded-none sm:rounded-3xl shadow-none sm:shadow-sm border-b sm:border border-zinc-200/80 p-4 sm:p-7">
-            <div className="flex items-center justify-between pb-3.5 border-b border-zinc-100 mb-4">
+          {/* Itemized Bill of Materials */}
+          <motion.div variants={fadeIn} className="bg-white rounded-none sm:rounded-xl border-b sm:border border-[#E2E6ED] p-4 sm:p-6">
+            <div className="flex items-center justify-between pb-3.5 border-b border-[#E2E6ED] mb-4">
               <div>
-                <h3 className="text-sm sm:text-base font-bold text-zinc-900 flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-blue-600" />
+                <h3 className="text-sm sm:text-base font-bold text-[#111827] flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-[#0057D9]" />
                   {t("bill_of_materials", "Itemized Bill of Materials")}
                 </h3>
-                <p className="text-[11px] text-zinc-500">{t("qrc_verified_components").replace("%d", quote.lineItems.length.toString())}</p>
+                <p className="text-[11px] text-[#6B7280]">{t("qrc_verified_components").replace("%d", quote.lineItems.length.toString())}</p>
               </div>
               <button
                 onClick={handleDownloadPDF}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition-colors shrink-0"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#111827] bg-[#F7F8FA] border border-[#E2E6ED] hover:bg-[#F3F4F6] rounded-lg transition-colors shrink-0 cursor-pointer"
               >
-                <Download className="w-3 h-3 text-zinc-600" />
+                <Download className="w-3.5 h-3.5 text-[#6B7280]" />
                 <span>{t("qrc_pdf")}</span>
               </button>
             </div>

@@ -7,6 +7,7 @@ import { Phone, Clock, MessageCircle, MapPin, Eye, Zap } from "lucide-react";
 import Link from "next/link";
 import { updateLeadStatus } from "@/app/actions/leads";
 import { useTranslation } from "@/hooks/useTranslation";
+import { formatAddressSafe, formatPincodeSafe } from "@/lib/utils";
 
 interface KanbanBoardProps {
   leads: Lead[];
@@ -108,7 +109,7 @@ export function KanbanBoard({ leads, onStatusChange, isAdmin, onLeadClick }: Kan
                   {lead.address && (
                     <div className="flex items-start gap-1.5 text-xs text-muted-foreground mb-3 truncate">
                       <MapPin className="w-3 h-3 shrink-0 mt-0.5 text-primary/60" />
-                      <span className="truncate">{lead.address.pincode} - {lead.address.landmark1 || t("adm_lc_no_landmark", "No Landmark")}</span>
+                      <span className="truncate">{[formatPincodeSafe(lead.address), formatAddressSafe(lead.address) || t("adm_lc_no_landmark", "No Landmark")].filter(Boolean).join(" - ")}</span>
                     </div>
                   )}
 

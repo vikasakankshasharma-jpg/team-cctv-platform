@@ -282,18 +282,18 @@ export default async function AdminDashboard() {
             <span>Booked &amp; Confirmed</span>
             <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
           </div>
-          <div className="flex items-end justify-between gap-2 mt-3">
+          <div className="flex flex-wrap items-end justify-between gap-1.5 mt-3">
             <span className="text-2xl sm:text-[28px] font-bold font-mono tabular-nums text-[var(--text)] leading-none">
               {bookedCount.toLocaleString("en-IN")}
             </span>
-            <span className="text-[11px] font-medium text-[var(--muted)] truncate">
-              ₹500 Token / Dispatch
+            <span className="text-[11px] font-medium text-[var(--muted)] whitespace-nowrap">
+              ₹500 Token
             </span>
           </div>
         </Link>
 
         <Link
-          href="/admin/analytics/profitability"
+          href="/admin/analytics?tab=profitability"
           className="group rounded-xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--gold-border)] p-4 transition-colors flex flex-col justify-between"
         >
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--muted)]">
@@ -304,14 +304,14 @@ export default async function AdminDashboard() {
             <div className="text-2xl sm:text-[28px] font-bold font-mono tabular-nums text-[var(--text)] leading-none">
               {formatLakhs(grossRevenueGstPaid)}
             </div>
-            <p className="text-[11px] font-mono text-[var(--muted)] mt-1.5 truncate">
-              {formatLakhs(taxableBase)} Ex-Tax + {formatLakhs(gstPortion)} GST
+            <p className="text-[11px] font-mono text-[var(--muted)] mt-1.5 leading-snug">
+              {formatLakhs(taxableBase)} Base + {formatLakhs(gstPortion)} GST
             </p>
           </div>
         </Link>
 
         <Link
-          href="/admin/price-match"
+          href="/admin/leads?tab=price-match"
           className="group rounded-xl bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--gold-border)] p-4 transition-colors flex flex-col justify-between"
         >
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--muted)]">

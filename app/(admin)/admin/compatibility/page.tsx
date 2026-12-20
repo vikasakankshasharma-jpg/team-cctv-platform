@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/auth-server";
 import { CompatibilityMatrix } from "@/components/admin/CompatibilityMatrix";
+import { PricingStudioTabs } from "@/components/admin/pricing/PricingStudioTabs";
 import { adminDb } from "@/lib/firebase-admin";
 import { getBaselineCatalogData } from "@/lib/baseline-quote";
 import { serializeDoc, toPlainSerializable } from "@/lib/serialization";
@@ -37,7 +38,8 @@ export default async function CompatibilityPage() {
   products.sort((a, b) => (a.category || "").localeCompare(b.category || "") || (a.display_name || "").localeCompare(b.display_name || ""));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      <PricingStudioTabs />
       <CompatibilityMatrix initialProducts={products} />
     </div>
   );

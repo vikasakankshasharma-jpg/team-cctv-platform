@@ -365,20 +365,21 @@ export function LeadPipelineTableClient({
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border">
-                      <Link href={`/admin/leads/${lead.leadId}`} className="flex-1 min-w-[100px]">
-                        <Button variant="outline" size="sm" className="w-full min-h-[38px] text-xs font-semibold">
-                          Details <ArrowUpRight className="w-3.5 h-3.5 ml-1" />
+                    <div className="flex items-center gap-1.5 pt-2 border-t border-border">
+                      <Link href={`/admin/leads/${lead.leadId}`} className="flex-1 min-w-0">
+                        <Button variant="outline" size="sm" className="w-full min-h-[38px] px-2.5 text-xs font-semibold">
+                          Details <ArrowUpRight className="w-3.5 h-3.5 ml-1 shrink-0" />
                         </Button>
                       </Link>
                       {cleanMobile && (
                         <>
                           <a
                             href={`tel:+91${cleanMobile}`}
-                            className="inline-flex items-center justify-center min-h-[38px] px-3 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground"
+                            className="inline-flex items-center justify-center min-h-[38px] px-2.5 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground shrink-0"
                             aria-label="Call Customer"
                           >
-                            <Phone className="w-3.5 h-3.5 mr-1 text-primary" /> Call
+                            <Phone className="w-3.5 h-3.5 sm:mr-1 text-primary" />
+                            <span className="hidden sm:inline">Call</span>
                           </a>
                           <a
                             href={`https://wa.me/91${cleanMobile}?text=${encodeURIComponent(
@@ -386,10 +387,10 @@ export function LeadPipelineTableClient({
                             )}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center justify-center min-h-[38px] px-3 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                            className="inline-flex items-center justify-center min-h-[38px] px-2.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 text-xs font-semibold text-emerald-700 dark:text-emerald-300 shrink-0"
                             aria-label="WhatsApp"
                           >
-                            <MessageSquare className="w-3.5 h-3.5 mr-1" /> WA
+                            <MessageSquare className="w-3.5 h-3.5 mr-1 shrink-0" /> WA
                           </a>
                         </>
                       )}
@@ -398,9 +399,9 @@ export function LeadPipelineTableClient({
                           href={`/api/quote/${lead.quoteId || lead.id}/download`}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center justify-center min-h-[38px] px-3 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground"
+                          className="inline-flex items-center justify-center min-h-[38px] px-2.5 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground shrink-0"
                         >
-                          <FileText className="w-3.5 h-3.5 mr-1" /> PDF
+                          <FileText className="w-3.5 h-3.5 mr-1 shrink-0" /> PDF
                         </a>
                       )}
                     </div>

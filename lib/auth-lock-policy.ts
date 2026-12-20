@@ -134,7 +134,7 @@ export function getDashboardPathForRole(role?: string | null): string {
   if (r === "dispatch_coordinator") return "/admin/dispatch";
   if (r === "inventory_admin") return "/admin/inventory";
   if (r === "internal_accountant") return "/admin/finance";
-  if (r === "external_ca") return "/admin/reports";
+  if (r === "external_ca") return "/admin/finance?tab=exports";
   return "/admin";
 }
 

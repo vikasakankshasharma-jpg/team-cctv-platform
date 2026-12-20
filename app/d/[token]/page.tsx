@@ -4,6 +4,7 @@ import PublicDeliveryClient from "./PublicDeliveryClient";
 import type { Metadata } from "next";
 import { getServerLocale } from "@/lib/i18n/server-locale";
 import { buildPageMetadata } from "@/lib/i18n/seo-metadata";
+import { formatAddressSafe } from "@/lib/utils";
 
 export async function generateMetadata(): Promise<Metadata> {
   return buildPageMetadata("delivery_verify", await getServerLocale());
@@ -30,7 +31,7 @@ export default async function PublicDeliveryPage({ params }: { params: Promise<{
   const safeQuote = {
     id: quoteDoc.id,
     customer_name: quoteData.customer_name || "",
-    address: quoteData.address?.full_address || quoteData.requirementSnapshot?.full_address || "",
+    address: formatAddressSafe(quoteData.address) || formatAddressSafe(quoteData.requirementSnapshot?.full_address) || "",
     delivery_status: quoteData.delivery_status || "PENDING",
     payment_status: quoteData.payment_status || "pending",
     delivery_method: quoteData.delivery_method || "internal_staff",
@@ -43,7 +44,7 @@ export default async function PublicDeliveryPage({ params }: { params: Promise<{
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] dark:bg-slate-950 flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-[#F7F8FA] dark:bg-[#0B0E14] flex flex-col items-center justify-center p-4">
       <PublicDeliveryClient
         quoteId={quoteDoc.id}
         quote={safeQuote}

@@ -1,6 +1,6 @@
 # TEAM CCTV Platform - Master Project Status & Verification Log
 
-> **Last Updated:** December 7, 2026  
+> **Last Updated:** December 20, 2026  
 > **Production URL:** `https://cctvquotation.com`  
 > **Repository:** `team-cctv-platform` (`master` branch)  
 > **Canonical Plan & Architecture:** [`docs/HARDENING_SPRINT_PLAN.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/docs/HARDENING_SPRINT_PLAN.md) | [`BUSINESS_RULES.md`](file:///c:/Users/hp/Documents/TEAM%20Website/secure-easy/BUSINESS_RULES.md)
@@ -28,6 +28,8 @@
 | **Cloud Cost Control & ₹1,000 Monthly Hard Auto-Stopper** | `VERIFIED` | Real-time per-factor INR cost monitor (`lib/billing/live-telemetry.ts`, `lib/billing/budget-tracker.ts`) tracking GCP Monitoring, Firestore reads/writes, Cloud Functions, MSG91 prepaid wallet, Maps & Resend; 6-hour automated Billing Safety Guard (`/api/cron/billing-guard`) with 80% alerts; **₹1,000 hard monthly auto-stopper** with Admin inline limit editor (`BillingDashboardClient.tsx`) and uninterrupted customer login OTP dispatch. |
 | **Security & Credential Management** | `VERIFIED` | Hardcoded OTPs removed; exposed test scripts scrubbed; Vercel CLI env var management + CRLF sanitization (`lib/env-utils.ts`); unified MSG91 OTP provider; `extractErrorMessage` (`lib/utils.ts`) zero `[object Object]`; Firestore role-based collection rules; HSTS enforced. |
 | **Localization & Language** | `VERIFIED` | Colloquial everyday terminology (replaced "अनुशंसित" with natural options, "कम"/"ज्यादा"); Language selector modal without underscores. |
+| **18-Hub Admin Rebuild & Role Portals (Dec 20, 2026)** | `VERIFIED` | Rebuilt Admin into **18 unified hubs** across 4 collapsible pillars (`lib/admin/admin-nav-config.ts`, `HubTabs.tsx`, `RouteTabs.tsx`, `sync-bus.ts`, `use-admin-badges.ts`) with **Quiet Hardware Precision** tokens (`#F7F8FA`/`#0B0E14`, `#FFFFFF`/`#121721`, `#0057D9`, `#0F7B4D`, `#B45309`, `#B91C1C`), RBAC-filtered sidebar, tablet icon rail, and 5-tab mobile bottom bars across Admin, Customer, Installer, Partner, and Salesperson portals. Restyled `/wizard`, `/quote/[leadId]`, `/quote/[leadId]/review/[quoteId]`, `/track/[id]`, `/d/[token]`, and all 4 role dashboards. |
+| **Security, API Consolidation & Runtime Resilience (Dec 20, 2026)** | `VERIFIED` | Moved all 16 legacy `app/(admin)/api/admin/*` routes into `app/api/admin/*` with `requireAdminApi()` guards; hardened `/api/delivery/verify-otp` & `PublicDeliveryClient.tsx` for strict **Rule 9 Zero-Cash Authority** with `delivery_token` verification; fixed **React `#31` crash** (`formatAddressSafe` & `formatPincodeSafe` in `lib/utils.ts`) across WhatsApp Inbox (`inbox-service.ts`, `BusinessWhatsAppWebView.tsx`) and 11 other admin/portal components; removed Firestore composite index crash on `/partner/dashboard`; fixed empty-body JSON parse error in `/api/admin/pricing/lock-in-exposure`; decomposed `SettingsForm.tsx` (`2,615L → 356L`), `VendorImportClient.tsx` (`3,798L → 3,053L`), and `SalespersonsClient.tsx` (`2,257L → 1,437L`). Verified via `npx tsc --noEmit` (0 errors), `eslint` (0 errors), and `npm run build` (236/236 routes). |
 
 ---
 

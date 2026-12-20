@@ -23,11 +23,27 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      {
-        source: '/admin/dashboard',
-        destination: '/admin',
-        permanent: true,
-      },
+      { source: '/admin/dashboard', destination: '/admin', permanent: true },
+      { source: '/admin/price-match', destination: '/admin/leads?tab=price-match', permanent: false },
+      { source: '/admin/bookings', destination: '/admin/dispatch?tab=bookings', permanent: false },
+      { source: '/admin/surveys', destination: '/admin/dispatch?tab=surveys', permanent: false },
+      { source: '/admin/amc', destination: '/admin/support?tab=amc', permanent: false },
+      { source: '/admin/logistics', destination: '/admin/inventory?tab=stock', permanent: false },
+      { source: '/admin/inventory/purchase', destination: '/admin/inventory?tab=po', permanent: false },
+      { source: '/admin/inventory/ledger', destination: '/admin/inventory?tab=ledger', permanent: false },
+      { source: '/admin/inventory/exceptions', destination: '/admin/inventory?tab=exceptions', permanent: false },
+      { source: '/admin/operations/settlements', destination: '/admin/finance?tab=settlements', permanent: false },
+      { source: '/admin/commission', destination: '/admin/finance?tab=commissions', permanent: false },
+      { source: '/admin/finance/billing', destination: '/admin/finance?tab=billing', permanent: false },
+      { source: '/admin/finance/exports', destination: '/admin/finance?tab=exports', permanent: false },
+      { source: '/admin/analytics/profitability', destination: '/admin/analytics?tab=profitability', permanent: false },
+      { source: '/admin/analytics/funnel', destination: '/admin/analytics?tab=funnel', permanent: false },
+      { source: '/admin/reports/logs', destination: '/admin/staff?tab=audit', permanent: false },
+      { source: '/expansion', destination: '/admin/expansion', permanent: false },
+      { source: '/sys-admin/pricing', destination: '/admin/pricing', permanent: false },
+      { source: '/ai-dashboard', destination: '/admin/staff?tab=ai-usage', permanent: false },
+      { source: '/operations/dispatch', destination: '/admin/dispatch', permanent: false },
+      { source: '/sales', destination: '/salesperson/leads', permanent: false },
     ];
   },
   async rewrites() {

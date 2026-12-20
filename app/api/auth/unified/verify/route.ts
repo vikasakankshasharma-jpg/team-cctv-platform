@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
           if (data.status === "PENDING_KYC") {
              redirectUrl = "/onboarding";
           } else if (assignedRole === "external_ca") {
-             redirectUrl = "/admin/finance/exports";
+             redirectUrl = "/admin/finance?tab=exports";
           } else {
              redirectUrl = "/admin"; 
           }

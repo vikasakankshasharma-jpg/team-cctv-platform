@@ -353,8 +353,8 @@ export default async function QuoteResultPage({
                  </span>
                </div>
              ) : (
-               <div className="inline-flex items-center gap-1.5 mb-1.5 sm:mb-2 px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800 text-[10px] sm:text-[11px] font-semibold shadow-xs">
-                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+               <div className="inline-flex items-center gap-1.5 mb-1.5 sm:mb-2 px-2.5 py-0.5 rounded-md bg-[#EFF6FF] dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-300 border border-[#0057D9]/20 dark:border-blue-800 text-[10px] sm:text-[11px] font-semibold">
+                 <span className="w-1.5 h-1.5 rounded-full bg-[#0F7B4D]" />
                  <span><TranslatedText tKey="qrev_lock_badge" defaultText="Official Quotation • 7 Days Price Lock Guarantee" /></span>
                </div>
              )}
@@ -387,14 +387,14 @@ export default async function QuoteResultPage({
       {/* MAIN CONFIGURATOR VIEW */}
       <div className="w-full">
          {isExpired ? (
-           <div className="max-w-2xl mx-auto bg-white dark:bg-[#1d1d1f] rounded-3xl p-4 md:p-8 sm:p-12 text-center shadow-sm">
-             <h2 className="text-2xl sm:text-4xl font-semibold text-[#1d1d1f] dark:text-white tracking-tight mb-4"><TranslatedText tKey="quote_exp" defaultText="Quotation Expired" /></h2>
-             <p className="text-[#86868b] font-normal mb-8">
+           <div className="max-w-2xl mx-auto bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-slate-800 rounded-xl p-6 sm:p-10 text-center">
+             <h2 className="text-2xl sm:text-3xl font-bold text-[#111827] dark:text-white tracking-tight mb-3"><TranslatedText tKey="quote_exp" defaultText="Quotation Expired" /></h2>
+             <p className="text-[#6B7280] dark:text-slate-400 text-sm mb-6">
                <TranslatedText tKey="quote_exp_desc" defaultText="This quote is over 7 days old. Prices for camera parts change, so we need to make a new one for you." />
              </p>
-             <a 
+             <a
                href={`/wizard?requote=${lead.id}`}
-               className="inline-flex items-center justify-center bg-[#0071e3] hover:bg-[#0077ED] text-white px-4 md:px-8 py-3.5 rounded-full font-medium text-[15px] transition-colors"
+               className="inline-flex items-center justify-center min-h-[44px] bg-[#0057D9] hover:bg-[#0044AD] text-white px-6 py-2.5 rounded-lg font-semibold text-sm transition-colors"
              >
                <TranslatedText tKey="quote_req_new" defaultText="Request Re-quote" />
              </a>

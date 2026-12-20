@@ -4,6 +4,7 @@ import { getBaselineCatalogData } from "@/lib/baseline-quote";
 import { serializeDoc, toPlainSerializable } from "@/lib/serialization";
 import type { Addon } from "@/types";
 import { AddonsClient } from "@/components/admin/AddonsClient";
+import { PricingStudioTabs } from "@/components/admin/pricing/PricingStudioTabs";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -29,7 +30,8 @@ export default async function AddonsAdminPage() {
   addons.sort((a, b) => (a.display_name || "").localeCompare(b.display_name || ""));
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <PricingStudioTabs />
       <AddonsClient initialAddons={addons} />
     </div>
   );

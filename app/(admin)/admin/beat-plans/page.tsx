@@ -1,6 +1,7 @@
 import React from "react";
 import { requireAdmin } from "@/lib/auth-server";
 import { BeatPlannerWorkspace } from "@/components/crm/BeatPlannerWorkspace";
+import { TeamHubTabs } from "@/components/admin/team/TeamHubTabs";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -14,7 +15,8 @@ export default async function AdminBeatPlansPage() {
   await requireAdmin();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      <TeamHubTabs />
       <BeatPlannerWorkspace isAdmin={true} />
     </div>
   );

@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebase-admin";
 import { getBaselineCatalogData } from "@/lib/baseline-quote";
 import { serializeDoc, toPlainSerializable } from "@/lib/serialization";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { CatalogHubTabs } from "@/components/admin/catalog/CatalogHubTabs";
 import { HeartPulse, AlertCircle, CheckCircle2, Package, Database, Sparkles, ChevronRight, ArrowUpRight } from "lucide-react";
 import { CatalogRepairButton } from "@/components/admin/CatalogRepairButton";
 import Link from "next/link";
@@ -119,7 +120,8 @@ export default async function CatalogHealthPage() {
   const passingChecks = issueEntries.filter(([, list]) => list.length === 0);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <CatalogHubTabs />
       <PageHeader
         icon={HeartPulse}
         title="Catalog Health Audit"

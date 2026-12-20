@@ -68,7 +68,7 @@ export default async function SalespersonLayout({
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pt-18 md:pt-4 lg:pt-8 relative bg-[#F8F9FA] dark:bg-[#030303]">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pt-[72px] pb-24 md:pt-6 md:pb-8 relative bg-[#F7F8FA] dark:bg-[#0B0E14]">
           <div className="max-w-6xl mx-auto">
             {children}
           </div>

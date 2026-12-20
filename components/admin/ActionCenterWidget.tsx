@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
+import { emitAdminSync, useAdminSyncListener } from "@/lib/admin/sync-bus";
 import {
   Banknote,
   AlertTriangle,
@@ -28,7 +29,7 @@ export default function ActionCenterWidget({ compact = false }: { compact?: bool
     sales: { priceMatches: [], staleLeads: [], escalatedLeads: [] },
   });
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const [cashRes, actionRes] = await Promise.all([
         fetch("/api/admin/pending-cash"),
@@ -44,14 +45,13 @@ export default function ActionCenterWidget({ compact = false }: { compact?: bool
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchData();
-    const onRefresh = () => fetchData();
-    window.addEventListener("admin:master-refresh", onRefresh);
-    return () => window.removeEventListener("admin:master-refresh", onRefresh);
-  }, []);
+  }, [fetchData]);
+
+  useAdminSyncListener(["all", "finance", "dispatch", "inventory", "sales"], fetchData);
 
   const handleSettleCash = async (quoteId: string, type: string) => {
     try {
@@ -64,6 +64,7 @@ export default function ActionCenterWidget({ compact = false }: { compact?: bool
       if (d.success) {
         toast.success("Cash settled!");
         setPendingCash((prev) => prev.filter((q) => !(q.quote_id === quoteId && q.type === type)));
+        emitAdminSync(["finance"]);
       } else {
         toast.error(d.error || "Failed to settle cash.");
       }
@@ -86,6 +87,7 @@ export default function ActionCenterWidget({ compact = false }: { compact?: bool
           ...prev,
           finance: { ...prev.finance, offline: prev.finance.offline.filter((p: any) => p.id !== id) },
         }));
+        emitAdminSync(["finance"]);
       } else {
         toast.error(d.error || "Failed to process.");
       }
@@ -244,7 +246,7 @@ export default function ActionCenterWidget({ compact = false }: { compact?: bool
                       <p className="text-[11px] font-mono text-[var(--muted)] mt-0.5">₹{c.commission_amount}</p>
                     </div>
                     <Link
-                      href="/admin/commission"
+                      href="/admin/finance?tab=commissions"
                       className="min-h-[32px] px-3 rounded-lg border border-[var(--border2)] bg-[var(--surface)] hover:bg-[var(--surface2)] text-xs font-semibold inline-flex items-center"
                     >
                       Review
@@ -347,7 +349,7 @@ export default function ActionCenterWidget({ compact = false }: { compact?: bool
                       </p>
                     </div>
                     <Link
-                      href="/admin/price-match"
+                      href="/admin/leads?tab=price-match"
                       className="min-h-[32px] px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center shrink-0"
                     >
                       Review

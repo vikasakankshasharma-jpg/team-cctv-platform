@@ -17,7 +17,7 @@ The platform serves distinct personas with strict route boundaries, tailored cap
      - *Option 3: EMI financing:* Low-cost EMI financing plans prominently featured.
      - *Option 4: Free Site Visit Booking:* Date/time slot picker for future dates.
   5. **Payment Confirmation:** Supported by server-side Fallback Verification API to guarantee immediate status update even if webhooks face delays.
-  6. **Customer Portal (`/customer/login` → `/customer/dashboard`):** Reviews past quotations, active installation tracking (`/track/[id]`), warranty documents, and PDF downloads. Post-booking `PwaInstallBanner` (`/payment-success`, `/track/[id]`) + `RolePwaInstallPrompt` enable 1-tap app install with zero-PII reopening (`team_last_tracking_v1`) and full logout (`auth.signOut()` + `POST /api/customer/auth/logout` clearing `customer_session`, `cctv_pwa_app`, and `cctv_session_id`).
+  6. **Customer Portal (`/customer/login` → `/customer/dashboard`):** Reviews past quotations, active installation tracking (`/track/[id]`), warranty documents, and PDF downloads via the upgraded `CustomerPortalNav.tsx` (desktop underline nav + 5-tab mobile bottom bar: `Quotes | Docs | AMC | Support | Profile`). Post-booking `PwaInstallBanner` (`/payment-success`, `/track/[id]`) + `RolePwaInstallPrompt` enable 1-tap app install with zero-PII reopening (`team_last_tracking_v1`) and full logout (`auth.signOut()` + `POST /api/customer/auth/logout` clearing `customer_session`, `cctv_pwa_app`, and `cctv_session_id`).
   7. **Field Handover Interaction:** Scans the dynamic UPI QR displayed directly on technician's smartphone screen using Google Pay, Paytm, or PhonePe; payment confirms in 2-3s with instant WhatsApp receipt.
 
 ---
@@ -28,7 +28,7 @@ The platform serves distinct personas with strict route boundaries, tailored cap
 - **Core Journey:**
   1. **Smart Pay Detection:** If the customer paid full upfront with Smart Pay discount, the screen flags `✓ Smart Pay (Fully Paid)` with `Amount Due: ₹0`. The agent only enters the customer delivery OTP.
   2. **On-Screen Dynamic UPI QR:** If balance is due (90% milestone), the agent clicks **"Show On-Screen UPI QR"** to render a live dynamic QR (`DynamicOnScreenQRCodeModal`). The customer scans the phone screen; payment is verified within 2-3 seconds with audio chime.
-  3. **Admin-Gated Cash Collection:** Cash collection is strictly locked unless Admin explicitly approves cash for that job (`cash_collection_approved: true`). Delivery agents can submit a 1-click cash approval request to the Admin desk.
+  3. **Rule 9 Zero-Cash Public Handover (`/d/[token]`):** External delivery personnel have **zero authority to collect cash or UPI directly**. `PublicDeliveryClient.tsx` sends `delivery_token` to `POST /api/delivery/verify-otp`, locks handover (`PAYMENT_REQUIRED` `402`) until the 90% online milestone is cleared, and provides standardized delivery failure reporting.
   4. **OTP Verification:** Once paid, the agent enters the 4-digit WhatsApp OTP from the customer to mark materials delivered and trigger the installer start OTP.
 
 ---

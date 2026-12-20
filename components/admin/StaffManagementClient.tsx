@@ -166,45 +166,48 @@ export function StaffManagementClient() {
   };
 
   return (
-    <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-8 animate-in fade-in zoom-in-95 duration-500">
-      
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b pb-6">
+    <div className="space-y-4">
+      {/* Section toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-black tracking-tight flex items-center gap-3">
-            <ShieldAlert className="w-8 h-8 text-blue-600" />
-            Staff & Access Control
-          </h1>
-          <p className="text-gray-500 mt-2">Manage internal roles, granular permissions, and territory scoping.</p>
+          <h2 className="text-sm font-semibold text-[var(--text)] flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-[#0057D9] dark:text-blue-400" />
+            Internal Staff Directory
+          </h2>
+          <p className="text-xs text-[var(--muted)] mt-0.5">Manage internal roles, granular permissions, and territory scoping.</p>
         </div>
-        <button onClick={openNewModal} className="px-6 py-2.5 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 shadow-lg shadow-blue-500/20 flex items-center gap-2">
-          <Plus className="w-5 h-5" />
+        <button
+          onClick={openNewModal}
+          className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 bg-[#0057D9] hover:bg-[#0044AD] text-white text-xs font-semibold rounded-lg transition-colors shrink-0 cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
           Invite Staff Member
         </button>
       </div>
 
       {/* Staff Grid */}
-      <div className="bg-white border rounded-2xl shadow-sm overflow-hidden">
-        <div className="p-4 border-b bg-gray-50 flex gap-4">
+      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl overflow-hidden">
+        <div className="p-3.5 border-b border-[var(--border)] bg-[var(--surface2)]/40 flex gap-3">
           <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-2.5 w-5 h-5 text-gray-400" />
-            <input type="text" placeholder="Search staff..." className="w-full pl-10 pr-4 py-2 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 transition-all" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted)]" />
+            <input type="text" placeholder="Search staff..." className="w-full h-9 pl-9 pr-3 border border-[var(--border2)] bg-[var(--bg)] text-[var(--text)] text-xs rounded-lg outline-none focus:ring-2 focus:ring-[#0057D9]/20" />
           </div>
         </div>
         {loading ? (
-          <div className="p-10 text-center text-gray-400">Loading staff directory...</div>
+          <div className="p-10 text-center text-xs text-[var(--muted)]">Loading staff directory...</div>
         ) : (
-          <table className="w-full text-left">
-            <thead className="bg-gray-50 border-b text-sm font-semibold text-gray-500 uppercase tracking-wider">
+          <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead className="bg-[var(--surface2)]/70 border-b border-[var(--border)] text-[10.5px] font-semibold text-[var(--muted)] uppercase tracking-wider">
               <tr>
-                <th className="px-6 py-4">Name & Contact</th>
-                <th className="px-6 py-4">Role Template</th>
-                <th className="px-6 py-4">Territory / Hub</th>
-                <th className="px-6 py-4">Status</th>
-                <th className="px-6 py-4 text-right">Actions</th>
+                <th className="px-4 py-2.5">Name &amp; Contact</th>
+                <th className="px-3 py-2.5">Role Template</th>
+                <th className="px-3 py-2.5">Territory / Hub</th>
+                <th className="px-3 py-2.5">Status</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y text-sm">
+            <tbody className="divide-y divide-[var(--border)] text-[12.5px]">
               {staffList.map((staff) => (
                 <tr key={staff.id} className="hover:bg-blue-50/30 transition-colors">
                   <td className="px-6 py-4">
@@ -241,6 +244,7 @@ export function StaffManagementClient() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 

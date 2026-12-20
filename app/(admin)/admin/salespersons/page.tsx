@@ -1,6 +1,6 @@
 import { requireAdmin } from "@/lib/auth-server";
 import SalespersonsClient from "./SalespersonsClient";
-import { CrmSubNav } from "@/components/admin/navigation/AdminSubNav";
+import { TeamHubTabs } from "@/components/admin/team/TeamHubTabs";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -9,12 +9,11 @@ export const metadata: Metadata = {
 };
 
 export default async function SalespersonsPage() {
-  // Ensure only authorized admins can access
   await requireAdmin();
-  
+
   return (
-    <div className="space-y-6">
-      <CrmSubNav />
+    <div className="space-y-4">
+      <TeamHubTabs />
       <SalespersonsClient />
     </div>
   );

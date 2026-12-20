@@ -1,11 +1,18 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
-import { sendAdminNotification } from "@/lib/notification-service";
+import { requireAdminApi } from "@/lib/auth-server";
+import { cleanEnvVar } from "@/lib/env-utils";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   try {
+    const cronSecret = cleanEnvVar(process.env.CRON_SECRET);
+    const authHeader = req.headers.get("authorization");
+    const isCron = Boolean(cronSecret && authHeader === `Bearer ${cronSecret}`);
+    if (!isCron) {
+      await requireAdminApi();
+    }
     const { searchParams } = new URL(req.url);
     const roleParam = searchParams.get("role") || "admin";
 
@@ -57,6 +64,9 @@ export async function GET(req: Request) {
 
     return NextResponse.json({ success: true, ...summary });
   } catch (error: unknown) {
+    if (error instanceof Error && error.message === "Unauthorized") {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
     console.error("Daily Briefing Trigger Error:", error);
     const errMessage = error instanceof Error ? error.message : "Failed to compute daily briefing";
     return NextResponse.json({ success: false, error: errMessage }, { status: 500 });

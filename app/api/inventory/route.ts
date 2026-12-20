@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
-import fs from "fs";
-import path from "path";
+import { requireAdminApi } from "@/lib/auth-server";
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
+    await requireAdminApi();
     let inventory: any[] = [];
     let isFromDb = false;
 
@@ -55,29 +55,7 @@ export async function GET(request: Request) {
         isFromDb = true;
       }
     } catch (dbErr) {
-      console.warn("⚠️ Firestore inventory lookup throttled or failed, using local seed dump:", dbErr);
-    }
-
-    // Fallback to db_dump.json or clean_retail if Firestore returned empty or failed
-    if (inventory.length === 0) {
-      try {
-        const dumpPath = path.resolve(process.cwd(), "db_dump.json");
-        if (fs.existsSync(dumpPath)) {
-          const dump = JSON.parse(fs.readFileSync(dumpPath, "utf8"));
-          if (Array.isArray(dump.products) && dump.products.length > 0) {
-            inventory = dump.products.slice(0, 30).map((product: any, idx: number) => ({
-              id: product.id || `PROD-${idx + 1}`,
-              displayName: product.display_name || product.technical_name || "Hardware Component",
-              category: product.category || "camera",
-              brand: product.brand || "CP Plus",
-              availableQty: 12 + (idx % 15),
-              reservedQty: idx % 3,
-              minStockLevel: 5,
-              costPrice: product.base_cost || product.cost_price || 1500
-            }));
-          }
-        }
-      } catch (_) {}
+      console.warn("⚠️ Firestore inventory lookup failed:", dbErr);
     }
 
     return NextResponse.json({
@@ -86,6 +64,9 @@ export async function GET(request: Request) {
       is_fallback: !isFromDb
     });
   } catch (error: any) {
+    if (error?.message === "Unauthorized") {
+      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    }
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }
 }

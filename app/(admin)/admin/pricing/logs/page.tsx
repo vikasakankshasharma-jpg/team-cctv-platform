@@ -2,6 +2,7 @@ import { requireAdmin } from "@/lib/auth-server";
 import { adminDb } from "@/lib/firebase-admin";
 import { serializeDoc } from "@/lib/serialization";
 import { AuditLogClient } from "@/components/admin/AuditLogClient";
+import { PricingStudioTabs } from "@/components/admin/pricing/PricingStudioTabs";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -27,7 +28,8 @@ export default async function PriceLogsPage() {
   }
 
   return (
-    <div className="space-y-5 pb-10">
+    <div className="space-y-4 pb-10">
+      <PricingStudioTabs />
       <AuditLogClient initialLogs={logs as any[]} />
     </div>
   );

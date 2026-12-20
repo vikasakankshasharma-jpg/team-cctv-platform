@@ -11,7 +11,7 @@ export default async function WizardPage({ searchParams }: { searchParams: Promi
   const params = await searchParams;
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#f5f5f7] dark:bg-black transition-colors duration-500">
+    <div className="flex flex-col min-h-screen bg-[#F7F8FA] dark:bg-[#0B0E14] transition-colors">
       <div className="flex-1">
         <WizardClientV2 searchParams={params} />
       </div>

@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export const dynamic = "force-dynamic";
 
 export default async function CustomerDocumentsPage() {
-  const session = await verifySession();
+  const session = await verifySession("customer");
   const locale = await getServerLocale();
   const dateLocale = SPEECH_LOCALE_MAP[locale] || "en-IN";
 

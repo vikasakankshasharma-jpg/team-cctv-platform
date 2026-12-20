@@ -6,6 +6,7 @@ import { RolePwaInstallPrompt } from "@/components/shared/RolePwaInstallPrompt";
 import type { Metadata } from "next";
 import { getServerLocale, getServerTranslations } from "@/lib/i18n/server-locale";
 import { buildPageMetadata } from "@/lib/i18n/seo-metadata";
+import { formatAddressSafe } from "@/lib/utils";
 
 export async function generateMetadata(): Promise<Metadata> {
   return buildPageMetadata("customer_dashboard", await getServerLocale());
@@ -286,10 +287,9 @@ export default async function CustomerDashboardPage() {
         `${t("qrc_prop_residential", "Residential")} / ${t("qrc_prop_commercial", "Commercial")}`;
 
       const siteAddress =
-        qData.address?.street ||
-        qData.billing_details?.address_line1 ||
-        matchingLead?.address?.full_address ||
-        matchingLead?.address?.street ||
+        formatAddressSafe(qData.address) ||
+        formatAddressSafe(qData.billing_details?.address_line1) ||
+        formatAddressSafe(matchingLead?.address) ||
         matchingLead?.detected_city ||
         t("bo_city_ph", "Jaipur");
 

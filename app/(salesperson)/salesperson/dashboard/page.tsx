@@ -174,17 +174,17 @@ export default async function SalespersonDashboard() {
   ];
 
   return (
-    <div className="space-y-10 animate-in fade-in duration-700">
+    <div className="space-y-4 sm:space-y-5">
       <PageHeader
         icon={LayoutDashboard}
-        title={<TranslatedText tKey="sls_dash_title" defaultText="Command Centre" />}
-        description={<TranslatedText tKey="sls_dash_desc" defaultText="Monitor your active pipeline and conversion performance." />}
+        title={<TranslatedText tKey="sls_dash_title" defaultText="Sales Dashboard" />}
+        description={<TranslatedText tKey="sls_dash_desc" defaultText="Monitor your active pipeline, follow-ups, and conversions." />}
       />
 
-      {/* ── Mobile PWA Notification Activator ── */}
+      {/* Mobile PWA Notification Activator */}
       <PwaNotificationPrompt role="salesperson" userId={spId} userName={spName || "Sales Agent"} />
 
-      {/* ── Daily Briefing & Sales Target Engine ── */}
+      {/* Daily Briefing & Sales Target Engine */}
       <DailyBriefingCard
         role="salesperson"
         userName={spName || "Sales Agent"}
@@ -196,37 +196,36 @@ export default async function SalespersonDashboard() {
         ]}
       />
 
-      {/* KPI Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      {/* Compact 2×2 Mobile / 5-col Desktop KPI Grid */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
         {KPIS.map((kpi, idx) => (
-          <div key={idx} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[28px] p-6 shadow-sm relative overflow-hidden group hover:shadow-md transition-shadow">
-            <div className="flex items-center justify-between gap-2 mb-3 relative z-10">
-              <span className="text-[9px] font-black text-zinc-400 dark:text-zinc-500 uppercase tracking-widest leading-snug">
+          <div key={idx} className="bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-slate-800 rounded-xl p-3.5 sm:p-4">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-[10.5px] font-semibold text-[#6B7280] dark:text-slate-400 uppercase tracking-wider leading-snug">
                 <TranslatedText tKey={kpi.labelKey} defaultText={kpi.labelFallback} />
               </span>
-              <div className={`p-2.5 rounded-xl shrink-0 ${kpi.bg} ${kpi.color}`}>
-                <kpi.icon className="w-4 h-4" />
+              <div className={`p-1.5 rounded-lg shrink-0 ${kpi.bg} ${kpi.color}`}>
+                <kpi.icon className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="text-3xl font-black text-zinc-900 dark:text-white tracking-tighter relative z-10">{kpi.value}</div>
-            <div className="text-[9px] font-bold text-zinc-400 mt-1 uppercase tracking-widest leading-snug">
+            <div className="text-2xl font-bold font-mono tabular-nums text-[#111827] dark:text-white">{kpi.value}</div>
+            <div className="text-[10.5px] font-medium text-[#6B7280] dark:text-slate-400 mt-0.5 leading-snug">
               <TranslatedText tKey={kpi.subKey} defaultText={kpi.subFallback} />
             </div>
-            <div className="absolute inset-0 bg-gradient-to-br from-zinc-50 dark:from-zinc-800/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>
         ))}
       </div>
 
       {/* Two-column layout: Pipeline + Trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
         {/* Active Pipeline — 2/3 width */}
-        <div className="lg:col-span-2 space-y-4">
+        <div className="lg:col-span-2 space-y-3 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-black text-zinc-900 dark:text-white uppercase tracking-widest flex items-center gap-2">
-              <Flame className="w-4 h-4 text-orange-500 shrink-0" />
+            <h3 className="text-sm font-bold text-[#111827] dark:text-white flex items-center gap-2">
+              <Flame className="w-4 h-4 text-[#B45309] shrink-0" />
               <TranslatedText tKey="sls_kpi_pipeline" defaultText="Active Pipeline" />
             </h3>
-            <Link href="/salesperson/leads" className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest hover:underline">
+            <Link href="/salesperson/leads" className="text-xs font-semibold text-[#0057D9] dark:text-blue-400 hover:underline">
               <TranslatedText tKey="sls_view_all" defaultText="View All" /> →
             </Link>
           </div>
@@ -234,84 +233,84 @@ export default async function SalespersonDashboard() {
         </div>
 
         {/* Right column: Trend + Quick Actions */}
-        <div className="space-y-6">
+        <div className="space-y-4 min-w-0">
           {/* Monthly Win Trend */}
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[28px] p-6 shadow-sm">
-            <div className="flex items-center gap-2 mb-5">
-              <TrendingUp className="w-4 h-4 text-emerald-500 shrink-0" />
-              <h4 className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">
+          <div className="bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-slate-800 rounded-xl p-4 sm:p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <TrendingUp className="w-4 h-4 text-[#0F7B4D] shrink-0" />
+              <h4 className="text-xs font-semibold text-[#6B7280] dark:text-slate-400 uppercase tracking-wider">
                 <TranslatedText tKey="sls_win_trend" defaultText="Win Trend (5 Months)" />
               </h4>
             </div>
             <div className="flex items-end gap-2 h-24">
               {trendMonths.map((m, i) => (
                 <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                  <div className="w-full flex items-end justify-center" style={{ height: "72px" }}>
+                  <div className="w-full flex items-end justify-center" style={{ height: "68px" }}>
                     <div
-                      className="w-full rounded-t-lg bg-emerald-500/80 transition-all"
+                      className="w-full rounded-t bg-[#0F7B4D]/85"
                       style={{ height: `${Math.max((m.wins / maxWins) * 100, 4)}%` }}
                     />
                   </div>
-                  <span className="text-[9px] font-bold text-zinc-400">{m.label}</span>
-                  <span className="text-[9px] font-black text-zinc-600 dark:text-zinc-300">{m.wins}</span>
+                  <span className="text-[10px] font-medium text-[#6B7280]">{m.label}</span>
+                  <span className="text-[10px] font-bold font-mono tabular-nums text-[#111827] dark:text-slate-200">{m.wins}</span>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Quick Actions */}
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[28px] p-6 shadow-sm space-y-3">
-            <h4 className="text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-4">
+          <div className="bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-slate-800 rounded-xl p-4 sm:p-5 space-y-2.5">
+            <h4 className="text-xs font-semibold text-[#6B7280] dark:text-slate-400 uppercase tracking-wider mb-1">
               <TranslatedText tKey="sls_quick_actions" defaultText="Quick Actions" />
             </h4>
-            <Link href="/salesperson/create-quote" className="flex items-center gap-3 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 hover:bg-amber-100 dark:hover:bg-amber-500/20 transition-colors group">
-              <div className="w-8 h-8 rounded-xl bg-amber-500 flex items-center justify-center shadow-lg shadow-amber-500/30 shrink-0">
+            <Link href="/salesperson/create-quote" className="flex items-center gap-3 p-3 min-h-[52px] rounded-lg bg-[#F7F8FA] dark:bg-[#0B0E14] border border-[#E2E6ED] dark:border-slate-800 hover:border-[#0057D9]/40 transition-colors">
+              <div className="w-8 h-8 rounded-lg bg-[#B45309] flex items-center justify-center shrink-0">
                 <FileText className="w-4 h-4 text-white" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-black text-zinc-900 dark:text-white">
+                <p className="text-xs font-semibold text-[#111827] dark:text-white">
                   <TranslatedText tKey="sls_nav_walkin" defaultText="Walk-In Quote" />
                 </p>
-                <p className="text-[9px] text-zinc-500 font-medium leading-snug">
+                <p className="text-[11px] text-[#6B7280] dark:text-slate-400 leading-snug">
                   <TranslatedText tKey="sls_qa_walkin_desc" defaultText="Create quote for walk-in customer" />
                 </p>
               </div>
-              <ArrowUpRight className="w-4 h-4 text-zinc-400 ml-auto shrink-0 group-hover:text-amber-500 transition-colors" />
+              <ArrowUpRight className="w-4 h-4 text-[#9CA3AF] ml-auto shrink-0" />
             </Link>
-            <Link href="/salesperson/leads" className="flex items-center gap-3 p-3.5 rounded-2xl bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 hover:bg-blue-100 dark:hover:bg-blue-500/20 transition-colors group">
-              <div className="w-8 h-8 rounded-xl bg-blue-500 flex items-center justify-center shadow-lg shadow-blue-500/30 shrink-0">
+            <Link href="/salesperson/leads" className="flex items-center gap-3 p-3 min-h-[52px] rounded-lg bg-[#F7F8FA] dark:bg-[#0B0E14] border border-[#E2E6ED] dark:border-slate-800 hover:border-[#0057D9]/40 transition-colors">
+              <div className="w-8 h-8 rounded-lg bg-[#0057D9] flex items-center justify-center shrink-0">
                 <Users className="w-4 h-4 text-white" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-black text-zinc-900 dark:text-white">
+                <p className="text-xs font-semibold text-[#111827] dark:text-white">
                   <TranslatedText tKey="sls_nav_my_leads" defaultText="My Leads" />
                 </p>
-                <p className="text-[9px] text-zinc-500 font-medium leading-snug">
+                <p className="text-[11px] text-[#6B7280] dark:text-slate-400 leading-snug">
                   <TranslatedText tKey="sls_qa_leads_desc" defaultText="View and manage all assigned leads" />
                 </p>
               </div>
-              <ArrowUpRight className="w-4 h-4 text-zinc-400 ml-auto shrink-0 group-hover:text-blue-500 transition-colors" />
+              <ArrowUpRight className="w-4 h-4 text-[#9CA3AF] ml-auto shrink-0" />
             </Link>
           </div>
 
           {/* Follow-Up Alert */}
           {todayFollowUps > 0 && (
-            <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-[28px] p-5">
-              <div className="flex items-center gap-2 mb-2">
-                <Target className="w-4 h-4 text-red-500 shrink-0" />
-                <h4 className="text-[10px] font-black text-red-600 dark:text-red-400 uppercase tracking-widest">
+            <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 rounded-xl p-4">
+              <div className="flex items-center gap-2 mb-1.5">
+                <Target className="w-4 h-4 text-[#B91C1C] dark:text-red-400 shrink-0" />
+                <h4 className="text-[11px] font-semibold text-[#B91C1C] dark:text-red-400 uppercase tracking-wider">
                   <TranslatedText tKey="sls_act_req_title" defaultText="Action Required" />
                 </h4>
               </div>
-              <p className="text-sm font-bold text-red-700 dark:text-red-300">
+              <p className="text-xs sm:text-sm font-semibold text-[#B91C1C] dark:text-red-300">
                 {todayFollowUps === 1 ? (
                   <TranslatedText tKey="sls_act_req_one" defaultText="1 lead needs follow-up today." />
                 ) : (
                   <TranslatedText tKey="sls_act_req_many" defaultText="{count} leads need follow-up today." params={{ count: String(todayFollowUps) }} />
                 )}
               </p>
-              <Link href="/salesperson/leads" className="mt-3 inline-flex items-center gap-1.5 text-[10px] font-black text-red-600 dark:text-red-400 uppercase tracking-widest hover:underline">
-                <TranslatedText tKey="sls_view_now" defaultText="View Now" /> <ArrowUpRight className="w-3 h-3" />
+              <Link href="/salesperson/leads" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#B91C1C] dark:text-red-400 hover:underline">
+                <TranslatedText tKey="sls_view_now" defaultText="View Now" /> <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           )}

@@ -1,8 +1,20 @@
 import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
+import { verifySession } from "@/lib/auth-server";
+import { verifyInstallerSession } from "@/lib/auth-installer";
 
 export async function POST(req: Request) {
   try {
+    const instSession = await verifyInstallerSession();
+    const globalSession = instSession?.isAuthenticated ? null : await verifySession();
+    const role = String(globalSession?.role || "").toLowerCase();
+    const authorized =
+      Boolean(instSession?.isAuthenticated) ||
+      Boolean(globalSession?.isAuthenticated && !["customer", "partner"].includes(role));
+    if (!authorized) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { quoteId, otp, cashCollected, cashAmount } = await req.json();
 
     if (!quoteId || !otp) {

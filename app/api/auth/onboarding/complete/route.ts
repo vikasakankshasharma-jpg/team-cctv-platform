@@ -27,7 +27,7 @@ export async function POST(req: Request) {
        redirectUrl = "/partner/dashboard";
     } else if (session.role === "external_ca") {
        collectionName = "admins";
-       redirectUrl = "/admin/finance/exports";
+       redirectUrl = "/admin/finance?tab=exports";
     } else {
        collectionName = "admins";
        redirectUrl = "/admin";

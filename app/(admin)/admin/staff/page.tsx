@@ -1,26 +1,80 @@
-import { requireAdmin } from "@/lib/auth-server";
-import { StaffManagementClient } from "@/components/admin/StaffManagementClient";
-import { FinanceSubNav } from "@/components/admin/navigation/AdminSubNav";
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { UserCog } from "lucide-react";
 import type { Metadata } from "next";
+import { requireAdmin } from "@/lib/auth-server";
+import { adminDb } from "@/lib/firebase-admin";
+import { serializeDoc } from "@/lib/serialization";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { StaffAuditHubClient } from "@/components/admin/staff/StaffAuditHubClient";
 
 export const metadata: Metadata = {
-  title: "Staff & Access Control | Command Centre",
-  description: "Manage internal staff roles, permissions, and territory access.",
+  title: "Staff, RBAC & Audit Trail | Command Centre",
+  description: "Manage internal staff roles, RBAC permissions, system audit logs, price change history, and AI Gateway usage ledger.",
 };
 
 export const dynamic = "force-dynamic";
 
-export default async function StaffManagementPage() {
+function safeIso(v: any): string {
+  if (v?.toDate && typeof v.toDate === "function") return v.toDate().toISOString();
+  if (v) {
+    const d = new Date(v);
+    if (!isNaN(d.getTime())) return d.toISOString();
+  }
+  return new Date(0).toISOString();
+}
+
+export default async function StaffManagementPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ tab?: string }>;
+}) {
   const session = await requireAdmin();
-  if (session.role !== "super_admin" && !session.permissions?.system?.manage_staff) {
+  if (session.role !== "super_admin" && session.role !== "admin" && !session.permissions?.system?.manage_staff) {
     redirect("/admin");
+  }
+  const sp = searchParams ? await searchParams : {};
+
+  let auditLogs: any[] = [];
+  let priceLogs: any[] = [];
+  let aiLedger: any[] = [];
+
+  try {
+    const [auditSnap, priceSnap, aiSnap] = await Promise.all([
+      adminDb.collection("audit_logs").orderBy("timestamp", "desc").limit(50).get().catch(() => ({ docs: [] })),
+      adminDb.collection("price_change_log").orderBy("created_at", "desc").limit(100).get().catch(() => ({ docs: [] })),
+      adminDb.collection("ai_usage_ledger").orderBy("created_at", "desc").limit(100).get().catch(() => ({ docs: [] })),
+    ]);
+
+    auditLogs = auditSnap.docs.map((doc: any) => ({
+      ...serializeDoc<any>(doc),
+      timestamp: safeIso(doc.data().timestamp),
+    }));
+    priceLogs = priceSnap.docs.map((doc: any) => serializeDoc<any>(doc));
+    aiLedger = aiSnap.docs.map((doc: any) => ({
+      ...serializeDoc<any>(doc),
+      created_at: safeIso(doc.data().created_at),
+    }));
+  } catch (err) {
+    console.warn("Failed to load audit/AI ledger data:", err);
   }
 
   return (
-    <div className="space-y-6">
-      <FinanceSubNav />
-      <StaffManagementClient />
+    <div className="space-y-4">
+      <PageHeader
+        icon={UserCog}
+        title="Staff, RBAC & Audit"
+        description="Control staff role permissions, inspect immutable audit logs, price change history, and AI Gateway usage."
+      />
+
+      <Suspense fallback={null}>
+        <StaffAuditHubClient
+          auditLogs={auditLogs}
+          priceLogs={priceLogs}
+          aiLedger={aiLedger}
+          defaultTab={sp.tab || "staff"}
+        />
+      </Suspense>
     </div>
   );
 }

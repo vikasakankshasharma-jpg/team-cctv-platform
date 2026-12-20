@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { formatAddressSafe, formatPincodeSafe } from "@/lib/utils";
 
 interface BookingsClientProps {
   initialBookings: any[];
@@ -24,7 +25,8 @@ export function BookingsClient({ initialBookings }: BookingsClientProps) {
       !q ||
       (b.customer_name || "").toLowerCase().includes(q) ||
       (b.mobile_number || "").toLowerCase().includes(q) ||
-      (b.pincode || b.address?.pincode || "").toLowerCase().includes(q);
+      (formatPincodeSafe(b.pincode) || formatPincodeSafe(b.address)).toLowerCase().includes(q) ||
+      formatAddressSafe(b.address).toLowerCase().includes(q);
     if (!matchSearch) return false;
     if (statusFilter === "coverage_review") {
       return b.status === "coverage_review_pending" || b.coverage_status === "out_of_coverage";
@@ -125,10 +127,8 @@ export function BookingsClient({ initialBookings }: BookingsClientProps) {
                   const visitDate = booking.preferred_date || booking.site_visit_date || booking.created_at;
                   const timeSlot = booking.time_slot || "10:00 AM - 01:00 PM";
                   const rawAddress = booking.address;
-                  const fullAddressStr = typeof rawAddress === "string" 
-                    ? rawAddress 
-                    : rawAddress?.full_address || rawAddress?.street || "Address provided during confirmation";
-                  const pincode = typeof rawAddress === "object" ? rawAddress?.pincode : "";
+                  const fullAddressStr = formatAddressSafe(rawAddress, "Address provided during confirmation");
+                  const pincode = formatPincodeSafe(rawAddress);
 
                   return (
                     <TableRow key={booking.id} className="group/row hover:bg-muted/30 transition-colors">
