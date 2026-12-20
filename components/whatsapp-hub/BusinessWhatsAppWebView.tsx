@@ -30,8 +30,11 @@ import type {
   InboxConversationItem,
   InboxMessageItem,
   InboxQuoteSummary,
+  InboxWebEvent,
 } from "@/lib/whatsapp/inbox-service";
 import { extractErrorMessage, formatAddressSafe, formatPincodeSafe } from "@/lib/utils";
+import { getChannelPathMeta, getFriendlyBotStateLabel, formatFriendlyLeadStatus } from "@/lib/omnichannel/step-map";
+import { Globe } from "lucide-react";
 
 interface ThreadDetail {
   phone_number: string;
@@ -58,14 +61,18 @@ interface ThreadDetail {
     utm_campaign: string | null;
     has_media_attachments: boolean;
     competitor_quote_media_id: string | null;
+    total_payable?: number;
+    origin_channel?: string;
+    last_sync_code?: string | null;
   } | null;
   quotes: InboxQuoteSummary[];
+  web_events?: InboxWebEvent[];
   messages: InboxMessageItem[];
   providerMode: string;
   liveDeliveryConfigured: boolean;
 }
 
-type InboxFilter = "all" | "attention" | "expiring" | "window_open" | "bot" | "quoted" | "qr";
+type InboxFilter = "all" | "cross" | "attention" | "expiring" | "window_open" | "bot" | "quoted" | "qr";
 
 interface BusinessWhatsAppWebViewProps {
   apiBasePath: "/api/admin/whatsapp" | "/api/salesperson/whatsapp";
@@ -196,6 +203,9 @@ export function BusinessWhatsAppWebView({
     const q = search.trim().toLowerCase();
     return conversations.filter((c) => {
       const liveMins = getLiveWindowMinutes(c.window_expires_at_iso, nowMs, c.window_remaining_minutes);
+      if (filter === "cross" && !["web_to_wa", "wa_to_web", "both"].includes(c.channel_path || "")) {
+        return false;
+      }
       if (filter === "attention" && !(c.needs_human_attention || c.unread_count > 0 || c.is_paused_for_agent)) {
         return false;
       }
@@ -254,9 +264,18 @@ export function BusinessWhatsAppWebView({
     [apiBasePath]
   );
 
-  // Auto-select first conversation on desktop when none selected yet
+  // Deep-link pre-selection (?phone=91...) or auto-select first conversation on desktop
   useEffect(() => {
-    if (!selectedPhone && conversations.length > 0 && typeof window !== "undefined" && window.innerWidth >= 768) {
+    if (selectedPhone || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const urlPhone = params.get("phone")?.replace(/\D/g, "");
+    if (urlPhone && urlPhone.length >= 10) {
+      const normalized = urlPhone.length === 10 ? `91${urlPhone}` : urlPhone;
+      setSelectedPhone(normalized);
+      void loadThread(normalized);
+      return;
+    }
+    if (conversations.length > 0 && window.innerWidth >= 768) {
       const firstPhone = conversations[0].phone_number;
       setSelectedPhone(firstPhone);
       void loadThread(firstPhone);
@@ -475,40 +494,62 @@ export function BusinessWhatsAppWebView({
   const openWindowCount = conversations.filter(
     (c) => getLiveWindowMinutes(c.window_expires_at_iso, nowMs, c.window_remaining_minutes) > 0
   ).length;
+  const crossChannelCount = conversations.filter((c) =>
+    ["web_to_wa", "wa_to_web", "both"].includes(c.channel_path || "")
+  ).length;
+
+  const handleCopyWebResumeLink = async () => {
+    if (!thread) return;
+    try {
+      const res = await fetch("/api/admin/omnichannel/handoffs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create_resume_link",
+          leadId: thread.lead?.id || null,
+          waPhone: thread.phone_number,
+          toChannel: "web",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.resumeUrl) {
+        toast.error(extractErrorMessage(data));
+        return;
+      }
+      await navigator.clipboard?.writeText(data.resumeUrl).catch(() => {});
+      toast.success(`Web resume link copied (#${data.code})`);
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
+  };
 
   return (
-    <div className="flex h-[calc(100vh-11rem)] min-h-[540px] max-h-[820px] rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111b21] shadow-sm overflow-hidden">
-      {/* 1. LEFT CONVERSATIONS PANE (WhatsApp Web Sidebar) */}
+    <div className="flex h-[calc(100vh-11rem)] min-h-[540px] max-h-[820px] rounded-xl border border-[#E2E6ED] dark:border-zinc-800 bg-white dark:bg-[#121721] overflow-hidden">
+      {/* 1. LEFT CONVERSATIONS PANE (Merged Web + WA Threads) */}
       <aside
         className={`${
           selectedPhone ? "hidden md:flex" : "flex"
-        } w-full md:w-[320px] lg:w-[345px] shrink-0 flex-col border-r border-zinc-200 dark:border-white/10 bg-white dark:bg-[#111b21]`}
+        } w-full md:w-[320px] lg:w-[345px] shrink-0 flex-col border-r border-[#E2E6ED] dark:border-zinc-800 bg-white dark:bg-[#121721]`}
       >
-        {/* Top Green Business Header */}
-        <div className="px-3.5 py-3 bg-[#f0f2f5] dark:bg-[#202c33] border-b border-zinc-200 dark:border-white/10 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-full bg-[#00a884] text-white flex items-center justify-center shrink-0 shadow-xs">
-              <MessageCircle className="w-5 h-5" />
-            </div>
+        {/* Clean Quiet Precision Header */}
+        <div className="px-3.5 py-2.5 bg-[#F7F8FA] dark:bg-[#0B0E14] border-b border-[#E2E6ED] dark:border-zinc-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                isTabVisible ? "bg-[#0F7B4D]" : "bg-zinc-400"
+              }`}
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h2 className="text-sm font-black text-zinc-900 dark:text-white truncate">
-                  Business WhatsApp
+                <h2 className="text-xs font-bold text-[#0F172A] dark:text-white truncate">
+                  API +91 99825 49315 · Live Sync
                 </h2>
                 {attentionCount > 0 && (
-                  <span className="px-1.5 py-0.5 text-[10px] font-black rounded-full bg-amber-500 text-white">
+                  <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-100 text-[#B45309] dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
                     {attentionCount}
                   </span>
                 )}
               </div>
-              <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 truncate flex items-center gap-1.5">
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    isTabVisible ? "bg-emerald-500 animate-pulse" : "bg-zinc-400"
-                  }`}
-                />
-                <span>API: +91 99825 49315 • Live Sync</span>
-              </p>
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -523,10 +564,10 @@ export function BusinessWhatsAppWebView({
                 if (next) playWhatsAppChime();
               }}
               title={soundEnabled ? "Sound alert ON (click to mute)" : "Sound alert muted"}
-              className="p-2 rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+              className="p-2 rounded-lg text-[#64748B] dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
               {soundEnabled ? (
-                <Volume2 className="w-4 h-4 text-[#00a884]" />
+                <Volume2 className="w-4 h-4 text-[#0057D9] dark:text-blue-400" />
               ) : (
                 <VolumeX className="w-4 h-4 text-zinc-400" />
               )}
@@ -536,7 +577,7 @@ export function BusinessWhatsAppWebView({
               onClick={handleRefreshAll}
               disabled={loading}
               title="Refresh conversations"
-              className="p-2 rounded-lg text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors"
+              className="p-2 rounded-lg text-[#64748B] dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             </button>
@@ -544,26 +585,27 @@ export function BusinessWhatsAppWebView({
         </div>
 
         {/* Search Input */}
-        <div className="p-2.5 border-b border-zinc-100 dark:border-white/5 space-y-2">
+        <div className="p-2.5 border-b border-[#E2E6ED] dark:border-zinc-800 space-y-2">
           <div className="relative">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, phone, pincode, P102..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-[#f0f2f5] dark:bg-[#202c33] text-zinc-900 dark:text-white placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-[#00a884]/40"
+              placeholder="Search name, phone, PIN, P102..."
+              className="w-full h-9 pl-9 pr-3 text-xs rounded-lg bg-[#F7F8FA] dark:bg-[#0B0E14] border border-[#E2E6ED] dark:border-zinc-800 text-[#0F172A] dark:text-white placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#0057D9]/25"
             />
           </div>
 
-          {/* Quick Filter Chips — wrap cleanly so none clip horizontally */}
-          <div className="flex flex-wrap items-center gap-1.5 pb-0.5">
+          {/* Quick Filter Chips — wrap cleanly */}
+          <div className="flex flex-wrap items-center gap-1 pb-0.5">
             {(
               [
                 { id: "all", label: `All (${conversations.length})` },
+                { id: "cross", label: `Web + WA (${crossChannelCount})` },
                 { id: "attention", label: `Needs Reply (${attentionCount})` },
-                { id: "expiring", label: `Expiring <4h (${expiringCount})` },
-                { id: "window_open", label: `24h Free (${openWindowCount})` },
+                { id: "window_open", label: `24h Open (${openWindowCount})` },
+                { id: "expiring", label: `<4h (${expiringCount})` },
                 { id: "bot", label: "Bot Active" },
                 { id: "quoted", label: "Quoted" },
                 { id: "qr", label: "QR / Ref" },
@@ -573,10 +615,12 @@ export function BusinessWhatsAppWebView({
                 key={pill.id}
                 type="button"
                 onClick={() => setFilter(pill.id)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-colors ${
+                className={`px-2 py-1 rounded-md text-[10.5px] font-semibold border whitespace-nowrap transition-colors cursor-pointer ${
                   filter === pill.id
-                    ? "bg-[#e7fce3] text-[#008069] dark:bg-[#00a884]/20 dark:text-[#25d366]"
-                    : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-white/5 dark:text-zinc-400"
+                    ? "bg-[#0057D9] border-[#0057D9] text-white"
+                    : pill.id === "attention" && attentionCount > 0
+                      ? "bg-amber-50 border-amber-200 text-[#B45309] dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300"
+                      : "bg-white dark:bg-[#0B0E14] border-[#E2E6ED] dark:border-zinc-800 text-[#475569] dark:text-zinc-400 hover:text-[#0F172A] dark:hover:text-white"
                 }`}
               >
                 {pill.label}
@@ -613,19 +657,21 @@ export function BusinessWhatsAppWebView({
                   key={c.phone_number}
                   type="button"
                   onClick={() => handleSelectChat(c.phone_number)}
-                  className={`w-full text-left px-3 py-2.5 flex items-start gap-3 transition-colors ${
+                  className={`w-full text-left px-3 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer border-l-2 ${
                     active
-                      ? "bg-[#f0f2f5] dark:bg-[#2a3942]"
-                      : "hover:bg-zinc-50 dark:hover:bg-[#202c33]/70"
+                      ? "bg-[#EFF6FF] dark:bg-blue-950/30 border-l-[#0057D9]"
+                      : "border-l-transparent hover:bg-[#F7F8FA] dark:hover:bg-zinc-900/50"
                   }`}
                 >
                   {/* Avatar */}
                   <div className="relative shrink-0 mt-0.5">
                     <div
-                      className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-black ${
-                        c.is_paused_for_agent
-                          ? "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
-                          : "bg-emerald-100 text-emerald-800 dark:bg-[#00a884]/20 dark:text-[#25d366]"
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center text-[11px] font-bold ${
+                        active
+                          ? "bg-[#0057D9] text-white"
+                          : c.is_paused_for_agent
+                            ? "bg-amber-100 text-[#B45309] dark:bg-amber-950/50 dark:text-amber-300"
+                            : "bg-[#F1F5F9] text-[#0F172A] dark:bg-zinc-800 dark:text-zinc-200"
                       }`}
                     >
                       {initials || "WA"}
@@ -633,7 +679,7 @@ export function BusinessWhatsAppWebView({
                     {c.needs_human_attention && (
                       <span
                         title="Human Attention Needed"
-                        className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-amber-500 ring-2 ring-white dark:ring-[#111b21]"
+                        className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#B45309] ring-2 ring-white dark:ring-[#121721]"
                       />
                     )}
                   </div>
@@ -641,14 +687,14 @@ export function BusinessWhatsAppWebView({
                   {/* Preview Content */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                      <span className="text-xs font-semibold text-[#0F172A] dark:text-white truncate">
                         {c.customer_name}
                       </span>
                       <span
                         className={`text-[10px] shrink-0 font-semibold ${
                           c.unread_count > 0
-                            ? "text-[#00a884]"
-                            : "text-zinc-400 dark:text-zinc-500"
+                            ? "text-[#0F7B4D] dark:text-emerald-400"
+                            : "text-[#64748B] dark:text-zinc-500"
                         }`}
                       >
                         {formatShortTime(c.last_message_at_iso)}
@@ -656,29 +702,42 @@ export function BusinessWhatsAppWebView({
                     </div>
 
                     <div className="flex items-center justify-between gap-1.5 mt-0.5">
-                      <p className="text-[11px] text-zinc-600 dark:text-zinc-300 truncate flex items-center gap-1">
+                      <p className="text-[11px] text-[#475569] dark:text-zinc-300 truncate flex items-center gap-1">
                         {c.last_message_direction === "out" && (
-                          <CheckCheck className="w-3 h-3 text-[#53bdeb] shrink-0" />
+                          <CheckCheck className="w-3 h-3 text-[#0057D9] shrink-0" />
                         )}
                         <span className="truncate">{c.last_message_preview}</span>
                       </p>
                       {c.unread_count > 0 && (
-                        <span className="px-1.5 min-w-[18px] h-[18px] rounded-full bg-[#25d366] text-white text-[10px] font-black flex items-center justify-center shrink-0">
+                        <span className="px-1.5 min-w-[18px] h-[18px] rounded bg-[#0F7B4D] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                           {c.unread_count}
                         </span>
                       )}
                     </div>
 
                     <div className="flex items-center gap-1 mt-1.5 flex-wrap">
-                      <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/10 text-[9px] font-bold text-zinc-700 dark:text-zinc-300 uppercase">
+                      {c.channel_path && (() => {
+                        const meta = getChannelPathMeta(c.channel_path);
+                        return (
+                          <span className={`px-1.5 py-0.5 rounded border text-[9px] font-semibold whitespace-nowrap ${meta.className}`}>
+                            {meta.shortLabel}
+                          </span>
+                        );
+                      })()}
+                      <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-[9px] font-mono font-semibold text-[#475569] dark:text-zinc-300 uppercase">
                         {c.language}
                       </span>
+                      {(c.lead_value_gst_incl || 0) > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#F7F8FA] dark:bg-zinc-800/80 border border-[#E2E6ED] dark:border-zinc-700 text-[9px] font-mono font-semibold text-[#0F172A] dark:text-zinc-200 whitespace-nowrap">
+                          ₹{Math.round(c.lead_value_gst_incl || 0).toLocaleString("en-IN")}
+                        </span>
+                      )}
                       {c.is_paused_for_agent ? (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/20 text-[9px] font-bold text-amber-800 dark:text-amber-300">
-                          Agent Takeover
+                        <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-[9px] font-semibold text-[#B45309] dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                          Takeover
                         </span>
                       ) : (
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/10 text-[9px] font-bold text-emerald-700 dark:text-emerald-400 truncate max-w-[140px]">
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-50/70 dark:bg-emerald-950/30 text-[9px] font-medium text-[#0F7B4D] dark:text-emerald-300 truncate max-w-[120px]">
                           {c.wizard_summary}
                         </span>
                       )}
@@ -861,24 +920,51 @@ export function BusinessWhatsAppWebView({
               </div>
             )}
 
-            {/* Chat Wallpaper + Messages */}
+            {/* Unified Omnichannel Timeline (Website Events + WhatsApp Messages) */}
             <div
               ref={messagesScrollRef}
-              className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 space-y-2.5"
-              style={{
-                backgroundImage:
-                  "radial-gradient(rgba(0,0,0,0.06) 1px, transparent 1px)",
-                backgroundSize: "18px 18px",
-              }}
+              className="flex-1 overflow-y-auto px-3 sm:px-5 py-4 space-y-2.5 bg-[#F7F8FA] dark:bg-[#0B0E14]"
             >
+              {(thread.web_events || []).map((ev) => (
+                <div
+                  key={ev.id}
+                  className="rounded-lg bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-zinc-800 border-l-[3px] border-l-[#0057D9] px-3.5 py-2.5 flex items-start justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#0057D9] dark:text-blue-400">
+                      <Globe className="w-3 h-3 shrink-0" />
+                      <span>Website Event · {formatShortTime(ev.created_at_iso)}</span>
+                    </div>
+                    <div className="text-xs font-semibold text-[#0F172A] dark:text-white leading-snug">
+                      {ev.title}
+                      {ev.amount && ev.amount > 0 ? (
+                        <span className="font-mono ml-1.5 text-[#0F7B4D] dark:text-emerald-400">
+                          ₹{Math.round(ev.amount).toLocaleString("en-IN")}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="text-[11px] text-[#64748B] dark:text-zinc-400">{ev.subtitle}</div>
+                  </div>
+                  {ev.href && (
+                    <a
+                      href={ev.href}
+                      target={ev.href.startsWith("http") ? "_blank" : undefined}
+                      rel="noreferrer"
+                      className="text-[11px] font-semibold text-[#0057D9] dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
+                    >
+                      View →
+                    </a>
+                  )}
+                </div>
+              ))}
               {thread.messages.length === 0 ? (
-                <div className="max-w-md mx-auto my-8 rounded-xl bg-white/90 dark:bg-[#202c33] p-4 text-center shadow-xs border border-zinc-200/70 dark:border-white/10 space-y-1.5">
-                  <p className="text-xs font-bold text-zinc-800 dark:text-white">
-                    Bot State: {thread.state}
+                <div className="max-w-md mx-auto my-6 rounded-xl bg-white dark:bg-[#121721] p-4 text-center border border-[#E2E6ED] dark:border-zinc-800 space-y-1">
+                  <p className="text-xs font-semibold text-[#0F172A] dark:text-white">
+                    Bot Step: {getFriendlyBotStateLabel(thread.state)}{" "}
+                    <span className="font-mono text-[10px] text-[#64748B]">({thread.state})</span>
                   </p>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    Is session ke purane chat messages transcript logging chalu hone se pehle ke
-                    hain. Aage ke sabhi incoming aur outgoing messages yahan live dikhenge.
+                  <p className="text-[11px] text-[#64748B] dark:text-zinc-400">
+                    All incoming and outgoing WhatsApp messages will appear live alongside Website events above.
                   </p>
                 </div>
               ) : (
@@ -1069,20 +1155,27 @@ export function BusinessWhatsAppWebView({
                     anusar ab free text nahi ja sakta. Official Quote PDF template bhejein ya
                     +91-9772699395 se direct call karein.
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={handleCopyWebResumeLink}
+                      className="h-8 px-3 rounded-lg border border-[#0057D9]/40 bg-white dark:bg-[#121721] text-[#0057D9] dark:text-blue-300 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      Copy Web Resume Link
+                    </button>
                     {thread.quotes.length > 0 && (
                       <button
                         type="button"
                         onClick={() => handleSendQuotePdf(thread.quotes[0].id)}
                         disabled={sending}
-                        className="px-3 py-1.5 rounded-lg bg-[#00a884] hover:bg-[#008f72] text-white text-xs font-bold"
+                        className="h-8 px-3 rounded-lg bg-[#0057D9] hover:bg-[#0044AD] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
                       >
                         Send PDF Template
                       </button>
                     )}
                     <a
                       href={`tel:+${thread.phone_number}`}
-                      className="px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold inline-flex items-center gap-1"
+                      className="h-8 px-3 rounded-lg bg-[#0F172A] dark:bg-white text-white dark:text-[#0F172A] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
                     >
                       <PhoneCall className="w-3.5 h-3.5" />
                       Call
@@ -1118,16 +1211,56 @@ export function BusinessWhatsAppWebView({
           </div>
 
           <div className="p-3.5 space-y-4 text-xs">
-            {/* Identity + Source */}
-            <div className="p-3 rounded-xl bg-zinc-50 dark:bg-white/5 border border-zinc-200/70 dark:border-white/10 space-y-1.5">
-              <div className="font-black text-sm text-zinc-900 dark:text-white">
-                {thread.customer_name}
+            {/* Identity + Source + Friendly Bot State (Full Width — No Truncation) */}
+            <div className="p-3 rounded-xl bg-[#F7F8FA] dark:bg-[#0B0E14] border border-[#E2E6ED] dark:border-zinc-800 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-bold text-sm text-[#0F172A] dark:text-white truncate">
+                    {thread.customer_name}
+                  </div>
+                  <div className="font-mono text-[11px] text-[#64748B] dark:text-zinc-400">
+                    {thread.display_phone}
+                  </div>
+                </div>
+                {thread.lead?.id && (
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-[#0F7B4D] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-semibold whitespace-nowrap">
+                    Synced ✓
+                  </span>
+                )}
               </div>
-              <div className="font-mono text-zinc-600 dark:text-zinc-300">{thread.display_phone}</div>
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-300 font-bold text-[10px]">
-                  State: {thread.state}
-                </span>
+
+              <div className="grid grid-cols-2 gap-1.5 text-[11px] pt-1 border-t border-[#E2E6ED] dark:border-zinc-800">
+                <div className="p-2 rounded-lg bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-zinc-800">
+                  <div className="text-[10px] text-[#64748B]">Status</div>
+                  <div className="font-semibold text-[#0F172A] dark:text-white truncate">
+                    {formatFriendlyLeadStatus(thread.lead?.status)}
+                  </div>
+                </div>
+                <div className="p-2 rounded-lg bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-zinc-800">
+                  <div className="text-[10px] text-[#64748B]">Deal Value</div>
+                  <div className="font-bold font-mono text-[#0F172A] dark:text-white">
+                    {(thread.lead?.total_payable || thread.quotes[0]?.total_payable || 0) > 0
+                      ? `₹${Math.round(thread.lead?.total_payable || thread.quotes[0]?.total_payable || 0).toLocaleString("en-IN")}`
+                      : "—"}
+                  </div>
+                </div>
+              </div>
+
+              {/* Full-width Bot State Row */}
+              <div className="p-2 rounded-lg bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-zinc-800">
+                <div className="text-[10px] text-[#64748B]">Current Bot Step</div>
+                <div className="font-semibold text-[#0057D9] dark:text-blue-400 text-xs">
+                  {getFriendlyBotStateLabel(thread.state)}
+                </div>
+                <div className="font-mono text-[10px] text-[#64748B] truncate">{thread.state}</div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {thread.lead?.last_sync_code && (
+                  <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-mono font-semibold text-[10px]">
+                    #{thread.lead.last_sync_code}
+                  </span>
+                )}
                 {thread.lead?.partner_id && (
                   <span className="px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300 font-bold text-[10px] inline-flex items-center gap-1">
                     <QrCode className="w-3 h-3" />
@@ -1235,26 +1368,30 @@ export function BusinessWhatsAppWebView({
               )}
             </div>
 
-            {/* Quick CRM / Helpline Actions */}
-            <div className="pt-2 border-t border-zinc-200 dark:border-white/10 space-y-2">
+            {/* Quick CRM / Omnichannel Actions */}
+            <div className="pt-2 border-t border-[#E2E6ED] dark:border-zinc-800 space-y-2">
               {thread.lead?.id && (
                 <Link
-                  href={
-                    mode === "admin"
-                      ? `/admin/leads?search=${encodeURIComponent(thread.phone_number.slice(-10))}`
-                      : `/salesperson/leads`
-                  }
-                  className="w-full py-2 px-3 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold flex items-center justify-center gap-1.5"
+                  href={mode === "admin" ? `/admin/leads/${thread.lead.id}` : `/salesperson/leads`}
+                  className="w-full h-10 px-3 rounded-lg bg-[#0057D9] hover:bg-[#0044AD] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Open in CRM Leads</span>
+                  <span>Open 360° Deal Workspace</span>
                 </Link>
               )}
+              <button
+                type="button"
+                onClick={handleCopyWebResumeLink}
+                className="w-full h-10 px-3 rounded-lg border border-[#E2E6ED] dark:border-zinc-700 text-[#0F172A] dark:text-zinc-200 text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-[#F7F8FA] dark:hover:bg-zinc-900 cursor-pointer"
+              >
+                <Globe className="w-3.5 h-3.5 text-[#0057D9]" />
+                <span>Copy Web Resume Link</span>
+              </button>
               <a
                 href="tel:+919772699395"
-                className="w-full py-2 px-3 rounded-xl border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-zinc-50 dark:hover:bg-white/5"
+                className="w-full h-9 px-3 rounded-lg border border-[#E2E6ED] dark:border-zinc-800 text-[#64748B] dark:text-zinc-400 text-[11px] font-medium flex items-center justify-center gap-1.5 hover:text-[#0F172A] dark:hover:text-white"
               >
-                <PhoneCall className="w-3.5 h-3.5 text-emerald-600" />
+                <PhoneCall className="w-3.5 h-3.5 text-[#0F7B4D]" />
                 <span>Support Desk: +91-9772699395</span>
               </a>
             </div>

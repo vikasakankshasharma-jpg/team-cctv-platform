@@ -21,6 +21,8 @@ import { getDashboardPathForRole } from "@/lib/auth-lock-policy";
 import { TranslatedText } from "@/components/shared/TranslatedText";
 import { PwaNotificationPrompt } from "@/components/shared/PwaNotificationPrompt";
 import { DashboardCostPulseCard } from "@/components/admin/finance/DashboardCostPulseCard";
+import { DualChannelFunnelCard, type DualChannelFunnelProps } from "@/components/admin/DualChannelFunnelCard";
+import { getFriendlyBotStateLabel } from "@/lib/omnichannel/step-map";
 import type { Metadata } from "next";
 import type { Lead } from "@/types";
 import fs from "fs";
@@ -73,6 +75,19 @@ export default async function AdminDashboard() {
   let sources: SourceBreakdown[] = [];
   let recentLeads: RecentActivity[] = [];
   let triageLeads: RecentActivity[] = [];
+  let funnelData: DualChannelFunnelProps = {
+    webTotal: 0,
+    webQuoted: 0,
+    webBooked: 0,
+    waTotal: 0,
+    waLangSelected: 0,
+    waSpecsCaptured: 0,
+    waQuoted: 0,
+    webToWaSwitches: 0,
+    waToWebSwitches: 0,
+    topDropOffState: null,
+    languageSplit: [],
+  };
 
   const buckets = Array.from({ length: 7 }, (_, i) => {
     const offset = 6 - i;
@@ -94,6 +109,8 @@ export default async function AdminDashboard() {
       escalatedRes,
       recentLeadsSnap,
       wonQuotesSnap,
+      waSessionsSnap,
+      transitionsSnap,
     ] = await Promise.all([
       adminDb.collection("leads").count().get(),
       adminDb.collection("leads").where("status", "in", ["won", "booked", "advance_paid"]).count().get().catch(() =>
@@ -103,7 +120,75 @@ export default async function AdminDashboard() {
       adminDb.collection("leads").where("is_escalated", "==", true).count().get().catch(() => null),
       adminDb.collection("leads").orderBy("created_at", "desc").limit(16).get(),
       adminDb.collection("quotes").where("status", "in", ["BOOKED", "WON", "MATERIAL_DELIVERED", "INSTALLED", "COMPLETED", "advance_paid", "paid"]).limit(100).get().catch(() => null),
+      adminDb.collection("whatsapp_sessions").limit(200).get().catch(() => null),
+      adminDb.collection("channel_transitions").limit(200).get().catch(() => null),
     ]);
+
+    // Compute live Dual-Channel Funnel (Website Wizard vs WhatsApp 11-Lang Bot)
+    const waDocs = waSessionsSnap?.docs || [];
+    let waLangSelected = 0;
+    let waSpecsCaptured = 0;
+    let waQuoted = 0;
+    const dropOffCounts = new Map<string, number>();
+    let enCount = 0;
+    let hiCount = 0;
+    let regCount = 0;
+    for (const d of waDocs) {
+      const s = d.data() || {};
+      const st = String(s.state || "IDLE").toUpperCase();
+      const lang = String(s.language || "en").toLowerCase();
+      if (lang === "en") enCount++;
+      else if (lang === "hi") hiCount++;
+      else regCount++;
+      if (!["IDLE", "GREETING"].includes(st)) waLangSelected++;
+      const wz = s.wizard_answers || {};
+      const hasSpecs =
+        Number(wz.camera_count || 0) > 0 ||
+        Number(wz.outdoor_camera_count || 0) > 0 ||
+        Number(wz.indoor_camera_count || 0) > 0 ||
+        Number(wz.wifi_camera_count || 0) > 0;
+      if (hasSpecs) waSpecsCaptured++;
+      if (["SHOW_PRICE_RANGES", "SHOW_BRAND_VARIATIONS", "QUOTE_FROZEN", "BOOKING_SLOT", "COMPLETED"].includes(st) || s.quote_id) {
+        waQuoted++;
+      } else if (!["IDLE", "COMPLETED", "PAUSED_FOR_AGENT"].includes(st)) {
+        dropOffCounts.set(st, (dropOffCounts.get(st) || 0) + 1);
+      }
+    }
+    const topDropEntry = Array.from(dropOffCounts.entries()).sort((a, b) => b[1] - a[1])[0];
+    const langTotal = Math.max(1, enCount + hiCount + regCount);
+    const transDocs = transitionsSnap?.docs || [];
+    const webToWaSwitches = transDocs.filter((t) => {
+      const td = t.data() || {};
+      return td.from_channel === "web" && td.to_channel === "whatsapp";
+    }).length;
+    const waToWebSwitches = transDocs.filter((t) => {
+      const td = t.data() || {};
+      return td.from_channel === "whatsapp" && td.to_channel === "web";
+    }).length;
+
+    const totalLeadsCount = leadsCountRes.data().count;
+    funnelData = {
+      webTotal: totalLeadsCount,
+      webQuoted: Math.max(wonLeadsCountRes.data().count, Math.min(totalLeadsCount, recentLeadsSnap.docs.filter((d) => {
+        const ld = d.data() || {};
+        return Boolean(ld.latest_quote_id || ld.last_quote_id || Number(ld.total_payable || 0) > 0);
+      }).length * Math.max(1, Math.round(totalLeadsCount / Math.max(1, recentLeadsSnap.docs.length))))),
+      webBooked: wonLeadsCountRes.data().count,
+      waTotal: waDocs.length,
+      waLangSelected,
+      waSpecsCaptured,
+      waQuoted,
+      webToWaSwitches,
+      waToWebSwitches,
+      topDropOffState: topDropEntry ? getFriendlyBotStateLabel(topDropEntry[0]) : null,
+      languageSplit: waDocs.length > 0
+        ? [
+            { label: "EN", pct: Math.round((enCount / langTotal) * 100) },
+            { label: "HI", pct: Math.round((hiCount / langTotal) * 100) },
+            { label: "Regional", pct: Math.round((regCount / langTotal) * 100) },
+          ]
+        : [],
+    };
 
     leadsCount = leadsCountRes.data().count;
     bookedCount = wonLeadsCountRes.data().count;
@@ -333,6 +418,9 @@ export default async function AdminDashboard() {
           </div>
         </Link>
       </div>
+
+      {/* ── Row 1.5: Dual-Channel Funnel (Website Wizard vs WhatsApp 11-Lang Bot) ── */}
+      <DualChannelFunnelCard {...funnelData} />
 
       {/* ── Row 2: 65/35 Executive Workspace Split ────────────────────────── */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">

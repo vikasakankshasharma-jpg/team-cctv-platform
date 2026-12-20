@@ -14,6 +14,7 @@ import { addLeadActivity } from "@/app/actions/leads";
 import { normalizePhoneNumber } from "./deduplication";
 import { resolveLanguageInput, languageNames, ALL_11_LANGUAGES } from "../i18n/mapping";
 import { buildWelcomeLanguageMenu, getConversationalStrings, ConversationalStrings } from "./conversational-i18n";
+import { createJourneyHandoff, resolveAndConsumeHandoff } from "../omnichannel/journey-handoff";
 import {
   normalizeIndicDigits,
   matchesKeywords,
@@ -973,6 +974,94 @@ async function processIncomingMessageInternal(
     language: session.language,
   });
 
+  // ──────────────────────────────────────────────────────────────────────────
+  // 2B. SEAMLESS WEB → WHATSAPP SYNC CODE HANDOFF (`RESUME 7K4M9P`)
+  // Restores exact Website Wizard / Quote Catalog progress without losing state.
+  // ──────────────────────────────────────────────────────────────────────────
+  if (incomingType === "text" && typeof content === "string") {
+    const resumeMatch = content.trim().match(/^resume[\s#-]+([a-z0-9]{4,10})(?:\s*\(([a-z]{2})\))?/i);
+    if (resumeMatch) {
+      const code = resumeMatch[1].toUpperCase();
+      const handoff = await resolveAndConsumeHandoff(code, "whatsapp", from);
+      if (handoff) {
+        const mergedAnswers = {
+          ...(session.wizard_answers || {}),
+          ...(handoff.wizard_answers || {}),
+        };
+        const targetLang = resumeMatch[2]?.toLowerCase() || handoff.language || session.language || "en";
+        session.language = targetLang;
+        session.wizard_answers = mergedAnswers;
+        if (handoff.customer_name && handoff.customer_name !== "WhatsApp Customer") {
+          session.customer_name = handoff.customer_name;
+        }
+        if (handoff.lead_id) {
+          leadId = handoff.lead_id;
+          session.lead_id = handoff.lead_id;
+        }
+        const restoredState = (handoff.wa_state || "ASK_FAST_SETUP_TYPE") as WhatsAppBotState;
+        session.state = restoredState;
+        (session as any).needs_human_attention = false;
+        (session as any).last_sync_code = code;
+        await sessionRef.set(
+          {
+            ...session,
+            state: restoredState,
+            language: targetLang,
+            wizard_answers: mergedAnswers,
+            last_sync_code: code,
+            needs_human_attention: false,
+            last_message_at: new Date(),
+            updated_at: new Date(),
+          },
+          { merge: true }
+        );
+        if (leadId) {
+          await adminDb.collection(COLLECTIONS.LEADS).doc(leadId).set(
+            {
+              wizard_answers: mergedAnswers,
+              last_bot_state: restoredState,
+              last_sync_code: code,
+              current_channel: "whatsapp",
+              wa_last_active_at: new Date().toISOString(),
+              updated_at: new Date(),
+            },
+            { merge: true }
+          ).catch(() => {});
+        }
+        conv = getConversationalStrings(targetLang);
+        const camCount = Number(mergedAnswers.camera_count || 0);
+        const outC = Number(mergedAnswers.outdoor_camera_count || 0);
+        const inC = Number(mergedAnswers.indoor_camera_count || 0);
+        const pin = mergedAnswers.lead_pincode || mergedAnswers.pincode || "";
+        const techStr = mergedAnswers.technology_preference || mergedAnswers.technology || "";
+        const summaryLines = [
+          mergedAnswers.property_type ? `• Property: ${String(mergedAnswers.property_type).replace(/_/g, " ")}` : null,
+          camCount > 0 ? `• Cameras: ${camCount} (${outC} Out, ${inC} In)` : null,
+          techStr ? `• Setup: ${techStr}` : null,
+          pin ? `• PIN: ${pin}` : null,
+        ].filter(Boolean);
+
+        const welcomeBack =
+          `✅ *Progress Restored (#${code})*\n` +
+          `Welcome back${session.customer_name && session.customer_name !== "WhatsApp Customer" ? `, *${session.customer_name}*` : ""}! You left off at *${handoff.departure_step}* on the website.\n` +
+          (summaryLines.length > 0 ? `\n${summaryLines.join("\n")}\n` : "") +
+          `\nTap below to continue right here, or jump back to the exact same step on the website:`;
+
+        await sendWhatsAppMessages(
+          [
+            MessageBuilder.buttons(from, welcomeBack, [
+              { id: "open_web_studio", title: "🌐 Switch Back to Web" },
+              { id: "resume_continue_wa", title: "Continue Here" },
+            ]),
+            ...getStepPrompt(session, restoredState, from),
+          ],
+          { stateAtSend: restoredState, leadId }
+        );
+        return;
+      }
+    }
+  }
+
   const isPausedForAgent = session.state === "PAUSED_FOR_AGENT";
   const flagPausedHumanAttention = async () => {
     await sessionRef.set({
@@ -1180,18 +1269,30 @@ async function processIncomingMessageInternal(
     rawInbound === "studio" ||
     (incomingType === "interactive" && content === "open_web_studio");
   if (isWebStudioRequest) {
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://cctvquotation.com";
-    const hasQuotedCatalog = ["SHOW_PRICE_RANGES", "SHOW_BRAND_VARIATIONS", "QUOTE_FROZEN", "BOOKING_SLOT"].includes(session.state) && Boolean(leadId);
-    const cleanPhone = from.replace(/\D/g, "");
-    const partnerRef = session.partner_id ? `&ref=${session.partner_id}` : "";
-    const nameParam = session.customer_name && session.customer_name !== "WhatsApp Customer" ? `&name=${encodeURIComponent(session.customer_name)}` : "";
-    const propParam = session.wizard_answers?.property_type ? `&property=${session.wizard_answers.property_type}` : "";
-    const pinParam = session.wizard_answers?.lead_pincode || session.wizard_answers?.pincode ? `&pincode=${session.wizard_answers?.lead_pincode || session.wizard_answers?.pincode}` : "";
-    const langParam = session.language ? `&lang=${session.language}` : "";
-    const sourceTag = session.state === "SHOW_FAST_BALLPARK" ? "wa_fasttrack" : "wa_chat_help";
-    const targetUrl = hasQuotedCatalog
-      ? `${baseUrl}/quote/${leadId}${session.language ? `?lang=${session.language}` : ""}`
-      : `${baseUrl}/wizard?phone=${cleanPhone}${partnerRef}${nameParam}${propParam}${pinParam}${langParam}&source=${sourceTag}`;
+    // Generate a signed short resume code so customer lands on the exact same step on Website
+    let targetUrl: string;
+    try {
+      const handoffRes = await createJourneyHandoff({
+        fromChannel: "whatsapp",
+        toChannel: "web",
+        phone: from,
+        leadId: leadId || null,
+        quoteId: (session as any).quote_id || null,
+        customerName: session.customer_name && session.customer_name !== "WhatsApp Customer" ? session.customer_name : null,
+        language: session.language || "en",
+        waState: session.state,
+        wizardAnswers: session.wizard_answers || {},
+      });
+      targetUrl = handoffRes.resumeUrl;
+    } catch {
+      const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://cctvquotation.com";
+      const hasQuotedCatalog = ["SHOW_PRICE_RANGES", "SHOW_BRAND_VARIATIONS", "QUOTE_FROZEN", "BOOKING_SLOT"].includes(session.state) && Boolean(leadId);
+      const cleanPhone = from.replace(/\D/g, "");
+      const langParam = session.language ? `&lang=${session.language}` : "";
+      targetUrl = hasQuotedCatalog
+        ? `${baseUrl}/quote/${leadId}${session.language ? `?lang=${session.language}` : ""}`
+        : `${baseUrl}/wizard?phone=${cleanPhone}${langParam}&source=wa_chat_help`;
+    }
     await sendWhatsAppMessages([
       MessageBuilder.text(from, conv.intentWebStudio.replace("{url}", targetUrl))
     ], { stateAtSend: session.state, leadId });

@@ -27,6 +27,7 @@ import { InteractivePageTour } from "@/components/tour/InteractivePageTour";
 import { quoteCatalogTour } from "@/components/tour/tours/quote-catalog-tour";
 import { trackTourEvent } from "@/lib/analytics/tour-analytics";
 import { extractErrorMessage } from "@/lib/utils";
+import { ContinuitySyncBar } from "@/components/omnichannel/ContinuitySyncBar";
 
 import type { Lead, Product, Addon, AddonRule, AppSettings, PricingResult, Address, RecommendationRule, CardLayoutRule, ConfiguratorSelection } from "@/types";
 import { useRouter } from "next/navigation";
@@ -68,6 +69,18 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
   const [savedQuoteId, setSavedQuoteId] = useState<string | null>(null);
   const [savedPdfUrl, setSavedPdfUrl] = useState<string | null>(null);
   const [showSpecsModal, setShowSpecsModal] = useState(false);
+  const [urlSyncCode, setUrlSyncCode] = useState<string | null>(null);
+  const [activeLang, setActiveLang] = useState<string>("en");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const p = new URLSearchParams(window.location.search);
+      const s = p.get("sync");
+      if (s) setUrlSyncCode(s.toUpperCase());
+      const l = p.get("lang") || p.get("locale");
+      if (l) setActiveLang(l.toLowerCase());
+    }
+  }, []);
 
   // Dynamic Compare UX state
   const [selectedCompareItems, setSelectedCompareItems] = useState<PricingResult[]>([]);
@@ -704,7 +717,25 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
     if (!pricing_results.recommended) return <div className="animate-pulse flex space-y-4 flex-col h-96 bg-zinc-200 rounded-xl" />;
 
   return (
-    <div className={`flex flex-col relative pb-28 ${viewMode === 'addons' ? 'gap-2 sm:gap-4' : 'gap-5 sm:gap-14'}`}>
+    <div className={`flex flex-col relative pb-28 ${viewMode === 'addons' ? 'gap-2 sm:gap-4' : 'gap-5 sm:gap-10'}`}>
+      {viewMode !== 'addons' && (
+        <ContinuitySyncBar
+          leadId={lead.id || ""}
+          customerName={lead.customer_name}
+          phone={lead.mobile_number}
+          cameraSummary={`${selection.camera_count || 4} Cameras`}
+          techLabel={String(selection.technology || lead.technology_choice || "HD Analog")}
+          pincode={String(lead.address?.pincode || lead.wizard_answers?.lead_pincode || lead.wizard_answers?.pincode || "") || null}
+          language={activeLang}
+          syncCodeFromUrl={urlSyncCode}
+          wizardAnswers={{
+            ...(lead.wizard_answers || {}),
+            camera_count: selection.camera_count || 4,
+            technology: selection.technology || lead.technology_choice || "HD",
+            recording_days: selection.recording_days || 7,
+          }}
+        />
+      )}
       
       {/* DYNAMIC CATALOG VARIATIONS & SPEC TABLE - APPLE AESTHETIC */}
       {viewMode !== 'addons' && (

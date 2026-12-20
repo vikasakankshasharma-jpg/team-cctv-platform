@@ -27,6 +27,8 @@ import { cctvWizardTour } from "@/components/tour/tours/cctv-wizard-tour";
 import { trackTourEvent } from "@/lib/analytics/tour-analytics";
 import { trackEvent } from "@/components/shared/TrackingProvider";
 import { SUPPORT_WHATSAPP_NUMBER, getWhatsAppUniversalUrl } from "@/lib/whatsapp";
+import { ContinueOnWhatsAppSheet } from "@/components/omnichannel/ContinueOnWhatsAppSheet";
+import { MessageCircle } from "lucide-react";
 
 const GOOGLE_MAPS_LIBRARIES: any = ["places"];
 
@@ -47,6 +49,8 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
     return Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
   });
   const [step, setStep] = useState(0);
+  const [waTransferOpen, setWaTransferOpen] = useState(false);
+  const [activeSyncCode, setActiveSyncCode] = useState<string | null>(null);
   const [isProBuilderFlow, setIsProBuilderFlow] = useState(false);
   const [leadId, setLeadId] = useState<string | null>(null);
   const [callbackSubmitted, setCallbackSubmitted] = useState(false);
@@ -323,6 +327,22 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
       const langParam = getParam("lang") || getParam("locale");
       if (langParam && ['en', 'hi', 'mr', 'gu', 'ta', 'te', 'kn', 'bn', 'ml', 'pa', 'or'].includes(langParam.toLowerCase())) {
         setLocale(langParam.toLowerCase() as LocaleCode);
+      }
+
+      // Restore exact step and sync code when resumed from WhatsApp via /r/[code]
+      const syncParam = getParam("sync");
+      if (syncParam) {
+        setActiveSyncCode(syncParam.toUpperCase());
+      }
+      const stepParam = getParam("step");
+      if (stepParam) {
+        const parsedStep = parseInt(stepParam, 10);
+        if (!Number.isNaN(parsedStep) && parsedStep >= 1 && parsedStep <= 6) {
+          setStep(parsedStep);
+          if (syncParam) {
+            toast.success(`Resumed from WhatsApp (#${syncParam.toUpperCase()}) at Step ${parsedStep}`);
+          }
+        }
       }
 
       if (nameParam) {
@@ -4165,9 +4185,33 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                 </button>
               )}
             />
-            <span className="text-[11px] sm:text-xs text-gray-400 font-medium">{t("wz_cctvquotationcom")}</span>
+            <button
+              type="button"
+              onClick={() => setWaTransferOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[#0F7B4D]/40 bg-emerald-50/70 dark:bg-emerald-950/30 text-[11px] font-bold text-[#0F7B4D] dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/50 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
+              aria-label="Continue on WhatsApp without losing progress"
+              title="Switch to WhatsApp at this exact step"
+            >
+              <MessageCircle className="w-3 h-3" />
+              <span>WA</span>
+            </button>
+            <span className="hidden sm:inline text-[11px] sm:text-xs text-gray-400 font-medium">{t("wz_cctvquotationcom")}</span>
           </div>
         </div>
+        {activeSyncCode && (
+          <div className="mb-2.5 px-3 py-1.5 rounded-lg bg-[#EFF6FF] dark:bg-blue-950/30 border border-[#BFDBFE] dark:border-blue-900/60 flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-semibold text-[#0057D9] dark:text-blue-300 truncate">
+              Synced from WhatsApp · <span className="font-mono">#{activeSyncCode}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setWaTransferOpen(true)}
+              className="font-semibold text-[#0F7B4D] dark:text-emerald-300 hover:underline whitespace-nowrap cursor-pointer"
+            >
+              Switch Back →
+            </button>
+          </div>
+        )}
         {step > 0 && (
           <div className="mb-3.5 sm:mb-6">
             <div className="h-1.5 sm:h-2 bg-gray-100 dark:bg-zinc-800 rounded-full w-full overflow-hidden">
@@ -4178,6 +4222,19 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
         )}
 
         {renderStep()}
+        <ContinueOnWhatsAppSheet
+          open={waTransferOpen}
+          onClose={() => setWaTransferOpen(false)}
+          webStep={step}
+          webPath="wizard"
+          wizardAnswers={req as Record<string, any>}
+          leadId={leadId}
+          customerName={req.customer_name || null}
+          phone={req.customer_mobile || preVerifiedPhone || null}
+          language={locale}
+          onLanguageChange={(code) => setLocale(code as LocaleCode)}
+          initialSyncCode={activeSyncCode}
+        />
         <div id="recaptcha-container-wizard"></div>
       </div>
     </div>

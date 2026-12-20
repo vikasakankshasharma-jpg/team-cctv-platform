@@ -32,6 +32,9 @@ export const COLLECTIONS = {
   PREPRINTED_TOKENS: "preprinted_tokens",
   SALESPEOPLE: "salespeople",
   SALESPERSONS: "salespeople",
+  JOURNEY_HANDOFFS: "journey_handoffs",
+  CHANNEL_TRANSITIONS: "channel_transitions",
+  FUZZY_MATCH_DISMISSALS: "fuzzy_match_dismissals",
 } as const;
 
 

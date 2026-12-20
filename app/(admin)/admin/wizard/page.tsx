@@ -2,12 +2,14 @@ import { requireAdmin } from "@/lib/auth-server";
 import { adminDb } from "@/lib/firebase-admin";
 import { serializeDoc } from "@/lib/serialization";
 import type { WizardStep, WizardQuestion, WizardOption } from "@/types";
+import { Suspense } from "react";
 import { WizardBuilderClient } from "@/components/admin/wizard/WizardBuilderClient";
+import { QuotationToolingTabs } from "@/components/admin/wizard/QuotationToolingTabs";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Wizard Orchestrator | Intelligence Hub",
-  description: "Design and deploy complex customer decision trees and automated logic blueprints for the TEAM CCTV platform.",
+  title: "Quotation Tooling Studio | Web Wizard & WhatsApp Bot",
+  description: "Keep Website Wizard and 11-language WhatsApp Bot 1:1 aligned on specs, GST-paid pricing, and handoff sync codes.",
 };
 
 export const dynamic = "force-dynamic";
@@ -55,8 +57,10 @@ export default async function WizardBuilderAdminPage() {
   wizardSteps.push(...resolvedSteps as unknown as WizardStep[]);
 
   return (
-    <div className="space-y-6">
-      <WizardBuilderClient initialSteps={wizardSteps} />
-    </div>
+    <Suspense fallback={<div className="space-y-6"><WizardBuilderClient initialSteps={wizardSteps} /></div>}>
+      <QuotationToolingTabs
+        wizardBuilderNode={<WizardBuilderClient initialSteps={wizardSteps} />}
+      />
+    </Suspense>
   );
 }

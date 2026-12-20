@@ -11,6 +11,13 @@ import { calculateInactivityAging } from "@/lib/inactivity-tracker";
 import { useTranslation } from "@/hooks/useTranslation";
 import { TranslatedText } from "@/components/shared/TranslatedText";
 import { MapPin, Search, X, Phone, MessageSquare, FileText, Receipt, ArrowUpRight } from "lucide-react";
+import {
+  formatFriendlyLeadStatus,
+  getChannelPathMeta,
+  getFriendlyBotStateLabel,
+  resolveSingleUrgency,
+  type ChannelPath,
+} from "@/lib/omnichannel/step-map";
 
 export type LeadListRow = {
   id: string;
@@ -34,6 +41,14 @@ export type LeadListRow = {
   createdAt: string;
   quoteId?: string;
   channel?: string;
+  channel_path?: ChannelPath;
+  wa_phone?: string | null;
+  wa_unread_count?: number;
+  wa_bot_state?: string | null;
+  wa_window_active?: boolean;
+  wa_language?: string | null;
+  wa_sync_code?: string | null;
+  pin_pending?: boolean;
   partner_id?: string | null;
   competitor_quote_received?: boolean;
   timeline?: string | null;
@@ -67,6 +82,22 @@ export function LeadPipelineTableClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCity, setSelectedCity] = useState<string>("all");
   const [selectedZone, setSelectedZone] = useState<"all" | "local_hub" | "outstation">("all");
+  const [selectedChannel, setSelectedChannel] = useState<"all" | "cross" | "web" | "whatsapp" | "needs_reply">("all");
+
+  const channelCounts = useMemo(() => {
+    let cross = 0;
+    let webOnly = 0;
+    let waOnly = 0;
+    let needsReply = 0;
+    for (const l of leads) {
+      const cp = l.channel_path || (l.channel === "whatsapp" ? "whatsapp" : "web");
+      if (cp === "web_to_wa" || cp === "wa_to_web" || cp === "both") cross++;
+      else if (cp === "whatsapp") waOnly++;
+      else webOnly++;
+      if ((l.wa_unread_count || 0) > 0) needsReply++;
+    }
+    return { cross, webOnly, waOnly, needsReply };
+  }, [leads]);
 
   // Build unique City options with counts for quick territory filtering
   const cityOptions = useMemo(() => {
@@ -83,6 +114,19 @@ export function LeadPipelineTableClient({
   const filteredLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return leads.filter((l) => {
+      const cp = l.channel_path || (l.channel === "whatsapp" ? "whatsapp" : "web");
+      if (selectedChannel === "cross" && !["web_to_wa", "wa_to_web", "both"].includes(cp)) {
+        return false;
+      }
+      if (selectedChannel === "web" && cp !== "web") {
+        return false;
+      }
+      if (selectedChannel === "whatsapp" && cp !== "whatsapp") {
+        return false;
+      }
+      if (selectedChannel === "needs_reply" && (l.wa_unread_count || 0) <= 0) {
+        return false;
+      }
       if (selectedCity !== "all" && (l.city || "").trim() !== selectedCity) {
         return false;
       }
@@ -100,15 +144,18 @@ export function LeadPipelineTableClient({
         l.state,
         l.pincode,
         l.area,
+        l.wa_sync_code,
       ]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [leads, searchQuery, selectedCity, selectedZone]);
+  }, [leads, searchQuery, selectedCity, selectedZone, selectedChannel]);
 
-  const hasActiveLocalFilter = Boolean(searchQuery.trim() || selectedCity !== "all" || selectedZone !== "all");
+  const hasActiveLocalFilter = Boolean(
+    searchQuery.trim() || selectedCity !== "all" || selectedZone !== "all" || selectedChannel !== "all"
+  );
 
   const getStatusBadge = (status: string, isPaid?: boolean) => {
     if (isPaid || status === "WON" || status === "PAID" || status === "BOOKED") {
@@ -119,52 +166,71 @@ export function LeadPipelineTableClient({
       );
     }
     switch (status?.toUpperCase()) {
+      case "WHATSAPP_IN_PROGRESS":
+        return (
+          <Badge variant="outline" className="border-emerald-300 dark:border-emerald-800 text-[#0F7B4D] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 text-[11px] font-semibold whitespace-nowrap">
+            WA In Progress
+          </Badge>
+        );
+      case "PARTIAL":
+        return (
+          <Badge variant="outline" className="border-amber-300 dark:border-amber-800 text-[#B45309] dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 text-[11px] font-semibold whitespace-nowrap">
+            Partial Quote
+          </Badge>
+        );
+      case "QUOTED":
+      case "GENERATED":
+        return (
+          <Badge variant="outline" className="border-blue-300 dark:border-blue-800 text-[#0057D9] dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 text-[11px] font-semibold whitespace-nowrap">
+            Quoted
+          </Badge>
+        );
       case "NEW":
         return (
-          <Badge variant="secondary" className="text-[11px] font-semibold">
+          <Badge variant="secondary" className="text-[11px] font-semibold whitespace-nowrap">
             <TranslatedText tKey="adm_leads_st_new" defaultText="New" />
           </Badge>
         );
       case "CONTACTED":
         return (
-          <Badge variant="default" className="bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold">
+          <Badge variant="default" className="bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold whitespace-nowrap">
             <TranslatedText tKey="adm_leads_st_contacted" defaultText="Contacted" />
           </Badge>
         );
       case "SITE_VISIT":
         return (
-          <Badge variant="default" className="bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-semibold">
+          <Badge variant="default" className="bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-semibold whitespace-nowrap">
             <TranslatedText tKey="adm_leads_st_survey" defaultText="Site Survey" />
           </Badge>
         );
       case "QUOTATION_SENT":
         return (
-          <Badge variant="outline" className="border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 text-[11px] font-semibold">
+          <Badge variant="outline" className="border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 text-[11px] font-semibold whitespace-nowrap">
             <TranslatedText tKey="adm_leads_st_qsent" defaultText="Quote Sent" />
           </Badge>
         );
       case "NEGOTIATION":
         return (
-          <Badge variant="outline" className="border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 text-[11px] font-semibold">
+          <Badge variant="outline" className="border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 text-[11px] font-semibold whitespace-nowrap">
             <TranslatedText tKey="adm_leads_st_nego" defaultText="Negotiation" />
           </Badge>
         );
       case "LOST":
         return (
-          <Badge variant="destructive" className="text-[11px] font-semibold">
+          <Badge variant="destructive" className="text-[11px] font-semibold whitespace-nowrap">
             <TranslatedText tKey="adm_leads_st_lost" defaultText="Lost" />
           </Badge>
         );
       case "ARCHIVED":
         return (
-          <Badge variant="outline" className="border-border text-muted-foreground bg-muted text-[11px] font-semibold">
+          <Badge variant="outline" className="border-border text-muted-foreground bg-muted text-[11px] font-semibold whitespace-nowrap">
             <TranslatedText tKey="adm_leads_st_arch" defaultText="Archived" />
           </Badge>
         );
       default:
         return (
-          <Badge variant="outline" className="text-[11px] font-semibold">
-            {status || <TranslatedText tKey="adm_leads_st_new" defaultText="New" />}
+          <Badge variant="outline" className="text-[11px] font-semibold whitespace-nowrap">
+            {formatFriendlyLeadStatus(status)}
           </Badge>
         );
     }
@@ -266,6 +332,7 @@ export function LeadPipelineTableClient({
                 setSearchQuery("");
                 setSelectedCity("all");
                 setSelectedZone("all");
+                setSelectedChannel("all");
               }}
               className="h-9 px-2.5 text-xs text-muted-foreground hover:text-foreground"
             >
@@ -274,6 +341,33 @@ export function LeadPipelineTableClient({
           )}
         </div>
       </CardHeader>
+
+      <div className="px-6 pb-3 flex items-center gap-1.5 overflow-x-auto text-xs">
+        {(
+          [
+            { id: "all", label: `All Channels (${leads.length})` },
+            { id: "cross", label: `Web + WhatsApp (${channelCounts.cross})` },
+            { id: "web", label: `Web Only (${channelCounts.webOnly})` },
+            { id: "whatsapp", label: `WhatsApp Only (${channelCounts.waOnly})` },
+            { id: "needs_reply", label: `Needs Reply (${channelCounts.needsReply})` },
+          ] as const
+        ).map((ch) => (
+          <button
+            key={ch.id}
+            type="button"
+            onClick={() => setSelectedChannel(ch.id)}
+            className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+              selectedChannel === ch.id
+                ? "bg-[#0057D9] border-[#0057D9] text-white"
+                : ch.id === "needs_reply" && channelCounts.needsReply > 0
+                  ? "bg-amber-50 border-amber-300 text-[#B45309] dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300"
+                  : "bg-background border-border text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {ch.label}
+          </button>
+        ))}
+      </div>
 
       <CardContent>
         {filteredLeads.length === 0 ? (
@@ -381,17 +475,13 @@ export function LeadPipelineTableClient({
                             <Phone className="w-3.5 h-3.5 sm:mr-1 text-primary" />
                             <span className="hidden sm:inline">Call</span>
                           </a>
-                          <a
-                            href={`https://wa.me/91${cleanMobile}?text=${encodeURIComponent(
-                              `Hi ${lead.customer_name},\n\nI am contacting you from TEAM CCTV regarding your quotation inquiry for a security system.\n\nAre you available for a quick discussion?`
-                            )}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center justify-center min-h-[38px] px-2.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 text-xs font-semibold text-emerald-700 dark:text-emerald-300 shrink-0"
-                            aria-label="WhatsApp"
+                          <Link
+                            href={`/admin/whatsapp?phone=91${cleanMobile}`}
+                            className="inline-flex items-center justify-center min-h-[38px] px-2.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 text-xs font-semibold text-[#0F7B4D] dark:text-emerald-300 shrink-0"
+                            aria-label="Open Omnichannel Chat"
                           >
-                            <MessageSquare className="w-3.5 h-3.5 mr-1 shrink-0" /> WA
-                          </a>
+                            <MessageSquare className="w-3.5 h-3.5 mr-1 shrink-0" /> Chat
+                          </Link>
                         </>
                       )}
                       {hasQuote && (
@@ -523,63 +613,81 @@ export function LeadPipelineTableClient({
                                 </span>
                               )}
                             </div>
+                          ) : lead.pin_pending ? (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-[#B45309] dark:text-amber-300 border border-amber-200 dark:border-amber-800 whitespace-nowrap">
+                              PIN Pending
+                            </span>
                           ) : (
                             <span className="text-xs text-muted-foreground">—</span>
                           )}
                         </TableCell>
 
                         <TableCell className="px-3 py-3 align-top">
-                          <div className="flex flex-wrap gap-1 items-start max-w-[180px]">
-                            {lead.channel === "whatsapp" ? (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                                WhatsApp
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-secondary text-muted-foreground border border-border">
-                                <TranslatedText tKey="adm_leads_ch_web" defaultText="Web" />
+                          <div className="flex flex-wrap gap-1 items-start max-w-[190px]">
+                            {(() => {
+                              const cp = lead.channel_path || (lead.channel === "whatsapp" ? "whatsapp" : "web");
+                              const meta = getChannelPathMeta(cp);
+                              return (
+                                <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border whitespace-nowrap ${meta.className}`}>
+                                  {meta.shortLabel}
+                                </span>
+                              );
+                            })()}
+                            {(lead.wa_unread_count || 0) > 0 && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-[#B45309] dark:text-amber-300 border border-amber-200 dark:border-amber-800 whitespace-nowrap">
+                                • {lead.wa_unread_count} Unread
                               </span>
                             )}
-                            {isB2B ? (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                                B2B {lead.gstin ? `(${lead.gstin.slice(0, 2)})` : ""}
+                            {lead.wa_bot_state && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50/70 dark:bg-emerald-950/30 text-[#0F7B4D] dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 whitespace-nowrap">
+                                {getFriendlyBotStateLabel(lead.wa_bot_state)}
                               </span>
-                            ) : (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-secondary text-muted-foreground border border-border">
-                                <TranslatedText tKey="adm_leads_ent_personal" defaultText="Personal" />
+                            )}
+                            {lead.wa_language && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-secondary text-muted-foreground border border-border whitespace-nowrap">
+                                {lead.wa_language}
+                              </span>
+                            )}
+                            {lead.wa_sync_code && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-blue-50/60 dark:bg-blue-950/30 text-[#0057D9] dark:text-blue-300 border border-blue-200/60 dark:border-blue-800/60 whitespace-nowrap">
+                                #{lead.wa_sync_code}
+                              </span>
+                            )}
+                            {isB2B && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 whitespace-nowrap">
+                                B2B {lead.gstin ? `(${lead.gstin.slice(0, 2)})` : ""}
                               </span>
                             )}
                             {lead.competitor_quote_received && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 whitespace-nowrap">
                                 <TranslatedText tKey="adm_leads_b_pm" defaultText="Price Match" />
                               </span>
                             )}
-                            {(tl === "asap" || tl.includes("immediately") || lead.priority === "HOT") && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800">
-                                <TranslatedText tKey="adm_leads_tl_asap" defaultText="ASAP" />
-                              </span>
-                            )}
-                            {(tl === "week" || tl.includes("week")) && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-800">
-                                <TranslatedText tKey="adm_leads_tl_week" defaultText="This Week" />
-                              </span>
-                            )}
-                            {(tl === "month" || tl.includes("month")) && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                                <TranslatedText tKey="adm_leads_tl_month" defaultText="This Month" />
-                              </span>
-                            )}
-                            {(tl === "research" || tl.includes("plan")) && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-secondary text-muted-foreground border border-border">
-                                <TranslatedText tKey="adm_leads_tl_plan" defaultText="Planning" />
-                              </span>
-                            )}
+                            {(() => {
+                              // Strictly ONE non-duplicate urgency badge per row
+                              const urgency = resolveSingleUrgency(tl, lead.priority);
+                              if (!urgency) return null;
+                              const cls =
+                                urgency.tone === "crimson"
+                                  ? "bg-red-50 dark:bg-red-950/40 text-[#B91C1C] dark:text-red-300 border-red-200 dark:border-red-800"
+                                  : urgency.tone === "amber"
+                                    ? "bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800"
+                                    : urgency.tone === "blue"
+                                      ? "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800"
+                                      : "bg-secondary text-muted-foreground border-border";
+                              return (
+                                <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border whitespace-nowrap ${cls}`}>
+                                  {urgency.label}
+                                </span>
+                              );
+                            })()}
                             {lead.partner_id && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 whitespace-nowrap">
                                 {lead.partner_id}
                               </span>
                             )}
                             {hasSurvey && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 whitespace-nowrap">
                                 Survey {safeFormatDate(lead.site_visit_date, "dd MMM")}
                               </span>
                             )}
@@ -625,18 +733,14 @@ export function LeadPipelineTableClient({
                               </Button>
                             </Link>
                             {cleanMobile && (
-                              <a
-                                href={`https://wa.me/91${cleanMobile}?text=${encodeURIComponent(
-                                  `Hi ${lead.customer_name},\n\nI am contacting you from TEAM CCTV regarding your quotation inquiry for a security system.\n\nAre you available for a quick discussion?`
-                                )}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center justify-center h-8 w-8 rounded-md text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 transition-colors"
-                                aria-label="WhatsApp"
-                                title="WhatsApp Customer"
+                              <Link
+                                href={`/admin/whatsapp?phone=91${cleanMobile}`}
+                                className="inline-flex items-center justify-center h-8 w-8 rounded-md text-xs font-semibold text-[#0057D9] dark:text-blue-300 bg-[#EFF6FF] dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-950/60 transition-colors"
+                                aria-label="Open Omnichannel Inbox Chat"
+                                title="Open in Unified Omnichannel Inbox"
                               >
                                 <MessageSquare className="w-3.5 h-3.5" />
-                              </a>
+                              </Link>
                             )}
                             {hasQuote ? (
                               <a

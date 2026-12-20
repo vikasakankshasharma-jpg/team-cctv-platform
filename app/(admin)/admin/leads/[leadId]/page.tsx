@@ -14,6 +14,7 @@ import { RefundDialog } from "@/components/admin/RefundDialog";
 import { SiteVisitControlPanel } from "@/components/shared/SiteVisitControlPanel";
 import LeadIntelligencePanel from "@/components/admin/leads/LeadIntelligencePanel";
 import { CustomerJourneyBlueprint } from "@/components/admin/leads/CustomerJourneyBlueprint";
+import { DualChannelSyncCard } from "@/components/admin/leads/DualChannelSyncCard";
 import DispatchPanel from "@/components/admin/leads/DispatchPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -345,6 +346,14 @@ export default function LeadDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Dual-Channel 6-Step Progress & Web ↔ WhatsApp Session Reconciliation */}
+      <DualChannelSyncCard
+        lead={{ ...lead, leadId: lead.leadId || quoteId }}
+        isPaid={isPaid}
+        hasSiteVisit={hasSiteVisit}
+        onSynced={fetchLead}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         

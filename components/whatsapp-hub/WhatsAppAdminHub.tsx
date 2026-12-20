@@ -82,6 +82,9 @@ export function WhatsAppAdminHub({
   }, [initialConversations, initialAnalytics, initialLiveConfigured]);
 
   const summary = analytics?.summary;
+  const crossChannelCount = conversations.filter((c) =>
+    ["web_to_wa", "wa_to_web", "both"].includes(c.channel_path || "")
+  ).length;
   const maxFunnel = Math.max(
     1,
     ...(analytics?.stateFunnel?.map((f) => f.count) || [1])
@@ -89,47 +92,50 @@ export function WhatsAppAdminHub({
 
   return (
     <div className="space-y-4">
-      {/* Compact Header & Tab Switcher */}
+      {/* Quiet Hardware Precision Header & KPI Strip */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white flex items-center gap-2">
-            <span className="w-8 h-8 rounded-xl bg-[#00a884]/15 text-[#008069] dark:text-[#25d366] flex items-center justify-center">
-              <MessageCircle className="w-5 h-5" />
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0F172A] dark:text-white flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-lg bg-[#EFF6FF] dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-[#0057D9] dark:text-blue-300 flex items-center justify-center shrink-0">
+              <MessageCircle className="w-4 h-4" />
             </span>
-            WhatsApp Command Center &amp; Business Web
+            Unified Omnichannel Inbox
           </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Live Bot + Human Agent Takeover Inbox, QR Campaigns, 11-Language Breakdown &amp; ₹1,000 API Budget Guard
+          <p className="text-xs text-[#64748B] dark:text-zinc-400 mt-0.5">
+            Merged Website + WhatsApp timeline, bot takeover, 11-language funnel &amp; ₹1,000 API cap
           </p>
         </div>
 
-        {/* Top KPI strip */}
+        {/* Restrained Top KPI Strip */}
         {summary && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-white/5 border border-zinc-200 dark:border-white/10 font-bold">
-              Chats: {summary.totalSessions}
+            <span className="px-2.5 py-1 rounded-md bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-zinc-800 font-semibold text-[#0F172A] dark:text-white whitespace-nowrap">
+              Chats: <span className="font-mono">{summary.totalSessions}</span>
             </span>
-            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 font-bold text-emerald-700 dark:text-emerald-300">
-              24h Open: {summary.activeWindowCount}
+            <span className="px-2.5 py-1 rounded-md bg-[#EFF6FF] dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 font-semibold text-[#0057D9] dark:text-blue-300 whitespace-nowrap">
+              Web + WA: <span className="font-mono">{crossChannelCount}</span>
             </span>
-            <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 font-bold text-amber-700 dark:text-amber-300">
-              Needs Reply / Paused: {summary.needsAttentionCount}
+            <span className="px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 font-semibold text-[#0F7B4D] dark:text-emerald-300 whitespace-nowrap">
+              24h Open: <span className="font-mono">{summary.activeWindowCount}</span>
             </span>
-            <span className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 font-bold text-blue-700 dark:text-blue-300">
-              Quoted: {summary.quotedCount}
+            <span className="px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 font-semibold text-[#B45309] dark:text-amber-300 whitespace-nowrap">
+              Needs Reply: <span className="font-mono">{summary.needsAttentionCount}</span>
+            </span>
+            <span className="px-2.5 py-1 rounded-md bg-white dark:bg-[#121721] border border-[#E2E6ED] dark:border-zinc-800 font-semibold text-[#475569] dark:text-zinc-300 whitespace-nowrap">
+              Quoted: <span className="font-mono">{summary.quotedCount}</span>
             </span>
           </div>
         )}
       </div>
 
-      {/* Navigation Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+      {/* Cobalt Underline Tabs */}
+      <div className="flex items-center gap-5 border-b border-[#E2E6ED] dark:border-zinc-800 overflow-x-auto scrollbar-none">
         {(
           [
-            { id: "chats", label: "Business Chats (WhatsApp Web)", icon: MessageCircle },
-            { id: "funnel", label: "Bot Funnel & Languages", icon: BarChart3 },
-            { id: "qr", label: "QR Campaigns & Templates", icon: Megaphone },
-            { id: "config", label: "API Numbers & ₹1,000 Cap", icon: Settings },
+            { id: "chats", label: "Live Inbox", icon: MessageCircle },
+            { id: "funnel", label: "Bot Funnel & 11 Langs", icon: BarChart3 },
+            { id: "qr", label: "QR & Templates", icon: Megaphone },
+            { id: "config", label: "API & ₹1,000 Cap", icon: Settings },
           ] as const
         ).map((t) => {
           const Icon = t.icon;
@@ -139,13 +145,13 @@ export function WhatsAppAdminHub({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 whitespace-nowrap transition-all ${
+              className={`pb-2.5 pt-1 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
                 active
-                  ? "bg-[#00a884] text-white shadow-sm"
-                  : "bg-white dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-white/10"
+                  ? "border-[#0057D9] text-[#0057D9] dark:text-blue-400"
+                  : "border-transparent text-[#64748B] dark:text-zinc-400 hover:text-[#0F172A] dark:hover:text-white"
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-3.5 h-3.5" />
               <span>{t.label}</span>
             </button>
           );

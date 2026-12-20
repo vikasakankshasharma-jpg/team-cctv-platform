@@ -49,6 +49,8 @@
   - `app/__e2e/login/page.tsx` redirects immediately in production (`NODE_ENV === "production"`).
   - `app/(partner)/partner/dashboard/page.tsx` sorts commission records in memory to eliminate the Firestore composite-index `FAILED_PRECONDITION` crash.
   - `lib/utils.ts` provides `formatAddressSafe()` and `formatPincodeSafe()` to prevent React error `#31` on `{ pincode, city, district, state }` objects across WhatsApp Inbox and 11 other components.
+  - **Omnichannel Continuity & Canonical Phone Join (Dec 20, 2026):** Added `journey_handoffs`, `channel_transitions`, and `fuzzy_match_dismissals` collections (`lib/constants.ts`); HMAC-SHA256 signed `/r/[code]` hydration (`app/r/[code]/page.tsx`); rate-limited `POST /api/omnichannel/handoff`; `requireAdminApi()`-protected `/api/admin/omnichannel/handoffs`. Auto-merge keys strictly on **exact canonical `91XXXXXXXXXX`** (`leadMapByPhone` in `inbox-service.ts`, `/admin/leads/page.tsx`); fuzzy matches surface for manual review only. Production build: **238/238 routes**; `cert:manifest:verify`: PASS; `cert:suites`: **213/213 PASS**.
+  - **Consolidated Runbooks:** Single canonical runbooks live at `docs/runbooks/disaster-recovery.md` and `docs/runbooks/incident-response.md`; historical audits archived in `docs/ARCHIVE_AUDITS.md`.
 
 ---
 

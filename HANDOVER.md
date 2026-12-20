@@ -22,6 +22,12 @@ This document serves as the master engineering and operational handover for the 
   - `components/admin/SettingsForm.tsx` (`2,615L → 356L`) → per-tab modules in `components/admin/settings/tabs/*.tsx`.
   - `app/(admin)/admin/vendor-import/VendorImportClient.tsx` (`3,798L → 3,053L`) → `components/admin/vendor/{VendorSyncRulesPanel,VendorRunDetailsModal,VendorManagementModal}.tsx`.
   - `app/(admin)/admin/salespersons/SalespersonsClient.tsx` (`2,257L → 1,437L`) → `components/admin/salespersons/{SearchableDropdown,AddAgentModal,EditAgentModal,CoverageZoneModal}.tsx`.
+- **Bidirectional Omnichannel Continuity Engine (Dec 20, 2026):**
+  - `lib/omnichannel/step-map.ts` (11-stage Web ↔ WhatsApp mapping, `computeChannelPath`, `resolveSingleUrgency`, exact-vs-fuzzy phone matching) & `lib/omnichannel/journey-handoff.ts` (HMAC-SHA256 6-char sync codes in `journey_handoffs`, immutable `channel_transitions` log, `fuzzy_match_dismissals`).
+  - Routes: `/r/[code]` (exact-step magic resume redirect), `POST /api/omnichannel/handoff`, `GET/POST /api/admin/omnichannel/handoffs` (`requireAdminApi()`).
+  - Customer switch UI: `components/omnichannel/{ContinueOnWhatsAppSheet,ContinuitySyncBar}.tsx` (`qrcode.react` local SVG QR + native `whatsapp://send?phone=...` launcher) integrated into `WizardClientV2.tsx` & `ConfiguratorView.tsx`, paired with `RESUME <CODE>` / `Switch Back to Web` in `lib/whatsapp/bot-engine.ts` and smart 24h nudge suppression in `lib/whatsapp/inbox-service.ts`.
+  - Admin hubs: Renamed `Leads & Deals` → `Customer Journeys` (`/admin/leads`, adding `ChannelHandoffsTab.tsx`), `WhatsApp Inbox` → `Omnichannel Inbox` (`/admin/whatsapp`, Quiet Hardware Precision + inline Website Event cards + exact `leadMapByPhone` CRM join), `Deal 360°` (`DualChannelSyncCard.tsx`), `Executive Overview` (`DualChannelFunnelCard.tsx`), and `Quotation Tooling Studio` (`/admin/wizard`, `QuotationToolingTabs.tsx`).
+- **Consolidated Runbooks & Repo Hygiene:** Merged duplicate DR/Incident/Audit docs into `docs/runbooks/{disaster-recovery,incident-response}.md` and `docs/ARCHIVE_AUDITS.md`; removed 74 dead junk/log/bak/screenshot files. Verification baseline: `tsc --noEmit` (0 errors), `npm run build` (**238/238 routes**), `cert:manifest:verify` (PASS), `cert:suites` (**213/213 PASS**).
 
 ### Backend & Cloud Infrastructure
 - **Database & Object Storage:** Firebase Firestore & Firebase Storage with role-based security rules.

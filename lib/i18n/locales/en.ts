@@ -522,7 +522,7 @@ export const en = {
   "adm_nav_hubs": "City Inventory Hubs",
   "adm_nav_installers": "Verified Technicians",
   "adm_nav_inventory": "Stock & Procurement",
-  "adm_nav_leads": "Leads & Deals",
+  "adm_nav_leads": "Customer Journeys",
   "adm_nav_marketing": "Marketing Collaterals",
   "adm_nav_matrices": "Quotation Matrices",
   "adm_nav_pricing": "Pricing & Rules Studio",

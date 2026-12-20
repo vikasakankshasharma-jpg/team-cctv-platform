@@ -14,6 +14,7 @@ import { MessageBuilder } from "./message-builder";
 import { Msg91WhatsAppProvider } from "./msg91-provider";
 import { getConversationalStrings } from "./conversational-i18n";
 import { formatAddressSafe, formatPincodeSafe } from "../utils";
+import { computeChannelPath, type ChannelPath } from "../omnichannel/step-map";
 import { logWhatsAppChatMessage, sendOutboundWhatsAppPayload, WhatsAppSenderType } from "./chat-logger";
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
@@ -53,6 +54,19 @@ export interface InboxConversationItem {
   wizard_summary: string;
   has_media_attachments: boolean;
   assigned_salesperson_id: string | null;
+  channel_path?: ChannelPath;
+  lead_value_gst_incl?: number;
+  last_sync_code?: string | null;
+  web_last_active_at_iso?: string | null;
+}
+
+export interface InboxWebEvent {
+  id: string;
+  title: string;
+  subtitle: string;
+  amount?: number;
+  created_at_iso: string;
+  href?: string;
 }
 
 export interface InboxMessageItem {
@@ -301,12 +315,19 @@ export async function listWhatsAppInbox(
   }
 
   const leadMap = new Map<string, { id: string; data: Record<string, any> }>();
+  const leadMapByPhone = new Map<string, { id: string; data: Record<string, any> }>();
   const allowedPhones = new Set<string>();
 
   if (scope.isAdmin && !isLite) {
     const leadsSnap = await adminDb.collection(COLLECTIONS.LEADS).limit(400).get();
     for (const doc of leadsSnap.docs) {
-      leadMap.set(doc.id, { id: doc.id, data: doc.data() as Record<string, any> });
+      const d = doc.data() as Record<string, any>;
+      leadMap.set(doc.id, { id: doc.id, data: d });
+      const rawMobile = d.mobile_number || d.customer_mobile || "";
+      const norm = rawMobile ? normalizePhoneNumber(String(rawMobile)) : "";
+      if (norm.length === 12 && norm.startsWith("91") && !leadMapByPhone.has(norm)) {
+        leadMapByPhone.set(norm, { id: doc.id, data: d });
+      }
     }
   } else if (scope.salespersonId) {
     const [q1, q2, q3] = await Promise.all([
@@ -321,8 +342,13 @@ export async function listWhatsAppInbox(
       for (const doc of snap.docs) {
         const d = doc.data() as Record<string, any>;
         leadMap.set(doc.id, { id: doc.id, data: d });
-        if (d.mobile_number) {
-          allowedPhones.add(normalizePhoneNumber(String(d.mobile_number)));
+        const rawMobile = d.mobile_number || d.customer_mobile || "";
+        if (rawMobile) {
+          const norm = normalizePhoneNumber(String(rawMobile));
+          allowedPhones.add(norm);
+          if (norm.length === 12 && norm.startsWith("91") && !leadMapByPhone.has(norm)) {
+            leadMapByPhone.set(norm, { id: doc.id, data: d });
+          }
         }
       }
     }
@@ -348,7 +374,10 @@ export async function listWhatsAppInbox(
   for (const doc of sessionsSnap.docs) {
     const s = doc.data() as Record<string, any>;
     const canonicalPhone = normalizePhoneNumber(s.phone_number || doc.id);
-    const linkedLead = s.lead_id ? leadMap.get(String(s.lead_id)) : undefined;
+    // Strict exact canonical 91XXXXXXXXXX phone lookup fallback (never fuzzy!)
+    const linkedLead =
+      (s.lead_id ? leadMap.get(String(s.lead_id)) : undefined) ||
+      (canonicalPhone.length === 12 ? leadMapByPhone.get(canonicalPhone) : undefined);
 
     if (!scope.isAdmin) {
       const hasLeadAccess = linkedLead
@@ -377,6 +406,34 @@ export async function listWhatsAppInbox(
       String(s.last_message_preview || "").trim() ||
       (s.last_inbound_text ? String(s.last_inbound_text).slice(0, 100) : STATE_LABELS[state] || state);
 
+    const mergedAnswers = {
+      ...(leadData?.wizard_answers || {}),
+      ...(s.wizard_answers || {}),
+    };
+    const leadValue = Number(
+      leadData?.total_payable ||
+        leadData?.latest_quote_total ||
+        leadData?.estimated_value ||
+        s.latest_quote_total ||
+        0
+    );
+    const originCh = String(leadData?.origin_channel || leadData?.channel || (linkedLead ? "web" : "whatsapp"));
+    const usedChannels = Array.isArray(leadData?.channels_used) ? leadData.channels_used : [];
+    const hasWebSignal =
+      Boolean(linkedLead) &&
+      (originCh === "web" ||
+        originCh === "wizard" ||
+        usedChannels.includes("web") ||
+        leadData?.source === "wizard" ||
+        Boolean(leadData?.last_quote_id || leadData?.latest_quote_id));
+    const channelPath = computeChannelPath({
+      originChannel: originCh,
+      hasWeb: hasWebSignal,
+      hasWhatsApp: true,
+      waUnread: Number(s.unread_count || 0),
+      twoWayCount: usedChannels.length,
+    });
+
     const item: InboxConversationItem = {
       phone_number: canonicalPhone,
       display_phone: formatDisplayPhone(canonicalPhone),
@@ -395,19 +452,23 @@ export async function listWhatsAppInbox(
       window_expires_at_iso: win.windowExpiresIso,
       window_active: win.windowActive,
       window_remaining_minutes: win.windowRemainingMinutes,
-      lead_id: s.lead_id || linkedLead?.id || null,
-      quote_id: s.quote_id || null,
+      lead_id: linkedLead?.id || s.lead_id || null,
+      quote_id: s.quote_id || leadData?.latest_quote_id || leadData?.last_quote_id || null,
       partner_id: s.partner_id || leadData?.partner_id || null,
       utm_source: s.utm_source || leadData?.utm_source || null,
       utm_campaign: s.utm_campaign || leadData?.utm_campaign || null,
       lead_status: leadData?.status || null,
       lead_priority: leadData?.priority || null,
       lead_address: formatAddressSafe(leadData?.address) || null,
-      pincode: formatPincodeSafe(s.wizard_answers?.lead_pincode || s.wizard_answers?.pincode || leadData?.address) || null,
-      wizard_summary: buildWizardSummary(s.wizard_answers || leadData?.wizard_answers, leadData),
+      pincode: formatPincodeSafe(mergedAnswers.lead_pincode || mergedAnswers.pincode || leadData?.address) || null,
+      wizard_summary: buildWizardSummary(mergedAnswers, leadData),
       has_media_attachments: Boolean(leadData?.has_media_attachments || leadData?.competitor_quote_received),
       assigned_salesperson_id:
         leadData?.assigned_to_salesperson_id || leadData?.assigned_salesperson_id || null,
+      channel_path: channelPath,
+      lead_value_gst_incl: leadValue,
+      last_sync_code: s.last_sync_code || leadData?.last_sync_code || null,
+      web_last_active_at_iso: leadData?.web_last_active_at || null,
     };
 
     conversations.push(item);
@@ -693,6 +754,47 @@ export async function getWhatsAppThread(rawPhone: string, scope: InboxScope) {
       : null) ||
     formatDisplayPhone(phone);
 
+  const mergedAnswers = {
+    ...(leadData?.wizard_answers || {}),
+    ...(sessionData?.wizard_answers || {}),
+  };
+
+  // Build chronological inline Website Events for the Unified Omnichannel Timeline
+  const webEvents: InboxWebEvent[] = [];
+  if (leadId && leadData) {
+    const leadCreatedIso = toIsoStringSafe(leadData.created_at || leadData.createdAt);
+    const originCh = String(leadData.origin_channel || leadData.channel || "web").toLowerCase();
+    if (leadCreatedIso && originCh !== "whatsapp") {
+      webEvents.push({
+        id: `web_start_${leadId}`,
+        title: "Website Wizard Session Started",
+        subtitle: buildWizardSummary(leadData.wizard_answers, leadData),
+        created_at_iso: leadCreatedIso,
+        href: `/admin/leads/${leadId}`,
+      });
+    }
+    for (const q of quotes) {
+      webEvents.push({
+        id: `web_quote_${q.id}`,
+        title: `Saved Quote: ${q.package_title}`,
+        subtitle: `${q.status} · 18% GST Incl.`,
+        amount: q.total_payable,
+        created_at_iso: q.created_at_iso,
+        href: q.portal_url,
+      });
+    }
+    const visitIso = toIsoStringSafe(leadData.site_visit_date);
+    if (visitIso) {
+      webEvents.push({
+        id: `web_visit_${leadId}`,
+        title: "Site Survey Scheduled",
+        subtitle: String(leadData.site_visit_slot || "Engineer visit planned"),
+        created_at_iso: visitIso,
+        href: `/admin/leads/${leadId}`,
+      });
+    }
+  }
+
   return {
     phone_number: phone,
     display_phone: formatDisplayPhone(phone),
@@ -702,8 +804,8 @@ export async function getWhatsAppThread(rawPhone: string, scope: InboxScope) {
     needs_human_attention: Boolean(sessionData?.needs_human_attention) || sessionData?.state === "PAUSED_FOR_AGENT",
     language: lang,
     language_label: (languageNames as Record<string, string>)[lang] || lang.toUpperCase(),
-    wizard_answers: sessionData?.wizard_answers || leadData?.wizard_answers || {},
-    wizard_summary: buildWizardSummary(sessionData?.wizard_answers || leadData?.wizard_answers, leadData),
+    wizard_answers: mergedAnswers,
+    wizard_summary: buildWizardSummary(mergedAnswers, leadData),
     window_active: win.windowActive,
     window_expires_at_iso: win.windowExpiresIso,
     window_remaining_minutes: win.windowRemainingMinutes,
@@ -719,9 +821,13 @@ export async function getWhatsAppThread(rawPhone: string, scope: InboxScope) {
           utm_campaign: sessionData?.utm_campaign || leadData?.utm_campaign || null,
           has_media_attachments: Boolean(leadData?.has_media_attachments || leadData?.competitor_quote_received),
           competitor_quote_media_id: leadData?.competitor_quote_media_id || null,
+          total_payable: Number(leadData?.total_payable || leadData?.latest_quote_total || quotes[0]?.total_payable || 0),
+          origin_channel: String(leadData?.origin_channel || leadData?.channel || "web"),
+          last_sync_code: sessionData?.last_sync_code || leadData?.last_sync_code || null,
         }
       : null,
     quotes,
+    web_events: webEvents.sort((a, b) => Date.parse(a.created_at_iso) - Date.parse(b.created_at_iso)),
     messages,
     providerMode: deliveryStatus.providerMode,
     liveDeliveryConfigured: deliveryStatus.liveDeliveryConfigured,
@@ -974,6 +1080,21 @@ export async function nudgeExpiringFreeWindows(
     const win = computeCustomerWindow(s, nowMs);
     if (!win.windowActive || win.windowRemainingMinutes < 30 || win.windowRemainingMinutes > 180) {
       continue;
+    }
+
+    // Smart bot suppression: if customer moved back to Website more recently, skip stale WA nudge
+    if (s.lead_id) {
+      try {
+        const lDoc = await adminDb.collection(COLLECTIONS.LEADS).doc(String(s.lead_id)).get();
+        if (lDoc.exists) {
+          const ld = lDoc.data() || {};
+          const webAt = Date.parse(String(ld.web_last_active_at || ""));
+          const waAt = Date.parse(String(win.lastCustomerIso || ""));
+          if (!Number.isNaN(webAt) && !Number.isNaN(waAt) && webAt > waAt) {
+            continue;
+          }
+        }
+      } catch {}
     }
 
     const phone = normalizePhoneNumber(s.phone_number || doc.id);

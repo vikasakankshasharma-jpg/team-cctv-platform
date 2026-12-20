@@ -8,7 +8,11 @@ import { requireAdmin } from "@/lib/auth-server";
 import { TranslatedText } from "@/components/shared/TranslatedText";
 import { LeadPipelineTableClient, type LeadListRow } from "@/components/admin/leads/LeadPipelineTableClient";
 import { LeadsHubClient } from "@/components/admin/leads/LeadsHubClient";
+import { ChannelHandoffsTab } from "@/components/admin/leads/ChannelHandoffsTab";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { normalizePhoneNumber } from "@/lib/whatsapp/deduplication";
+import { computeChannelPath } from "@/lib/omnichannel/step-map";
+import { listChannelHandoffsAndFuzzyFlags } from "@/lib/omnichannel/journey-handoff";
 import { AlertTriangle, CheckCircle2, Users } from "lucide-react";
 import fs from "fs";
 import path from "path";
@@ -60,6 +64,33 @@ export default async function LeadsPage({
       quotesDocs = snapQ2.docs;
     } catch (_) {}
   }
+
+  // Fetch WhatsApp sessions & handoff ledger in parallel for exact canonical phone unification
+  const waByPhone = new Map<string, Record<string, any>>();
+  const waByLeadId = new Map<string, Record<string, any>>();
+  const [waSessionsSnap, handoffData] = await Promise.all([
+    adminDb.collection("whatsapp_sessions").limit(200).get().catch(() => null),
+    listChannelHandoffsAndFuzzyFlags().catch(() => ({
+      summary: {
+        totalSwitches: 0,
+        webToWaCount: 0,
+        waToWebCount: 0,
+        resumedCount: 0,
+        resumeRatePct: 0,
+        medianLatencyMs: null,
+        fuzzyFlagCount: 0,
+        convertedCount: 0,
+      },
+      transitions: [],
+      fuzzyFlags: [],
+    })),
+  ]);
+  waSessionsSnap?.docs.forEach((sDoc: any) => {
+    const s = sDoc.data() || {};
+    const canonical = normalizePhoneNumber(s.phone_number || sDoc.id);
+    if (canonical.length === 12) waByPhone.set(canonical, s);
+    if (s.lead_id) waByLeadId.set(String(s.lead_id), s);
+  });
 
   // Fetch active City Hub pincode coverage for live Hub vs Outstation badges
   const activeHubPincodes = new Set<string>();
@@ -125,7 +156,28 @@ export default async function LeadsPage({
       }
       const selectedPlan = quoteData?.plan_type || quoteData?.selectedPlan || data.selectedPlan || quoteData?.pricingSnapshot?.selectedPlan || "Standard";
       const customerMobile = data.mobile_number || data.customer_mobile || quoteData?.customer_mobile || quoteData?.billing_details?.phone || "";
+      const canonicalPhone = customerMobile ? normalizePhoneNumber(String(customerMobile)) : "";
+      const waSession =
+        waByLeadId.get(doc.id) ||
+        (canonicalPhone.length === 12 ? waByPhone.get(canonicalPhone) : undefined);
       const loc = extractLeadLocation(data, quoteData, activeHubPincodes);
+      const originCh = String(data.origin_channel || data.channel || quoteData?.channel || "web");
+      const usedChs = Array.isArray(data.channels_used) ? data.channels_used : [];
+      const waUnread = Number(waSession?.unread_count || 0);
+      const waState = waSession?.state ? String(waSession.state) : null;
+      const waLastCustMs = Date.parse(String(waSession?.last_customer_message_iso || ""));
+      const waWindowActive =
+        !Number.isNaN(waLastCustMs) && Date.now() - waLastCustMs < 24 * 60 * 60 * 1000;
+      const channelPath = computeChannelPath({
+        originChannel: originCh,
+        hasWeb: originCh !== "whatsapp" || usedChs.includes("web") || Boolean(quoteData),
+        hasWhatsApp: Boolean(waSession) || originCh === "whatsapp" || usedChs.includes("whatsapp"),
+        waUnread,
+        twoWayCount: usedChs.length,
+      });
+      const pinPending =
+        !loc.pincode &&
+        (waState === "ASK_FAST_PINCODE" || waState === "ASK_PINCODE" || !data.address?.pincode);
 
       return {
         id: doc.id,
@@ -149,6 +201,14 @@ export default async function LeadsPage({
         cash_requested_amount: data.cash_requested_amount || quoteData?.cash_requested_amount || 0,
         createdAt: toIsoStringSafe(data.created_at || data.createdAt) || new Date().toISOString(),
         channel: data.channel || quoteData?.channel || "web",
+        channel_path: channelPath,
+        wa_phone: waSession ? canonicalPhone || normalizePhoneNumber(String(waSession.phone_number || "")) : null,
+        wa_unread_count: waUnread,
+        wa_bot_state: waState,
+        wa_window_active: waSession ? waWindowActive : undefined,
+        wa_language: waSession?.language ? String(waSession.language).toUpperCase() : null,
+        wa_sync_code: data.last_sync_code || waSession?.last_sync_code || null,
+        pin_pending: pinPending,
         partner_id: data.partner_id || quoteData?.partner_id || null,
         competitor_quote_received: Boolean(data.competitor_quote_received || quoteData?.competitor_quote_received),
         timeline: data.timeline || data.wizard_answers?.q_timeline || data.wizard_answers?.timeline || quoteData?.timeline || null,
@@ -369,34 +429,70 @@ export default async function LeadsPage({
     </div>
   );
 
+  const crossChannelCount = leads.filter((l) =>
+    ["web_to_wa", "wa_to_web", "both"].includes(l.channel_path || "")
+  ).length;
+
+  const handoffsNode = (
+    <ChannelHandoffsTab
+      initialSummary={handoffData.summary}
+      initialTransitions={handoffData.transitions}
+      initialFuzzyFlags={handoffData.fuzzyFlags}
+    />
+  );
+
   return (
     <div className="space-y-4">
       <PageHeader
         icon={Users}
-        title={<TranslatedText tKey="adm_leads_title" defaultText="Leads & Deals" />}
-        description={<TranslatedText tKey="adm_leads_desc" defaultText="Track quotations, competitor price match approvals, site surveys, and B2B GST tax invoices" />}
-        badge={`${leads.length} Leads`}
+        title={<TranslatedText tKey="adm_leads_title" defaultText="Customer Journeys" />}
+        description={
+          <TranslatedText
+            tKey="adm_leads_desc"
+            defaultText="Unified Website + WhatsApp quotation journeys synced by canonical mobile number (91XXXXXXXXXX)"
+          />
+        }
+        badge={`${leads.length} Journeys`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             {!isQuotaFallback && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg font-medium">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <TranslatedText tKey="adm_leads_live_sync" defaultText="Live Sync" />
+              <span className="inline-flex items-center gap-1.5 text-xs text-[#0F7B4D] dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg font-medium whitespace-nowrap">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#0F7B4D] shrink-0" />
+                {crossChannelCount} Web ↔ WA Synced
               </span>
             )}
             <Link href="/admin/wizard" className="shrink-0">
               <Button size="sm" className="h-9 px-3.5 text-xs font-semibold rounded-lg bg-[#0057D9] hover:bg-[#0044AD] text-white">
-                <TranslatedText tKey="adm_leads_new_manual" defaultText="+ Create Manual Quote" />
+                <TranslatedText tKey="adm_leads_new_manual" defaultText="+ Quotation Studio" />
               </Button>
             </Link>
           </div>
         }
       />
 
+      {/* Compact Identity Sync Banner */}
+      <div className="rounded-lg border border-[#E2E6ED] dark:border-zinc-800 bg-white dark:bg-[#121721] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2 text-[#475569] dark:text-zinc-300">
+          <span className="w-2 h-2 rounded-full bg-[#0057D9] shrink-0" />
+          <span>
+            Unified by canonical phone <span className="font-mono font-semibold text-[#0F172A] dark:text-white">91XXXXXXXXXX</span> · Website + WhatsApp sessions merged automatically ·{" "}
+            <strong className="text-[#0F172A] dark:text-white">{crossChannelCount}</strong> cross-channel journeys
+          </span>
+        </div>
+        <Link
+          href="/admin/leads?tab=handoffs"
+          className="font-semibold text-[#0057D9] dark:text-blue-400 hover:underline whitespace-nowrap"
+        >
+          Fuzzy Flags ({handoffData.fuzzyFlags.length}) →
+        </Link>
+      </div>
+
       <Suspense fallback={pipelineNode}>
         <LeadsHubClient
           pipelineContent={pipelineNode}
+          handoffsContent={handoffsNode}
           leadsCount={leads.length}
+          handoffsCount={handoffData.summary.totalSwitches + handoffData.fuzzyFlags.length}
           defaultTab={tabParam}
         />
       </Suspense>
