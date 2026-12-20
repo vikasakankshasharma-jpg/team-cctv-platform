@@ -59,23 +59,26 @@ export const ALL_HELP_ROLES: HelpRole[] = [
 
 const CUSTOMER_DEMO_VIDEO = {
   labelKey: "qg_demo_customer",
-  label: "Watch 45s Demo",
-  durationSec: 45,
-  comingSoonNote: "45s Hindi & English walkthrough video is being finalized. These 3 slides cover everything in 10 seconds.",
+  label: "Watch 30s Demo",
+  durationSec: 30,
+  url: "/videos/customer-guide-demo.webm",
+  posterUrl: "/videos/customer-guide-demo-poster.png",
 };
 
 const PARTNER_DEMO_VIDEO = {
   labelKey: "qg_demo_partner",
-  label: "Watch 45s Partner Demo",
-  durationSec: 45,
-  comingSoonNote: "Short partner onboarding video coming soon. Use the 3 slides or button guide below.",
+  label: "Watch 30s Partner Demo",
+  durationSec: 30,
+  url: "/videos/partner-guide-demo.webm",
+  posterUrl: "/videos/partner-guide-demo-poster.png",
 };
 
 const INSTALLER_DEMO_VIDEO = {
   labelKey: "qg_demo_installer",
-  label: "Watch 45s Field Demo",
-  durationSec: 45,
-  comingSoonNote: "Quick field checklist video coming soon. Use the 3 slides or button guide below.",
+  label: "Watch 30s Field Demo",
+  durationSec: 30,
+  url: "/videos/installer-guide-demo.webm",
+  posterUrl: "/videos/installer-guide-demo-poster.png",
 };
 
 export const PAGE_HELP_REGISTRY: PageHelpGuide[] = [

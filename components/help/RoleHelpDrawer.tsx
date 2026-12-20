@@ -85,6 +85,7 @@ export function RoleHelpDrawer({
   const [firstVisitVisible, setFirstVisitVisible] = useState(false);
   const [autoGuideEnabled, setAutoGuideEnabled] = useState(true);
   const [demoToast, setDemoToast] = useState<string | null>(null);
+  const [videoOpen, setVideoOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -271,7 +272,7 @@ export function RoleHelpDrawer({
                     type="button"
                     onClick={() => {
                       if (displayedGuide.demoVideo?.url) {
-                        window.open(displayedGuide.demoVideo.url, "_blank", "noopener,noreferrer");
+                        setVideoOpen(true);
                       } else {
                         setDemoToast(
                           displayedGuide.demoVideo?.comingSoonNote ||
@@ -445,6 +446,47 @@ export function RoleHelpDrawer({
           }
         }}
       />
+
+      {/* Inline Demo Video Player Modal (loads strictly on tap) */}
+      {videoOpen && displayedGuide.demoVideo?.url && (
+        <div
+          className="fixed inset-0 z-[9999] bg-black/75 supports-[backdrop-filter]:backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setVideoOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={displayedGuide.demoVideo.label}
+            className="w-full max-w-3xl rounded-2xl bg-[#0F172A] border border-slate-700 shadow-2xl overflow-hidden flex flex-col"
+          >
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 text-white">
+              <span className="text-xs sm:text-sm font-bold truncate">
+                {displayedGuide.demoVideo.label} · {displayedGuide.title}
+              </span>
+              <button
+                type="button"
+                onClick={() => setVideoOpen(false)}
+                aria-label="Close video"
+                className="w-8 h-8 rounded-full hover:bg-slate-800 flex items-center justify-center text-slate-300 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="w-full aspect-video bg-black">
+              <video
+                src={displayedGuide.demoVideo.url}
+                poster={displayedGuide.demoVideo.posterUrl}
+                controls
+                autoPlay
+                playsInline
+                className="w-full h-full object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

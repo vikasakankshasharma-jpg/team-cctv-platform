@@ -99,6 +99,22 @@ test("QuickGuideModal and RoleHelpDrawer are mounted across all role portals", (
   assert.ok(PAGE_HELP_REGISTRY.length >= 10, "Registry should cover all major screens across roles");
 });
 
+test("attached demo videos and poster thumbnails exist in public/videos", () => {
+  const expected = [
+    "customer-guide-demo.webm",
+    "customer-guide-demo-poster.png",
+    "partner-guide-demo.webm",
+    "partner-guide-demo-poster.png",
+    "installer-guide-demo.webm",
+    "installer-guide-demo-poster.png",
+  ];
+  for (const file of expected) {
+    const full = path.join(process.cwd(), "public", "videos", file);
+    assert.ok(fs.existsSync(full), `Missing demo media asset: ${file}`);
+    assert.ok(fs.statSync(full).size > 10_000, `Demo media asset looks empty: ${file}`);
+  }
+});
+
 test("all 11 languages contain complete Quick Guide Story translations", async () => {
   const languages: LocaleCode[] = ["en", "hi", "mr", "gu", "ta", "te", "kn", "bn", "ml", "pa", "or"];
   const requiredKeys = [

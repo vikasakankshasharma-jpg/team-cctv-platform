@@ -79,8 +79,9 @@ export type DemoVideoSpec = {
   labelKey?: string;
   label: string;
   durationSec: number;
-  /** Optional MP4 or YouTube embed URL; loaded strictly on tap (0 initial bytes). */
+  /** Optional local or remote MP4/WebM or YouTube embed URL; loaded strictly on tap (0 initial bytes). */
   url?: string;
+  posterUrl?: string;
   comingSoonNote?: string;
 };
 

@@ -292,10 +292,12 @@ export function QuickGuideModal({
                     ) : (
                       <video
                         src={demo.url}
+                        poster={demo.posterUrl}
                         controls
                         autoPlay
                         playsInline
-                        className="w-full h-full"
+                        preload="metadata"
+                        className="w-full h-full object-contain"
                       />
                     )}
                   </div>
