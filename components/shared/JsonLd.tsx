@@ -16,8 +16,9 @@ export function JsonLd() {
     "@context": "https://schema.org",
     "@type": "Organization",
     "@id": `${baseUrl}/#organization`,
-    name: "TEAM SECURE SYSTEMS PVT LTD",
-    alternateName: ["CCTVQuotation", "TEAM CCTV"],
+    name: "TEAM CCTV",
+    legalName: "Team (Proprietor: Akanksha Sharma)",
+    alternateName: ["CCTVQuotation", "TEAM CCTV", "Team"],
     url: baseUrl,
     logo: `${baseUrl}/logo-horizontal.jpg`,
     image: `${baseUrl}/og-image.png`,
@@ -49,24 +50,37 @@ export function JsonLd() {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
     "name": "CCTVQuotation",
-    "alternateName": "TEAM CCTV",
-    "description": "Professional CCTV and Security System installation across India. We provide AI-driven exact quotes for CP Plus, Hikvision, and Prama cameras.",
+    "alternateName": ["TEAM CCTV", "Team"],
+    "description": "Smart CCTV Quotation & Surveillance Platform across India. Compare CP Plus, Hikvision, Dahua & Prama packages with 18% GST invoice and doorstep installation.",
     "url": "https://cctvquotation.com",
-    "telephone": "+910000000000",
+    "telephone": "+91-97726 99395",
     "email": "support@cctvquotation.com",
+    "taxID": "08CRVPS7390M1ZF",
+    "vatID": "08CRVPS7390M1ZF",
     "address": {
       "@type": "PostalAddress",
+      "streetAddress": "no. S1/51, Maheshpuri, Jhotwara",
+      "addressLocality": "Jaipur",
+      "addressRegion": "Rajasthan",
+      "postalCode": "302012",
       "addressCountry": "IN"
+    },
+    "geo": {
+      "@type": "GeoCoordinates",
+      "latitude": 26.8524,
+      "longitude": 75.8203
     },
     "openingHoursSpecification": {
       "@type": "OpeningHoursSpecification",
       "dayOfWeek": ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],
       "opens": "09:00",
-      "closes": "19:00"
+      "closes": "20:00"
     },
     "priceRange": "₹₹",
     "areaServed": "India",
-    "sameAs": []
+    "sameAs": [
+      "https://www.justdial.com/Jaipur/Team-Cctv",
+    ]
   };
 
   return (

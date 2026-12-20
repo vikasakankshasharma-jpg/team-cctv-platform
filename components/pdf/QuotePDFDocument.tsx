@@ -227,8 +227,9 @@ export function QuotePDFDocument({ lead, quote, settings, issueDate, validUntilD
     year: 'numeric'
   });
   
+  const validityDays = settings?.quote_validity_days || 3;
   // eslint-disable-next-line react-hooks/purity
-  const validUntil = validUntilDate || new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString(dateLocale, {
+  const validUntil = validUntilDate || new Date(Date.now() + validityDays * 24 * 60 * 60 * 1000).toLocaleDateString(dateLocale, {
     day: '2-digit',
     month: 'short',
     year: 'numeric'
@@ -251,7 +252,7 @@ export function QuotePDFDocument({ lead, quote, settings, issueDate, validUntilD
   const resolvedLogo = resolvePdfImageSrc(settings?.pdf_logo_url || settings?.company_logo_url, "/logo-horizontal.jpg");
   
   // Default terms tailored for CCTV quotation
-  const defaultTerms = buildQuoteTerms(pdfLocale, settings?.quote_validity_days || 7, settings?.wire_cost_per_meter || 20);
+  const defaultTerms = buildQuoteTerms(pdfLocale, validityDays, settings?.wire_cost_per_meter || 20);
   
   const termsText = settings?.pdf_terms || defaultTerms;
 

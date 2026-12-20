@@ -330,7 +330,7 @@ export function QuotationBuilderClient({ leadId, leadName, catalog, userRole }: 
               <textarea 
                 value={notes} 
                 onChange={e => setNotes(e.target.value)}
-                placeholder={t("adm_qb_terms_ph", "Important terms or warranties...")}
+                placeholder={t("adm_qb_terms_ph", "Important terms, GST notes, or cable details...")}
                 className="w-full mt-1 h-20 bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:border-primary resize-none"
               />
             </div>

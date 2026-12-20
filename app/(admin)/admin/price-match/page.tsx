@@ -1,4 +1,6 @@
 import { Metadata } from "next";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { BadgePercent } from "lucide-react";
 import PriceMatchHubClient from "./PriceMatchHubClient";
 
 export const metadata: Metadata = {
@@ -8,11 +10,12 @@ export const metadata: Metadata = {
 
 export default function PriceMatchHubPage() {
   return (
-    <div className="w-full max-w-[1400px] mx-auto p-4 lg:p-8">
-      <div className="mb-8">
-        <h1 className="text-3xl font-black text-foreground tracking-tight">Price Matching Hub</h1>
-        <p className="text-muted-foreground mt-1">Review competitor quotes and approve counter-offers to win deals.</p>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        icon={BadgePercent}
+        title="Price Matching Hub"
+        description="Review competitor quotations, verify 18% GST parity, and approve counter-offers."
+      />
 
       <PriceMatchHubClient />
     </div>

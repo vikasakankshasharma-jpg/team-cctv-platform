@@ -1229,8 +1229,8 @@ export function DynamicVariantGenerator({
         </details>
       </div>
 
-      {/* Sticky Filter Bar: Technology & Brand Selectors */}
-      <div className="sticky top-14 md:top-20 z-30 w-full max-w-2xl mx-auto bg-[#f5f5f7]/95 dark:bg-black/95 backdrop-blur-md pt-1.5 pb-2 px-2 sm:px-3 border-b border-zinc-200/80 dark:border-zinc-800/80 shadow-xs sm:rounded-2xl transition-all space-y-2">
+      {/* Compact Sticky Technology Bar (~50px only — never freezes filter dropdowns) */}
+      <div className="sticky top-14 md:top-16 z-30 w-full max-w-3xl mx-auto bg-[#f8fafc]/95 dark:bg-slate-950/95 backdrop-blur-md py-1.5 px-2 sm:px-3 border-b border-slate-200 dark:border-slate-800">
         {/* Technology Selector - Segmented Switcher (hidden in Hybrid setups where dedicated Hybrid bar owns filtering) */}
         {(activeTech !== "hybrid" || showModeSwitcher) && (
         <div data-tour="catalog-tech-selector" className="w-full bg-zinc-100 dark:bg-zinc-800/70 p-1 rounded-2xl sm:rounded-full grid grid-cols-2 sm:grid-cols-4 gap-1 shadow-inner border border-zinc-200/50 dark:border-zinc-700/50">
@@ -1424,8 +1424,11 @@ export function DynamicVariantGenerator({
           </div>
         )}
 
-        {/* Compact Dropdown Filter Toolbar */}
-        <div className="w-full pt-1.5 pb-0.5 border-t border-zinc-200/70 dark:border-zinc-800/70 space-y-1.5">
+      </div>
+
+      {/* Scrollable Dropdown Filter Toolbar (in normal document flow) */}
+      <div className="w-full max-w-3xl mx-auto px-2 sm:px-3 pt-2 pb-1 space-y-2">
+        <div className="w-full pt-1.5 pb-0.5 space-y-1.5">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
             {/* 1. Camera Brand Dropdown */}
             <div data-tour="catalog-brand-selector" className="flex flex-col gap-0.5">
@@ -1433,9 +1436,10 @@ export function DynamicVariantGenerator({
                 <span>📹</span> {t("wz_brand") || "Brand"}
               </label>
               <select
+                aria-label={t("wz_brand") || "Camera Brand"}
                 value={activeBrand}
                 onChange={(e) => setActiveBrand(e.target.value)}
-                className="w-full px-2 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-[11px] sm:text-xs font-semibold text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shadow-2xs"
+                className="w-full min-h-[40px] px-2 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] sm:text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
               >
                 <option value="all">{t("dvg_all_brands_cnt", "All Brands ({count})", { count: String(availableBrands.filter(b => b !== "all").length) })}</option>
                 {availableBrands.filter(b => b !== "all").map(b => (
@@ -1452,33 +1456,34 @@ export function DynamicVariantGenerator({
                 <span>💾</span> {t("dvg_ret_days_lbl")}
               </label>
               <select
+                aria-label={t("dvg_ret_days_lbl") || "Recording Retention"}
                 value={selectedStorageDays}
                 onChange={(e) => setSelectedStorageDays(Number(e.target.value))}
-                className="w-full px-2 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-[11px] sm:text-xs font-semibold text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shadow-2xs"
+                className="w-full min-h-[40px] px-2 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] sm:text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
               >
                 {activeTech === "wireless" ? (
                   <>
-                    <option value={0}>0GB — बिना SD कार्ड (सिर्फ Live View) • ₹0 स्टोरेज</option>
-                    <option value={7}>32GB SD (~4 {t("wz_days", "दिन")}/कैमरा) • {t("dvg_econ", "इकोनॉमी")}</option>
-                    <option value={15}>64GB SD (~9 {t("wz_days", "दिन")}/कैमरा) • {t("dvg_std", "स्टैंडर्ड (अनुशंसित)")}</option>
-                    <option value={30}>128GB SD (~18 {t("wz_days", "दिन")}/कैमरा) • {t("dvg_ext", "एक्सटेंडेड")}</option>
-                    <option value={60}>256GB SD (~36 {t("wz_days", "दिन")}/कैमरा) • {t("dvg_heavy", "हेवी")}</option>
+                    <option value={0}>{t("dvg_no_sd_opt", "0GB — No SD Card (Live View Only) • ₹0")}</option>
+                    <option value={7}>32GB SD (~4 {t("wz_days", "Days")}/Cam) • {t("dvg_econ", "Economy")}</option>
+                    <option value={15}>64GB SD (~9 {t("wz_days", "Days")}/Cam) • {t("dvg_std", "1TB / Standard")}</option>
+                    <option value={30}>128GB SD (~18 {t("wz_days", "Days")}/Cam) • {t("dvg_ext", "Extended")}</option>
+                    <option value={60}>256GB SD (~36 {t("wz_days", "Days")}/Cam) • {t("dvg_heavy", "Heavy")}</option>
                   </>
                 ) : activeTech === "hybrid" ? (
                   <>
-                    <option value={0}>0GB — बिना HDD व SD कार्ड (केवल Live View) • ₹0 स्टोरेज</option>
-                    <option value={7}>500GB + 32GB SD (~{backup500GB.label}) • {t("dvg_econ", "इकोनॉमी")}</option>
-                    <option value={15}>1TB + 64GB SD (~{backup1TB.label}) • {t("dvg_std", "स्टैंडर्ड (अनुशंसित)")}</option>
-                    <option value={30}>2TB + 128GB SD (~{backup2TB.label}) • {t("dvg_ext", "एक्सटेंडेड")}</option>
-                    <option value={60}>4TB + 256GB SD (~{backup4TB.label}) • {t("dvg_heavy", "हेवी")}</option>
+                    <option value={0}>{t("dvg_no_hybrid_opt", "0GB — Live View Only (Own Disk) • ₹0")}</option>
+                    <option value={7}>500GB + 32GB SD (~{backup500GB.label}) • {t("dvg_econ", "Economy")}</option>
+                    <option value={15}>1TB + 64GB SD (~{backup1TB.label}) • {t("dvg_std", "Standard")}</option>
+                    <option value={30}>2TB + 128GB SD (~{backup2TB.label}) • {t("dvg_ext", "Extended")}</option>
+                    <option value={60}>4TB + 256GB SD (~{backup4TB.label}) • {t("dvg_heavy", "Heavy")}</option>
                   </>
                 ) : (
                   <>
-                    <option value={0}>0GB — बिना HDD (केवल Live View / अपनी डिस्क लगाएं) • ₹0 स्टोरेज</option>
-                    <option value={7}>500GB HDD (~{backup500GB.label} बैकअप) • {t("dvg_econ", "इकोनॉमी (न्यूनतम बजट)")}</option>
-                    <option value={15}>1TB HDD (~{backup1TB.label} बैकअप) • {t("dvg_std", "स्टैंडर्ड (अनुशंसित)")}</option>
-                    <option value={30}>2TB HDD (~{backup2TB.label} बैकअप) • {t("dvg_ext", "एक्सटेंडेड")}</option>
-                    <option value={60}>4TB HDD (~{backup4TB.label} बैकअप) • {t("dvg_heavy", "हेवी")}</option>
+                    <option value={0}>{t("dvg_no_hdd_opt", "0GB — No HDD (Live View Only) • ₹0")}</option>
+                    <option value={7}>500GB HDD (~{backup500GB.label}) • {t("dvg_econ", "Economy")}</option>
+                    <option value={15}>1TB HDD (~{backup1TB.label}) • {t("dvg_std", "Standard")}</option>
+                    <option value={30}>2TB HDD (~{backup2TB.label}) • {t("dvg_ext", "Extended")}</option>
+                    <option value={60}>4TB HDD (~{backup4TB.label}) • {t("dvg_heavy", "Heavy")}</option>
                   </>
                 )}
               </select>
@@ -1495,9 +1500,10 @@ export function DynamicVariantGenerator({
                 </div>
               ) : (
                 <select
+                  aria-label={t("dvg_storage_drive_lbl") || "Storage Drive Brand"}
                   value={selectedStorageBrand}
                   onChange={(e) => setSelectedStorageBrand(e.target.value)}
-                  className="w-full px-2 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-[11px] sm:text-xs font-semibold text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shadow-2xs"
+                  className="w-full min-h-[40px] px-2 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] sm:text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                 >
                   <option value="all">{t("dvg_all_storage_brands")}</option>
                   <option value="seagate">{t("dvg_str_seagate")}</option>
@@ -1514,9 +1520,10 @@ export function DynamicVariantGenerator({
                 <span>👁️</span> {t("dvg_night_vision_lbl")}
               </label>
               <select
+                aria-label={t("dvg_night_vision_lbl") || "Night Vision"}
                 value={selectedSensorType}
                 onChange={(e) => setSelectedSensorType(e.target.value)}
-                className="w-full px-2 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-[11px] sm:text-xs font-semibold text-zinc-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shadow-2xs"
+                className="w-full min-h-[40px] px-2 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] sm:text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
               >
                 <option value="all">{t("dvg_all_sensors")}</option>
                 <option value="standard_ir">{t("dvg_sensor_ir")}</option>
@@ -1550,13 +1557,13 @@ export function DynamicVariantGenerator({
         {activeTech === "hybrid" && selectedStorageDays !== 0 && (
           <div className="w-full mt-2 px-2.5 py-2 rounded-xl bg-purple-50/80 dark:bg-purple-950/30 border border-purple-200/80 dark:border-purple-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-left">
             <span className="text-[11px] font-bold text-purple-900 dark:text-purple-200">
-              💾 Hybrid स्टोरेज मोड: क्या Wi-Fi कैमरों में भी SD कार्ड चाहिए?
+              {t("dvg_hybrid_storage_mode", "Hybrid Storage Mode: Include SD cards in Wi-Fi cameras too?")}
             </span>
             <div className="flex flex-wrap gap-1.5">
               {[
-                { id: "both", label: "दोनों (HDD + SD)" },
-                { id: "wired_only", label: "सिर्फ Wired HDD (Wi-Fi Live View)" },
-                { id: "wireless_only", label: "सिर्फ Wi-Fi SD (0 HDD)" },
+                { id: "both", label: t("dvg_hybrid_both", "Both (HDD + SD)") },
+                { id: "wired_only", label: t("dvg_hybrid_wired_only", "Wired HDD Only (Wi-Fi Live View)") },
+                { id: "wireless_only", label: t("dvg_hybrid_wifi_only", "Wi-Fi SD Only (0 HDD)") },
               ].map((m) => (
                 <button
                   key={m.id}
@@ -1577,39 +1584,39 @@ export function DynamicVariantGenerator({
 
         {/* Quick Switch Strip to No-Storage (Live View Only) */}
         {selectedStorageDays !== 0 ? (
-          <div className="w-full mt-2 px-3 py-1.5 rounded-xl bg-zinc-100/90 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-2 text-[11px]">
-            <span className="text-zinc-600 dark:text-zinc-300 font-medium">
-              💡 सिर्फ Live View चाहिए या {activeTech === "wireless" ? "अपना SD कार्ड" : activeTech === "hybrid" ? "अपनी पुरानी HDD/SD कार्ड" : "अपनी पुरानी HDD"} है? <strong className="text-zinc-900 dark:text-white">₹0 स्टोरेज</strong> वैरिएंट देखें।
+          <div className="w-full mt-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-slate-600 dark:text-slate-300 font-medium">
+              {t("dvg_live_view_hint", "Only need Live View or have your own drive?")} <strong className="text-slate-900 dark:text-white">{t("dvg_zero_storage_label", "₹0 Storage")}</strong>
             </span>
             <button
               type="button"
               onClick={() => setSelectedStorageDays(0)}
-              className="px-2.5 py-1 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 font-bold text-[10px] shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+              className="px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-[11px] shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
             >
-              बिना स्टोरेज देखें →
+              {t("dvg_view_no_storage", "Live View Only →")}
             </button>
           </div>
         ) : (
-          <div className="w-full mt-2.5 p-2.5 sm:p-3 rounded-xl bg-rose-50/95 dark:bg-rose-950/40 border border-rose-300/90 dark:border-rose-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-left animate-in fade-in">
+          <div className="w-full mt-2.5 p-2.5 sm:p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-left">
             <div className="flex items-start gap-2.5 min-w-0">
               <div className="w-6 h-6 rounded-lg bg-rose-500/15 text-rose-700 dark:text-rose-400 flex items-center justify-center shrink-0 mt-0.5 text-xs">
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
               </div>
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-black text-rose-900 dark:text-rose-200">
-                    🚫 बिना स्टोरेज वैरिएंट (0GB · केवल Live View)
+                  <span className="text-xs font-bold text-rose-900 dark:text-rose-200">
+                    {t("dvg_no_storage_title", "No-Storage Variant (0GB · Live View Only)")}
                   </span>
-                  <span className="text-[10px] bg-rose-100 dark:bg-rose-900/70 text-rose-800 dark:text-rose-200 px-2 py-0.5 rounded-full font-bold">
-                    ₹0 स्टोरेज लागत
+                  <span className="text-[10px] bg-rose-100 dark:bg-rose-900/70 text-rose-800 dark:text-rose-200 px-2 py-0.5 rounded-md font-semibold">
+                    {t("dvg_zero_storage_cost", "₹0 Storage Cost")}
                   </span>
                 </div>
-                <p className="text-[11px] text-rose-800/95 dark:text-rose-300/90 leading-snug">
+                <p className="text-[11px] text-rose-800 dark:text-rose-300 leading-snug">
                   {activeTech === "wireless"
-                    ? "⚠️ चेतावनी: बिना MicroSD कार्ड के कैमरे सिर्फ मोबाइल पर Live दिखेंगे — कोई पिछला वीडियो रिकॉर्ड या रीप्ले नहीं होगा।"
+                    ? t("dvg_warn_no_sd", "Warning: Without MicroSD cards, cameras only stream Live View — no playback history is recorded.")
                     : activeTech === "hybrid"
-                    ? "⚠️ चेतावनी: न Wired DVR/NVR में HDD होगी और न Wi-Fi कैमरों में SD कार्ड — केवल Live View चालू रहेगा (अपनी डिस्क अलग से लगानी होगी)।"
-                    : "⚠️ चेतावनी: DVR/NVR में हार्ड डिस्क शामिल नहीं है। पिछला वीडियो रिकॉर्ड नहीं होगा — केवल TV/मोबाइल पर Live दिखेगा (या अपनी SATA HDD लगानी होगी)।"}
+                    ? t("dvg_warn_no_hybrid", "Warning: No HDD or SD card is included — Live View only unless you supply your own storage.")
+                    : t("dvg_warn_no_hdd", "Warning: No surveillance HDD is included in the DVR/NVR — Live View only unless you install a SATA HDD.")}
                 </p>
               </div>
             </div>
@@ -1909,6 +1916,7 @@ export function DynamicVariantGenerator({
                     {t("wz_quantity")}
                   </label>
                   <select
+                    aria-label={t("wz_quantity") || "Camera Quantity"}
                     value={bucket.count}
                     onChange={(e) => {
                       const newCount = parseInt(e.target.value, 10);
@@ -1931,6 +1939,7 @@ export function DynamicVariantGenerator({
                     {t("wz_resolution")}
                   </label>
                   <select
+                    aria-label={t("wz_resolution") || "Camera Resolution"}
                     value={bucket.resolution}
                     onChange={(e) => {
                       const newRes = e.target.value;
@@ -1954,6 +1963,7 @@ export function DynamicVariantGenerator({
                       {t("dvg_connection")}
                     </label>
                     <select
+                      aria-label={t("dvg_connection") || "Camera Connection"}
                       value={bucket.connection || (activeTech === 'wireless' ? 'wifi' : 'wired')}
                       onChange={(e) => {
                         const newConn = e.target.value as "wired" | "wifi" | "4g";

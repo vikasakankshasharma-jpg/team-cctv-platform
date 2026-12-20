@@ -16,6 +16,11 @@ import {
 } from "lucide-react";
 import HybridMap from "../maps/HybridMap";
 import { getPincodeCoordinates, resolvePincodeFromCoordinates, Coordinates } from "@/lib/geo-utils";
+import {
+  loadSinglePincodeBoundary,
+  isPointInBoundaryRings,
+  type PincodeBoundaryShape,
+} from "@/lib/geo/boundary-client";
 import { toast } from "sonner";
 import { useTranslation } from "@/hooks/useTranslation";
 
@@ -63,6 +68,25 @@ export function LocationPickerModal({
     return null;
   });
   const [isResolvingAddress, setIsResolvingAddress] = useState(false);
+  const [pincodeBoundary, setPincodeBoundary] = useState<PincodeBoundaryShape | null>(null);
+
+  // Load Google-Maps-style PINCODE boundary polygon (and auto-sense if unloaded)
+  useEffect(() => {
+    const cleanPin = (resolvedAddress?.pincode || initialPincode || "").replace(/\D/g, "");
+    if (!isOpen || cleanPin.length !== 6) {
+      setPincodeBoundary(null);
+      return;
+    }
+    let cancelled = false;
+    loadSinglePincodeBoundary(cleanPin)
+      .then((shape) => {
+        if (!cancelled) setPincodeBoundary(shape);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, initialPincode, resolvedAddress?.pincode]);
 
   // When modal opens, center on Pincode if provided and no prior coords set
   useEffect(() => {
@@ -144,8 +168,12 @@ export function LocationPickerModal({
     if (!coords || !coords.lat || !coords.lng) return;
     setIsResolvingAddress(true);
 
-    // 1. Authoritative polygon-based PIN resolution (India Post official boundaries)
-    const polygonPin = resolvePincodeFromCoordinates(coords);
+    // 1. Authoritative polygon-based PIN resolution (India Post official boundaries + loaded shard)
+    const polygonPin =
+      resolvePincodeFromCoordinates(coords) ||
+      (pincodeBoundary && isPointInBoundaryRings(coords, pincodeBoundary.rings)
+        ? pincodeBoundary.pincode
+        : null);
     const immediatePin = polygonPin || (initialPincode && initialPincode.length === 6 && initialPincode !== "302001" ? initialPincode : undefined);
 
     if (immediatePin) {
@@ -316,8 +344,23 @@ export function LocationPickerModal({
           <div className="relative w-full h-[320px] sm:h-[380px] bg-slate-100">
             <HybridMap
               center={coords}
-              zoom={16}
+              zoom={15}
               onClick={(lat, lng) => setCoords({ lat, lng })}
+              polygons={
+                pincodeBoundary && pincodeBoundary.rings.length > 0
+                  ? [
+                      {
+                        id: `pin-boundary-${pincodeBoundary.pincode}`,
+                        rings: pincodeBoundary.rings,
+                        color: "#d93025",
+                        fillColor: "#d93025",
+                        fillOpacity: 0.04,
+                        weight: 2.2,
+                        dashArray: "4, 6",
+                      },
+                    ]
+                  : []
+              }
               markers={[
                 {
                   id: "user-location",

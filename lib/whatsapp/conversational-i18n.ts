@@ -317,6 +317,23 @@ export interface ConversationalStrings {
   qdSlotTomorrow: string;
   qdSlotDayAfter: string;
   valuedCustomer: string;
+  // Progressive Fast-Track (3-Question Instant Range Flow)
+  fastSetupHeader?: string;
+  fastSetupQuestion?: string;
+  btnFastWired?: string;
+  btnFastWireless?: string;
+  btnFastAddon?: string;
+  fastTotalCamHeader?: string;
+  fastTotalCamQuestion?: string;
+  fastCamPlural?: string;
+  fastPinHeader?: string;
+  fastPinQuestion?: string;
+  fastBallparkTitle?: string;
+  fastBallparkLine?: string;
+  fastBallparkFooter?: string;
+  btnFastExactQuote?: string;
+  btnFastViewWeb?: string;
+  btnFastBookVisit?: string;
 }
 
 export const CONVERSATIONAL_PROMPTS: Record<LocaleCode, ConversationalStrings> = {
@@ -3756,9 +3773,233 @@ export const CONVERSATIONAL_PROMPTS: Record<LocaleCode, ConversationalStrings> =
 /**
  * Returns conversational strings for the specified locale, falling back gracefully to English.
  */
+type FastTrackStrings = Pick<
+  ConversationalStrings,
+  | "fastSetupHeader"
+  | "fastSetupQuestion"
+  | "btnFastWired"
+  | "btnFastWireless"
+  | "btnFastAddon"
+  | "fastTotalCamHeader"
+  | "fastTotalCamQuestion"
+  | "fastCamPlural"
+  | "fastPinHeader"
+  | "fastPinQuestion"
+  | "fastBallparkTitle"
+  | "fastBallparkLine"
+  | "fastBallparkFooter"
+  | "btnFastExactQuote"
+  | "btnFastViewWeb"
+  | "btnFastBookVisit"
+>;
+
+const FAST_TRACK_COPY: Record<LocaleCode, Required<FastTrackStrings>> = {
+  en: {
+    fastSetupHeader: "⚡ Quick Step 1 of 3: Setup Type",
+    fastSetupQuestion: "What kind of CCTV setup do you want?",
+    btnFastWired: "🔌 New Wired",
+    btnFastWireless: "📡 Wireless / 4G",
+    btnFastAddon: "🔧 Add to Existing",
+    fastTotalCamHeader: "⚡ Quick Step 2 of 3: Total Cameras",
+    fastTotalCamQuestion: "How many cameras do you need in total? Tap below or reply with any number (1 to 32):",
+    fastCamPlural: "Cameras",
+    fastPinHeader: "⚡ Quick Step 3 of 3: Area Pincode",
+    fastPinQuestion: "Enter your 6-digit Pincode (or share WhatsApp Location) to see instant GST-paid prices:",
+    fastBallparkTitle: "🎉 *Instant Estimate for {cams} Cameras (Pincode {pin}):*",
+    fastBallparkLine: "• *{brand}:* ₹{min} – ₹{max}",
+    fastBallparkFooter: "All prices include *18% GST + Fitting*. Choose your next step:",
+    btnFastExactQuote: "📄 Exact Quote",
+    btnFastViewWeb: "🌐 View on Web",
+    btnFastBookVisit: "📞 Free Site Visit",
+  },
+  hi: {
+    fastSetupHeader: "⚡ कदम 1/3: किस तरह का सिस्टम चाहिए?",
+    fastSetupQuestion: "कृपया नीचे से चुनें:",
+    btnFastWired: "🔌 नया तार वाला",
+    btnFastWireless: "📡 बिना तार (Wi-Fi)",
+    btnFastAddon: "🔧 पुराने में जोड़ें",
+    fastTotalCamHeader: "⚡ कदम 2/3: कुल कितने कैमरे?",
+    fastTotalCamQuestion: "आपको कुल कितने कैमरे लगवाने हैं? नीचे बटन दबाएं या 1 से 32 तक नंबर लिखकर भेजें:",
+    fastCamPlural: "कैमरे",
+    fastPinHeader: "⚡ कदम 3/3: एरिया पिनकोड",
+    fastPinQuestion: "तुरंत सही रेट देखने के लिए अपने एरिया का *6 अंकों का पिनकोड* लिखें (या Location भेजें):",
+    fastBallparkTitle: "🎉 *{cams} कैमरों का अनुमानित खर्च (पिनकोड {pin}):*",
+    fastBallparkLine: "• *{brand}:* ₹{min} – ₹{max}",
+    fastBallparkFooter: "*18% GST और फिटिंग शामिल।* आगे क्या करना चाहेंगे?",
+    btnFastExactQuote: "📄 पक्का कोटेशन लें",
+    btnFastViewWeb: "🌐 वेबसाइट पर देखें",
+    btnFastBookVisit: "📞 फ्री साइट विज़िट",
+  },
+  mr: {
+    fastSetupHeader: "⚡ पायरी 1/3: सिस्टम प्रकार",
+    fastSetupQuestion: "तुम्हाला कोणता CCTV सेटअप हवा आहे?",
+    btnFastWired: "🔌 नवीन वायर",
+    btnFastWireless: "📡 वायरलेस / 4G",
+    btnFastAddon: "🔧 जुन्यामध्ये जोडा",
+    fastTotalCamHeader: "⚡ पायरी 2/3: एकूण कॅमेरे",
+    fastTotalCamQuestion: "एकूण किती कॅमेरे हवे आहेत? बटण दाबा किंवा 1 ते 32 नंबर टाइप करा:",
+    fastCamPlural: "कॅमेरे",
+    fastPinHeader: "⚡ पायरी 3/3: पिनकोड",
+    fastPinQuestion: "तुमच्या भागाचा *6 अंकी पिनकोड* लिहा (किंवा Location पाठवा):",
+    fastBallparkTitle: "🎉 *{cams} कॅमेऱ्यांचा अंदाजे खर्च (पिनकोड {pin}):*",
+    fastBallparkLine: "• *{brand}:* ₹{min} – ₹{max}",
+    fastBallparkFooter: "*18% GST आणि फिटिंगसह.* पुढे काय करायचे?",
+    btnFastExactQuote: "📄 पक्का कोट घ्या",
+    btnFastViewWeb: "🌐 वेबवर पहा",
+    btnFastBookVisit: "📞 मोफत साइट भेट",
+  },
+  gu: {
+    fastSetupHeader: "⚡ પગલું 1/3: સિસ્ટમનો પ્રકાર",
+    fastSetupQuestion: "તમારે કેવો CCTV સેટઅપ જોઈએ છે?",
+    btnFastWired: "🔌 નવું વાયર",
+    btnFastWireless: "📡 વાયરલેસ / 4G",
+    btnFastAddon: "🔧 જૂનામાં ઉમેરો",
+    fastTotalCamHeader: "⚡ પગલું 2/3: કુલ કેમેરા",
+    fastTotalCamQuestion: "કુલ કેટલા કેમેરા જોઈએ છે? બટન દબાવો અથવા 1 થી 32 નંબર લખો:",
+    fastCamPlural: "કેમેરા",
+    fastPinHeader: "⚡ પગલું 3/3: પિનકોડ",
+    fastPinQuestion: "તમારા વિસ્તારનો *6 અંકનો પિનકોડ* લખો (અથવા Location મોકલો):",
+    fastBallparkTitle: "🎉 *{cams} કેમેરાનો અંદાજિત ખર્ચ (પિનકોડ {pin}):*",
+    fastBallparkLine: "• *{brand}:* ₹{min} – ₹{max}",
+    fastBallparkFooter: "*18% GST અને ફિટિંગ સહિત.* આગળ શું કરવું છે?",
+    btnFastExactQuote: "📄 પાક્કું કોટ લો",
+    btnFastViewWeb: "🌐 વેબ પર જુઓ",
+    btnFastBookVisit: "📞 ફ્રી સાઇટ વિઝિટ",
+  },
+  ta: {
+    fastSetupHeader: "⚡ படி 1/3: சிஸ்டம் வகை",
+    fastSetupQuestion: "உங்களுக்கு எந்த வகை CCTV தேவை?",
+    btnFastWired: "🔌 புதிய வயர்",
+    btnFastWireless: "📡 வயர்லெஸ்/4G",
+    btnFastAddon: "🔧 பழையதில் சேர்",
+    fastTotalCamHeader: "⚡ படி 2/3: மொத்த கேமராக்கள்",
+    fastTotalCamQuestion: "மொத்தம் எத்தனை கேமராக்கள் தேவை? கீழே தொடவும் அல்லது 1–32 எண் அனுப்பவும்:",
+    fastCamPlural: "கேமரா",
+    fastPinHeader: "⚡ படி 3/3: பின்கோடு",
+    fastPinQuestion: "உங்கள் *6 இலக்க பின்கோடை* அனுப்பவும் (அல்லது Location பகிரவும்):",
+    fastBallparkTitle: "🎉 *{cams} கேமராக்களுக்கான மதிப்பீடு ({pin}):*",
+    fastBallparkLine: "• *{brand}:* ₹{min} – ₹{max}",
+    fastBallparkFooter: "*18% GST + ஃபிட்டிங் உட்பட.* அடுத்தது என்ன?",
+    btnFastExactQuote: "📄 சரியான விலை",
+    btnFastViewWeb: "🌐 வெப்பில் பார்க்க",
+    btnFastBookVisit: "📞 இலவச நேர் ஆய்வு",
+  },
+  te: {
+    fastSetupHeader: "⚡ దశ 1/3: సిస్టమ్ రకం",
+    fastSetupQuestion: "మీకు ఏ రకమైన CCTV సెటప్ కావాలి?",
+    btnFastWired: "🔌 కొత్త వైర్",
+    btnFastWireless: "📡 వైర్‌లెస్/4G",
+    btnFastAddon: "🔧 పాతదానికి కలపండి",
+    fastTotalCamHeader: "⚡ దశ 2/3: మొత్తం కెమెరాలు",
+    fastTotalCamQuestion: "మొత్తం ఎన్ని కెమెరాలు కావాలి? బటన్ నొక్కండి లేదా 1–32 నంబర్ పంపండి:",
+    fastCamPlural: "కెమెరాలు",
+    fastPinHeader: "⚡ దశ 3/3: పిన్‌కోడ్",
+    fastPinQuestion: "మీ *6 అంకెల పిన్‌కోడ్* పంపండి (లేదా Location షేర్ చేయండి):",
+    fastBallparkTitle: "🎉 *{cams} కెమెరాల అంచనా ధర ({pin}):*",
+    fastBallparkLine: "• *{brand}:* ₹{min} – ₹{max}",
+    fastBallparkFooter: "*18% GST + ఫిట్టింగ్‌తో సహా.* తదుపరి ఎంచుకోండి:",
+    btnFastExactQuote: "📄 ఖచ్చితమైన కోట్",
+    btnFastViewWeb: "🌐 వెబ్‌లో చూడండి",
+    btnFastBookVisit: "📞 ఉచిత సైట్ విజిట్",
+  },
+  kn: {
+    fastSetupHeader: "⚡ ಹಂತ 1/3: ಸಿಸ್ಟಮ್ ಪ್ರಕಾರ",
+    fastSetupQuestion: "ನಿಮಗೆ ಯಾವ ರೀತಿಯ CCTV ಬೇಕು?",
+    btnFastWired: "🔌 ಹೊಸ ವೈರ್",
+    btnFastWireless: "📡 ವೈರ್‌ಲೆಸ್",
+    btnFastAddon: "🔧 ಹಳೆಯದಕ್ಕೆ ಸೇರಿಸಿ",
+    fastTotalCamHeader: "⚡ ಹಂತ 2/3: ಒಟ್ಟು ಕ್ಯಾಮೆರಾ",
+    fastTotalCamQuestion: "ಒಟ್ಟು ಎಷ್ಟು ಕ್ಯಾಮೆರಾಗಳು ಬೇಕು? ಬಟನ್ ಒತ್ತಿ ಅಥವಾ 1–32 ಸಂಖ್ಯೆ ಕಳುಹಿಸಿ:",
+    fastCamPlural: "ಕ್ಯಾಮೆರಾ",
+    fastPinHeader: "⚡ ಹಂತ 3/3: ಪಿನ್‌ಕೋಡ್",
+    fastPinQuestion: "ನಿಮ್ಮ *6 ಅಂಕಿಯ ಪಿನ್‌ಕೋಡ್* ಕಳುಹಿಸಿ (ಅಥವಾ Location ಕಳುಹಿಸಿ):",
+    fastBallparkTitle: "🎉 *{cams} ಕ್ಯಾಮೆರಾಗಳ ಅಂದಾಜು ಬೆಲೆ ({pin}):*",
+    fastBallparkLine: "• *{brand}:* ₹{min} – ₹{max}",
+    fastBallparkFooter: "*18% GST + ಫಿಟ್ಟಿಂಗ್ ಸೇರಿ.* ಮುಂದೇನು?",
+    btnFastExactQuote: "📄 ನಿಖರ ದರ ಪಡೆಯಿರಿ",
+    btnFastViewWeb: "🌐 ವೆಬ್‌ನಲ್ಲಿ ನೋಡಿ",
+    btnFastBookVisit: "📞 ಉಚಿತ ಸೈಟ್ ಭೇಟಿ",
+  },
+  bn: {
+    fastSetupHeader: "⚡ ধাপ ১/৩: সিস্টেমের ধরন",
+    fastSetupQuestion: "আপনি কোন ধরনের CCTV সেটআপ চান?",
+    btnFastWired: "🔌 নতুন তার",
+    btnFastWireless: "📡 তারবিহীন/4G",
+    btnFastAddon: "🔧 পুরনোতে যোগ",
+    fastTotalCamHeader: "⚡ ধাপ ২/৩: মোট ক্যামেরা",
+    fastTotalCamQuestion: "মোট কতগুলো ক্যামেরা লাগবে? বাটন চাপুন বা ১ থেকে ৩২ নম্বর লিখে পাঠান:",
+    fastCamPlural: "ক্যামেরা",
+    fastPinHeader: "⚡ ধাপ ৩/৩: পিনকোড",
+    fastPinQuestion: "আপনার এলাকার *৬ সংখ্যার পিনকোড* লিখুন (বা Location পাঠান):",
+    fastBallparkTitle: "🎉 *{cams}টি ক্যামেরার আনুমানিক খরচ ({pin}):*",
+    fastBallparkLine: "• *{brand}:* ₹{min} – ₹{max}",
+    fastBallparkFooter: "*১৮% GST ও ফিটিং সহ।* পরবর্তী ধাপ বেছে নিন:",
+    btnFastExactQuote: "📄 সঠিক কোটেশন",
+    btnFastViewWeb: "🌐 ওয়েবে দেখুন",
+    btnFastBookVisit: "📞 ফ্রি সাইট ভিজিট",
+  },
+  ml: {
+    fastSetupHeader: "⚡ ഘട്ടം 1/3: സിസ്റ്റം തരം",
+    fastSetupQuestion: "നിങ്ങൾക്ക് ഏതുതരം CCTV ആണ് വേണ്ടത്?",
+    btnFastWired: "🔌 പുതിയ വയർ",
+    btnFastWireless: "📡 വയർലെസ്/4G",
+    btnFastAddon: "🔧 പഴയതിൽ ചേർക്കുക",
+    fastTotalCamHeader: "⚡ ഘട്ടം 2/3: ആകെ ക്യാമറ",
+    fastTotalCamQuestion: "ആകെ എത്ര ക്യാമറകൾ വേണം? ബട്ടൺ അമർത്തുക അല്ലെങ്കിൽ 1–32 നമ്പർ അയക്കുക:",
+    fastCamPlural: "ക്യാമറ",
+    fastPinHeader: "⚡ ഘട്ടം 3/3: പിൻകോഡ്",
+    fastPinQuestion: "നിങ്ങളുടെ *6 അക്ക പിൻകോഡ്* അയക്കുക (അല്ലെങ്കിൽ Location പങ്കിടുക):",
+    fastBallparkTitle: "🎉 *{cams} ക്യാമറകളുടെ ഏകദേശ നിരക്ക് ({pin}):*",
+    fastBallparkLine: "• *{brand}:* ₹{min} – ₹{max}",
+    fastBallparkFooter: "*18% GST + ഫിറ്റിംഗ് ഉൾപ്പെടെ.* അടുത്തത് തിരഞ്ഞെടുക്കുക:",
+    btnFastExactQuote: "📄 കൃത്യമായ കോട്ട്",
+    btnFastViewWeb: "🌐 വെബിൽ കാണുക",
+    btnFastBookVisit: "📞 സൗജന്യ സന്ദർശനം",
+  },
+  pa: {
+    fastSetupHeader: "⚡ ਕਦਮ 1/3: ਸਿਸਟਮ ਦੀ ਕਿਸਮ",
+    fastSetupQuestion: "ਤੁਹਾਨੂੰ ਕਿਹੋ ਜਿਹਾ CCTV ਸੈੱਟਅੱਪ ਚਾਹੀਦਾ ਹੈ?",
+    btnFastWired: "🔌 ਨਵਾਂ ਤਾਰ",
+    btnFastWireless: "📡 ਵਾਇਰਲੈੱਸ/4G",
+    btnFastAddon: "🔧 ਪੁਰਾਣੇ ਵਿੱਚ ਜੋੜੋ",
+    fastTotalCamHeader: "⚡ ਕਦਮ 2/3: ਕੁੱਲ ਕੈਮਰੇ",
+    fastTotalCamQuestion: "ਕੁੱਲ ਕਿੰਨੇ ਕੈਮਰੇ ਚਾਹੀਦੇ ਹਨ? ਬਟਨ ਦਬਾਓ ਜਾਂ 1 ਤੋਂ 32 ਨੰਬਰ ਲਿਖੋ:",
+    fastCamPlural: "ਕੈਮਰੇ",
+    fastPinHeader: "⚡ ਕਦਮ 3/3: ਪਿੰਨਕੋਡ",
+    fastPinQuestion: "ਆਪਣੇ ਇਲਾਕੇ ਦਾ *6 ਅੰਕਾਂ ਦਾ ਪਿੰਨਕੋਡ* ਭੇਜੋ (ਜਾਂ Location ਭੇਜੋ):",
+    fastBallparkTitle: "🎉 *{cams} ਕੈਮਰਿਆਂ ਦਾ ਅੰਦਾਜ਼ਨ ਖਰਚ ({pin}):*",
+    fastBallparkLine: "• *{brand}:* ₹{min} – ₹{max}",
+    fastBallparkFooter: "*18% GST ਅਤੇ ਫਿਟਿੰਗ ਸਮੇਤ।* ਅੱਗੇ ਕੀ ਕਰਨਾ ਹੈ?",
+    btnFastExactQuote: "📄 ਪੱਕਾ ਰੇਟ ਲਓ",
+    btnFastViewWeb: "🌐 ਵੈੱਬ 'ਤੇ ਦੇਖੋ",
+    btnFastBookVisit: "📞 ਮੁਫ਼ਤ ਸਾਈਟ ਦੌਰਾ",
+  },
+  or: {
+    fastSetupHeader: "⚡ ସୋପାନ 1/3: ସିଷ୍ଟମ୍ ପ୍ରକାର",
+    fastSetupQuestion: "ଆପଣଙ୍କୁ କେଉଁ ପ୍ରକାର CCTV ଦରକାର?",
+    btnFastWired: "🔌 ନୂଆ ତାର",
+    btnFastWireless: "📡 ୱାୟାରଲେସ୍",
+    btnFastAddon: "🔧 ପୁରୁଣାରେ ଯୋଡ଼ନ୍ତୁ",
+    fastTotalCamHeader: "⚡ ସୋପାନ 2/3: ମୋଟ୍ କ୍ୟାମେରା",
+    fastTotalCamQuestion: "ମୋଟ୍ କେତୋଟି କ୍ୟାମେରା ଦରକାର? ବଟନ୍ ଦବାନ୍ତୁ କିମ୍ବା 1–32 ନମ୍ବର ପଠାନ୍ତୁ:",
+    fastCamPlural: "କ୍ୟାମେରା",
+    fastPinHeader: "⚡ ସୋପାନ 3/3: ପିନକୋଡ୍",
+    fastPinQuestion: "ଆପଣଙ୍କ ଅଞ୍ଚଳର *6 ଅଙ୍କ ପିନକୋଡ୍* ପଠାନ୍ତୁ (କିମ୍ବା Location ଦିଅନ୍ତୁ):",
+    fastBallparkTitle: "🎉 *{cams} କ୍ୟାମେରାର ଆନୁମାନିକ ମୂଲ୍ୟ ({pin}):*",
+    fastBallparkLine: "• *{brand}:* ₹{min} – ₹{max}",
+    fastBallparkFooter: "*18% GST ଓ ଫିଟିଂ ସହିତ।* ପରବର୍ତ୍ତୀ ପଦକ୍ଷେପ ବାଛନ୍ତୁ:",
+    btnFastExactQuote: "📄 ପକ୍କା କୋଟ୍",
+    btnFastViewWeb: "🌐 ୱେବ୍ ରେ ଦେଖନ୍ତୁ",
+    btnFastBookVisit: "📞 ମାଗଣା ଭିଜିଟ୍",
+  },
+};
+
 export function getConversationalStrings(locale?: string): ConversationalStrings {
   const code = (locale || "en") as LocaleCode;
-  return CONVERSATIONAL_PROMPTS[code] || CONVERSATIONAL_PROMPTS.en;
+  return {
+    ...(FAST_TRACK_COPY[code] || FAST_TRACK_COPY.en),
+    ...(CONVERSATIONAL_PROMPTS[code] || CONVERSATIONAL_PROMPTS.en),
+  };
 }
 
 /**

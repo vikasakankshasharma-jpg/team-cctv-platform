@@ -34,10 +34,10 @@ export default function OfflinePage() {
           />
         </p>
         <a 
-          href="tel:+917357612865" 
+          href="tel:+919772699395" 
           className="inline-flex w-full items-center justify-center gap-2 px-6 py-3 bg-primary text-primary-foreground font-black rounded-xl hover:bg-primary/90 transition-colors whitespace-normal text-center leading-snug"
         >
-          <TranslatedText tKey="off_call_btn" defaultText="Call +91 73576 12865" />
+          <TranslatedText tKey="off_call_btn" defaultText="Call +91 97726 99395" />
         </a>
       </div>
     </div>

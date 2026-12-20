@@ -17,8 +17,8 @@ export function WhatsAppFloat() {
   const waMessage = t('wa_message', "Hi CCTVQuotation Team! 👋 I'd like a free quotation for CCTV installation at my property. Please help me.");
   const waHref = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(waMessage)}`;
 
-  // Hide during wizard and on admin/partner/salesperson portals
-  const hideOn = ["/wizard", "/admin", "/partner", "/salesperson", "/onboarding", "/platform", "/quote", "/installer", "/for-installers", "/payment-success"];
+  // Hide on mobile (integrated into MobileStickyCtaBar) and on internal/checkout portals
+  const hideOn = ["/wizard", "/admin", "/partner", "/salesperson", "/onboarding", "/platform", "/quote", "/installer", "/for-installers", "/payment-success", "/customer", "/delivery", "/operations", "/track", "/d/"];
   if (hideOn.some((p) => pathname.startsWith(p))) return null;
 
   return (
@@ -26,8 +26,8 @@ export function WhatsAppFloat() {
       drag
       dragMomentum={false}
       aria-label={t('wa_support_aria', 'WhatsApp Support')}
-      style={{ zIndex: 49, position: "fixed", bottom: "88px", left: "16px" }}
-      className="md:bottom-[28px] md:left-[28px]"
+      style={{ zIndex: 49, position: "fixed", bottom: "20px", right: "20px" }}
+      className="hidden md:block"
     >
       <a
         href={waHref}
@@ -37,9 +37,6 @@ export function WhatsAppFloat() {
         className="whatsapp-float"
         id="whatsapp-float-btn"
       >
-        {/* Animated pulse ring */}
-        <span className="whatsapp-float__ring" aria-hidden="true" />
-        <span className="whatsapp-float__ring whatsapp-float__ring--delay" aria-hidden="true" />
 
         {/* WhatsApp SVG icon */}
         <svg

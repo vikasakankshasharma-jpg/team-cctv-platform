@@ -1,10 +1,8 @@
 import { requireAdmin } from "@/lib/auth-server";
 import { adminDb } from "@/lib/firebase-admin";
-import { TrendingUp } from "lucide-react";
 import type { Lead, PricingResult } from "@/types";
+import { serializeDoc, toPlainSerializable } from "@/lib/serialization";
 import { ReportsClient } from "@/components/admin/ReportsClient";
-import { PageHeader } from "@/components/admin/PageHeader";
-import { FinanceSubNav } from "@/components/admin/navigation/AdminSubNav";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -28,29 +26,11 @@ export default async function ReportsAdminPage() {
       .limit(60)
       .get();
 
-    allLeads = leadsSnapshot.docs.map(doc => {
-      const d = doc.data();
-      return {
-        id: doc.id,
-        ...d,
-        created_at: (d.created_at as any)?.toDate?.()?.toISOString() || d.created_at || null,
-        updated_at: (d.updated_at as any)?.toDate?.()?.toISOString() || d.updated_at || null,
-        site_visit_date: (d.site_visit_date as any)?.toDate?.()?.toISOString() || d.site_visit_date || null,
-        sla_breach_at: (d.sla_breach_at as any)?.toDate?.()?.toISOString() || d.sla_breach_at || null,
-      } as Lead;
-    });
+    allLeads = leadsSnapshot.docs.map(doc => serializeDoc<Lead>(doc));
 
     // 2. Fetch active products
     const productsSnapshot = await adminDb.collection("products").where("is_active", "==", true).limit(50).get();
-    allProducts = productsSnapshot.docs.map(doc => {
-      const d = doc.data();
-      return {
-        id: doc.id,
-        ...d,
-        created_at: (d.created_at as any)?.toDate?.()?.toISOString() || d.created_at || null,
-        updated_at: (d.updated_at as any)?.toDate?.()?.toISOString() || d.updated_at || null,
-      };
-    });
+    allProducts = productsSnapshot.docs.map(doc => serializeDoc<any>(doc));
 
     // 3. Fetch promoters
     const promotersSnapshot = await adminDb.collection("promoters").limit(50).get();
@@ -82,14 +62,7 @@ export default async function ReportsAdminPage() {
           .get();
         
         if (!quotesSnapshot.empty) {
-          const qData = quotesSnapshot.docs[0].data();
-          quoteData = {
-            ...qData,
-            created_at: (qData.created_at as any)?.toDate?.()?.toISOString() || qData.created_at || null,
-            updated_at: (qData.updated_at as any)?.toDate?.()?.toISOString() || qData.updated_at || null,
-            accepted_at: (qData.accepted_at as any)?.toDate?.()?.toISOString() || qData.accepted_at || null,
-            expires_at: (qData.expires_at as any)?.toDate?.()?.toISOString() || qData.expires_at || null,
-          } as any;
+          quoteData = serializeDoc<PricingResult>(quotesSnapshot.docs[0]);
         }
       } catch (_) {}
     }
@@ -97,30 +70,25 @@ export default async function ReportsAdminPage() {
     return { lead: leadData, quote: quoteData };
   });
 
-  const reportEntries = await Promise.all(fetchPromises);
-
   const results = await Promise.all(fetchPromises);
 
-  results.forEach(res => {
+  const reportEntries = results.map(res => {
     const promoter = res.lead.promoter_id ? promoterMap[res.lead.promoter_id] : null;
-    reportEntries.push({
+    return {
       ...res,
       lead: {
         ...res.lead,
         promoter_name: promoter?.name || null,
         promoter_business: promoter?.business_name || null
       } as any
-    });
+    };
   });
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-700">
-      <FinanceSubNav />
-      <ReportsClient 
-        data={reportEntries} 
-        products={allProducts as any[]}
-        promoters={Object.entries(promoterMap).map(([id, p]) => ({ id, ...p }))}
-      />
-    </div>
+    <ReportsClient 
+      data={reportEntries} 
+      products={allProducts as any[]}
+      promoters={Object.entries(promoterMap).map(([id, p]) => ({ id, ...p }))}
+    />
   );
 }

@@ -1,4 +1,5 @@
 import { NextResponse, after } from "next/server";
+import crypto from "node:crypto";
 import { processIncomingMessage } from "@/lib/whatsapp/bot-engine";
 import { isDuplicateMessage, buildDedupeKey, acquireDistributedLock, normalizePhoneNumber } from "@/lib/whatsapp/deduplication";
 import { WhatsAppIncomingType } from "@/types/whatsapp";
@@ -23,7 +24,18 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const rawBody = await request.text();
+    const appSecret = process.env.WHATSAPP_APP_SECRET;
+    if (appSecret) {
+      const sigHeader = request.headers.get("x-hub-signature-256") || "";
+      const expected = "sha256=" + crypto.createHmac("sha256", appSecret).update(rawBody).digest("hex");
+      const sigBuf = Buffer.from(sigHeader);
+      const expBuf = Buffer.from(expected);
+      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+        return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
+      }
+    }
+    const body = JSON.parse(rawBody);
 
     // 1. Validate the event structure & ignore status receipts (sent, delivered, read)
     if (body.object !== "whatsapp_business_account") {

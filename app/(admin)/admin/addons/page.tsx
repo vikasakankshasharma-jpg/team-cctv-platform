@@ -1,9 +1,9 @@
 import { requireAdmin } from "@/lib/auth-server";
 import { adminDb } from "@/lib/firebase-admin";
 import { getBaselineCatalogData } from "@/lib/baseline-quote";
+import { serializeDoc, toPlainSerializable } from "@/lib/serialization";
 import type { Addon } from "@/types";
 import { AddonsClient } from "@/components/admin/AddonsClient";
-import { PricingSubNav } from "@/components/admin/navigation/AdminSubNav";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -19,27 +19,17 @@ export default async function AddonsAdminPage() {
   let addons: Addon[] = [];
   try {
     const snapshot = await adminDb.collection("addons").where("is_deleted", "==", false).get();
-    addons = snapshot.docs.map(doc => {
-      const data = doc.data() as Addon;
-      return {
-        ...data,
-        id: doc.id,
-        updated_at: (data.updated_at as any)?.toDate?.()?.toISOString() || data.updated_at || null,
-        created_at: (data.created_at as any)?.toDate?.()?.toISOString() || data.created_at || null,
-      };
-    });
+    addons = snapshot.docs.map((doc) => serializeDoc<Addon>(doc));
   } catch (err) {
     console.warn("⚠️ Failed to fetch addons from Firestore, falling back to cached baseline:", err);
     const catalog = await getBaselineCatalogData();
-    addons = catalog.addons || [];
+    addons = toPlainSerializable(catalog.addons || []);
   }
 
-  // Sort by name
   addons.sort((a, b) => (a.display_name || "").localeCompare(b.display_name || ""));
 
   return (
-    <div className="space-y-6">
-      <PricingSubNav />
+    <div className="space-y-5">
       <AddonsClient initialAddons={addons} />
     </div>
   );

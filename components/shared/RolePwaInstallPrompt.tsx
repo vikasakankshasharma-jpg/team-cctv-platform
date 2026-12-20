@@ -63,11 +63,13 @@ const ROLE_META: Record<
 interface RolePwaInstallPromptProps {
   role: InstallPromptRole;
   hideFloatingPill?: boolean;
+  disableAutoPrompt?: boolean;
 }
 
 export function RolePwaInstallPrompt({
   role,
   hideFloatingPill = false,
+  disableAutoPrompt = false,
 }: RolePwaInstallPromptProps) {
   const { t } = useTranslation();
   const [mounted, setMounted] = useState(false);
@@ -159,7 +161,7 @@ export function RolePwaInstallPrompt({
     window.addEventListener("pwa:open-install-prompt", handleOpenManual);
 
     let timer: ReturnType<typeof setTimeout> | undefined;
-    if (!isNeverAsk && !isLater) {
+    if (!disableAutoPrompt && !isNeverAsk && !isLater) {
       timer = setTimeout(() => {
         setIsModalOpen(true);
       }, 2000);
@@ -173,7 +175,7 @@ export function RolePwaInstallPrompt({
       window.removeEventListener("pwa:open-install-prompt", handleOpenManual);
       if (timer) clearTimeout(timer);
     };
-  }, [fetchInstalledApps, laterSessionKey, neverAskKey]);
+  }, [disableAutoPrompt, fetchInstalledApps, laterSessionKey, neverAskKey]);
 
   const handleInstallNow = async () => {
     if (isIOS) {

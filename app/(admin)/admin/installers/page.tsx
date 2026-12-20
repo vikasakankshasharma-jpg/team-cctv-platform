@@ -1,8 +1,8 @@
 import { requireAdmin } from "@/lib/auth-server";
 import { adminDb } from "@/lib/firebase-admin";
+import { serializeDoc } from "@/lib/serialization";
 import type { Installer, InstallerApplication } from "@/types";
 import { InstallersClient } from "@/components/admin/InstallersClient";
-import { OperationsSubNav } from "@/components/admin/navigation/AdminSubNav";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -17,50 +17,27 @@ export default async function InstallersAdminPage() {
   let installers: Installer[] = [];
   try {
     const snapshot = await adminDb.collection("installers").orderBy("created_at", "desc").get();
-    installers = snapshot.docs.map(doc => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        ...data,
-        created_at: data.created_at?.toDate?.()?.toISOString() || data.created_at || null,
-        updated_at: data.updated_at?.toDate?.()?.toISOString() || data.updated_at || null,
-      };
-    }) as Installer[];
-  } catch (err) {
+    installers = snapshot.docs.map((doc) => serializeDoc<Installer>(doc));
+  } catch {
     const snapshot = await adminDb.collection("installers").get();
-    installers = snapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data(),
-    })) as any[];
+    installers = snapshot.docs.map((doc) => serializeDoc<Installer>(doc));
   }
 
   let applications: InstallerApplication[] = [];
   try {
     const appSnapshot = await adminDb.collection("installer_applications").orderBy("created_at", "desc").get();
-    applications = appSnapshot.docs.map(doc => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        ...data,
-        created_at: data.created_at?.toDate?.()?.toISOString() || data.created_at || null,
-        updated_at: data.updated_at?.toDate?.()?.toISOString() || data.updated_at || null,
-      };
-    }) as InstallerApplication[];
-  } catch (err) {
+    applications = appSnapshot.docs.map((doc) => serializeDoc<InstallerApplication>(doc));
+  } catch {
     try {
       const appSnapshot = await adminDb.collection("installer_applications").get();
-      applications = appSnapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as any[];
+      applications = appSnapshot.docs.map((doc) => serializeDoc<InstallerApplication>(doc));
     } catch {
       applications = [];
     }
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-700">
-      <OperationsSubNav />
+    <div className="space-y-5">
       <InstallersClient initialInstallers={installers} initialApplications={applications} />
     </div>
   );

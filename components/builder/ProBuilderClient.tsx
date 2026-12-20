@@ -154,6 +154,7 @@ const isWirelessItem = (item: any) => {
   const [isGenerating, setIsGenerating] = useState(false);
 
   const [showMobileCart, setShowMobileCart] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [checkoutPhone, setCheckoutPhone] = useState("");
   const [checkoutName, setCheckoutName] = useState("");
   const [checkoutPincode, setCheckoutPincode] = useState("");
@@ -2155,18 +2156,37 @@ const isWirelessItem = (item: any) => {
               </h2>
               <div className="flex items-center gap-2 shrink-0">
                 {items.length > 0 && (
-                  <button 
-                    onClick={() => {
-                      if (window.confirm(t("pb_confirm_reset", "Are you sure you want to reset your current build?"))) {
-                        clearCart();
-                        setActiveStepIndex(0);
-                      }
-                    }}
-                    className="text-xs font-bold text-red-500 hover:text-white border border-red-200 hover:bg-red-500 hover:border-red-500 px-2 py-0.5 rounded-full transition-all flex items-center gap-1 active:scale-95"
-                    title={t("pb_clr_build", "Clear entire build")}
-                  >
-                    <Trash2 className="w-3 h-3 shrink-0" /> {t("pb_reset", "Reset")}
-                  </button>
+                  confirmReset ? (
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearCart();
+                          setActiveStepIndex(0);
+                          setConfirmReset(false);
+                        }}
+                        className="text-xs font-bold bg-red-600 hover:bg-red-700 text-white px-2.5 py-1 rounded-lg transition-colors"
+                      >
+                        {t("pb_confirm_yes", "Confirm")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReset(false)}
+                        className="text-xs font-semibold text-slate-600 hover:text-slate-900 px-2 py-1 rounded-lg border border-slate-200"
+                      >
+                        {t("pb_cancel", "Cancel")}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(true)}
+                      className="text-xs font-bold text-red-500 hover:text-white border border-red-200 hover:bg-red-500 hover:border-red-500 px-2 py-0.5 rounded-full transition-all flex items-center gap-1 active:scale-95"
+                      title={t("pb_clr_build", "Clear entire build")}
+                    >
+                      <Trash2 className="w-3 h-3 shrink-0" /> {t("pb_reset", "Reset")}
+                    </button>
+                  )
                 )}
                 <span className="bg-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full">
                   {items.length === 1 ? t("pb_item_singular", "1 item") : t("pb_n_items", "{count} items", { count: String(items.length) })}

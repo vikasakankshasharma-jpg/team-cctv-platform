@@ -11,10 +11,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export const dynamic = "force-dynamic";
 
-export default async function PublicDeliveryPage({ params }: { params: { token: string } }) {
+export default async function PublicDeliveryPage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
   // Look up the quote by delivery_token
   const quotesSnap = await adminDb.collection("quotes")
-    .where("delivery_token", "==", params.token)
+    .where("delivery_token", "==", token)
     .limit(1)
     .get();
 
@@ -37,12 +38,12 @@ export default async function PublicDeliveryPage({ params }: { params: { token: 
     total_payable: quoteData.pricingSnapshot?.total_payable || quoteData.total_payable || 0,
     advance_payment_amount: quoteData.advance_payment_amount || 500,
     assigned_delivery_staff: quoteData.assigned_delivery_staff || null,
-    delivery_token: params.token,
+    delivery_token: token,
     delivery_failure_reason: quoteData.delivery_failure_reason || null,
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-zinc-50 to-zinc-100 flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-[#f8fafc] dark:bg-slate-950 flex flex-col items-center justify-center p-4">
       <PublicDeliveryClient
         quoteId={quoteDoc.id}
         quote={safeQuote}

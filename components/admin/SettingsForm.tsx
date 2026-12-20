@@ -83,8 +83,8 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
     company_pincode: initialSettings.company_pincode ?? "302001",
     company_gstin: initialSettings.company_gstin ?? "",
     company_pan: initialSettings.company_pan ?? "",
-    company_phone: initialSettings.company_phone ?? "+91 98290 00000",
-    company_email: initialSettings.company_email ?? "sales@teamcctv.com",
+    company_phone: initialSettings.company_phone ?? "+91 97726 99395",
+    company_email: initialSettings.company_email ?? "support@cctvquotation.com",
     company_website: initialSettings.company_website ?? "cctvquotation.com",
     bank_name: initialSettings.bank_name ?? "HDFC Bank",
     bank_account_name: initialSettings.bank_account_name ?? "TEAM CCTV SOLUTIONS",
@@ -300,8 +300,8 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
           </div>
         </div>
 
-        {/* Horizontal Tab Pills (touch-scrollable, responsive) */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-1">
+        {/* Tab Strip — Wraps cleanly on desktop so all 8 tabs stay visible with zero cut-off */}
+        <div className="flex items-center gap-1.5 overflow-x-auto lg:flex-wrap lg:overflow-visible no-scrollbar py-1 px-1">
           {SETTINGS_TABS.map((tab) => {
             const isActive = activeTab === tab.id;
             const Icon = tab.icon;
@@ -310,13 +310,13 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
                 key={tab.id}
                 type="button"
                 onClick={() => handleTabChange(tab.id)}
-                className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0 active:scale-95 cursor-pointer min-h-[42px] ${
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors shrink-0 cursor-pointer min-h-[38px] border ${
                   isActive
-                    ? "bg-primary text-primary-foreground shadow-sm font-bold"
-                    : "text-muted-foreground hover:text-foreground hover:bg-secondary/70"
+                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                    : "border-transparent text-muted-foreground hover:text-foreground hover:bg-secondary/70"
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span>{tab.label}</span>
               </button>
             );
@@ -795,8 +795,8 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
                       {formData.company_email || "sales@teamcctv.com"} {formData.company_phone ? `| Ph: ${formData.company_phone}` : ""} | Web: {formData.company_website || "cctvquotation.com"}
                     </p>
                   </div>
-                  <div className="text-right">
-                    <span className="px-2.5 py-1 rounded bg-primary/10 text-primary font-bold text-[10px] tracking-wider uppercase border border-primary/20">
+                  <div className="text-right shrink-0">
+                    <span className="inline-block whitespace-nowrap px-2.5 py-1 rounded bg-primary/10 text-primary font-bold text-[10px] tracking-wider uppercase border border-primary/20">
                       QUOTATION / INVOICE
                     </span>
                   </div>
@@ -2619,30 +2619,30 @@ export function SettingsForm({ initialSettings }: SettingsFormProps) {
         </div>
       )}
 
-      {/* Modern, Non-Intrusive Floating Save Bar */}
-      <div className="sticky bottom-4 z-40 bg-background/95 backdrop-blur-md border border-border rounded-2xl px-5 py-3 shadow-xl flex items-center justify-between gap-4 mt-8">
-        <div className="flex items-center gap-2.5 text-xs text-muted-foreground min-w-0">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+      {/* Clean Docked Save Bar (No floating overlap) */}
+      <div className="mt-6 rounded-xl bg-card border border-border px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground min-w-0">
+          <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0" />
           <span className="truncate">
             <strong className="text-foreground font-semibold">
               {SETTINGS_TABS.find(t => t.id === activeTab)?.label}
             </strong>
-            <span className="hidden sm:inline"> — Real-time synchronization active</span>
+            <span className="hidden sm:inline"> — Synced with live quotation engine</span>
           </span>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           {showSuccess && (
-            <div className="flex items-center gap-1.5 text-success text-xs font-semibold uppercase tracking-wider bg-success/10 px-3 py-1.5 rounded-full border border-success/20 animate-in fade-in">
+            <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 text-xs font-semibold bg-emerald-500/10 px-3 py-1.5 rounded-lg border border-emerald-500/20">
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>Saved</span>
             </div>
           )}
-          
-          <button 
-            type="submit" 
+
+          <button
+            type="submit"
             disabled={isSubmitting}
-            className="flex items-center gap-2 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-md active:scale-95 cursor-pointer min-h-[42px]"
+            className="flex items-center gap-2 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground px-4 py-2 rounded-lg font-semibold text-xs sm:text-sm transition-colors cursor-pointer min-h-[40px]"
           >
             {isSubmitting ? (
               <Loader2 className="w-4 h-4 animate-spin" />

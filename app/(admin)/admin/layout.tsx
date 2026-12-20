@@ -66,7 +66,7 @@ export default async function AdminLayout({
         userEmail={session.user?.email || session.user?.phone_number || "Admin User"}
         userRole={session.role || "admin"}
       />
-      <RolePwaInstallPrompt role="admin" />
+      <RolePwaInstallPrompt role="admin" hideFloatingPill disableAutoPrompt />
       <OmniSearch />
       <Sidebar />
 

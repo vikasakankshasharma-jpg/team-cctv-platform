@@ -179,11 +179,11 @@ export function ReportsClient({ data: allData, products, promoters }: ReportsCli
   };
 
   return (
-    <div className="space-y-10 animate-in fade-in duration-500">
+    <div className="space-y-6">
       <PageHeader
         icon={Filter}
-        title="Custom Intelligence Engine"
-        description="Filter, analyze, and export multi-dimensional data across the entire Catalyst pipeline."
+        title="Analytics & Transactions"
+        description="Filter, analyze, and export transaction, SKU, and partner ledgers."
         badge={`${filteredData.length} Records in Range`}
         action={
           <div className="flex items-center gap-4 bg-white dark:bg-zinc-900 p-2 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
@@ -220,10 +220,10 @@ export function ReportsClient({ data: allData, products, promoters }: ReportsCli
           <button
             key={tab.id}
             onClick={() => setReportType(tab.id as ReportType)}
-            className={`flex items-center gap-2 px-6 py-4 rounded-[20px] font-black text-[11px] uppercase tracking-widest transition-all whitespace-nowrap ${
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-xs transition-colors whitespace-nowrap ${
               reportType === tab.id 
-                ? "bg-blue-600 text-white shadow-lg shadow-blue-600/20" 
-                : "bg-white dark:bg-zinc-900 text-zinc-500 hover:text-zinc-900 dark:hover:text-white border border-zinc-200 dark:border-zinc-800"
+                ? "bg-primary text-primary-foreground shadow-xs" 
+                : "bg-card text-muted-foreground hover:text-foreground border border-border"
             }`}
           >
             <tab.icon className="w-4 h-4" />
@@ -234,7 +234,7 @@ export function ReportsClient({ data: allData, products, promoters }: ReportsCli
         <div className="ml-auto">
           <button
             onClick={exportToCSV}
-            className="group flex items-center gap-3 bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 px-6 py-4 rounded-[20px] font-black text-[11px] uppercase tracking-[0.2em] transition-all shadow-lg active:scale-95 whitespace-nowrap"
+            className="group flex items-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-2.5 rounded-lg font-semibold text-xs transition-colors shadow-xs whitespace-nowrap"
           >
             <Download className="w-4 h-4 group-hover:-translate-y-0.5 transition-transform" />
             Export {reportType} CSV
@@ -244,22 +244,21 @@ export function ReportsClient({ data: allData, products, promoters }: ReportsCli
 
       {/* DYNAMIC REPORT CONTENT */}
       {reportType === "sales" && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-in fade-in zoom-in-95 duration-300">
-           {/* Same style blocks as old sales report */}
-           <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4 md:p-8 shadow-lg">
-             <p className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.4em] mb-4">Total Revenue Generated</p>
-             <p className="text-4xl font-black text-zinc-900 dark:text-white">₹{salesAggregates.totalQuoteValue.toLocaleString('en-IN')}</p>
-             <p className="text-[10px] font-bold text-blue-500 mt-2">{wonData.length} Closed Deals</p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+           <div className="bg-card border border-border rounded-xl p-6">
+             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Total Revenue Generated</p>
+             <p className="text-3xl font-bold text-foreground">₹{salesAggregates.totalQuoteValue.toLocaleString('en-IN')}</p>
+             <p className="text-xs font-medium text-blue-600 dark:text-blue-400 mt-2">{wonData.length} Closed Deals</p>
            </div>
-           <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4 md:p-8 shadow-lg">
-             <p className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.4em] mb-4">Average Deal Size</p>
-             <p className="text-4xl font-black text-zinc-900 dark:text-white">₹{salesAggregates.avgQuoteValue.toLocaleString('en-IN')}</p>
-             <p className="text-[10px] font-bold text-indigo-500 mt-2">IP: {salesAggregates.ipCount} | HD: {salesAggregates.hdCount}</p>
+           <div className="bg-card border border-border rounded-xl p-6">
+             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Average Deal Size</p>
+             <p className="text-3xl font-bold text-foreground">₹{salesAggregates.avgQuoteValue.toLocaleString('en-IN')}</p>
+             <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400 mt-2">IP: {salesAggregates.ipCount} | HD: {salesAggregates.hdCount}</p>
            </div>
-           <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4 md:p-8 shadow-lg">
-             <p className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.4em] mb-4">Top Add-on Catalyst</p>
-             <p className="text-2xl font-black text-amber-600 leading-tight uppercase tracking-tighter">{salesAggregates.topAddon.name}</p>
-             <p className="text-[10px] font-bold text-amber-500 mt-2">Attached to {salesAggregates.topAddon.percentage} of won deals</p>
+           <div className="bg-card border border-border rounded-xl p-6">
+             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Top Attached Add-On</p>
+             <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 leading-tight">{salesAggregates.topAddon.name}</p>
+             <p className="text-xs font-medium text-amber-600 dark:text-amber-400 mt-2">Attached to {salesAggregates.topAddon.percentage} of won deals</p>
            </div>
            <div className="md:col-span-3">
              <AnalyticsChart data={salesAggregates.revenueTrend} title="Revenue Acquisition Flow (Selected Range)" />
@@ -268,72 +267,72 @@ export function ReportsClient({ data: allData, products, promoters }: ReportsCli
       )}
 
       {reportType === "leads" && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 animate-in fade-in zoom-in-95 duration-300">
-           <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4 md:p-8 shadow-lg">
-             <p className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.4em] mb-4">Total Acquired Leads</p>
-             <p className="text-5xl font-black text-zinc-900 dark:text-white">{leadsAggregates.total}</p>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+           <div className="bg-card border border-border rounded-xl p-6">
+             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Total Acquired Leads</p>
+             <p className="text-4xl font-bold text-foreground">{leadsAggregates.total}</p>
            </div>
-           <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4 md:p-8 shadow-lg">
-             <p className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.4em] mb-4">Proceeded to Quote</p>
-             <p className="text-5xl font-black text-blue-500">{leadsAggregates.quotedRate}%</p>
-             <p className="text-[10px] font-bold text-blue-400 mt-2">{leadsAggregates.quoted} out of {leadsAggregates.total}</p>
+           <div className="bg-card border border-border rounded-xl p-6">
+             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Proceeded to Quote</p>
+             <p className="text-4xl font-bold text-blue-600 dark:text-blue-400">{leadsAggregates.quotedRate}%</p>
+             <p className="text-xs font-medium text-muted-foreground mt-2">{leadsAggregates.quoted} out of {leadsAggregates.total}</p>
            </div>
-           <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4 md:p-8 shadow-lg">
-             <p className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.4em] mb-4">Deals Won</p>
-             <p className="text-5xl font-black text-emerald-500">{leadsAggregates.won}</p>
+           <div className="bg-card border border-border rounded-xl p-6">
+             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Deals Won</p>
+             <p className="text-4xl font-bold text-emerald-600 dark:text-emerald-400">{leadsAggregates.won}</p>
            </div>
-           <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4 md:p-8 shadow-lg">
-             <p className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.4em] mb-4">Global Conversion Rate</p>
-             <p className="text-5xl font-black text-emerald-600">{leadsAggregates.conversionRate}%</p>
+           <div className="bg-card border border-border rounded-xl p-6">
+             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Global Conversion Rate</p>
+             <p className="text-4xl font-bold text-emerald-600 dark:text-emerald-400">{leadsAggregates.conversionRate}%</p>
            </div>
         </div>
       )}
 
       {reportType === "products" && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-in fade-in zoom-in-95 duration-300">
-           <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4 md:p-8 shadow-lg">
-             <p className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.4em] mb-4">Total Catalog Size</p>
-             <p className="text-5xl font-black text-zinc-900 dark:text-white">{productAggregates.total}</p>
-             <p className="text-[10px] font-bold text-blue-500 mt-2">{productAggregates.active} Active SKUs</p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+           <div className="bg-card border border-border rounded-xl p-6">
+             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Total Catalog Size</p>
+             <p className="text-4xl font-bold text-foreground">{productAggregates.total}</p>
+             <p className="text-xs font-medium text-blue-600 dark:text-blue-400 mt-2">{productAggregates.active} Active SKUs</p>
            </div>
-           <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl p-4 md:p-8 shadow-lg">
-             <p className="text-[10px] font-black text-zinc-400 uppercase tracking-[0.4em] mb-4">Average Gross Margin</p>
-             <p className="text-5xl font-black text-emerald-500">{productAggregates.avgMargin}%</p>
-             <p className="text-[10px] font-bold text-emerald-400 mt-2">Across all products</p>
+           <div className="bg-card border border-border rounded-xl p-6">
+             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Average Gross Margin</p>
+             <p className="text-4xl font-bold text-emerald-600 dark:text-emerald-400">{productAggregates.avgMargin}%</p>
+             <p className="text-xs font-medium text-muted-foreground mt-2">Across all products</p>
            </div>
-           <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 md:p-8 shadow-inner flex flex-col justify-center items-center text-center">
-             <Package className="w-12 h-12 text-amber-500 mb-4" />
-             <p className="text-sm font-black text-amber-600 uppercase tracking-widest">To edit products, use the Export/Import functionality in Data Management.</p>
+           <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-6 flex flex-col justify-center items-center text-center">
+             <Package className="w-10 h-10 text-amber-500 mb-3" />
+             <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">To edit products, use Bulk Catalog Import/Export.</p>
            </div>
         </div>
       )}
 
       {reportType === "promoters" && (
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-lg animate-in fade-in zoom-in-95 duration-300">
+        <div className="bg-card border border-border rounded-xl overflow-hidden">
            <div className="overflow-x-auto">
              <table className="w-full text-left text-sm">
-               <thead className="bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 text-zinc-400 uppercase text-[10px] tracking-[0.2em] font-black">
+               <thead className="bg-muted/60 border-b border-border text-muted-foreground uppercase text-[11px] tracking-wider font-semibold">
                  <tr>
-                   <th className="px-4 md:px-8 py-6">Promoter / Source</th>
-                   <th className="px-4 md:px-8 py-6 text-center">Total Leads</th>
-                   <th className="px-4 md:px-8 py-6 text-center">Deals Won</th>
-                   <th className="px-4 md:px-8 py-6 text-center">Conversion</th>
-                   <th className="px-4 md:px-8 py-6 text-right">Revenue Generated</th>
+                   <th className="px-4 md:px-6 py-4">Promoter / Source</th>
+                   <th className="px-4 md:px-6 py-4 text-center">Total Leads</th>
+                   <th className="px-4 md:px-6 py-4 text-center">Deals Won</th>
+                   <th className="px-4 md:px-6 py-4 text-center">Conversion</th>
+                   <th className="px-4 md:px-6 py-4 text-right">Revenue Generated</th>
                  </tr>
                </thead>
-               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/40 font-medium text-zinc-600 dark:text-zinc-300">
+               <tbody className="divide-y divide-border font-medium text-foreground">
                  {promoterAggregates.map((p, idx) => (
-                   <tr key={idx} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/20">
-                     <td className="px-4 md:px-8 py-6 font-black text-zinc-900 dark:text-white uppercase tracking-wider">{p.name}</td>
-                     <td className="px-4 md:px-8 py-6 text-center">{p.leads}</td>
-                     <td className="px-4 md:px-8 py-6 text-center text-blue-600 dark:text-blue-400 font-bold">{p.won}</td>
-                     <td className="px-4 md:px-8 py-6 text-center text-emerald-600 dark:text-emerald-400 font-bold">{p.leads > 0 ? Math.round((p.won/p.leads)*100) : 0}%</td>
-                     <td className="px-4 md:px-8 py-6 text-right font-black text-zinc-900 dark:text-white">₹{p.revenue.toLocaleString('en-IN')}</td>
+                   <tr key={idx} className="hover:bg-muted/40">
+                     <td className="px-4 md:px-6 py-4 font-semibold text-foreground">{p.name}</td>
+                     <td className="px-4 md:px-6 py-4 text-center">{p.leads}</td>
+                     <td className="px-4 md:px-6 py-4 text-center text-blue-600 dark:text-blue-400 font-semibold">{p.won}</td>
+                     <td className="px-4 md:px-6 py-4 text-center text-emerald-600 dark:text-emerald-400 font-semibold">{p.leads > 0 ? Math.round((p.won/p.leads)*100) : 0}%</td>
+                     <td className="px-4 md:px-6 py-4 text-right font-semibold text-foreground">₹{p.revenue.toLocaleString('en-IN')}</td>
                    </tr>
                  ))}
                  {promoterAggregates.length === 0 && (
                    <tr>
-                     <td colSpan={5} className="px-4 md:px-8 py-8 md:py-16 text-center text-zinc-400 font-black uppercase tracking-widest">No Promoter Activity in Range</td>
+                     <td colSpan={5} className="px-4 md:px-6 py-12 text-center text-muted-foreground text-sm font-medium">No Promoter Activity in Range</td>
                    </tr>
                  )}
                </tbody>

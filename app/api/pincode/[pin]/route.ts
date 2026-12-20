@@ -345,6 +345,22 @@ export async function GET(
       console.error("Failed to log city impression:", logErr);
     }
 
+    // 4. Self-Healing Permanent Geo Ingestion:
+    // If this PINCODE wasn't completely sensed yet (polygon + city boundary + coordinates),
+    // sense and persist it permanently in background so future customers & maps have instant ₹0 geo data.
+    if (!cacheSnap.exists || !cacheSnap.data()?.auto_sensed_complete) {
+      import("@/lib/geo/auto-ingest")
+        .then(({ senseAndPersistUnloadedPincode }) =>
+          senseAndPersistUnloadedPincode(pin, {
+            cityHint: firstOffice.District,
+            stateHint: firstOffice.State,
+            originUrl: _req.nextUrl.origin,
+            triggerSource: "pincode_lookup",
+          })
+        )
+        .catch(() => {});
+    }
+
     return NextResponse.json(
       { 
         district: firstOffice.District, 

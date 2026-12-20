@@ -1,38 +1,44 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { 
-  Banknote, AlertTriangle, CheckCircle2, XCircle, 
-  UploadCloud, ChevronRight, PackageX, Truck, 
-  Tag, Clock, Coins
+import Link from "next/link";
+import {
+  Banknote,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
+  UploadCloud,
+  PackageX,
+  Truck,
+  Tag,
+  Clock,
+  Coins,
+  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
-import Link from "next/link";
 
-export default function ActionCenterWidget() {
+export default function ActionCenterWidget({ compact = false }: { compact?: boolean }) {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"finance" | "operations" | "sales">("finance");
-  
+
   const [pendingCash, setPendingCash] = useState<any[]>([]);
   const [data, setData] = useState<any>({
     finance: { offline: [], commissions: [], pendingCash: [] },
     operations: { lowStock: [], stalledDispatches: [], pendingDeliveries: [] },
-    sales: { priceMatches: [], staleLeads: [], escalatedLeads: [] }
+    sales: { priceMatches: [], staleLeads: [], escalatedLeads: [] },
   });
 
   const fetchData = async () => {
     try {
       const [cashRes, actionRes] = await Promise.all([
         fetch("/api/admin/pending-cash"),
-        fetch("/api/admin/action-center")
+        fetch("/api/admin/action-center"),
       ]);
-      const cashData = await cashRes.json();
-      const actionData = await actionRes.json();
+      const cashData = await cashRes.json().catch(() => ({}));
+      const actionData = await actionRes.json().catch(() => ({}));
 
-      if (cashData.success && cashData.pendingCashQuotes) setPendingCash(cashData.pendingCashQuotes);
-      if (actionData.success) setData(actionData);
+      if (cashData?.success && cashData.pendingCashQuotes) setPendingCash(cashData.pendingCashQuotes);
+      if (actionData?.success) setData(actionData);
     } catch (e) {
       console.error(e);
     } finally {
@@ -42,24 +48,26 @@ export default function ActionCenterWidget() {
 
   useEffect(() => {
     fetchData();
+    const onRefresh = () => fetchData();
+    window.addEventListener("admin:master-refresh", onRefresh);
+    return () => window.removeEventListener("admin:master-refresh", onRefresh);
   }, []);
 
-  // Handlers for Finance
   const handleSettleCash = async (quoteId: string, type: string) => {
     try {
       const res = await fetch("/api/admin/settle-cash", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quoteId, type })
+        body: JSON.stringify({ quoteId, type }),
       });
       const d = await res.json();
       if (d.success) {
         toast.success("Cash settled!");
-        setPendingCash(prev => prev.filter(q => !(q.quote_id === quoteId && q.type === type)));
+        setPendingCash((prev) => prev.filter((q) => !(q.quote_id === quoteId && q.type === type)));
       } else {
         toast.error(d.error || "Failed to settle cash.");
       }
-    } catch (e) {
+    } catch {
       toast.error("Network error.");
     }
   };
@@ -69,332 +77,306 @@ export default function ActionCenterWidget() {
       const res = await fetch("/api/admin/approve-offline", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, action })
+        body: JSON.stringify({ id, action }),
       });
       const d = await res.json();
       if (d.success) {
         toast.success(`Payment ${action}d!`);
         setData((prev: any) => ({
-          ...prev, 
-          finance: { ...prev.finance, offline: prev.finance.offline.filter((p: any) => p.id !== id) }
+          ...prev,
+          finance: { ...prev.finance, offline: prev.finance.offline.filter((p: any) => p.id !== id) },
         }));
       } else {
         toast.error(d.error || "Failed to process.");
       }
-    } catch (e) {
+    } catch {
       toast.error("Network error.");
     }
   };
 
-  // Group cash by staff
   const staffBalances = pendingCash.reduce((acc, hold) => {
-    const staffName = hold.staff_name || "Unknown Staff";
-    const staffPhone = hold.staff_phone || "";
-    const key = `${staffName}_${staffPhone}`;
-    if (!acc[key]) acc[key] = { name: staffName, phone: staffPhone, total: 0, holds: [] };
-    acc[key].total += (hold.amount || 0);
+    const staffName = hold.staff_name || "Staff Member";
+    const key = `${staffName}_${hold.staff_phone || ""}`;
+    if (!acc[key]) acc[key] = { name: staffName, total: 0, holds: [] };
+    acc[key].total += hold.amount || 0;
     acc[key].holds.push(hold);
     return acc;
-  }, {} as Record<string, { name: string, phone: string, total: number, holds: any[] }>);
+  }, {} as Record<string, { name: string; total: number; holds: any[] }>);
 
-  // Counts
-  const financeCount = pendingCash.length + data.finance.offline.length + data.finance.commissions.length + (data.finance.pendingCash?.length || 0);
-  const opsCount = data.operations.lowStock.length + data.operations.stalledDispatches.length + (data.operations.pendingDeliveries?.length || 0);
-  const salesCount = data.sales.priceMatches.length + data.sales.staleLeads.length + data.sales.escalatedLeads.length;
+  const financeCount =
+    pendingCash.length +
+    (data.finance?.offline?.length || 0) +
+    (data.finance?.commissions?.length || 0);
+  const opsCount =
+    (data.operations?.lowStock?.length || 0) +
+    (data.operations?.stalledDispatches?.length || 0) +
+    (data.operations?.pendingDeliveries?.length || 0);
+  const salesCount =
+    (data.sales?.priceMatches?.length || 0) +
+    (data.sales?.staleLeads?.length || 0) +
+    (data.sales?.escalatedLeads?.length || 0);
+  const totalCount = financeCount + opsCount + salesCount;
 
-  if (loading) return null;
-  if (financeCount + opsCount + salesCount === 0) return null;
+  const activeCount =
+    activeTab === "finance" ? financeCount : activeTab === "operations" ? opsCount : salesCount;
 
   return (
-    <div className="mb-8 animate-in fade-in zoom-in-95 duration-500">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-        <h2 className="text-xl font-black text-zinc-900 flex items-center gap-2">
-          <AlertTriangle className="w-5 h-5 text-amber-500" />
-          Command Center Hub
-        </h2>
-        <div className="flex bg-zinc-200/60 p-1 rounded-xl">
-          <button 
-            onClick={() => setActiveTab("finance")}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${activeTab === "finance" ? "bg-white shadow-sm text-rose-700" : "text-zinc-600 hover:text-zinc-900"}`}
-          >
-            Finance <span className="bg-rose-100 text-rose-700 ml-1 px-1.5 py-0.5 rounded-full">{financeCount}</span>
-          </button>
-          <button 
-            onClick={() => setActiveTab("operations")}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${activeTab === "operations" ? "bg-white shadow-sm text-indigo-700" : "text-zinc-600 hover:text-zinc-900"}`}
-          >
-            Ops <span className="bg-indigo-100 text-indigo-700 ml-1 px-1.5 py-0.5 rounded-full">{opsCount}</span>
-          </button>
-          <button 
-            onClick={() => setActiveTab("sales")}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${activeTab === "sales" ? "bg-white shadow-sm text-blue-700" : "text-zinc-600 hover:text-zinc-900"}`}
-          >
-            Sales <span className="bg-blue-100 text-blue-700 ml-1 px-1.5 py-0.5 rounded-full">{salesCount}</span>
-          </button>
-        </div>
+    <section className="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
+      <div className="px-4 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
+        <h2 className="text-sm sm:text-[15px] font-bold text-[var(--text)]">Action Center</h2>
+        <span className="text-xs font-mono font-semibold text-[var(--muted)]">
+          {loading ? "..." : `${totalCount} Pending`}
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        
-        {/* ================= FINANCE TAB ================= */}
-        {activeTab === "finance" && (
+      {/* Tab Bar */}
+      <div className="grid grid-cols-3 border-b border-[var(--border)] bg-[var(--bg)]/60 text-xs font-semibold">
+        {[
+          { id: "finance" as const, label: `Finance (${financeCount})` },
+          { id: "operations" as const, label: `Ops (${opsCount})` },
+          { id: "sales" as const, label: `Sales (${salesCount})` },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`py-2.5 px-2 border-b-2 transition-colors cursor-pointer truncate ${
+              activeTab === tab.id
+                ? "border-blue-600 text-blue-600 dark:text-blue-400 bg-[var(--surface)]"
+                : "border-transparent text-[var(--muted)] hover:text-[var(--text)]"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className={`p-3.5 space-y-2.5 ${compact ? "max-h-[380px] overflow-y-auto" : ""}`}>
+        {loading ? (
+          <div className="space-y-2">
+            <div className="h-16 rounded-lg bg-[var(--surface2)] animate-pulse" />
+            <div className="h-16 rounded-lg bg-[var(--surface2)] animate-pulse" />
+          </div>
+        ) : activeCount === 0 ? (
+          <div className="py-7 px-3 text-center">
+            <ShieldCheck className="w-7 h-7 text-emerald-600 mx-auto mb-2 opacity-80" />
+            <p className="text-xs font-bold text-[var(--text)]">All Clear</p>
+            <p className="text-[11px] text-[var(--muted)] mt-0.5">
+              Zero pending {activeTab} approvals right now.
+            </p>
+          </div>
+        ) : (
           <>
-            {pendingCash.length > 0 && (
-              <Card className="border-rose-200 shadow-sm bg-gradient-to-br from-rose-50 to-white">
-                <CardHeader className="pb-2 border-b border-rose-100">
-                  <CardTitle className="text-rose-900 flex items-center gap-2 text-sm font-bold">
-                    <Banknote className="w-4 h-4 text-rose-600" /> Cash in Transit
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="pt-3 space-y-3">
-                  {Object.values(staffBalances).map((staff: any, idx) => (
-                    <div key={idx} className="bg-white rounded-lg p-3 border border-rose-100 shadow-sm">
-                      <div className="flex justify-between items-start mb-2">
-                        <div>
-                          <p className="font-bold text-sm text-zinc-900">{staff.name}</p>
-                          <p className="text-xs text-rose-600 font-bold">Holding: ₹{staff.total.toLocaleString()}</p>
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        {staff.holds.map((h: any) => (
-                          <div key={`${h.quote_id}_${h.type}`} className="flex items-center justify-between bg-zinc-50 px-2 py-1.5 rounded text-xs">
-                            <span className="font-mono text-zinc-500">#{h.quote_id.slice(0,6)} (₹{h.amount}) <span className="text-[10px] ml-1 bg-zinc-200 px-1 rounded">{h.type}</span></span>
-                            <Button size="sm" variant="outline" className="h-6 text-[10px] font-bold text-emerald-700 border-emerald-300 hover:bg-emerald-50 px-2" onClick={() => handleSettleCash(h.quote_id, h.type)}>
-                              Settle
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
-
-            {data.finance.offline.length > 0 && (
-              <Card className="border-orange-200 shadow-sm bg-gradient-to-br from-orange-50 to-white">
-                <CardHeader className="pb-2 border-b border-orange-100">
-                  <CardTitle className="text-orange-900 flex items-center gap-2 text-sm font-bold">
-                    <UploadCloud className="w-4 h-4 text-orange-600" /> Pending Offline Verifications
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="pt-3 space-y-3">
-                  {data.finance.offline.map((payment: any) => (
-                    <div key={payment.id} className="bg-white rounded-lg p-3 border border-orange-100 shadow-sm flex flex-col gap-2">
-                      <div className="flex justify-between">
-                        <div>
-                          <p className="font-bold text-sm text-zinc-900">{payment.customer_name || "Unknown Customer"}</p>
-                          <p className="text-[11px] text-zinc-500 font-mono mt-0.5">Quote #{payment.quote_id?.slice(0,6)}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-bold text-orange-700">₹{(payment.amount || 0).toLocaleString()}</p>
-                          <p className="text-[10px] font-mono text-zinc-500">UTR: {payment.utr_number}</p>
-                        </div>
-                      </div>
-                      <div className="flex gap-2 pt-1 border-t border-zinc-50 mt-1">
-                        <Button size="sm" variant="outline" className="flex-1 h-7 text-[10px] font-bold text-emerald-700 border-emerald-300 hover:bg-emerald-50" onClick={() => handleApproveOffline(payment.id, "approve")}>
-                          <CheckCircle2 className="w-3 h-3 mr-1" /> Approve
-                        </Button>
-                        <Button size="sm" variant="outline" className="flex-1 h-7 text-[10px] font-bold text-rose-700 border-rose-300 hover:bg-rose-50" onClick={() => handleApproveOffline(payment.id, "reject")}>
-                          <XCircle className="w-3 h-3 mr-1" /> Reject
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
-
-            {data.finance.commissions.length > 0 && (
-              <Card className="border-purple-200 shadow-sm bg-gradient-to-br from-purple-50 to-white">
-                <CardHeader className="pb-2 border-b border-purple-100">
-                  <CardTitle className="text-purple-900 flex items-center gap-2 text-sm font-bold">
-                    <Coins className="w-4 h-4 text-purple-600" /> Pending Commissions
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="pt-3 space-y-3">
-                  {data.finance.commissions.map((c: any) => (
-                    <div key={c.id} className="bg-white rounded-lg p-3 border border-purple-100 shadow-sm flex items-center justify-between">
+            {/* FINANCE TAB */}
+            {activeTab === "finance" && (
+              <>
+                {Object.values(staffBalances).map((staff: any, idx) => (
+                  <div key={idx} className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/50 p-3 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-bold text-sm text-zinc-900">{c.salesperson_name || "Staff"}</p>
-                        <p className="text-[11px] text-purple-700 font-bold">₹{c.commission_amount}</p>
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50 text-[10px] font-bold">
+                          <Banknote className="w-3 h-3" /> Cash in Transit
+                        </span>
+                        <p className="text-xs font-bold text-[var(--text)] mt-1">{staff.name}</p>
                       </div>
-                      <Link href="/admin/commission">
-                        <Button size="sm" variant="outline" className="h-7 text-[10px] font-bold text-purple-700 border-purple-300 hover:bg-purple-50">Review</Button>
-                      </Link>
+                      <span className="text-xs font-mono font-bold tabular-nums text-[var(--text)]">
+                        ₹{staff.total.toLocaleString("en-IN")}
+                      </span>
                     </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
-          </>
-        )}
-
-        {/* ================= OPERATIONS TAB ================= */}
-        {activeTab === "operations" && (
-          <>
-            {data.operations.stalledDispatches.length > 0 && (
-              <Card className="border-indigo-200 shadow-sm bg-gradient-to-br from-indigo-50 to-white">
-                <CardHeader className="pb-2 border-b border-indigo-100">
-                  <CardTitle className="text-indigo-900 flex items-center gap-2 text-sm font-bold">
-                    <Truck className="w-4 h-4 text-indigo-600" /> Stalled Dispatches ({'>'}24h)
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="pt-3 space-y-3">
-                  {data.operations.stalledDispatches.map((q: any) => (
-                    <div key={q.id} className="bg-white rounded-lg p-3 border border-indigo-100 shadow-sm flex items-center justify-between">
-                      <div>
-                        <p className="font-bold text-sm text-zinc-900">{q.customer_name}</p>
-                        <p className="text-[11px] text-zinc-500 font-mono">
-                            #{q.id.slice(0,6)} • 
-                            <span className={q.status === "BOOKED" || q.payment_status === "advance_paid" ? "text-amber-600 font-bold" : q.payment_status === "partial" || q.status === "MATERIAL_DELIVERED" ? "text-blue-600 font-bold" : "text-green-600 font-bold"}>
-                              {q.status === "BOOKED" || q.payment_status === "advance_paid" ? "₹500 Advance" : q.payment_status === "partial" || q.status === "MATERIAL_DELIVERED" ? "90% Paid (Material)" : "100% Paid"}
-                            </span>
-                          </p>
+                    {staff.holds.map((h: any) => (
+                      <div key={`${h.quote_id}_${h.type}`} className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--border)]">
+                        <span className="text-[11px] font-mono text-[var(--muted)]">
+                          #{String(h.quote_id).slice(0, 6)} · ₹{h.amount}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleSettleCash(h.quote_id, h.type)}
+                          className="min-h-[32px] px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Settle
+                        </button>
                       </div>
-                      <Link href={`/admin/leads/${q.lead_id}`}>
-                        <Button size="sm" variant="outline" className="h-7 text-[10px] font-bold text-indigo-700 border-indigo-300 hover:bg-indigo-50">Dispatch</Button>
-                      </Link>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
+                    ))}
+                  </div>
+                ))}
 
-            {(data.operations.pendingDeliveries?.length || 0) > 0 && (
-              <Card className="border-violet-200 shadow-sm bg-gradient-to-br from-violet-50 to-white">
-                <CardHeader className="pb-2 border-b border-violet-100">
-                  <CardTitle className="text-violet-900 flex items-center gap-2 text-sm font-bold">
-                    <Truck className="w-4 h-4 text-violet-600" /> Pending Deliveries ({data.operations.pendingDeliveries.length})
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="pt-3 space-y-3">
-                  {data.operations.pendingDeliveries.map((q: any) => (
-                    <div key={q.id} className="bg-white rounded-lg p-3 border border-violet-100 shadow-sm flex items-center justify-between">
-                      <div>
-                        <p className="font-bold text-sm text-zinc-900">{q.customer_name}</p>
-                        <p className="text-[11px] text-zinc-500 font-mono">
-                          #{q.id.slice(0,6)} • 
-                          <span className={`ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                            q.delivery_method === "third_party" ? "bg-orange-100 text-orange-700" : "bg-blue-100 text-blue-700"
-                          }`}>
-                            {q.delivery_method === "third_party" ? "🚚 Courier" : q.delivery_method === "installer" ? "🔧 Installer" : q.delivery_method === "salesperson" ? "👤 Sales" : "📦 Staff"}
-                          </span>
-                          <span className={`ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                            q.payment_status === "delivery_paid" ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"
-                          }`}>
-                            {q.payment_status === "delivery_paid" ? "💰 90% Paid" : "⏳ Awaiting Payment"}
-                          </span>
+                {data.finance.offline.map((payment: any) => (
+                  <div key={payment.id} className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/50 p-3 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50 text-[10px] font-bold">
+                          <UploadCloud className="w-3 h-3" /> Offline UTR
+                        </span>
+                        <p className="text-xs font-bold text-[var(--text)] mt-1 truncate">
+                          {payment.customer_name || "Customer"} · {payment.utr_number || "UTR"}
                         </p>
                       </div>
-                      <Link href={`/admin/leads/${q.lead_id || q.leadId}`}>
-                        <Button size="sm" variant="outline" className="h-7 text-[10px] font-bold text-violet-700 border-violet-300 hover:bg-violet-50">Track</Button>
-                      </Link>
+                      <span className="text-xs font-mono font-bold tabular-nums text-[var(--text)] shrink-0">
+                        ₹{(payment.amount || 0).toLocaleString("en-IN")}
+                      </span>
                     </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
-
-            {data.operations.lowStock.length > 0 && (
-              <Card className="border-amber-200 shadow-sm bg-gradient-to-br from-amber-50 to-white">
-                <CardHeader className="pb-2 border-b border-amber-100">
-                  <CardTitle className="text-amber-900 flex items-center gap-2 text-sm font-bold">
-                    <PackageX className="w-4 h-4 text-amber-600" /> Low Stock Alerts
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="pt-3 space-y-3">
-                  {data.operations.lowStock.map((item: any) => (
-                    <div key={item.id} className="bg-white rounded-lg p-3 border border-amber-100 shadow-sm flex items-center justify-between">
-                      <div>
-                        <p className="font-bold text-sm text-zinc-900 truncate max-w-[200px]">{item.name}</p>
-                        <p className="text-[11px] text-red-600 font-bold">Left: {item.availableQty} (Min: {item.minStockLevel})</p>
-                      </div>
-                      <Link href="/admin/inventory">
-                        <Button size="sm" variant="outline" className="h-7 text-[10px] font-bold text-amber-700 border-amber-300 hover:bg-amber-50">Refill</Button>
-                      </Link>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleApproveOffline(payment.id, "reject")}
+                        className="min-h-[36px] rounded-lg border border-[var(--border2)] bg-[var(--surface)] hover:bg-red-500/10 hover:text-red-600 text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <XCircle className="w-3.5 h-3.5" /> Reject
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApproveOffline(payment.id, "approve")}
+                        className="min-h-[36px] rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                      </button>
                     </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
-          </>
-        )}
+                  </div>
+                ))}
 
-        {/* ================= SALES TAB ================= */}
-        {activeTab === "sales" && (
-          <>
-            {data.sales.escalatedLeads.length > 0 && (
-              <Card className="border-red-200 shadow-sm bg-gradient-to-br from-red-50 to-white">
-                <CardHeader className="pb-2 border-b border-red-100">
-                  <CardTitle className="text-red-900 flex items-center gap-2 text-sm font-bold">
-                    <AlertTriangle className="w-4 h-4 text-red-600" /> Escalated Leads
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="pt-3 grid gap-3">
-                  {data.sales.escalatedLeads.map((lead: any) => (
-                    <Link key={lead.id} href={`/admin/leads/${lead.id}`}>
-                      <div className="bg-white rounded-lg p-3 border border-red-100 shadow-sm hover:border-red-300 hover:shadow-md transition-all cursor-pointer group flex justify-between items-center">
-                        <div>
-                          <p className="font-bold text-sm text-zinc-900 group-hover:text-red-700 transition-colors">{lead.customer_name}</p>
-                          <p className="text-[11px] text-zinc-500 mt-0.5">{lead.escalation_reason || "Requires intervention"}</p>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-zinc-300 group-hover:text-red-500" />
-                      </div>
+                {data.finance.commissions.map((c: any) => (
+                  <div key={c.id} className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/50 p-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[var(--text)] flex items-center gap-1.5">
+                        <Coins className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                        <span className="truncate">{c.salesperson_name || "Commission"}</span>
+                      </p>
+                      <p className="text-[11px] font-mono text-[var(--muted)] mt-0.5">₹{c.commission_amount}</p>
+                    </div>
+                    <Link
+                      href="/admin/commission"
+                      className="min-h-[32px] px-3 rounded-lg border border-[var(--border2)] bg-[var(--surface)] hover:bg-[var(--surface2)] text-xs font-semibold inline-flex items-center"
+                    >
+                      Review
                     </Link>
-                  ))}
-                </CardContent>
-              </Card>
+                  </div>
+                ))}
+              </>
             )}
 
-            {data.sales.priceMatches.length > 0 && (
-              <Card className="border-blue-200 shadow-sm bg-gradient-to-br from-blue-50 to-white">
-                <CardHeader className="pb-2 border-b border-blue-100">
-                  <CardTitle className="text-blue-900 flex items-center gap-2 text-sm font-bold">
-                    <Tag className="w-4 h-4 text-blue-600" /> Price Match Requests
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="pt-3 grid gap-3">
-                  {data.sales.priceMatches.map((pm: any) => (
-                    <div key={pm.id} className="bg-white rounded-lg p-3 border border-blue-100 shadow-sm flex items-center justify-between">
-                      <div>
-                        <p className="font-bold text-sm text-zinc-900">{pm.customer_name || "Customer"}</p>
-                        <p className="text-[11px] text-blue-700 font-bold">Competitor: ₹{pm.competitor_price}</p>
-                      </div>
-                      <Link href="/admin/price-match">
-                        <Button size="sm" variant="outline" className="h-7 text-[10px] font-bold text-blue-700 border-blue-300 hover:bg-blue-50">Review</Button>
-                      </Link>
+            {/* OPERATIONS TAB */}
+            {activeTab === "operations" && (
+              <>
+                {data.operations.stalledDispatches.map((q: any) => (
+                  <div key={q.id} className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/50 p-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[var(--text)] flex items-center gap-1.5 truncate">
+                        <Truck className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                        <span className="truncate">{q.customer_name}</span>
+                      </p>
+                      <p className="text-[11px] font-mono text-[var(--muted)] mt-0.5">
+                        Stalled &gt;24h · #{String(q.id).slice(0, 6)}
+                      </p>
                     </div>
-                  ))}
-                </CardContent>
-              </Card>
+                    <Link
+                      href="/admin/dispatch"
+                      className="min-h-[32px] px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center shrink-0"
+                    >
+                      Dispatch
+                    </Link>
+                  </div>
+                ))}
+
+                {(data.operations.pendingDeliveries || []).map((q: any) => (
+                  <div key={q.id} className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/50 p-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[var(--text)] truncate">{q.customer_name}</p>
+                      <p className="text-[11px] text-[var(--muted)] mt-0.5">
+                        {q.payment_status === "delivery_paid" ? "90% Paid — Ready" : "Awaiting 90% Online"}
+                      </p>
+                    </div>
+                    <Link
+                      href={`/admin/leads/${q.lead_id || q.leadId}`}
+                      className="min-h-[32px] px-3 rounded-lg border border-[var(--border2)] bg-[var(--surface)] text-xs font-semibold inline-flex items-center shrink-0"
+                    >
+                      Track
+                    </Link>
+                  </div>
+                ))}
+
+                {data.operations.lowStock.map((item: any) => (
+                  <div key={item.id} className="rounded-lg border border-amber-200 dark:border-amber-800/50 bg-amber-50/50 dark:bg-amber-950/20 p-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[var(--text)] flex items-center gap-1.5 truncate">
+                        <PackageX className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span className="truncate">{item.name}</span>
+                      </p>
+                      <p className="text-[11px] font-mono text-amber-800 dark:text-amber-300 mt-0.5">
+                        Left: {item.availableQty} (Min: {item.minStockLevel})
+                      </p>
+                    </div>
+                    <Link
+                      href="/admin/inventory"
+                      className="min-h-[32px] px-3 rounded-lg border border-amber-300 bg-white dark:bg-zinc-900 text-xs font-semibold inline-flex items-center shrink-0"
+                    >
+                      Refill
+                    </Link>
+                  </div>
+                ))}
+              </>
             )}
 
-            {data.sales.staleLeads.length > 0 && (
-              <Card className="border-slate-200 shadow-sm bg-gradient-to-br from-slate-50 to-white">
-                <CardHeader className="pb-2 border-b border-slate-100">
-                  <CardTitle className="text-slate-900 flex items-center gap-2 text-sm font-bold">
-                    <Clock className="w-4 h-4 text-slate-600" /> Stale Leads ({'>'}48h)
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="pt-3 grid gap-3">
-                  {data.sales.staleLeads.map((lead: any) => (
-                    <div key={lead.id} className="bg-white rounded-lg p-3 border border-slate-100 shadow-sm flex items-center justify-between">
-                      <div>
-                        <p className="font-bold text-sm text-zinc-900">{lead.customer_name || "Unknown"}</p>
-                        <p className="text-[11px] text-zinc-500">Uncontacted for {Math.floor((Date.now() - new Date(lead.created_at).getTime()) / (1000 * 60 * 60 * 24))} days</p>
-                      </div>
-                      <Link href={`/admin/leads/${lead.id}`}>
-                        <Button size="sm" variant="outline" className="h-7 text-[10px] font-bold text-slate-700 border-slate-300 hover:bg-slate-50">Nudge</Button>
-                      </Link>
+            {/* SALES TAB */}
+            {activeTab === "sales" && (
+              <>
+                {data.sales.escalatedLeads.map((lead: any) => (
+                  <Link
+                    key={lead.id}
+                    href={`/admin/leads/${lead.id}`}
+                    className="block rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50/40 dark:bg-red-950/20 p-3 hover:border-red-300 transition-colors"
+                  >
+                    <p className="text-xs font-bold text-red-800 dark:text-red-300 flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{lead.customer_name}</span>
+                    </p>
+                    <p className="text-[11px] text-[var(--muted)] mt-0.5 truncate">
+                      {lead.escalation_reason || "Needs admin review"}
+                    </p>
+                  </Link>
+                ))}
+
+                {data.sales.priceMatches.map((pm: any) => (
+                  <div key={pm.id} className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/50 p-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[var(--text)] flex items-center gap-1.5 truncate">
+                        <Tag className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                        <span className="truncate">{pm.customer_name || "Customer"}</span>
+                      </p>
+                      <p className="text-[11px] font-mono text-blue-700 dark:text-blue-400 mt-0.5">
+                        Competitor: ₹{pm.competitor_price}
+                      </p>
                     </div>
-                  ))}
-                </CardContent>
-              </Card>
+                    <Link
+                      href="/admin/price-match"
+                      className="min-h-[32px] px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center shrink-0"
+                    >
+                      Review
+                    </Link>
+                  </div>
+                ))}
+
+                {data.sales.staleLeads.map((lead: any) => (
+                  <div key={lead.id} className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/50 p-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[var(--text)] flex items-center gap-1.5 truncate">
+                        <Clock className="w-3.5 h-3.5 text-[var(--muted)] shrink-0" />
+                        <span className="truncate">{lead.customer_name || "Lead"}</span>
+                      </p>
+                      <p className="text-[11px] text-[var(--muted)] mt-0.5">Uncontacted &gt;48h</p>
+                    </div>
+                    <Link
+                      href={`/admin/leads/${lead.id}`}
+                      className="min-h-[32px] px-3 rounded-lg border border-[var(--border2)] bg-[var(--surface)] text-xs font-semibold inline-flex items-center shrink-0"
+                    >
+                      Open
+                    </Link>
+                  </div>
+                ))}
+              </>
             )}
           </>
         )}
       </div>
-    </div>
+    </section>
   );
 }

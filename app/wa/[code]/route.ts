@@ -38,8 +38,6 @@ export async function GET(
           const sData = settingsSnap.data();
           if (sData?.whatsapp_bot_number) {
             waNumber = String(sData.whatsapp_bot_number).replace(/\D/g, "");
-          } else if (sData?.whatsapp_support_number) {
-            waNumber = String(sData.whatsapp_support_number).replace(/\D/g, "");
           }
         }
       } catch (e) {

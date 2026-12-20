@@ -34,124 +34,128 @@ export function ScenarioSimulator({ products, settings, addons }: ScenarioSimula
   }, [selection, products, settings, addons]);
 
   return (
-    <div className="bg-zinc-900 rounded-2xl border border-zinc-800 p-4 md:p-8 shadow-md relative overflow-hidden">
-      <div className="flex items-center gap-4 mb-8">
-        <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20">
-          <Calculator className="w-6 h-6 text-indigo-400" />
+    <div className="bg-card rounded-xl border border-border p-4 md:p-6 shadow-xs relative overflow-hidden">
+      <div className="flex items-center gap-3 mb-5 pb-3.5 border-b border-border">
+        <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/15 shrink-0">
+          <Calculator className="w-4 h-4 text-primary" />
         </div>
         <div>
-          <h3 className="text-xl font-black text-white uppercase tracking-tight">Scenario Simulator</h3>
-          <p className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Test pricing engine logic</p>
+          <h3 className="text-base font-bold text-foreground tracking-tight">Scenario Simulator</h3>
+          <p className="text-xs text-muted-foreground">Test 18% GST-paid pricing engine logic</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-        <div className="space-y-2">
-          <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Technology</label>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-muted-foreground">Technology</label>
           <select 
             value={selection.technology}
             onChange={(e) => setSelection({ ...selection, technology: e.target.value as "HD" | "IP" })}
-            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-white font-bold text-sm focus:outline-none focus:border-indigo-500"
+            className="w-full h-10 bg-background border border-border rounded-lg px-3 text-foreground font-semibold text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
           >
-            <option value="IP">IP Camera System</option>
-            <option value="HD">HD Camera System</option>
+            <option value="IP">IP Network System</option>
+            <option value="HD">HD Analog System</option>
           </select>
         </div>
         
-        <div className="space-y-2">
-          <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Cameras</label>
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-muted-foreground">Cameras</label>
           <input 
             type="number"
             min="1"
             max="32"
             value={selection.camera_count}
             onChange={(e) => setSelection({ ...selection, camera_count: Number(e.target.value) })}
-            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-white font-bold text-sm focus:outline-none focus:border-indigo-500"
+            className="w-full h-10 bg-background border border-border rounded-lg px-3 text-foreground font-semibold text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-primary/20"
           />
         </div>
 
-        <div className="space-y-2">
-          <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Option Index</label>
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-muted-foreground">Camera Hardware Spec</label>
           <select 
             value={selection.selected_camera_option}
             onChange={(e) => setSelection({ ...selection, selected_camera_option: Number(e.target.value) })}
-            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-white font-bold text-sm focus:outline-none focus:border-indigo-500"
+            className="w-full h-10 bg-background border border-border rounded-lg px-3 text-foreground font-semibold text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
           >
             {selection.technology === "IP" ? (
               <>
-                <option value={1}>Option 1 (Budget 2MP)</option>
-                <option value={2}>Option 2 (Standard 2MP)</option>
-                <option value={3}>Option 3 (Color 2MP)</option>
-                <option value={4}>Option 4 (Premium Color 2MP)</option>
-                <option value={5}>Option 5 (High Res 4MP+)</option>
+                <option value={1}>Spec 1 (2MP Entry PoE)</option>
+                <option value={2}>Spec 2 (2MP IR Night)</option>
+                <option value={3}>Spec 3 (2MP Color Night)</option>
+                <option value={4}>Spec 4 (2MP Dual-Light + Mic)</option>
+                <option value={5}>Spec 5 (4MP–5MP Ultra HD)</option>
               </>
             ) : (
               <>
-                <option value={1}>Option 1 (Standard HD)</option>
-                <option value={2}>Option 2 (Color/Premium HD)</option>
+                <option value={1}>Spec 1 (2MP HD IR)</option>
+                <option value={2}>Spec 2 (2MP/5MP Color + Mic)</option>
               </>
             )}
           </select>
         </div>
 
-        <div className="space-y-2">
-          <label className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Recording Days</label>
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-muted-foreground">Recording Days</label>
           <select 
             value={selection.recording_days}
             onChange={(e) => setSelection({ ...selection, recording_days: Number(e.target.value) })}
-            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-white font-bold text-sm focus:outline-none focus:border-indigo-500"
+            className="w-full h-10 bg-background border border-border rounded-lg px-3 text-foreground font-semibold text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
           >
-            <option value={7}>7 Days</option>
-            <option value={15}>15 Days</option>
-            <option value={30}>30 Days</option>
+            <option value={7}>7 Days (Economy 500GB)</option>
+            <option value={15}>15 Days (1TB Surveillance)</option>
+            <option value={30}>30 Days (2TB Surveillance)</option>
           </select>
         </div>
       </div>
 
-      <div className="space-y-4">
-        <h4 className="text-xs font-black text-zinc-400 uppercase tracking-widest border-b border-zinc-800 pb-2">Results</h4>
+      <div className="space-y-3.5">
+        <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider border-b border-border pb-2">Simulated Quotation</h4>
         
-        <div className="flex justify-between items-center bg-zinc-950 p-4 rounded-xl border border-zinc-800">
-          <span className="text-sm font-bold text-zinc-400">Total Payable</span>
-          <span className="text-xl font-black text-white">₹{result.total_payable.toLocaleString('en-IN')}</span>
+        <div className="flex justify-between items-center bg-secondary/40 p-3.5 rounded-xl border border-border">
+          <span className="text-sm font-semibold text-muted-foreground">Total Payable (Incl. GST)</span>
+          <span className="text-xl font-bold tabular-nums text-foreground">₹{result.total_payable.toLocaleString('en-IN')}</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="bg-zinc-950 p-4 rounded-xl border border-zinc-800">
-            <div className="text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1">Purchase Cost</div>
-            <div className="text-lg font-bold text-zinc-300">₹{result.total_purchase_cost?.toLocaleString('en-IN') || 0}</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="bg-secondary/40 p-3.5 rounded-xl border border-border">
+            <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Purchase Cost</div>
+            <div className="text-lg font-bold tabular-nums text-foreground">₹{result.total_purchase_cost?.toLocaleString('en-IN') || 0}</div>
           </div>
-          <div className={`p-4 rounded-xl border ${result.gross_profit_percent && result.gross_profit_percent < (settings.minimum_margin_threshold || 15) ? "bg-red-500/10 border-red-500/30" : "bg-emerald-500/10 border-emerald-500/30"}`}>
-            <div className="text-[10px] font-black uppercase tracking-widest mb-1 opacity-70">Gross Margin</div>
-            <div className="text-lg font-black">{result.gross_profit_percent}%</div>
+          <div className={`p-3.5 rounded-xl border ${
+            result.gross_profit_percent !== undefined && result.gross_profit_percent < (settings.minimum_margin_threshold || 15)
+              ? "bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300"
+              : "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300"
+          }`}>
+            <div className="text-[11px] font-semibold uppercase tracking-wider mb-1">Gross Margin</div>
+            <div className="text-lg font-bold tabular-nums">{result.gross_profit_percent}%</div>
           </div>
         </div>
 
         {result.margin_warnings && result.margin_warnings.length > 0 && (
-          <div className="bg-red-500/10 border border-red-500/20 p-4 rounded-xl space-y-2">
-            <div className="flex items-center gap-2 text-red-400">
-              <AlertTriangle className="w-4 h-4" />
-              <span className="text-xs font-black uppercase tracking-widest">Margin Warnings</span>
+          <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 p-3.5 rounded-xl space-y-1.5">
+            <div className="flex items-center gap-2 text-red-700 dark:text-red-300">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span className="text-xs font-bold uppercase tracking-wider">Margin Warnings</span>
             </div>
-            <ul className="list-disc pl-5 text-sm text-red-300 space-y-1">
+            <ul className="list-disc pl-5 text-xs text-red-700 dark:text-red-300 space-y-1">
               {result.margin_warnings.map((warn, i) => <li key={i}>{warn}</li>)}
             </ul>
           </div>
         )}
 
-        <div className="pt-4 mt-4 border-t border-zinc-800">
-          <div className="text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-3">Line Items</div>
-          <div className="space-y-2 max-h-[200px] overflow-y-auto custom-scrollbar pr-2">
+        <div className="pt-3 mt-3 border-t border-border">
+          <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2.5">Line Items</div>
+          <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
             {result.items.map((item, i) => (
-              <div key={i} className="flex justify-between items-center text-sm border-b border-zinc-800 pb-2">
-                <span className="text-zinc-300">{item.qty}x {item.display_name}</span>
-                <span className="text-white font-bold">₹{item.line_total.toLocaleString('en-IN')}</span>
+              <div key={i} className="flex justify-between items-center text-xs border-b border-border/60 pb-1.5 gap-2">
+                <span className="text-foreground truncate">{item.qty}x {item.display_name}</span>
+                <span className="text-foreground font-semibold tabular-nums shrink-0">₹{item.line_total.toLocaleString('en-IN')}</span>
               </div>
             ))}
             {result.addons.map((addon, i) => (
-              <div key={`addon-${i}`} className="flex justify-between items-center text-sm border-b border-zinc-800 pb-2">
-                <span className="text-zinc-400">+ {addon.display_name}</span>
-                <span className="text-zinc-300 font-bold">₹{addon.price.toLocaleString('en-IN')}</span>
+              <div key={`addon-${i}`} className="flex justify-between items-center text-xs border-b border-border/60 pb-1.5 gap-2">
+                <span className="text-muted-foreground truncate">+ {addon.display_name}</span>
+                <span className="text-foreground font-semibold tabular-nums shrink-0">₹{addon.price.toLocaleString('en-IN')}</span>
               </div>
             ))}
           </div>

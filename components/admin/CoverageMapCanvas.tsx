@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { 
   MapContainer, 
   TileLayer, 
@@ -15,13 +15,17 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
-// Fix default leaflet marker icon resolution in Next.js
-delete (L.Icon.Default.prototype as any)._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
-  iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png",
-  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
-});
+// Prevent broken CDN image resolution in Next.js/Leaflet
+if (typeof window !== "undefined" && L?.Icon?.Default) {
+  try {
+    delete (L.Icon.Default.prototype as any)._getIconUrl;
+    L.Icon.Default.mergeOptions({
+      iconRetinaUrl: "",
+      iconUrl: "",
+      shadowUrl: "",
+    });
+  } catch (_) {}
+}
 
 export interface MapPoint {
   lat: number;
@@ -40,6 +44,23 @@ export interface QuadrantMapMarker {
 
 export type BasemapType = "google_roads" | "google_satellite" | "osm";
 
+export interface CityBoundaryOverlay {
+  name: string;
+  rings: [number, number][][];
+  center?: { lat: number; lng: number };
+}
+
+export interface PincodeBoundaryOverlay {
+  pincode: string;
+  status: "covered" | "partial" | "uncovered";
+  rings: [number, number][][];
+  lat: number;
+  lng: number;
+  office?: string;
+  selectedCount?: number;
+  totalCount?: number;
+}
+
 interface CoverageMapCanvasProps {
   center: MapPoint;
   zoom: number;
@@ -53,6 +74,12 @@ interface CoverageMapCanvasProps {
   onToggleQuadrantMarker?: (id: string, currentlySelected: boolean) => void;
   showHalos?: boolean;
   basemap?: BasemapType;
+  cityBoundary?: CityBoundaryOverlay | null;
+  pincodeBoundaries?: PincodeBoundaryOverlay[];
+  onTogglePincodePolygon?: (pincode: string, currentlyCovered: boolean) => void;
+  showCityBoundary?: boolean;
+  showPincodePolygons?: boolean;
+  showHubMarkers?: boolean | "auto";
 }
 
 // Map Center & Fly Controller with automated size invalidation for modals
@@ -95,17 +122,19 @@ function MapViewController({ center, zoom }: { center: MapPoint; zoom: number })
   return null;
 }
 
-// Click event listener on map
+// Click event listener & zoom tracker on map
 function MapInteractionHandler({
   mode,
   onCenterChange,
-  onAddPolygonPoint
+  onAddPolygonPoint,
+  onZoomChange,
 }: {
   mode: "radius" | "polygon";
   onCenterChange: (center: MapPoint) => void;
   onAddPolygonPoint: (point: MapPoint) => void;
+  onZoomChange?: (z: number) => void;
 }) {
-  useMapEvents({
+  const map = useMapEvents({
     click(e) {
       const lat = e.latlng.lat;
       const lng = e.latlng.lng;
@@ -114,9 +143,89 @@ function MapInteractionHandler({
       } else if (mode === "polygon") {
         onAddPolygonPoint({ lat, lng });
       }
-    }
+    },
+    zoomend() {
+      onZoomChange?.(map.getZoom());
+    },
   });
   return null;
+}
+
+function PincodePolygonLayer({
+  item,
+  onToggle,
+}: {
+  item: PincodeBoundaryOverlay;
+  onToggle?: (pincode: string, currentlyCovered: boolean) => void;
+}) {
+  const isCovered = item.status === "covered";
+  const isPartial = item.status === "partial";
+  const strokeColor = isCovered ? "#16a34a" : isPartial ? "#d97706" : "#dc2626";
+  const fillColor = isCovered ? "#22c55e" : isPartial ? "#f59e0b" : "#ef4444";
+
+  const labelIcon = useMemo(() => {
+    const bg = isCovered ? "#15803d" : isPartial ? "#b45309" : "#b91c1c";
+    return L.divIcon({
+      className: "pincode-poly-badge",
+      html: `<div style="
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: ${bg};
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 700;
+        font-family: ui-monospace, monospace;
+        border: 1.5px solid #ffffff;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+      ">${item.pincode}</div>`,
+      iconSize: [54, 18],
+      iconAnchor: [27, 9],
+    });
+  }, [item.pincode, isCovered, isPartial]);
+
+  const handlers = useMemo(
+    () => ({
+      click(e: any) {
+        L.DomEvent.stopPropagation(e);
+        onToggle?.(item.pincode, isCovered);
+      },
+    }),
+    [onToggle, item.pincode, isCovered]
+  );
+
+  return (
+    <>
+      <Polygon
+        positions={item.rings as any}
+        eventHandlers={handlers}
+        pathOptions={{
+          color: strokeColor,
+          fillColor,
+          fillOpacity: isCovered ? 0.24 : isPartial ? 0.24 : 0.09,
+          weight: isCovered ? 2.2 : 1.5,
+          dashArray: isCovered ? undefined : "4, 4",
+        }}
+      >
+        <Tooltip sticky opacity={0.96}>
+          <div style={{ fontSize: "11px", minWidth: "145px" }}>
+            <div style={{ fontWeight: 700, color: strokeColor }}>
+              {isCovered ? "✓ COVERED PIN" : isPartial ? "◐ PARTIAL PIN" : "⭕ UNCOVERED PIN"} · {item.pincode}
+            </div>
+            {item.office && <div style={{ color: "#334155", marginTop: "2px" }}>{item.office}</div>}
+            {typeof item.selectedCount === "number" && typeof item.totalCount === "number" && (
+              <div style={{ color: "#64748b", fontSize: "10px", marginTop: "2px" }}>
+                {item.selectedCount}/{item.totalCount} hubs active · Click to toggle
+              </div>
+            )}
+          </div>
+        </Tooltip>
+      </Polygon>
+      <Marker position={[item.lat, item.lng]} icon={labelIcon} eventHandlers={handlers} />
+    </>
+  );
 }
 
 // Custom Draggable Center Marker with Red Bullseye icon
@@ -380,9 +489,24 @@ export default function CoverageMapCanvas({
   quadrantMarkers,
   onToggleQuadrantMarker,
   showHalos = true,
-  basemap = "google_roads"
+  basemap = "google_roads",
+  cityBoundary = null,
+  pincodeBoundaries = [],
+  onTogglePincodePolygon,
+  showCityBoundary = true,
+  showPincodePolygons = true,
+  showHubMarkers = "auto",
 }: CoverageMapCanvasProps) {
+  const [liveZoom, setLiveZoom] = useState<number>(zoom);
   const googleApiKey = (process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "").trim();
+
+  useEffect(() => {
+    setLiveZoom(zoom);
+  }, [zoom]);
+
+  const shouldRenderHubs =
+    showHubMarkers === true ||
+    (showHubMarkers === "auto" && (pincodeBoundaries.length === 0 || liveZoom >= 13));
 
   const tileConfig = useMemo(() => {
     const keyParam = googleApiKey ? `&key=${encodeURIComponent(googleApiKey)}` : "";
@@ -435,7 +559,30 @@ export default function CoverageMapCanvas({
         mode={mode}
         onCenterChange={onCenterChange}
         onAddPolygonPoint={onAddPolygonPoint}
+        onZoomChange={setLiveZoom}
       />
+
+      {/* Google-Maps-style Dotted Red City / Municipal Boundary Overlay */}
+      {showCityBoundary && cityBoundary && cityBoundary.rings && cityBoundary.rings.length > 0 && (
+        <Polygon
+          positions={cityBoundary.rings as any}
+          interactive={false}
+          pathOptions={{
+            color: "#d93025",
+            fillColor: "#d93025",
+            fillOpacity: 0.03,
+            weight: 3,
+            opacity: 0.92,
+            dashArray: "3, 7",
+          }}
+        />
+      )}
+
+      {/* Official PINCODE Boundary Polygons (Click to toggle entire PIN) */}
+      {showPincodePolygons &&
+        pincodeBoundaries.map((pb) => (
+          <PincodePolygonLayer key={pb.pincode} item={pb} onToggle={onTogglePincodePolygon} />
+        ))}
 
       {/* Mode A: Circular Radius */}
       {mode === "radius" && (
@@ -492,15 +639,16 @@ export default function CoverageMapCanvas({
         </>
       )}
 
-      {/* Quadrant micro-zone indicators (Red for uncovered, Green for covered) */}
-      {quadrantMarkers?.map((marker) => (
-        <QuadrantMarkerItem
-          key={marker.id}
-          marker={marker}
-          onToggle={onToggleQuadrantMarker}
-          showHalos={showHalos}
-        />
-      ))}
+      {/* Quadrant micro-zone indicators (Zoom-adaptive: auto at zoom >= 13 or when forced ON) */}
+      {shouldRenderHubs &&
+        quadrantMarkers?.map((marker) => (
+          <QuadrantMarkerItem
+            key={marker.id}
+            marker={marker}
+            onToggle={onToggleQuadrantMarker}
+            showHalos={showHalos}
+          />
+        ))}
     </MapContainer>
   );
 }

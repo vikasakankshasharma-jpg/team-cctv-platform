@@ -26,7 +26,12 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { convexHull } from "@/lib/geo/pincodePolygons";
-import type { MapPoint, QuadrantMapMarker } from "./CoverageMapCanvas";
+import type {
+  MapPoint,
+  QuadrantMapMarker,
+  CityBoundaryOverlay,
+  PincodeBoundaryOverlay,
+} from "./CoverageMapCanvas";
 
 // Client-only dynamic import of Leaflet Canvas
 const CoverageMapCanvas = dynamic(() => import("./CoverageMapCanvas"), {
@@ -70,6 +75,10 @@ interface CoverageAreaMapEditorProps {
   onClaimAllUncovered?: () => void;
   hubStatusFilter?: "all" | "covered" | "uncovered";
   onHubStatusFilterChange?: (filter: "all" | "covered" | "uncovered") => void;
+  cityBoundary?: CityBoundaryOverlay | null;
+  pincodeBoundaries?: PincodeBoundaryOverlay[];
+  onTogglePincodePolygon?: (pincode: string, currentlyCovered: boolean) => void;
+  onAutoSelectInsideCityBoundary?: () => void;
 }
 
 export function CoverageAreaMapEditor({
@@ -89,7 +98,11 @@ export function CoverageAreaMapEditor({
   onFitMapToSelectedPins,
   onClaimAllUncovered,
   hubStatusFilter: externalHubStatusFilter,
-  onHubStatusFilterChange
+  onHubStatusFilterChange,
+  cityBoundary = null,
+  pincodeBoundaries = [],
+  onTogglePincodePolygon,
+  onAutoSelectInsideCityBoundary,
 }: CoverageAreaMapEditorProps) {
   const [zoom, setZoom] = useState<number>(11);
   const [searchQuery, setSearchQuery] = useState("");
@@ -100,6 +113,9 @@ export function CoverageAreaMapEditor({
   const [isReverseGeocoding, setIsReverseGeocoding] = useState(false);
   const [isLocatingGPS, setIsLocatingGPS] = useState(false);
   const [showHalos, setShowHalos] = useState(true);
+  const [showCityBoundary, setShowCityBoundary] = useState(true);
+  const [showPincodePolygons, setShowPincodePolygons] = useState(true);
+  const [showHubMarkers, setShowHubMarkers] = useState<boolean | "auto">("auto");
   const [basemap, setBasemap] = useState<"google_roads" | "google_satellite" | "osm">("google_roads");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [internalHubStatusFilter, setInternalHubStatusFilter] = useState<"all" | "covered" | "uncovered">("all");
@@ -480,6 +496,16 @@ export function CoverageAreaMapEditor({
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
+            {onAutoSelectInsideCityBoundary && cityBoundary && cityBoundary.rings.length > 0 && (
+              <button
+                type="button"
+                onClick={onAutoSelectInsideCityBoundary}
+                className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-red-600 text-white hover:bg-red-700 transition-all shadow-xs flex items-center gap-1"
+                title={`Select all PINs inside ${cityBoundary.name} municipal boundary (matches Google Maps)`}
+              >
+                🏙️ Snap to {cityBoundary.name} Limit
+              </button>
+            )}
             {onAutoSelectInsideMap && (
               <button
                 type="button"
@@ -490,6 +516,44 @@ export function CoverageAreaMapEditor({
                 🪄 Auto-Select in Map
               </button>
             )}
+            {pincodeBoundaries.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowPincodePolygons((prev) => !prev)}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-lg border transition-all shadow-xs flex items-center gap-1 ${
+                  showPincodePolygons
+                    ? "bg-emerald-600/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                    : "bg-secondary text-muted-foreground border-border"
+                }`}
+                title="Toggle official PINCODE boundary polygons"
+              >
+                🗺️ PIN Borders: {showPincodePolygons ? "ON" : "OFF"}
+              </button>
+            )}
+            {cityBoundary && cityBoundary.rings.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowCityBoundary((prev) => !prev)}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-lg border transition-all shadow-xs flex items-center gap-1 ${
+                  showCityBoundary
+                    ? "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30"
+                    : "bg-secondary text-muted-foreground border-border"
+                }`}
+                title="Toggle Google-style dotted red municipal city boundary"
+              >
+                📍 City Border: {showCityBoundary ? "ON" : "OFF"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                setShowHubMarkers((prev) => (prev === "auto" ? true : prev === true ? false : "auto"))
+              }
+              className="px-2.5 py-1 text-xs font-semibold rounded-lg border bg-secondary text-secondary-foreground border-border hover:bg-muted transition-all shadow-xs flex items-center gap-1"
+              title="Auto hides crowded hub dots when zoomed out to city view and reveals them when zoomed in"
+            >
+              🎯 Hubs: {showHubMarkers === "auto" ? "Auto" : showHubMarkers ? "ON" : "OFF"}
+            </button>
             {onFitMapToSelectedPins && (
               <button
                 type="button"
@@ -575,6 +639,12 @@ export function CoverageAreaMapEditor({
           onUpdatePolygonPoint={handleUpdatePolygonPoint}
           quadrantMarkers={filteredQuadrantMarkers}
           onToggleQuadrantMarker={onToggleQuadrantMarker}
+          cityBoundary={cityBoundary}
+          pincodeBoundaries={pincodeBoundaries}
+          onTogglePincodePolygon={onTogglePincodePolygon}
+          showCityBoundary={showCityBoundary}
+          showPincodePolygons={showPincodePolygons}
+          showHubMarkers={showHubMarkers}
         />
 
         {/* On-Map Floating Hint Box */}

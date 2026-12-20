@@ -66,16 +66,16 @@ export default function LeadIntelligencePanel({
   };
 
   return (
-    <div className="bg-white rounded-lg shadow-sm border p-5">
-      <h3 className="font-semibold text-lg text-gray-800 mb-4 border-b pb-2 leading-snug">{t("adm_intel_title", "Lead Intelligence")}</h3>
+    <div className="bg-card rounded-xl shadow-xs border border-border p-5">
+      <h3 className="font-bold text-base text-foreground mb-4 border-b border-border pb-2.5 leading-snug">{t("adm_intel_title", "Lead Intelligence")}</h3>
       
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
         <div>
-          <label className="block text-xs font-medium text-gray-500 mb-1">{t("adm_intel_intent", "Intent Score")}</label>
+          <label className="block text-xs font-semibold text-muted-foreground mb-1">{t("adm_intel_intent", "Intent Score")}</label>
           <select 
             value={intentScore} 
             onChange={(e) => setIntentScore(e.target.value as any)}
-            className="w-full p-2 border rounded-md text-sm"
+            className="w-full h-9 px-2.5 border border-border bg-background text-foreground rounded-lg text-sm"
           >
             <option value="Cold">{t("adm_intel_cold", "Cold")}</option>
             <option value="Warm">{t("adm_intel_warm", "Warm")}</option>
@@ -83,45 +83,45 @@ export default function LeadIntelligencePanel({
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-500 mb-1">{t("adm_intel_prob", "Probability (%)")}</label>
+          <label className="block text-xs font-semibold text-muted-foreground mb-1">{t("adm_intel_prob", "Probability (%)")}</label>
           <input 
             type="number" 
             min="0" max="100"
             value={probabilityPercent} 
             onChange={(e) => setProbabilityPercent(Number(e.target.value))}
-            className="w-full p-2 border rounded-md text-sm"
+            className="w-full h-9 px-2.5 border border-border bg-background text-foreground rounded-lg text-sm tabular-nums"
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-500 mb-1">{t("adm_intel_inst_type", "Installation Type")}</label>
+          <label className="block text-xs font-semibold text-muted-foreground mb-1">{t("adm_intel_inst_type", "Installation Type")}</label>
           <select 
             value={installationType} 
             onChange={(e) => setInstallationType(e.target.value as any)}
-            className="w-full p-2 border rounded-md text-sm"
+            className="w-full h-9 px-2.5 border border-border bg-background text-foreground rounded-lg text-sm"
           >
-            <option value="New">{t("adm_intel_new_inst", "नया लगाना है")}</option>
-            <option value="Addon">{t("adm_intel_addon", "मौजूदा सिस्टम में जोड़ना")}</option>
-            <option value="Upgrade">{t("adm_intel_upgrade", "पुराना बदलना / अपग्रेड")}</option>
-            <option value="Repair">{t("adm_intel_repair", "सर्विस व रिपेयर")}</option>
+            <option value="New">{t("adm_intel_new_inst", "New Installation")}</option>
+            <option value="Addon">{t("adm_intel_addon", "Add-on to Existing System")}</option>
+            <option value="Upgrade">{t("adm_intel_upgrade", "Replace / Upgrade Old Setup")}</option>
+            <option value="Repair">{t("adm_intel_repair", "Service & Repair")}</option>
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-gray-500 mb-1">{t("adm_intel_exp_close", "Expected Closing")}</label>
+          <label className="block text-xs font-semibold text-muted-foreground mb-1">{t("adm_intel_exp_close", "Expected Closing")}</label>
           <input 
             type="date" 
             min={getTodayIST()}
             value={expectedClosingDate} 
             onChange={(e) => setExpectedClosingDate(e.target.value)}
-            className="w-full p-2 border rounded-md text-sm"
+            className="w-full h-9 px-2.5 border border-border bg-background text-foreground rounded-lg text-sm"
           />
         </div>
         <div className="sm:col-span-2">
-          <label className="block text-xs font-medium text-gray-500 mb-1">{t("adm_intel_exp_amt", "Expected Pipeline Amount (₹)")}</label>
+          <label className="block text-xs font-semibold text-muted-foreground mb-1">{t("adm_intel_exp_amt", "Expected Pipeline Amount (₹)")}</label>
           <input 
             type="number" 
             value={expectedValue} 
             onChange={(e) => setExpectedValue(Number(e.target.value))}
-            className="w-full p-2 border rounded-md font-bold text-gray-900"
+            className="w-full h-9 px-2.5 border border-border bg-background rounded-lg font-bold text-foreground tabular-nums text-sm"
           />
         </div>
       </div>
@@ -129,7 +129,7 @@ export default function LeadIntelligencePanel({
       <button 
         onClick={handleSave} 
         disabled={saving}
-        className="w-full py-2.5 px-4 bg-blue-600 text-white text-sm font-medium rounded-md hover:bg-blue-700 disabled:opacity-50 whitespace-normal leading-snug"
+        className="w-full py-2.5 px-4 bg-primary text-primary-foreground text-xs font-semibold rounded-lg hover:bg-primary/90 disabled:opacity-50 whitespace-normal leading-snug transition-colors"
       >
         {saving ? t("adm_intel_saving", "Saving...") : t("adm_intel_save_btn", "Update Intelligence")}
       </button>

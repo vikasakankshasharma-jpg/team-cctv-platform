@@ -171,7 +171,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     quoteNumber: String(quote?.quote_number || quote?.quote_id || quoteSnap.id),
     status: String(quote?.status || "pending"),
     issuedAt: quote?.createdAt || (quote?.created_at as any)?.toDate?.()?.toISOString() || new Date().toISOString(),
-    validUntil: quote?.validUntil || quote?.valid_until || new Date(Date.now() + (settings?.quote_validity_days || 7) * 24 * 60 * 60 * 1000).toISOString(),
+    validUntil: quote?.validUntil || quote?.valid_until || new Date(Date.now() + (settings?.quote_validity_days || 3) * 24 * 60 * 60 * 1000).toISOString(),
     customer: {
       name: String(
         (quote?.billing_details as any)?.customer_name ||
@@ -240,7 +240,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     version: Number(quote?.version || 1),
     isRevision: !!quote?.is_revision,
     revisionNotes: quote?.revision_notes ? String(quote.revision_notes) : undefined,
-    notes: "Prices valid for 7 days from issue date.",
+    notes: `Prices valid for ${settings?.quote_validity_days || 3} days from issue date.`,
   };
 
   // â”€â”€ 2. Auth (Optional for magic links, strict for others) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -294,9 +294,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           phone: quote?.customer_mobile || lead?.mobile_number,
         });
 
-  // Storage cache partitioned per document type, locale & version (bumped to _v5 for 1-page redesign)
+  // Storage cache partitioned per document type, locale & version (bumped to _v6 for Idea 1 validity & disclaimer)
   const bucket = adminStorage.bucket();
-  const storagePath = `quotes/${leadId}/${quoteId}${isInvoice ? "_invoice" : ""}_${pdfLocale}_v5.pdf`;
+  const storagePath = `quotes/${leadId}/${quoteId}${isInvoice ? "_invoice" : ""}_${pdfLocale}_v6.pdf`;
   const file = bucket.file(storagePath);
 
   try {

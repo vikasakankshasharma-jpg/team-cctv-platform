@@ -6,13 +6,12 @@
 import { adminDb } from "../firebase-admin";
 import { COLLECTIONS, SUBCOLLECTIONS } from "../constants";
 import { getCachedAdminSettings } from "../cached-settings";
-import { cleanEnvVar, cleanPhoneEnvVar } from "../env-utils";
-import { recordServiceUsage, isHardStopActiveForCurrentPeriod } from "../billing/budget-tracker";
 import { WhatsAppSession } from "../../types/whatsapp";
 import { ConfiguratorSelection, PricingResult } from "../../types";
 import { generateAllCatalogVariations, BrandPriceSummary } from "../quotation/variant-generator";
 import { buildMixedCameraRequirements } from "../camera-requirements";
 import { MessageBuilder } from "./message-builder";
+import { sendOutboundWhatsAppPayload } from "./chat-logger";
 import { Msg91WhatsAppProvider } from "./msg91-provider";
 import { getConversationalStrings, ConversationalStrings } from "./conversational-i18n";
 import { executeSafeQuotationCalculation } from "../quotation-boundary";
@@ -524,15 +523,150 @@ export async function sendBrandVariations(phone: string, session: WhatsAppSessio
       ]
     ));
 
-    // Update state & cache summaries on session for instant locking
+    // Update state & cache summaries on session + persist selected brand quotes in Firestore for stateless serverless locking
     (session as any).cached_brand_summaries = catalogResult.brandSummaries;
+    const selectedBrandQuotes: Record<string, PricingResult> = {
+      standard: standardQuote,
+      ...(colorNightQuote ? { color: colorNightQuote } : {}),
+      ...(economyQuote ? { economy: economyQuote } : {}),
+    };
+    (session as any).selected_brand_quotes = selectedBrandQuotes;
     await adminDb.collection(COLLECTIONS.WHATSAPP_SESSIONS).doc(phone).update({
       state: "SHOW_BRAND_VARIATIONS",
       selected_brand: brandKey,
+      selected_brand_quotes: selectedBrandQuotes,
     });
 
   } catch (err) {
     console.error("🔥 Error in sendBrandVariations:", err);
+    await sendMsg(MessageBuilder.text(phone, conv.errGeneric));
+  }
+}
+
+export async function lockBrandVariationByKey(
+  phone: string,
+  session: WhatsAppSession,
+  brandKey: string,
+  variantType: string
+) {
+  const conv = getConversationalStrings(session.language);
+  try {
+    const [productsSnap, addonsSnap, settingsSnap] = await Promise.all([
+      adminDb.collection(COLLECTIONS.PRODUCTS).where("is_active", "==", true).get(),
+      adminDb.collection(COLLECTIONS.ADDONS).where("is_active", "==", true).get(),
+      adminDb.collection(COLLECTIONS.SETTINGS).doc("app_config").get(),
+    ]);
+    const products = productsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+    const addons = addonsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+    const settings = settingsSnap.data() as any;
+    if (!settings) throw new Error("Settings not found");
+
+    const rawSelection = (session.wizard_answers || {}) as ConfiguratorSelection;
+    const cablingDone = session.wizard_answers?.cabling_done === true || session.wizard_answers?.cabling_status === "done";
+    const { hydratedSelection: selection } = resolveDispatchTech(rawSelection);
+
+    const requestId = `wa_lock_${session.lead_id || session.id || phone}_${brandKey}_${variantType}_${Date.now()}`;
+    const safeCalc = executeSafeQuotationCalculation(
+      () =>
+        generateAllCatalogVariations({
+          selection,
+          products,
+          addons,
+          settings,
+          cablingDone,
+        }),
+      { requestId, source: "whatsapp" }
+    );
+    if (!safeCalc.success) {
+      await sendMsg(MessageBuilder.text(phone, safeCalc.customerMessage || conv.errGeneric));
+      return;
+    }
+    const summary = safeCalc.data.brandSummaries.find((b) => b.brandKey === brandKey);
+    if (!summary) {
+      await sendMsg(MessageBuilder.text(phone, conv.qdVarNotFound));
+      return;
+    }
+    let targetQuote = summary.standardQuote;
+    if (variantType === "color" && summary.colorNightQuote) {
+      targetQuote = summary.colorNightQuote;
+    } else if (variantType === "economy" && summary.economyQuote) {
+      targetQuote = summary.economyQuote;
+    }
+    await finalizeAndSendQuote(phone, session, targetQuote);
+  } catch (err) {
+    console.error("🔥 Error in lockBrandVariationByKey:", err);
+    await sendMsg(MessageBuilder.text(phone, conv.errGeneric));
+  }
+}
+
+export async function generateAndSendFastBallpark(phone: string, session: WhatsAppSession) {
+  const conv = getConversationalStrings(session.language);
+  try {
+    const [productsSnap, addonsSnap, settingsSnap] = await Promise.all([
+      adminDb.collection(COLLECTIONS.PRODUCTS).where("is_active", "==", true).get(),
+      adminDb.collection(COLLECTIONS.ADDONS).where("is_active", "==", true).get(),
+      adminDb.collection(COLLECTIONS.SETTINGS).doc("app_config").get(),
+    ]);
+    const products = productsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+    const addons = addonsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+    const settings = settingsSnap.data() as any;
+    if (!settings) throw new Error("Settings not found");
+
+    const rawSelection = (session.wizard_answers || {}) as ConfiguratorSelection;
+    const totalCams = Number(rawSelection.camera_count || (session.wizard_answers as any)?.fast_total_cams || 4);
+    const pin = String(session.wizard_answers?.lead_pincode || "302012");
+    const cablingDone = session.wizard_answers?.cabling_done === true || session.wizard_answers?.cabling_status === "done";
+    const { hydratedSelection: selection } = resolveDispatchTech({
+      ...rawSelection,
+      camera_count: totalCams,
+      recording_days: rawSelection.recording_days ?? 7,
+    });
+
+    const requestId = `wa_fast_${session.lead_id || session.id || phone}_${Date.now()}`;
+    const safeCalc = executeSafeQuotationCalculation(
+      () =>
+        generateAllCatalogVariations({
+          selection,
+          products,
+          addons,
+          settings,
+          cablingDone,
+        }),
+      { requestId, source: "whatsapp" }
+    );
+
+    if (!safeCalc.success || !safeCalc.data.brandSummaries.length) {
+      await sendMsg(MessageBuilder.text(phone, conv.qdNoConfig));
+      return;
+    }
+
+    const lines = safeCalc.data.brandSummaries.slice(0, 5).map((b) =>
+      (conv.fastBallparkLine || "• *{brand}:* ₹{min} – ₹{max}")
+        .replace("{brand}", b.brandName)
+        .replace("{min}", b.minPrice.toLocaleString("en-IN"))
+        .replace("{max}", b.maxPrice.toLocaleString("en-IN"))
+    );
+
+    const body =
+      `${(conv.fastBallparkTitle || "🎉 *Instant Estimate for {cams} Cameras (Pincode {pin}):*")
+        .replace("{cams}", String(totalCams))
+        .replace("{pin}", pin)}\n\n` +
+      `${lines.join("\n")}\n\n` +
+      `${conv.fastBallparkFooter || "All prices include *18% GST + Fitting*. Choose your next step:"}`;
+
+    await sendMsg(
+      MessageBuilder.buttons(phone, body, [
+        { id: "fast_exact_quote", title: (conv.btnFastExactQuote || "📄 Exact Quote").slice(0, 20) },
+        { id: "open_web_studio", title: (conv.btnFastViewWeb || "🌐 View on Web").slice(0, 20) },
+        { id: "action_book_survey", title: (conv.btnFastBookVisit || "📞 Free Site Visit").slice(0, 20) },
+      ])
+    );
+
+    await adminDb.collection(COLLECTIONS.WHATSAPP_SESSIONS).doc(phone).update({
+      state: "SHOW_FAST_BALLPARK",
+    });
+  } catch (err) {
+    console.error("🔥 Error in generateAndSendFastBallpark:", err);
     await sendMsg(MessageBuilder.text(phone, conv.errGeneric));
   }
 }
@@ -611,14 +745,17 @@ export async function finalizeAndSendQuote(phone: string, session: WhatsAppSessi
     const pdfUrl = `${baseUrl}/api/v1/leads/${leadId}/quotes/${quoteRef.id}/pdf?lang=${encodeURIComponent(customerLang)}`;
 
     // Send PDF document via WhatsApp
-    await sendMsg(MessageBuilder.document(
-      phone,
-      pdfUrl,
-      conv.qdPdfCaption
-        .replace("{quoteId}", quoteRef.id)
-        .replace("{price}", chosenQuote.total_payable.toLocaleString("en-IN")),
-      `TEAM_CCTV_Quotation_${quoteRef.id}.pdf`
-    ));
+    await sendMsg(
+      MessageBuilder.document(
+        phone,
+        pdfUrl,
+        conv.qdPdfCaption
+          .replace("{quoteId}", quoteRef.id)
+          .replace("{price}", chosenQuote.total_payable.toLocaleString("en-IN")),
+        `TEAM_CCTV_Quotation_${quoteRef.id}.pdf`
+      ),
+      { stateAtSend: "QUOTE_FROZEN", leadId }
+    );
 
     // Send Checkout Pathways Menu
     const checkoutButtons = [
@@ -627,11 +764,14 @@ export async function finalizeAndSendQuote(phone: string, session: WhatsAppSessi
       { id: "action_book_survey", title: conv.btnFreeVisit },
     ];
 
-    await sendMsg(MessageBuilder.buttons(
-      phone,
-      conv.qdCheckoutPrompt,
-      checkoutButtons
-    ));
+    await sendMsg(
+      MessageBuilder.buttons(
+        phone,
+        conv.qdCheckoutPrompt,
+        checkoutButtons
+      ),
+      { stateAtSend: "QUOTE_FROZEN", leadId }
+    );
 
   } catch (err) {
     console.error("🔥 Error in finalizeAndSendQuote:", err);
@@ -646,7 +786,7 @@ export async function handleCheckoutAction(phone: string, session: WhatsAppSessi
     const leadId = session.lead_id;
     const quoteId = session.quote_id;
 
-    if (!leadId || !quoteId) {
+    if (!leadId || (!quoteId && actionId !== "action_book_survey")) {
       await sendMsg(MessageBuilder.text(phone, conv.qdErrQuoteFirst));
       return;
     }
@@ -656,10 +796,10 @@ export async function handleCheckoutAction(phone: string, session: WhatsAppSessi
       const res = await fetch(`${baseUrl}/api/payment/razorpay-link`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ leadId, quoteId, applyUpfrontDiscount: true })
+        body: JSON.stringify({ leadId, quoteId, paymentType: "full_discount", applyUpfrontDiscount: true })
       });
-      const data = await res.json();
-      const payUrl = data.short_url || `${baseUrl}/quote/${leadId}/review/${quoteId}`;
+      const data = res.ok ? await res.json().catch(() => ({})) : {};
+      const payUrl = data.payment_url || data.short_url || `${baseUrl}/quote/${leadId}/review/${quoteId}`;
       await sendMsg(MessageBuilder.text(
         phone,
         conv.qdPayFullMsg.replace("{url}", payUrl)
@@ -670,13 +810,20 @@ export async function handleCheckoutAction(phone: string, session: WhatsAppSessi
       const res = await fetch(`${baseUrl}/api/payment/razorpay-link`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ leadId, quoteId, isTokenBooking: true, amount: 500 })
+        body: JSON.stringify({ leadId, quoteId, paymentType: "advance", isTokenBooking: true, amount: 500 })
       });
-      const data = await res.json();
-      const tokenUrl = data.short_url || `${baseUrl}/quote/${leadId}/review/${quoteId}`;
+      const data = res.ok ? await res.json().catch(() => ({})) : {};
+      const tokenUrl = data.payment_url || data.short_url || `${baseUrl}/quote/${leadId}/review/${quoteId}`;
       await sendMsg(MessageBuilder.text(
         phone,
         conv.qdBookTokenMsg.replace("{url}", tokenUrl)
+      ));
+
+    } else if (actionId === "action_emi") {
+      const reviewUrl = quoteId ? `${baseUrl}/quote/${leadId}/review/${quoteId}#emi` : `${baseUrl}/quote/${leadId}`;
+      await sendMsg(MessageBuilder.text(
+        phone,
+        conv.openStudioReply.replace("{url}", reviewUrl)
       ));
 
     } else if (actionId === "action_book_survey") {
@@ -794,70 +941,10 @@ function techResolution(quote: PricingResult): string {
   return quote.camera_device?.derivedResolution || "3MP High-Clarity";
 }
 
-async function sendMsg(msg: any) {
-  const hardStop = await isHardStopActiveForCurrentPeriod();
-  if (hardStop.active) {
-    console.warn(`🛑 [Auto-Stopper] Blocked quote-dispatch WhatsApp message: ${hardStop.reason}`);
-    return;
-  }
-
-  const whatsappPhoneId = cleanPhoneEnvVar(process.env.WHATSAPP_PHONE_ID || process.env.WA_PHONE_NUMBER_ID);
-  const whatsappToken = cleanEnvVar(process.env.WHATSAPP_TOKEN || process.env.WA_ACCESS_TOKEN);
-  const msg91AuthKey = cleanEnvVar(process.env.MSG91_AUTH_KEY);
-  const msg91FromNumber = cleanPhoneEnvVar(process.env.MSG91_WHATSAPP_NUMBER);
-  const providerPref = cleanEnvVar(process.env.WHATSAPP_PROVIDER).toLowerCase();
-
-  const useMsg91 = providerPref === "msg91" || (!!msg91AuthKey && providerPref !== "meta");
-
-  if (useMsg91 && msg91AuthKey && msg91FromNumber) {
-    // Mode B (Active with MSG91): MSG91 WhatsApp Outbound API
-    try {
-      const msg91Payload: any = {
-        integrated_number: msg91FromNumber,
-        recipient_number: msg.to,
-        content_type: msg.type || "text",
-        payload: msg,
-      };
-
-      if (msg.type === "text" && msg.text?.body) {
-        msg91Payload.text = msg.text.body;
-      } else if (msg.type === "interactive" && msg.interactive) {
-        msg91Payload.interactive = msg.interactive;
-      } else if (msg.type === "document" && msg.document) {
-        msg91Payload.document = msg.document;
-      }
-
-      const res = await fetch("https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "authkey": msg91AuthKey,
-        },
-        body: JSON.stringify(msg91Payload),
-      });
-      const resText = await res.text();
-      console.log(`[MSG91 quote-dispatch Outbound Response]: HTTP ${res.status}`, resText);
-      if (res.ok) {
-        await recordServiceUsage("whatsapp_messages", 1);
-      }
-    } catch (e) {
-      console.error("🔥 Failed to send WhatsApp message via MSG91 in quote-dispatch:", e);
-    }
-  } else if (whatsappPhoneId && whatsappToken) {
-    // Mode A (Future with Meta Cloud API): Direct Meta WhatsApp Cloud API
-    try {
-      await fetch(`https://graph.facebook.com/v20.0/${whatsappPhoneId}/messages`, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${whatsappToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(msg),
-      });
-    } catch (e) {
-      console.error("🔥 Failed to send WhatsApp message via Meta Cloud API:", e);
-    }
-  } else {
-    console.warn("⚠️ [WhatsApp Dispatch Simulated] Neither Meta Cloud API nor MSG91 credentials found. Payload:", JSON.stringify(msg, null, 2));
-  }
+async function sendMsg(msg: any, meta?: { stateAtSend?: string; leadId?: string }) {
+  await sendOutboundWhatsAppPayload(msg, {
+    senderType: "bot",
+    stateAtSend: meta?.stateAtSend,
+    leadId: meta?.leadId,
+  });
 }

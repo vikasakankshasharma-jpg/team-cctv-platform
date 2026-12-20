@@ -68,7 +68,7 @@ try {
     }
     $testUrl = "https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/"
     $body = @{
-        "integrated_number" = "917357612865"
+        "integrated_number" = "919982549315"
         "content_type" = "text"
         "payload" = @{
             "to" = "910000000000"

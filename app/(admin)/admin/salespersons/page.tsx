@@ -4,7 +4,7 @@ import { CrmSubNav } from "@/components/admin/navigation/AdminSubNav";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Salesforce CRM | Intelligence Hub",
+  title: "Sales Team & Territories | Admin",
   description: "Manage geographic lead assignments and sales staff credentials.",
 };
 

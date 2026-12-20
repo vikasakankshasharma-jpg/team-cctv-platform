@@ -380,17 +380,17 @@ export function CardLayoutClient({ initialLayouts, cameras }: {
   return (
     <div className="space-y-4">
       {/* Info banner */}
-      <div className="flex items-start gap-3 p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800/40 rounded-2xl">
+      <div className="flex items-start gap-3 p-4 bg-blue-500/10 border border-blue-500/20 rounded-xl">
         <Zap className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-        <div className="text-sm text-blue-800 dark:text-blue-300">
-          <strong>How it works:</strong> Layouts are checked top-to-bottom by priority. The first layout whose conditions match the customer&apos;s context (technology, property type, camera count) determines which 3 cards they see. If none match, smart defaults apply.
+        <div className="text-sm text-foreground">
+          <strong>How it works:</strong>{" "}Layouts are checked top-to-bottom by priority. The first layout whose conditions match the customer&apos;s context (technology, property type, camera count) determines which hardware comparison options are prioritized. If none match, smart defaults apply.
         </div>
       </div>
 
       {/* Create button */}
       <div className="flex justify-end">
         <button onClick={handleCreate} disabled={creating}
-          className="flex items-center gap-2 px-5 py-2.5 bg-zinc-900 dark:bg-blue-600 hover:bg-zinc-800 dark:hover:bg-blue-500 text-white text-[11px] font-black uppercase tracking-widest rounded-2xl transition-all shadow-md disabled:opacity-50">
+          className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold rounded-lg transition-colors shadow-xs disabled:opacity-50">
           <Plus className="w-4 h-4" />
           {creating ? "Creating…" : "New Layout"}
         </button>
@@ -398,11 +398,11 @@ export function CardLayoutClient({ initialLayouts, cameras }: {
 
       {/* Layout list */}
       {layouts.length === 0 ? (
-        <div className="text-center py-8 md:py-16 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-[24px]">
-          <Monitor className="w-10 h-10 text-zinc-300 dark:text-zinc-700 mx-auto mb-4" />
-          <p className="text-sm font-black text-zinc-400 uppercase tracking-wide">No Layouts Configured</p>
-          <p className="text-xs text-zinc-400 mt-1 mb-6">Smart defaults apply — create a layout to take full control</p>
-          <button onClick={handleCreate} className="px-5 py-2.5 bg-blue-600 text-white text-xs font-black uppercase tracking-widest rounded-2xl hover:bg-blue-500 transition-all">
+        <div className="text-center py-8 md:py-16 border-2 border-dashed border-border rounded-xl">
+          <Monitor className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
+          <p className="text-sm font-semibold text-foreground">No Layouts Configured</p>
+          <p className="text-xs text-muted-foreground mt-1 mb-6">Smart defaults apply — create a layout to take full control</p>
+          <button onClick={handleCreate} className="px-4 py-2 bg-primary text-primary-foreground text-xs font-semibold rounded-lg hover:bg-primary/90 transition-colors">
             Create First Layout
           </button>
         </div>

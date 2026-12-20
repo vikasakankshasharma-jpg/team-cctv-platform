@@ -148,7 +148,7 @@ export default async function RefundPolicyPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Phone className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-                  <span>+91 99825 49315 (Mon–Sat, 9:00 AM – 8:00 PM)</span>
+                  <span>+91 97726 99395 (Mon–Sat, 9:00 AM – 8:00 PM)</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Mail className="w-3.5 h-3.5 text-zinc-500 shrink-0" />

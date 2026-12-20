@@ -8,54 +8,55 @@
 
 /* ─── Design Tokens ─────────────────────────────────────────── */
 :root {
-  /* Brand */
-  --primary: oklch(0.5 0.15 250);
-  --primary-dark: #0055cc;
-  --primary-light: #e6f0ff;
+  /* Brand — Quiet Hardware Precision (Stitch) */
+  --primary: #2563eb;
+  --primary-dark: #1d4ed8;
+  --primary-light: #eff6ff;
 
   /* Surfaces */
-  --card: oklch(0.98 0 0);
-  --border: oklch(0.9 0 0);
-  --muted: oklch(0.95 0 0);
+  --card: #ffffff;
+  --border: #e2e8f0;
+  --muted: #f1f5f9;
 
   /* Feedback */
-  --success: #34c759;
-  --error: #ff3b30;
-  --warning: #ffcc00;
+  --success: #059669;
+  --error: #dc2626;
+  --warning: #d97706;
 
-  /* Radii */
+  /* Radii — Disciplined 8px / 12px / 16px Scale */
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
-  --radius-xl: 1.5rem;
-  --radius-2xl: 2rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1rem;
 
-  /* Shadows - Soft and highly diffused */
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05);
-  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.05), 0 4px 6px -4px rgb(0 0 0 / 0.05);
-  --shadow-blue: 0 4px 14px 0 rgba(0,118,255,0.39);
+  /* Shadows — Subtle structural elevation */
+  --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+  --shadow-md: 0 2px 6px -1px rgb(15 23 42 / 0.06), 0 1px 2px -1px rgb(15 23 42 / 0.04);
+  --shadow-lg: 0 8px 20px -4px rgb(15 23 42 / 0.08);
+  --shadow-blue: 0 2px 8px 0 rgb(37 99 235 / 0.22);
 
   /* Motion */
   --transition-fast: 150ms ease;
-  --transition-base: 250ms ease;
-  --transition-slow: 400ms ease;
+  --transition-base: 220ms ease;
+  --transition-slow: 320ms ease;
 
   color-scheme: light;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.2 0 0);
-  --card-foreground: oklch(0.2 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0 0);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.95 0 0);
-  --secondary-foreground: oklch(0.2 0 0);
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: oklch(0.95 0 0);
-  --accent-foreground: oklch(0.2 0 0);
-  --destructive: oklch(0.6 0.2 20);
-  --input: oklch(0.9 0 0);
-  --ring: oklch(0.5 0.15 250);
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted-foreground: #475569;
+  --surface-muted: #f1f5f9;
+  --accent: #f1f5f9;
+  --accent-foreground: #0f172a;
+  --destructive: #dc2626;
+  --input: #cbd5e1;
+  --ring: #2563eb;
 
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -92,6 +93,7 @@
   --secondary: oklch(0.2 0 0);
   --secondary-foreground: oklch(0.95 0 0);
   --muted-foreground: oklch(0.6 0 0);
+  --surface-muted: oklch(0.2 0 0);
   --accent: oklch(0.2 0 0);
   --accent-foreground: oklch(0.95 0 0);
   --destructive: oklch(0.5 0.2 20);
@@ -140,7 +142,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
+  --color-muted: var(--surface-muted);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -409,6 +411,7 @@ body::before {
   --border2: #CBD5E1;
   --text: #0F172A;
   --muted: #64748B;
+  --surface-muted: #F1F5F9;
   --dim: #94A3B8;
   --gold: #2563EB;
   --gold-dim: rgba(37,99,235,0.08);
@@ -427,7 +430,7 @@ body::before {
   --r2: 12px;
 }
 
-.dark, .admin-theme.dark, [class*='dark'] {
+.dark, .dark .admin-theme, .admin-theme.dark {
   --bg: #0A0E1A;
   --surface: #111827;
   --surface2: #1A2234;
@@ -436,6 +439,7 @@ body::before {
   --border2: #263550;
   --text: #E8EDF5;
   --muted: #8A98B4;
+  --surface-muted: #1E293B;
   --dim: #4A5670;
   --gold: #3B82F6;
   --gold-dim: rgba(59,130,246,0.15);
@@ -460,6 +464,11 @@ body::before {
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
 }
+
+.admin-theme h1 { font-size: 1.375rem; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; }
+.admin-theme h2 { font-size: 1.0625rem; line-height: 1.3; font-weight: 700; letter-spacing: -0.015em; }
+.admin-theme h3 { font-size: 0.9375rem; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; }
+.admin-theme p { max-width: none; }
 
 /* ── LAYOUT ── */
 .shell { display: flex; min-height: 100vh; }

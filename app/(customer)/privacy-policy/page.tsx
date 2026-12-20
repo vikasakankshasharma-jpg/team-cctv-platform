@@ -29,7 +29,7 @@ export default async function PrivacyPolicyPage() {
         lastUpdated: "15 November 2026",
         companyName: "Team (Proprietor: Akanksha Sharma)",
         domain: "cctvquotation.com",
-        phone: "+91 99825 49315",
+        phone: "+91 97726 99395",
         email: "support@cctvquotation.com",
         address: "no. S1/51, Maheshpuri, Jhotwara, Jaipur, Rajasthan — 302012 (GSTIN: 08CRVPS7390M1ZF, PAN: CRVPS7390M)",
       }}

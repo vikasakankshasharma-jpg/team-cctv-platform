@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { adminDb } from "@/lib/firebase-admin";
 import { SETTINGS_DOC_ID } from "@/lib/constants";
+import { toPlainSerializable } from "@/lib/serialization";
 import { AppSettings } from "@/types";
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -150,7 +151,7 @@ export const getCachedAdminSettings = unstable_cache(
     try {
       const doc = await adminDb.collection("settings").doc(SETTINGS_DOC_ID).get();
       if (doc.exists) {
-        return mergeAppSettings(doc.data() as AppSettings);
+        return toPlainSerializable(mergeAppSettings(doc.data() as AppSettings));
       }
     } catch (err) {
       console.warn("⚠️ Failed to fetch Firestore settings, falling back to defaults:", err);

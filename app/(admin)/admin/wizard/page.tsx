@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/auth-server";
 import { adminDb } from "@/lib/firebase-admin";
+import { serializeDoc } from "@/lib/serialization";
 import type { WizardStep, WizardQuestion, WizardOption } from "@/types";
 import { WizardBuilderClient } from "@/components/admin/wizard/WizardBuilderClient";
 import type { Metadata } from "next";
@@ -24,12 +25,7 @@ export default async function WizardBuilderAdminPage() {
   const wizardSteps: WizardStep[] = [];
 
   const stepPromises = stepsSnapshot.docs.map(async (stepDoc) => {
-    const stepData = stepDoc.data();
-    const serializedStep = {
-      ...stepData,
-      created_at: stepData.created_at?.toDate?.()?.toISOString() || null,
-      updated_at: stepData.updated_at?.toDate?.()?.toISOString() || null,
-    };
+    const serializedStep = serializeDoc<any>(stepDoc);
     
     // Fetch questions for this step
     const questionsSnapshot = await stepDoc.ref
@@ -38,7 +34,7 @@ export default async function WizardBuilderAdminPage() {
       .get();
     
     const questionsPromises = questionsSnapshot.docs.map(async (qDoc) => {
-      const qData = qDoc.data();
+      const qSerialized = serializeDoc<any>(qDoc);
       
       // Fetch options for this question
       const optionsSnapshot = await qDoc.ref
@@ -46,16 +42,13 @@ export default async function WizardBuilderAdminPage() {
         .orderBy("position", "asc")
         .get();
       
-      const options = optionsSnapshot.docs.map(optDoc => ({
-        id: optDoc.id,
-        ...optDoc.data()
-      })) as WizardOption[];
+      const options = optionsSnapshot.docs.map(optDoc => serializeDoc<WizardOption>(optDoc));
 
-      return { id: qDoc.id, ...qData, options };
+      return { ...qSerialized, options };
     });
 
     const questions = await Promise.all(questionsPromises);
-    return { id: stepDoc.id, ...serializedStep, questions };
+    return { ...serializedStep, questions };
   });
 
   const resolvedSteps = await Promise.all(stepPromises);

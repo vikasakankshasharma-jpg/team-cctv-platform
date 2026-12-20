@@ -46,11 +46,11 @@ export function SupportTicketsClient({ initialTickets, availableInstallers }: { 
   const PaymentBadge = ({ status }: { status: string }) => {
     switch(status) {
       case 'free_amc':
-        return <span className="bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider">Free AMC</span>;
+        return <span className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-semibold px-2 py-0.5 rounded uppercase tracking-wider">Free AMC</span>;
       case 'chargeable_labor':
-        return <span className="bg-amber-100 text-amber-700 border border-amber-200 text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider">Free Parts / Paid Visit</span>;
+        return <span className="bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-semibold px-2 py-0.5 rounded uppercase tracking-wider">Free Parts / Paid Visit</span>;
       case 'fully_chargeable':
-        return <span className="bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider">Out of Warranty</span>;
+        return <span className="bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[10px] font-semibold px-2 py-0.5 rounded uppercase tracking-wider">Out of Warranty</span>;
       default:
         return undefined;
     }
@@ -64,42 +64,49 @@ export function SupportTicketsClient({ initialTickets, availableInstallers }: { 
 
   return (
     <>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
-        {columns.map(col => (
-          <div key={col.id} className="bg-gray-50/50 rounded-3xl p-4 border border-gray-100 min-h-[500px]">
-            <div className="flex items-center justify-between mb-4 px-2">
-              <h3 className="font-bold text-gray-900 flex items-center gap-2 text-sm uppercase tracking-wider">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+        {columns.map(col => {
+          const colTickets = tickets.filter(t => t.status === col.id);
+          return (
+          <div key={col.id} className="bg-secondary/35 dark:bg-secondary/20 rounded-xl p-3.5 border border-border min-h-[260px] md:min-h-[460px]">
+            <div className="flex items-center justify-between mb-3 px-1">
+              <h3 className="font-semibold text-foreground flex items-center gap-2 text-xs uppercase tracking-wider">
                 {col.icon} {col.title}
               </h3>
-              <span className="bg-gray-200 text-gray-700 text-xs font-bold px-2 py-1 rounded-full">
-                {tickets.filter(t => t.status === col.id).length}
+              <span className="bg-card border border-border text-foreground text-xs font-semibold tabular-nums px-2 py-0.5 rounded-md">
+                {colTickets.length}
               </span>
             </div>
 
-            <div className="space-y-3">
-              {tickets.filter(t => t.status === col.id).map(ticket => (
+            {colTickets.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-border bg-card/50 p-6 text-center text-xs text-muted-foreground">
+                No {col.title.toLowerCase()} in queue.
+              </div>
+            ) : (
+            <div className="space-y-2.5">
+              {colTickets.map(ticket => (
                 <div 
                   key={ticket.id} 
                   onClick={() => setSelectedTicket(ticket)}
-                  className="bg-white border border-gray-100 p-4 rounded-2xl shadow-sm hover:shadow-md transition-all cursor-pointer group"
+                  className="bg-card border border-border p-3.5 rounded-xl shadow-xs hover:border-primary/60 transition-all cursor-pointer group"
                 >
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="text-xs font-black text-gray-400 group-hover:text-blue-500 transition-colors">
+                  <div className="flex justify-between items-start mb-1.5">
+                    <span className="text-xs font-mono font-semibold text-muted-foreground group-hover:text-primary transition-colors">
                       {ticket.ticket_number}
                     </span>
                     <PaymentBadge status={ticket.payment_status} />
                   </div>
                   
-                  <h4 className="font-bold text-gray-900 text-sm mb-1">{ticket.customer_name}</h4>
-                  <p className="text-xs text-gray-500 line-clamp-2 mb-3 leading-relaxed">{ticket.issue_description}</p>
+                  <h4 className="font-bold text-foreground text-sm mb-1">{ticket.customer_name}</h4>
+                  <p className="text-xs text-muted-foreground line-clamp-2 mb-2.5 leading-relaxed">{ticket.issue_description}</p>
                   
-                  <div className="flex items-center justify-between pt-3 border-t border-gray-100">
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-gray-400">
+                  <div className="flex items-center justify-between pt-2.5 border-t border-border">
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                       <Clock className="w-3 h-3" />
-                      {new Date(ticket.created_at).toLocaleDateString()}
+                      {ticket.created_at ? new Date(ticket.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "Recent"}
                     </div>
                     {ticket.assigned_installer_id && (
-                       <div className="flex items-center gap-1 bg-blue-50 text-blue-700 px-2 py-1 rounded text-[10px] font-bold">
+                       <div className="flex items-center gap-1 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded text-[10px] font-semibold">
                          <HardHat className="w-3 h-3" /> Assigned
                        </div>
                     )}
@@ -107,8 +114,10 @@ export function SupportTicketsClient({ initialTickets, availableInstallers }: { 
                 </div>
               ))}
             </div>
+            )}
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Ticket Management Modal */}
@@ -126,50 +135,50 @@ export function SupportTicketsClient({ initialTickets, availableInstallers }: { 
                 </div>
               </DialogHeader>
 
-              <div className="space-y-6 py-4">
-                <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 space-y-2">
+              <div className="space-y-5 py-3">
+                <div className="bg-secondary/40 p-3.5 rounded-xl border border-border space-y-2">
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-500 font-medium">Customer:</span>
-                    <span className="font-bold text-gray-900">{selectedTicket.customer_name}</span>
+                    <span className="text-muted-foreground font-medium">Customer:</span>
+                    <span className="font-semibold text-foreground">{selectedTicket.customer_name}</span>
                   </div>
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-500 font-medium">Phone:</span>
-                    <a href={`tel:${selectedTicket.customer_phone}`} className="font-bold text-blue-600 flex items-center gap-1">
+                    <span className="text-muted-foreground font-medium">Phone:</span>
+                    <a href={`tel:${selectedTicket.customer_phone}`} className="font-semibold text-primary tabular-nums flex items-center gap-1">
                       <Phone className="w-3 h-3" /> {selectedTicket.customer_phone}
                     </a>
                   </div>
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-500 font-medium">Quote ID:</span>
-                    <a href={`/admin/leads/${selectedTicket.lead_id}/quote-builder`} target="_blank" className="font-bold text-blue-600">
+                    <span className="text-muted-foreground font-medium">Quote ID:</span>
+                    <a href={`/admin/leads/${selectedTicket.lead_id}/quote-builder`} target="_blank" className="font-semibold text-primary font-mono">
                       {selectedTicket.quote_id.slice(-6)}
                     </a>
                   </div>
                 </div>
 
                 <div>
-                  <h4 className="text-xs font-bold text-gray-900 uppercase tracking-widest mb-2">Issue Description</h4>
-                  <p className="text-sm text-gray-600 bg-gray-50 p-3 rounded-xl leading-relaxed whitespace-pre-wrap border border-gray-100">
+                  <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">Issue Description</h4>
+                  <p className="text-sm text-foreground bg-secondary/40 p-3 rounded-xl leading-relaxed whitespace-pre-wrap border border-border">
                     {selectedTicket.issue_description}
                   </p>
                 </div>
 
                 {/* Dispatch Controls */}
-                <div className="space-y-3 pt-4 border-t border-gray-100">
-                  <h4 className="text-xs font-bold text-gray-900 uppercase tracking-widest">Dispatch & Resolution</h4>
+                <div className="space-y-3 pt-3 border-t border-border">
+                  <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Dispatch &amp; Resolution</h4>
                   
                   {selectedTicket.status === "open" && (
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                       
-                      <div className="flex gap-2 p-1 bg-gray-100 rounded-xl">
+                      <div className="flex gap-1.5 p-1 bg-muted rounded-lg border border-border">
                         <button 
                           onClick={() => setIsThirdParty(false)}
-                          className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${!isThirdParty ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}
+                          className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all ${!isThirdParty ? 'bg-card shadow-xs text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                         >
                           Internal Staff
                         </button>
                         <button 
                           onClick={() => setIsThirdParty(true)}
-                          className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${isThirdParty ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}
+                          className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all ${isThirdParty ? 'bg-card shadow-xs text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                         >
                           3rd Party / Freelancer
                         </button>
@@ -180,7 +189,7 @@ export function SupportTicketsClient({ initialTickets, availableInstallers }: { 
                           <select 
                             value={assigneeId}
                             onChange={e => setAssigneeId(e.target.value)}
-                            className="w-full text-sm p-3 border-2 border-gray-100 rounded-xl outline-none focus:border-blue-500 bg-white font-medium"
+                            className="w-full h-10 text-sm px-3 border border-border rounded-lg outline-none focus:ring-2 focus:ring-primary/20 bg-background text-foreground font-medium"
                           >
                             <option value="">Select Internal Installer...</option>
                             {availableInstallers.map(inst => (
@@ -190,9 +199,9 @@ export function SupportTicketsClient({ initialTickets, availableInstallers }: { 
                           <button 
                             disabled={!assigneeId || isUpdating}
                             onClick={() => handleStatusUpdate(selectedTicket.id, "assigned", assigneeId)}
-                            className="w-full bg-blue-600 text-white font-bold py-3 rounded-xl hover:bg-blue-700 transition-colors disabled:opacity-50"
+                            className="w-full bg-primary text-primary-foreground font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50 text-sm"
                           >
-                            Assign Installer & Move to Progress
+                            Assign Installer &amp; Move to Progress
                           </button>
                         </div>
                       ) : (
@@ -202,19 +211,19 @@ export function SupportTicketsClient({ initialTickets, availableInstallers }: { 
                             placeholder="Freelancer Name" 
                             value={tpName}
                             onChange={e => setTpName(e.target.value)}
-                            className="w-full text-sm p-3 border-2 border-gray-100 rounded-xl outline-none focus:border-blue-500 font-medium"
+                            className="w-full h-10 text-sm px-3 border border-border rounded-lg outline-none focus:ring-2 focus:ring-primary/20 bg-background text-foreground font-medium"
                           />
                           <input 
                             type="text" 
                             placeholder="Freelancer Phone (10 digits)" 
                             value={tpPhone}
                             onChange={e => setTpPhone(e.target.value)}
-                            className="w-full text-sm p-3 border-2 border-gray-100 rounded-xl outline-none focus:border-blue-500 font-medium"
+                            className="w-full h-10 text-sm px-3 border border-border rounded-lg outline-none focus:ring-2 focus:ring-primary/20 bg-background text-foreground font-medium"
                           />
                           <button 
                             disabled={!tpName || !tpPhone || isUpdating}
                             onClick={() => handleStatusUpdate(selectedTicket.id, "assigned", undefined)}
-                            className="w-full bg-amber-500 text-white font-bold py-3 rounded-xl hover:bg-amber-600 transition-colors disabled:opacity-50"
+                            className="w-full bg-amber-600 text-white font-semibold py-2.5 rounded-lg hover:bg-amber-700 transition-colors disabled:opacity-50 text-sm"
                           >
                             Assign to Freelancer
                           </button>
@@ -228,14 +237,14 @@ export function SupportTicketsClient({ initialTickets, availableInstallers }: { 
                       <button 
                         disabled={isUpdating}
                         onClick={() => handleStatusUpdate(selectedTicket.id, "resolved", selectedTicket.assigned_installer_id)}
-                        className="flex-1 bg-emerald-600 text-white font-bold py-3 rounded-xl hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2"
+                        className="flex-1 bg-emerald-600 text-white font-semibold py-2.5 rounded-lg hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2 text-sm"
                       >
-                        <CheckCircle2 className="w-5 h-5" /> Mark Resolved
+                        <CheckCircle2 className="w-4 h-4" /> Mark Resolved
                       </button>
                       <button 
                         disabled={isUpdating}
                         onClick={() => handleStatusUpdate(selectedTicket.id, "open", undefined)}
-                        className="px-4 bg-gray-100 text-gray-700 font-bold py-3 rounded-xl hover:bg-gray-200 transition-colors"
+                        className="px-4 bg-secondary text-foreground font-semibold py-2.5 rounded-lg hover:bg-secondary/80 transition-colors text-sm border border-border"
                       >
                         Cancel Dispatch
                       </button>
@@ -243,8 +252,8 @@ export function SupportTicketsClient({ initialTickets, availableInstallers }: { 
                   )}
 
                   {selectedTicket.status === "resolved" && (
-                    <div className="bg-emerald-50 text-emerald-700 p-4 rounded-xl border border-emerald-100 flex items-center gap-2 font-bold justify-center">
-                      <CheckCircle2 className="w-5 h-5" /> Ticket Resolved Successfully
+                    <div className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-800 flex items-center gap-2 font-semibold justify-center text-sm">
+                      <CheckCircle2 className="w-4 h-4" /> Ticket Resolved Successfully
                     </div>
                   )}
                 </div>

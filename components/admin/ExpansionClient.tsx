@@ -239,15 +239,23 @@ export default function ExpansionClient({
     });
   };
 
+  const isPlaceholderCity = (raw: string | undefined | null) => {
+    const c = (raw || "").trim().toLowerCase();
+    return !c || c.includes("unknown") || c === "india" || c === "n/a" || c === "na" || c === "other";
+  };
+
   // Group impressions by city for CRM density tracker
   const impressionGroups = initialImpressions.reduce((acc, imp) => {
-    const city = imp.city.charAt(0).toUpperCase() + imp.city.slice(1).toLowerCase();
+    if (isPlaceholderCity(imp.city)) return acc;
+    const rawCity = imp.city.trim();
+    const city = rawCity.charAt(0).toUpperCase() + rawCity.slice(1).toLowerCase();
     acc[city] = (acc[city] || 0) + 1;
     return acc;
   }, {} as Record<string, number>);
 
   // Group leads by city and status for CRM
   const cityIntentGroups = initialLeads.reduce((acc, lead) => {
+    if (isPlaceholderCity(lead.detected_city)) return acc;
     const city = lead.detected_city;
     if (!acc[city]) acc[city] = { intent: 0, confirmed: 0 };
     if (lead.waitlist_confirmed) acc[city].confirmed += 1;

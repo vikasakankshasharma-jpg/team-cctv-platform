@@ -32,8 +32,18 @@ import type { Salesperson, CoverageZone } from "@/types";
 import { TerritoryMatrix } from "./TerritoryMatrix";
 import { computeDistrictPincodes, getPincodeCoordinates, calculateDistance, isPointInPolygon } from "@/lib/geo-utils";
 import { CoverageAreaMapEditor } from "@/components/admin/CoverageAreaMapEditor";
-import type { QuadrantMapMarker } from "@/components/admin/CoverageMapCanvas";
+import type {
+  QuadrantMapMarker,
+  CityBoundaryOverlay,
+  PincodeBoundaryOverlay,
+} from "@/components/admin/CoverageMapCanvas";
 import { getVerifiedQuadrants } from "@/lib/geo/jaipurQuadrants";
+import {
+  loadDistrictBoundaries,
+  isPointInBoundaryRings,
+  type CityBoundaryShape,
+  type PincodeBoundaryShape,
+} from "@/lib/geo/boundary-client";
 
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -304,6 +314,45 @@ export default function SalespersonsClient() {
   }, [filteredAvailablePincodes, newZone.pincodes, hubFilter]);
 
   const [liveAutoSync, setLiveAutoSync] = useState<boolean>(true);
+  const [cityBoundary, setCityBoundary] = useState<CityBoundaryShape | null>(null);
+  const [pincodeBoundaryMap, setPincodeBoundaryMap] = useState<Record<string, PincodeBoundaryShape>>({});
+
+  // Load Google-Maps-style City Boundary + Official PINCODE Polygon Boundaries whenever zone modal city/PINs change
+  useEffect(() => {
+    if (!showAddZone) return;
+    const city = selectedDistrict?.name || newZone.city || "";
+    const state = selectedState?.name || newZone.state || "";
+    const pins = filteredAvailablePincodes.map((p) => p.pincode);
+    if (!city && pins.length === 0) return;
+
+    let cancelled = false;
+    loadDistrictBoundaries({ city, state, pincodes: pins })
+      .then(({ cityBoundary: cb, pincodeMap }) => {
+        if (cancelled) return;
+        setCityBoundary(cb);
+        setPincodeBoundaryMap(pincodeMap);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showAddZone, selectedDistrict?.name, selectedState?.name, newZone.city, newZone.state, filteredAvailablePincodes]);
+
+  // Helper: resolve authoritative PIN coordinates (Official Polygon Centroid > Known Boundary > Cleaned Office Coords)
+  const getAuthoritativePinCoords = useCallback(
+    (p: { pincode: string; lat?: number; lng?: number }) => {
+      const polyShape = pincodeBoundaryMap[p.pincode];
+      if (polyShape?.lat && polyShape?.lng) {
+        return { lat: polyShape.lat, lng: polyShape.lng };
+      }
+      const verifiedCoords = getPincodeCoordinates(p.pincode);
+      if (verifiedCoords) return verifiedCoords;
+      if (p.lat && p.lng) return { lat: p.lat, lng: p.lng };
+      return null;
+    },
+    [pincodeBoundaryMap]
+  );
 
   // Quadrant micro-zone map markers (Red for uncovered, Green for covered)
   const quadrantMapMarkers = useMemo<QuadrantMapMarker[]>(() => {
@@ -311,7 +360,7 @@ export default function SalespersonsClient() {
     const selectedSet = new Set(newZone.pincodes || []);
 
     filteredAvailablePincodes.forEach(p => {
-      const baseCoords = (p.lat && p.lng) ? { lat: p.lat, lng: p.lng } : getPincodeCoordinates(p.pincode);
+      const baseCoords = getAuthoritativePinCoords(p);
       if (!baseCoords) return;
 
       const isParentSelected = selectedSet.has(p.pincode);
@@ -386,7 +435,112 @@ export default function SalespersonsClient() {
     });
 
     return markers;
-  }, [filteredAvailablePincodes, newZone.pincodes]);
+  }, [filteredAvailablePincodes, newZone.pincodes, getAuthoritativePinCoords]);
+
+  // Official PINCODE boundary polygons with Green / Amber / Red coverage status
+  const pincodeBoundariesOverlay = useMemo<PincodeBoundaryOverlay[]>(() => {
+    const selectedSet = new Set(newZone.pincodes || []);
+    const list: PincodeBoundaryOverlay[] = [];
+
+    filteredAvailablePincodes.forEach((p) => {
+      const shape = pincodeBoundaryMap[p.pincode];
+      if (!shape || !shape.rings || shape.rings.length === 0) return;
+
+      const isParentSelected = selectedSet.has(p.pincode);
+      const verified = getVerifiedQuadrants(p.pincode);
+      const isCompass = (quads: any[]) =>
+        Array.isArray(quads) &&
+        quads.some((q: any) =>
+          ["north-west", "north-east", "south-east", "south-west", "north west", "north east", "south west", "south east"].includes(
+            String(q.zone || "").trim().toLowerCase()
+          )
+        );
+      const activeQuads = verified || (p.quadrants && !isCompass(p.quadrants) ? p.quadrants : null);
+      const totalCount =
+        activeQuads && activeQuads.length > 0
+          ? activeQuads.length
+          : p.allAreas && p.allAreas.length > 0
+            ? Math.min(6, p.allAreas.length)
+            : p.areas && p.areas.length > 0
+              ? p.areas.length
+              : 1;
+
+      let selectedCount = 0;
+      if (isParentSelected) {
+        selectedCount = totalCount;
+      } else {
+        Array.from(selectedSet).forEach((entry) => {
+          if (entry.startsWith(`${p.pincode}:`)) selectedCount++;
+        });
+      }
+
+      const status: "covered" | "partial" | "uncovered" =
+        isParentSelected || (totalCount > 0 && selectedCount >= totalCount)
+          ? "covered"
+          : selectedCount > 0
+            ? "partial"
+            : "uncovered";
+
+      if (hubFilter === "covered" && status === "uncovered") return;
+      if (hubFilter === "uncovered" && status === "covered") return;
+
+      list.push({
+        pincode: p.pincode,
+        status,
+        rings: shape.rings,
+        lat: shape.lat,
+        lng: shape.lng,
+        office: shape.office || (p.areas && p.areas[0]) || undefined,
+        selectedCount,
+        totalCount,
+      });
+    });
+
+    return list;
+  }, [filteredAvailablePincodes, pincodeBoundaryMap, newZone.pincodes, hubFilter]);
+
+  const cityBoundaryOverlay = useMemo<CityBoundaryOverlay | null>(() => {
+    if (!cityBoundary || !cityBoundary.rings || cityBoundary.rings.length === 0) return null;
+    return {
+      name: cityBoundary.name,
+      rings: cityBoundary.rings,
+      center: cityBoundary.center,
+    };
+  }, [cityBoundary]);
+
+  const handleTogglePincodePolygon = (pin: string, currentlyCovered: boolean) => {
+    handleToggleQuadrantMarker(pin, currentlyCovered);
+  };
+
+  const handleAutoSelectInsideCityBoundary = () => {
+    if (!cityBoundary || !cityBoundary.rings || cityBoundary.rings.length === 0) {
+      toast.error("City municipal boundary is not loaded yet");
+      return;
+    }
+
+    const insidePins = new Set<string>();
+    filteredAvailablePincodes.forEach((p) => {
+      const coords = getAuthoritativePinCoords(p);
+      if (coords && isPointInBoundaryRings(coords, cityBoundary.rings)) {
+        insidePins.add(p.pincode);
+      }
+    });
+
+    if (insidePins.size === 0) {
+      toast.info(`No loaded PINCODEs fall inside ${cityBoundary.name} boundary`);
+      return;
+    }
+
+    setNewZone((prev) => {
+      const cleanedExisting = (prev.pincodes || []).filter((entry) => !insidePins.has(entry.split(":")[0]));
+      return {
+        ...prev,
+        pincodes: Array.from(new Set([...cleanedExisting, ...insidePins])),
+        ...(cityBoundary.center ? { center_coordinates: cityBoundary.center } : {}),
+      };
+    });
+    toast.success(`Snapped selection to ${insidePins.size} official PINCODEs inside ${cityBoundary.name} boundary!`);
+  };
 
   // Toggle quadrant circle on the map between Red (uncovered) and Green (covered)
   const handleToggleQuadrantMarker = (id: string, currentlySelected: boolean) => {
@@ -1092,12 +1246,12 @@ export default function SalespersonsClient() {
   }
 
   return (
-    <div className="space-y-12 pb-24 animate-in fade-in duration-500">
+    <div className="space-y-6">
       <PageHeader 
         icon={Users} 
-        title="Salesforce Orchestrator" 
+        title="Sales Team & Territories" 
         description="Manage geographic lead assignments and sales staff credentials."
-        badge={`${salespersons.length} Agents Active`}
+        badge={`${salespersons.length} Active`}
       />
 
       {/* PHASE 1: Metrics & Global Search */}
@@ -1823,6 +1977,10 @@ export default function SalespersonsClient() {
                       onClaimAllUncovered={handleClaimAllUncovered}
                       hubStatusFilter={hubFilter}
                       onHubStatusFilterChange={setHubFilter}
+                      cityBoundary={cityBoundaryOverlay}
+                      pincodeBoundaries={pincodeBoundariesOverlay}
+                      onTogglePincodePolygon={handleTogglePincodePolygon}
+                      onAutoSelectInsideCityBoundary={handleAutoSelectInsideCityBoundary}
                     />
                   </div>
                 )}

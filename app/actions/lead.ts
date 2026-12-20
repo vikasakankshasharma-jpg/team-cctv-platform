@@ -265,6 +265,19 @@ export async function createLeadAction(payload: {
       ttl:                   isTestLead ? ttlDate : null,
     });
 
+    // Self-healing geo ingestion: permanently sense & store unloaded PINCODE + City boundary
+    if (pincode && pincode.length === 6 && !isTestLead) {
+      import("@/lib/geo/auto-ingest")
+        .then(({ senseAndPersistUnloadedPincode }) =>
+          senseAndPersistUnloadedPincode(pincode, {
+            cityHint: effectiveDistrict,
+            stateHint: effectiveState,
+            triggerSource: "lead_submit",
+          })
+        )
+        .catch(() => {});
+    }
+
     // Auto-queue CRM follow-up task
     try {
       const taskId = CRMEngine.getInitialFollowUpId(newLeadRef.id);
@@ -427,6 +440,18 @@ export async function upsertPartialOtpLeadAction(payload: {
       created_at: serverTimestamp(),
       updated_at: serverTimestamp(),
     });
+
+    if (pincode && pincode.length === 6) {
+      import("@/lib/geo/auto-ingest")
+        .then(({ senseAndPersistUnloadedPincode }) =>
+          senseAndPersistUnloadedPincode(pincode, {
+            cityHint: effectiveCity,
+            stateHint: effectiveState,
+            triggerSource: "lead_submit",
+          })
+        )
+        .catch(() => {});
+    }
 
     return { success: true, id: docRef.id };
   } catch (err) {

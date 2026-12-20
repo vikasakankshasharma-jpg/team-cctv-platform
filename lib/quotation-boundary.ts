@@ -249,19 +249,37 @@ export function executeSafeQuotationCalculation<T>(
   try {
     const result = calculationFn();
 
-    // Verify money integrity if result is a pricing object
+    // Verify money integrity if result is a catalog variation envelope OR single pricing object
     if (result && typeof result === "object") {
-      const isIndustrialOrManual =
-        (result as any).requiresIndustrialQuote === true ||
-        (result as any).isIndustrial === true ||
-        (result as any).plan_type === "MANUAL_QUOTE" ||
-        (result as any).is_manual_quote === true ||
-        (result as any).requiresManualQuote === true;
+      const rAny = result as any;
+      const isCatalogEnvelope =
+        Array.isArray(rAny.brandSummaries) && Array.isArray(rAny.allVariants);
 
-      validateMoneyIntegrity(result as Record<string, any>);
-      const items = (result as any).line_items || (result as any).items || (result as any).bom;
-      if (Array.isArray(items) && !isIndustrialOrManual) {
-        validateCatalogIntegrity(items);
+      if (isCatalogEnvelope) {
+        if (rAny.lowestOverallQuote) {
+          validateMoneyIntegrity(rAny.lowestOverallQuote as Record<string, any>);
+        }
+        for (const variant of rAny.allVariants) {
+          if (!variant || typeof variant !== "object") continue;
+          validateMoneyIntegrity(variant as Record<string, any>);
+          const vItems = variant.line_items || variant.items || variant.bom;
+          if (Array.isArray(vItems)) {
+            validateCatalogIntegrity(vItems);
+          }
+        }
+      } else {
+        const isIndustrialOrManual =
+          rAny.requiresIndustrialQuote === true ||
+          rAny.isIndustrial === true ||
+          rAny.plan_type === "MANUAL_QUOTE" ||
+          rAny.is_manual_quote === true ||
+          rAny.requiresManualQuote === true;
+
+        validateMoneyIntegrity(result as Record<string, any>);
+        const items = rAny.line_items || rAny.items || rAny.bom;
+        if (Array.isArray(items) && !isIndustrialOrManual) {
+          validateCatalogIntegrity(items);
+        }
       }
     }
 

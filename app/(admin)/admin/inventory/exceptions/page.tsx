@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { PageHeader } from "@/components/admin/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,55 +35,73 @@ export default function ExceptionsDashboard() {
   if (loading) return <div className="p-4 md:p-8">Loading Exceptions...</div>;
 
   return (
-    <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight text-red-900">Inventory Exceptions Queue</h1>
-        <p className="text-muted-foreground mt-1">High-priority audits for negative stock balances and reconciliation drift.</p>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        icon={AlertTriangle}
+        title="Inventory Exceptions Queue"
+        description="High-priority audits for negative stock balances and reconciliation drift."
+        badge={`${exceptions.length} Pending`}
+        action={
+          <div className="flex items-center gap-2">
+            <Link href="/admin/inventory" className="px-3 py-2 rounded-lg border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-colors">
+              Warehouse Stock
+            </Link>
+            <Link href="/admin/inventory/purchase" className="px-3 py-2 rounded-lg border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-colors">
+              Purchase Orders
+            </Link>
+            <Link href="/admin/inventory/ledger" className="px-3 py-2 rounded-lg border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-colors">
+              Stock Ledger
+            </Link>
+          </div>
+        }
+      />
 
-      <Card>
-        <CardHeader>
-           <CardTitle>Pending Audits</CardTitle>
+      <Card className="border-border shadow-2xs">
+        <CardHeader className="pb-3 border-b border-border">
+          <CardTitle className="text-sm font-bold">Pending Audits</CardTitle>
         </CardHeader>
-        <CardContent>
-           {exceptions.length === 0 ? (
-             <p className="text-green-600 font-bold">✅ No pending inventory exceptions! System is perfectly reconciled.</p>
-           ) : (
-           <div className="overflow-x-auto">
-             <table className="w-full text-sm text-left">
-               <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b">
-                 <tr>
-                   <th className="px-4 py-3">Exception ID</th>
-                   <th className="px-4 py-3">SKU</th>
-                   <th className="px-4 py-3">Job Ref</th>
-                   <th className="px-4 py-3 text-red-600">Negative Amount</th>
-                   <th className="px-4 py-3">Message</th>
-                   <th className="px-4 py-3 text-center">Status</th>
-                   <th className="px-4 py-3 text-center">Action</th>
-                 </tr>
-               </thead>
-               <tbody>
-                 {exceptions.map(exc => (
-                   <tr key={exc.id} className="border-b hover:bg-gray-50">
-                     <td className="px-4 py-3 font-mono text-xs">{exc.id}</td>
-                     <td className="px-4 py-3 font-bold">{exc.skuId}</td>
-                     <td className="px-4 py-3">{exc.jobId}</td>
-                     <td className="px-4 py-3 text-red-600 font-bold">{exc.negativeAmount}</td>
-                     <td className="px-4 py-3">{exc.message}</td>
-                     <td className="px-4 py-3 text-center">
-                        <Badge variant="outline" className="bg-red-100 text-red-800 border-red-200">
+        <CardContent className="pt-4">
+          {exceptions.length === 0 ? (
+            <div className="flex items-center gap-2.5 text-sm font-semibold text-emerald-700 dark:text-emerald-400 py-3">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>No pending inventory exceptions. Stock balances are reconciled.</span>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="text-[11px] text-muted-foreground uppercase bg-secondary/60 border-b border-border">
+                  <tr>
+                    <th className="px-4 py-3">Exception ID</th>
+                    <th className="px-4 py-3">SKU</th>
+                    <th className="px-4 py-3">Job Ref</th>
+                    <th className="px-4 py-3 text-destructive">Negative Amount</th>
+                    <th className="px-4 py-3">Message</th>
+                    <th className="px-4 py-3 text-center">Status</th>
+                    <th className="px-4 py-3 text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {exceptions.map(exc => (
+                    <tr key={exc.id} className="hover:bg-secondary/30 transition-colors">
+                      <td className="px-4 py-3 font-mono text-xs">{exc.id}</td>
+                      <td className="px-4 py-3 font-semibold">{exc.skuId}</td>
+                      <td className="px-4 py-3">{exc.jobId}</td>
+                      <td className="px-4 py-3 text-destructive font-bold tabular-nums">{exc.negativeAmount}</td>
+                      <td className="px-4 py-3">{exc.message}</td>
+                      <td className="px-4 py-3 text-center">
+                        <Badge variant="outline" className="bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800">
                           {exc.status}
                         </Badge>
-                     </td>
-                     <td className="px-4 py-3 text-center">
+                      </td>
+                      <td className="px-4 py-3 text-center">
                         <Button size="sm" variant="outline">Resolve (Adjust)</Button>
-                     </td>
-                   </tr>
-                 ))}
-               </tbody>
-             </table>
-           </div>
-           )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

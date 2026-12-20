@@ -501,7 +501,7 @@ export function BeatPlannerWorkspace({ isAdmin = false }: BeatPlannerWorkspacePr
               className="bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs gap-1.5 shadow-xs"
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              {isSmartFilling ? t("beat_filling", "Filling...") : t("beat_quick_fill", "⚡ Quick-Fill Beat (5)")}
+              {isSmartFilling ? t("beat_filling", "Filling...") : t("beat_quick_fill", "Quick-Fill Beat (5)")}
             </Button>
           )}
 
@@ -626,7 +626,7 @@ export function BeatPlannerWorkspace({ isAdmin = false }: BeatPlannerWorkspacePr
                     className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold gap-1.5"
                   >
                     <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                    {isSmartFilling ? t("beat_filling_beat", "Filling Beat...") : t("beat_smart_fill", "⚡ Smart-Fill Today's Beat (5 Accounts)")}
+                    {isSmartFilling ? t("beat_filling_beat", "Filling Beat...") : t("beat_smart_fill", "Smart-Fill Today's Beat (5 Accounts)")}
                   </Button>
                 )}
                 <Button

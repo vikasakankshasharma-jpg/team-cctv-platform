@@ -7,6 +7,15 @@ import { WhatsAppIncomingType } from "@/types/whatsapp";
 
 export const dynamic = "force-dynamic";
 
+export async function GET() {
+  return NextResponse.json({
+    ok: true,
+    provider: "msg91",
+    integrated_number: (process.env.MSG91_WHATSAPP_NUMBER || "919982549315").replace(/\D/g, ""),
+    webhook: "/api/webhooks/msg91-inbound",
+  });
+}
+
 export async function POST(req: Request) {
   try {
     const data = await req.json();
@@ -165,7 +174,7 @@ export async function POST(req: Request) {
     // ──────────────────────────────────────────────────────────────────────────
     // 3. ATOMIC DISTRIBUTED DEDUPLICATION & IDEMPOTENCY CHECK
     // ──────────────────────────────────────────────────────────────────────────
-    const rawId = data.messageId || data.msgId || data.messages?.[0]?.id || data.id;
+    const rawId = data.messageId || data.msgId || messagesArr[0]?.id || data.messages?.[0]?.id || data.uuid || data.requestId || data.id;
     const dedupeKey = buildDedupeKey(cleanPhone, rawId, incomingType, content);
 
     const isLockAcquired = await acquireDistributedLock(dedupeKey, cleanPhone, content);
@@ -174,12 +183,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, duplicate: true, message: "Duplicate message dropped" });
     }
 
-    // Check if the user clicked the "Not Interested" button OR typed a stop word
+    // Check if the user clicked an explicit opt-out button OR typed an explicit stop word (never intercept plain "no" mid-flow)
     const isStopRequest = 
       buttonPayload.includes("stop") || 
       buttonPayload.includes("not_interested") ||
+      buttonPayload.includes("unsubscribe") ||
       messageText === "stop" || 
-      messageText === "no" || 
+      messageText === "unsubscribe" ||
       messageText === "not interested";
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -190,10 +200,16 @@ export async function POST(req: Request) {
       try {
         if (isStopRequest) {
           const last10Digits = cleanPhone.slice(-10);
-          const leadsSnapshot = await adminDb.collection("leads")
-            .where("phone", "==", last10Digits)
+          let leadsSnapshot = await adminDb.collection("leads")
+            .where("mobile_number", "==", last10Digits)
             .limit(1)
             .get();
+          if (leadsSnapshot.empty) {
+            leadsSnapshot = await adminDb.collection("leads")
+              .where("phone", "==", last10Digits)
+              .limit(1)
+              .get();
+          }
 
           if (!leadsSnapshot.empty) {
             const leadDoc = leadsSnapshot.docs[0];
@@ -215,7 +231,13 @@ export async function POST(req: Request) {
           await processIncomingMessage(cleanPhone, incomingType, content, {
             profileName: data.customerName || data.name || data.sender_name || "WhatsApp Customer",
             locationCoords: data.location || (data.latitude && data.longitude ? { latitude: data.latitude, longitude: data.longitude } : undefined),
-            mediaId: data.image?.id || data.document?.id || data.uuid || data.requestId,
+            mediaId:
+              data.image?.id ||
+              data.document?.id ||
+              data.audio?.id ||
+              data.video?.id ||
+              data.uuid ||
+              data.requestId,
           });
         }
       } catch (err) {

@@ -1,4 +1,81 @@
 import { cleanEnvVar, cleanPhoneEnvVar } from "@/lib/env-utils";
+import { isHardStopActiveForCurrentPeriod, recordServiceUsage } from "@/lib/billing/budget-tracker";
+import { logWhatsAppChatMessage } from "@/lib/whatsapp/chat-logger";
+
+async function dispatchWhatsAppText(toPhone: string, message: string, enforceBudgetCap: boolean): Promise<boolean> {
+  if (enforceBudgetCap) {
+    const hardStop = await isHardStopActiveForCurrentPeriod();
+    if (hardStop.active) {
+      console.warn(`🛑 [Notification Auto-Stopper] Blocked outbound WhatsApp to ${toPhone}: ${hardStop.reason}`);
+      return false;
+    }
+  }
+
+  const formattedPhone = toPhone.replace(/\D/g, "");
+  const finalPhone = formattedPhone.startsWith("91") ? formattedPhone : `91${formattedPhone}`;
+
+  const msg91AuthKey = cleanEnvVar(process.env.MSG91_AUTH_KEY);
+  const msg91FromNumber = cleanPhoneEnvVar(process.env.MSG91_WHATSAPP_NUMBER);
+  const providerPref = cleanEnvVar(process.env.WHATSAPP_PROVIDER).toLowerCase();
+  const whatsappPhoneId = cleanPhoneEnvVar(process.env.WHATSAPP_PHONE_ID);
+  const whatsappToken = cleanEnvVar(process.env.WHATSAPP_TOKEN);
+
+  const useMsg91 = providerPref === "msg91" || (!!msg91AuthKey && !!msg91FromNumber && providerPref !== "meta");
+
+  if (useMsg91 && msg91AuthKey && msg91FromNumber) {
+    const res = await fetch("https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "authkey": msg91AuthKey,
+      },
+      body: JSON.stringify({
+        integrated_number: msg91FromNumber,
+        recipient_number: finalPhone,
+        content_type: "text",
+        text: message,
+        payload: {
+          messaging_product: "whatsapp",
+          to: finalPhone,
+          type: "text",
+          text: { body: message },
+        },
+      }),
+    });
+    if (res.ok) {
+      await recordServiceUsage("whatsapp_messages", 1);
+      console.log(`✅ MSG91 WhatsApp sent to ${finalPhone}`);
+      return true;
+    }
+    console.warn(`⚠️ MSG91 WhatsApp failed (${res.status}) for ${finalPhone}`);
+    return false;
+  }
+
+  if (whatsappPhoneId && whatsappToken) {
+    const res = await fetch(`https://graph.facebook.com/v17.0/${whatsappPhoneId}/messages`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${whatsappToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to: finalPhone,
+        type: "text",
+        text: { body: message },
+      }),
+    });
+    if (res.ok) {
+      await recordServiceUsage("whatsapp_messages", 1);
+      console.log(`✅ Meta WhatsApp sent to ${finalPhone}`);
+      return true;
+    }
+    console.warn(`⚠️ Meta WhatsApp failed (${res.status}) for ${finalPhone}`);
+    return false;
+  }
+
+  return false;
+}
 
 /**
  * Notification Service
@@ -7,27 +84,11 @@ import { cleanEnvVar, cleanPhoneEnvVar } from "@/lib/env-utils";
 export async function sendAdminNotification(message: string) {
   try {
     const slackWebhookUrl = cleanEnvVar(process.env.SLACK_WEBHOOK_URL);
-    const whatsappPhoneId = cleanPhoneEnvVar(process.env.WHATSAPP_PHONE_ID);
-    const whatsappToken = cleanEnvVar(process.env.WHATSAPP_TOKEN);
+    const adminPhone = cleanPhoneEnvVar(process.env.ADMIN_WHATSAPP_NUMBER, "919772699395");
 
-    // 1. WhatsApp Priority
-    if (whatsappPhoneId && whatsappToken) {
-      await fetch(`https://graph.facebook.com/v17.0/${whatsappPhoneId}/messages`, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${whatsappToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          messaging_product: "whatsapp",
-          to: cleanPhoneEnvVar(process.env.ADMIN_WHATSAPP_NUMBER, "917357612865"), // Default to Master Admin
-          type: "text",
-          text: { body: message },
-        }),
-      });
-      console.log("✅ WhatsApp Notification dispatched.");
-      return;
-    }
+    // 1. WhatsApp Priority (MSG91 or Meta)
+    const sentWa = await dispatchWhatsAppText(adminPhone, message, false);
+    if (sentWa) return;
 
     // 2. Slack Fallback
     if (slackWebhookUrl) {
@@ -50,31 +111,19 @@ export async function sendAdminNotification(message: string) {
 
 export async function sendCustomerWhatsApp(phone: string, message: string) {
   try {
-    const whatsappPhoneId = cleanPhoneEnvVar(process.env.WHATSAPP_PHONE_ID);
-    const whatsappToken = cleanEnvVar(process.env.WHATSAPP_TOKEN);
-
-    if (whatsappPhoneId && whatsappToken) {
-      // Format phone number to E.164 without '+' if needed by Meta API
-      const formattedPhone = phone.replace(/\D/g, "");
-      const finalPhone = formattedPhone.startsWith("91") ? formattedPhone : `91${formattedPhone}`;
-
-      await fetch(`https://graph.facebook.com/v17.0/${whatsappPhoneId}/messages`, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${whatsappToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          messaging_product: "whatsapp",
-          to: finalPhone,
-          type: "text",
-          text: { body: message },
-        }),
+    if (!phone) return false;
+    const sent = await dispatchWhatsAppText(phone, message, true);
+    if (sent) {
+      await logWhatsAppChatMessage(phone, {
+        direction: "out",
+        sender_type: "system",
+        sender_name: "System Notification",
+        type: "text",
+        body: message,
       });
-      console.log(`✅ Customer WhatsApp sent to ${finalPhone}`);
       return true;
     }
-    console.warn("⚠️ [WhatsApp Simulated] Keys missing. Target:", phone, "Message:", message);
+    console.warn("⚠️ [WhatsApp Simulated] Keys missing or blocked. Target:", phone, "Message:", message);
     return false;
   } catch (error) {
     console.error("🔥 Customer WhatsApp Error:", error);

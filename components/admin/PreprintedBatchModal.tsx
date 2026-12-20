@@ -432,7 +432,7 @@ export function PreprintedBatchModal({ isOpen, onClose, onBatchCreated }: Prepri
                       {/* Bottom Instructions */}
                       <div className="w-full pt-1.5 border-t border-zinc-100 text-[8px] text-zinc-600 leading-tight">
                         <p className="font-bold text-emerald-700">Scan for Instant WhatsApp Quotation & Discount</p>
-                        <p className="text-zinc-400 font-mono mt-0.5">cctvquotation.com | +91 73576 12865</p>
+                        <p className="text-zinc-400 font-mono mt-0.5">cctvquotation.com | +91 97726 99395</p>
                       </div>
 
                       {/* Status indicator in preview (hidden on print) */}

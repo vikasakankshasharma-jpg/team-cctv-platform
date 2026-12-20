@@ -39,6 +39,7 @@ import {
   formatPdfINR,
   getIndianStateCode,
   localizePropertyType,
+  parsePdfDate,
 } from "@/lib/pdf/pdf-helpers";
 import { SPEECH_LOCALE_MAP } from "@/lib/i18n/mapping";
 
@@ -617,7 +618,11 @@ export function QuotePDF({
   const rowPadV = itemCount > 11 ? 2.5 : itemCount > 8 ? 3.5 : 4.5;
   const rowFontSize = itemCount > 11 ? 7.6 : 8.2;
 
-  const validityNote = getQuoteValidityNote(pdfLocale, settings?.quote_validity_days || 7);
+  const validityDays = Math.max(1, Number(settings?.quote_validity_days || 3));
+  const issuedDateObj = parsePdfDate(quote.issuedAt) || new Date();
+  const effectiveValidUntil =
+    quote.validUntil || new Date(issuedDateObj.getTime() + validityDays * 24 * 60 * 60 * 1000);
+  const validityNote = getQuoteValidityNote(pdfLocale, validityDays);
 
   return (
     <Document
@@ -679,7 +684,7 @@ export function QuotePDF({
             {[
               [L.dateIssued, formatPdfDate(quote.issuedAt, dateLocale, "short")],
               [L.preparedFor, quote.customer?.name || L.valuedCustomer],
-              [L.validUntil, formatPdfDate(quote.validUntil, dateLocale, "short")],
+              [L.validUntil, formatPdfDate(effectiveValidUntil, dateLocale, "short")],
               [L.leadRef, `#${refShort}`],
             ].map(([label, value]) => (
               <View key={label} style={s.metaCell}>
@@ -785,11 +790,13 @@ export function QuotePDF({
             <View style={s.bottomLeft}>
               <View style={s.noteBox}>
                 <Text style={[s.noteTitle, noUpper]}>{L.importantNoteTitle}</Text>
-                <Text style={s.noteBody}>
-                  {L.gstInclusiveBadge}
-                  {validityNote ? `\n${validityNote}` : ""}
-                  {quote.revisionNotes ? `\n${quote.revisionNotes}` : ""}
-                </Text>
+                <Text style={s.noteBody}>{L.gstInclusiveBadge}</Text>
+                {!isInvoice && validityNote ? (
+                  <Text style={[s.noteBody, { marginTop: 1.5 }]}>{validityNote}</Text>
+                ) : null}
+                {quote.revisionNotes ? (
+                  <Text style={[s.noteBody, { marginTop: 1.5 }]}>{quote.revisionNotes}</Text>
+                ) : null}
               </View>
 
               <View style={s.milestoneBar}>

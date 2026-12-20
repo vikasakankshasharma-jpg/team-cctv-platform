@@ -1,9 +1,9 @@
 import { requireAdmin } from "@/lib/auth-server";
 import { adminDb } from "@/lib/firebase-admin";
+import { serializeDoc } from "@/lib/serialization";
 import type { Promoter } from "@/types";
 import { PromotersClient } from "@/components/admin/PromotersClient";
 import { PageHeader } from "@/components/admin/PageHeader";
-import { GrowthSubNav } from "@/components/admin/navigation/AdminSubNav";
 import { Users } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -34,15 +34,7 @@ export default async function PromotersAdminPage() {
       snapshot = await adminDb.collection("promoters").get();
     }
 
-    promoters = snapshot.docs.map(doc => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        ...data,
-        created_at: data.created_at?.toDate?.()?.toISOString() ?? data.created_at ?? null,
-        updated_at: data.updated_at?.toDate?.()?.toISOString() ?? data.updated_at ?? null,
-      };
-    }) as any[];
+    promoters = snapshot.docs.map((doc) => serializeDoc<Promoter>(doc));
 
     const layoutsSnapshot = await adminDb.collection("comparison_card_layouts").get();
     cardLayouts = layoutsSnapshot.docs.map(doc => ({
@@ -77,8 +69,7 @@ export default async function PromotersAdminPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <GrowthSubNav />
+    <div className="space-y-5">
       <PromotersClient initialPromoters={promoters} availableLayouts={cardLayouts} />
     </div>
   );

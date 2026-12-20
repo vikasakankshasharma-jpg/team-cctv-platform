@@ -1,14 +1,18 @@
 "use client";
 
-import { usePathname, useParams, useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { usePathname, useParams, useRouter, useSearchParams } from "next/navigation";
+import { ArrowRight, MessageCircle } from "lucide-react";
 import { useTranslation } from "@/hooks/useTranslation";
+import { isAdsQuery } from "@/lib/ads-mode";
 
-export function MobileStickyCtaBar() {
+export function MobileStickyCtaBar({ initialAdsMode = false }: { initialAdsMode?: boolean }) {
   const pathname = usePathname();
   const params = useParams();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const { t } = useTranslation();
+
+  const isAdsMode = initialAdsMode || isAdsQuery(searchParams);
 
   if (
     pathname?.startsWith("/wizard") || 
@@ -28,15 +32,27 @@ export function MobileStickyCtaBar() {
   };
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 md:hidden">
-      <div className="h-6 bg-gradient-to-t from-white/80 dark:from-zinc-950/80 to-transparent pointer-events-none" />
-      <div className="bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-t border-zinc-100 dark:border-zinc-800 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+    <div className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+      <div className="flex items-center gap-2">
+        <a
+          href="/wa/HOME"
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl border text-xs font-semibold shrink-0 whitespace-nowrap transition-colors ${
+            isAdsMode
+              ? "border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300"
+              : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-100"
+          }`}
+        >
+          <MessageCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+          <span>{isAdsMode ? t("mcta_wa_card", "WhatsApp Rate Card") : t("mcta_wa_rates", "WhatsApp Rates")}</span>
+        </a>
         <button
           onClick={handleClick}
-          className="flex w-full justify-center items-center gap-2.5 h-14 bg-zinc-900 dark:bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-500 text-white rounded-2xl font-black text-sm uppercase tracking-[0.15em] shadow-lg shadow-zinc-900/20 dark:shadow-blue-500/30 transition-all active:scale-95 touch-manipulation cursor-pointer"
+          className="flex-1 flex justify-center items-center gap-1.5 h-11 px-3 bg-[#2563eb] hover:bg-[#1d4ed8] text-white rounded-xl font-semibold text-xs sm:text-sm transition-colors active:scale-[0.99] touch-manipulation cursor-pointer whitespace-nowrap"
         >
-          {t('mcta_btn', 'Get Free CCTV Quote')}
-          <ArrowRight className="w-4 h-4" />
+          <span>{isAdsMode ? t("mcta_ads_btn", "Get Instant Quote") : t("mcta_btn", "Get Free CCTV Quote")}</span>
+          <ArrowRight className="w-4 h-4 shrink-0" />
         </button>
       </div>
     </div>

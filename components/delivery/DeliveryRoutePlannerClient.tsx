@@ -387,7 +387,7 @@ export function DeliveryRoutePlannerClient() {
             </h1>
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            {t("del_plan_desc", "Dispatch route sequence, COD balance collection, and instant customer OTP delivery verification.")}
+            {t("del_plan_desc", "Dispatch route sequence, online payment status check (Zero-Cash Authority), and 4-digit OTP delivery verification.")}
           </p>
         </div>
 
@@ -438,7 +438,7 @@ export function DeliveryRoutePlannerClient() {
           </p>
         </div>
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3 sm:p-4 rounded-xl">
-          <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">{t("del_kpi_cod", "COD To Collect")}</p>
+          <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">{t("del_kpi_cod", "Online Due (0 Cash)")}</p>
           <p className="text-xl font-black text-amber-600 dark:text-amber-400 mt-0.5">
             ₹{totalCodToCollect.toLocaleString("en-IN")}
           </p>
@@ -592,7 +592,7 @@ export function DeliveryRoutePlannerClient() {
                     </p>
                     <p className="font-bold text-sm mt-0.5">{selectedMarker.customer_name}</p>
                     <p className="text-[11px] font-bold text-amber-700 mt-1">
-                      {t("del_map_collect_cod", "Collect COD: ₹{amount}", { amount: selectedMarker.balance_due.toLocaleString("en-IN") })}
+                      {t("del_map_collect_cod", "Online Payment Due: ₹{amount} (Zero Cash)", { amount: selectedMarker.balance_due.toLocaleString("en-IN") })}
                     </p>
                     <p className="text-[11px] text-zinc-600 mt-0.5 line-clamp-2">
                       {selectedMarker.items_summary}
@@ -623,7 +623,7 @@ export function DeliveryRoutePlannerClient() {
                 const isDelivered = stop.delivery_status === "DELIVERED";
                 const phone = stop.mobile_number || "";
                 const waCodPart = stop.balance_due > 0
-                  ? t("del_wa_cod_part", " COD balance to collect: ₹{amount}.", { amount: stop.balance_due.toLocaleString("en-IN") })
+                  ? t("del_wa_cod_part", " Online balance due before handover: ₹{amount} (Zero Cash).", { amount: stop.balance_due.toLocaleString("en-IN") })
                   : "";
                 const waText = t("del_wa_msg", "Hello {name}, your TEAM CCTV hardware package is arriving today during your {slot} ({time}). Please have your 4-digit OTP ready.{cod}", {
                   name: stop.customer_name || t("del_cust_fallback", "Customer"),
@@ -662,7 +662,7 @@ export function DeliveryRoutePlannerClient() {
                           {/* COD / Payment Badge */}
                           {stop.balance_due > 0 ? (
                             <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20 flex items-center gap-1">
-                              <IndianRupee className="w-3 h-3 shrink-0" /> {t("del_collect_amt_cod", "Collect ₹{amount} COD", { amount: stop.balance_due.toLocaleString("en-IN") })}
+                              <IndianRupee className="w-3 h-3 shrink-0" /> {t("del_collect_amt_cod", "Online Due ₹{amount} (0 Cash)", { amount: stop.balance_due.toLocaleString("en-IN") })}
                             </span>
                           ) : (
                             <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
@@ -818,7 +818,7 @@ export function DeliveryRoutePlannerClient() {
                   <div className="flex items-center justify-between gap-1 mb-1">
                     <span className="text-[10px] font-mono text-zinc-400">{t("del_quote_hash", "Quote #")}{job.quote_id?.slice(0, 8)}</span>
                     <span className="text-[10px] font-black text-amber-600">
-                      {t("del_cod_amt_tag", "₹{amount} COD", { amount: job.balance_due.toLocaleString("en-IN") })}
+                      {t("del_cod_amt_tag", "₹{amount} Online Due", { amount: job.balance_due.toLocaleString("en-IN") })}
                     </span>
                   </div>
                   <h4 className="font-bold text-xs text-zinc-900 dark:text-zinc-100 truncate">{job.customer_name}</h4>
@@ -880,7 +880,7 @@ export function DeliveryRoutePlannerClient() {
             {verifyingStop.balance_due > 0 && (
               <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 space-y-2">
                 <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
-                  {t("del_cod_to_collect_lbl", "COD Balance to Collect:")}
+                  {t("del_cod_to_collect_lbl", "Online Payment Due (Zero Cash):")}
                 </p>
                 <p className="text-xl font-black text-amber-900 dark:text-amber-200">
                   ₹{verifyingStop.balance_due.toLocaleString("en-IN")}

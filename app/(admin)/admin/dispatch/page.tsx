@@ -4,14 +4,52 @@ import type { Job, Hub, Installer } from "@/types";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { DispatchClient } from "@/components/admin/DispatchClient";
 import { OperationsSubNav } from "@/components/admin/navigation/AdminSubNav";
-import { Workflow } from "lucide-react";
+import { Truck } from "lucide-react";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Dispatch Center | Intelligence Hub",
+  title: "Dispatch & Live Jobs | Admin Console",
 };
 
 export const dynamic = "force-dynamic";
+
+function toPlainSerializable(value: any): any {
+  if (value === null || value === undefined) return value;
+  if (typeof value === "object") {
+    if (typeof value.toDate === "function") {
+      try {
+        return value.toDate().toISOString();
+      } catch {
+        return null;
+      }
+    }
+    if (value instanceof Date) {
+      return value.toISOString();
+    }
+    if (
+      typeof value._seconds === "number" &&
+      typeof value._nanoseconds === "number"
+    ) {
+      return new Date(value._seconds * 1000 + Math.floor(value._nanoseconds / 1e6)).toISOString();
+    }
+    if (
+      typeof value.seconds === "number" &&
+      typeof value.nanoseconds === "number" &&
+      Object.keys(value).length <= 3
+    ) {
+      return new Date(value.seconds * 1000 + Math.floor(value.nanoseconds / 1e6)).toISOString();
+    }
+    if (Array.isArray(value)) {
+      return value.map(toPlainSerializable);
+    }
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = toPlainSerializable(v);
+    }
+    return out;
+  }
+  return value;
+}
 
 export default async function DispatchPage() {
   await requireAdmin();
@@ -20,31 +58,20 @@ export default async function DispatchPage() {
   let hubs: Hub[] = [];
   let installers: Installer[] = [];
 
-  const serializeDoc = (doc: any) => {
-    const data = doc.data();
-    return {
-      id: doc.id,
-      ...data,
-      created_at: data.created_at?.toDate?.()?.toISOString() || data.created_at || null,
-      updated_at: data.updated_at?.toDate?.()?.toISOString() || data.updated_at || null,
-      scheduled_at: data.scheduled_at?.toDate?.()?.toISOString() || data.scheduled_at || null,
-      sla_breach_at: data.sla_breach_at?.toDate?.()?.toISOString() || data.sla_breach_at || null,
-      last_active: data.last_active?.toDate?.()?.toISOString() || data.last_active || null,
-    };
-  };
+  const serializeDoc = (doc: any) => toPlainSerializable({ id: doc.id, ...doc.data() });
 
   try {
     const [jobsSnap, hubsSnap, installersSnap] = await Promise.all([
       adminDb.collection("jobs").orderBy("created_at", "desc").limit(50).get(),
       adminDb.collection("hubs").where("is_active", "==", true).get(),
-      adminDb.collection("installers").where("is_active", "==", true).get()
+      adminDb.collection("installers").where("is_active", "==", true).get(),
     ]);
 
     jobs = jobsSnap.docs.map(serializeDoc) as Job[];
     hubs = hubsSnap.docs.map(serializeDoc) as Hub[];
     installers = installersSnap.docs.map(serializeDoc) as Installer[];
   } catch (err) {
-    console.warn("⚠️ Failed to load dispatch data from Firestore, using baseline state:", err);
+    console.warn("Failed to load dispatch data from Firestore, using baseline state:", err);
     hubs = [
       {
         id: "hub_jaipur_central",
@@ -69,17 +96,15 @@ export default async function DispatchPage() {
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-700 h-[calc(100vh-6rem)] flex flex-col">
+    <div className="space-y-4 pb-8 animate-in fade-in duration-300">
       <OperationsSubNav />
       <PageHeader
-        title="Dispatch & Operations Center"
-        description="Live tracking, SLA routing, and strict state machine management for all surveys, installations, and AMCs."
-        icon={Workflow}
+        title="Dispatch & Live Jobs"
+        description="Live tracking, hub & technician assignment, payment gate checks, and SLA monitoring."
+        icon={Truck}
       />
-      
-      <div className="flex-1 min-h-0 bg-card/80 backdrop-blur-md rounded-2xl border border-border/50 shadow-2xl p-6 flex flex-col">
-        <DispatchClient jobs={jobs} hubs={hubs} installers={installers} />
-      </div>
+
+      <DispatchClient jobs={jobs} hubs={hubs} installers={installers} />
     </div>
   );
 }

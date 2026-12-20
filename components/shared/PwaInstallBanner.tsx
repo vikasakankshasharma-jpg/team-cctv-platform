@@ -85,11 +85,12 @@ export function PwaInstallBanner({ role = "customer", className = "" }: PwaInsta
 
     setIsDismissed(false);
 
-    // 3. Detect Device Form Factor
+    // 3. Detect Device Form Factor (viewport-aware so narrow mobile never says "Desktop App")
     const userAgent = window.navigator.userAgent.toLowerCase();
+    const vw = window.innerWidth;
     const isIPad = /ipad/.test(userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    const isTablet = isIPad || (/android/.test(userAgent) && !/mobile/.test(userAgent));
-    const isMobile = /mobile|iphone|ipod|android/.test(userAgent) && !isTablet;
+    const isTablet = vw >= 768 && vw < 1024 || isIPad || (/android/.test(userAgent) && !/mobile/.test(userAgent));
+    const isMobile = vw < 768 || (/mobile|iphone|ipod|android/.test(userAgent) && !isTablet);
     const isDesktop = !isMobile && !isTablet;
 
     if (isDesktop) setDeviceType("desktop");
@@ -174,25 +175,18 @@ export function PwaInstallBanner({ role = "customer", className = "" }: PwaInsta
   }
 
   return (
-    <div className={`relative overflow-hidden rounded-2xl bg-gradient-to-r from-zinc-900 via-zinc-800 to-zinc-900 text-white p-4 sm:p-5 shadow-xl border border-white/10 ${className}`}>
-      {/* Background Accent Glow */}
-      <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+    <div className={`relative overflow-hidden rounded-xl bg-slate-900 text-white p-3.5 sm:p-4 border border-slate-800 ${className}`}>
+      <div className="relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         {/* Left: App Icon & Copy */}
-        <div className="flex items-start gap-3.5">
-          <div className="relative shrink-0 w-12 h-12 rounded-xl bg-white p-1.5 shadow-md flex items-center justify-center">
+        <div className="flex items-start gap-3">
+          <div className="relative shrink-0 w-10 h-10 rounded-lg bg-white p-1 flex items-center justify-center">
             <Image
               src="/icon-192x192.png"
               alt="App Icon"
-              width={40}
-              height={40}
-              className="rounded-lg object-contain"
+              width={36}
+              height={36}
+              className="rounded-md object-contain"
             />
-            <span className="absolute -bottom-1 -right-1 flex h-4 w-4">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-4 w-4 bg-emerald-500 border-2 border-zinc-900" />
-            </span>
           </div>
 
           <div className="space-y-1">

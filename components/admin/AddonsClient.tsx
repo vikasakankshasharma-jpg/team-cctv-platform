@@ -56,125 +56,184 @@ export function AddonsClient({ initialAddons }: AddonsClientProps) {
         action={
           <button
             onClick={handleCreateNew}
-            className="group flex items-center gap-2.5 bg-blue-600 hover:bg-blue-500 text-white px-5 py-3 rounded-2xl font-black text-xs uppercase tracking-widest transition-all shadow-lg shadow-blue-600/20 active:scale-95"
+            className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-2 rounded-lg font-semibold text-xs transition-colors shadow-xs"
           >
-            <Plus className="w-4 h-4 group-hover:rotate-90 transition-transform duration-200" />
+            <Plus className="w-4 h-4" />
             New Add-on
           </button>
         }
       />
 
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-md dark:shadow-md transition-all">
+      {/* Mobile Cards (< md) */}
+      <div className="space-y-2.5 md:hidden">
+        {initialAddons.length === 0 ? (
+          <div className="bg-card border border-border rounded-xl p-8 text-center">
+            <Blocks className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
+            <p className="text-sm font-semibold text-foreground">No Add-ons Yet</p>
+            <p className="text-xs text-muted-foreground mt-1">Create your first add-on to begin.</p>
+          </div>
+        ) : (
+          initialAddons.map((item) => {
+            const gstPaid = Math.round(((item.price || item.unit_price || 0)) * (1 + (item.gst_rate ?? 18) / 100));
+            return (
+              <div key={item.id} className="bg-card border border-border rounded-xl p-3.5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-foreground">{item.display_name}</div>
+                    <div className="flex flex-wrap gap-1.5 mt-1">
+                      {item.category && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 uppercase">{item.category}</span>
+                      )}
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-secondary text-muted-foreground border border-border">
+                        HSN: {item.hsn_code || (item.category === "service" ? "9987" : "8525")}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="font-bold text-sm tabular-nums text-foreground">₹{gstPaid.toLocaleString('en-IN')}</div>
+                    <div className="text-[10px] text-muted-foreground">GST Paid</div>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-border">
+                  <div className="flex items-center gap-2">
+                    <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${
+                      item.is_active
+                        ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                        : "bg-secondary text-muted-foreground border-border"
+                    }`}>
+                      {item.is_active ? "Active" : "Disabled"}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {item.unit_multiplier === "camera_count" ? "Per Camera" : "Fixed"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button onClick={() => handleEdit(item)} className="h-9 w-9 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-primary" title="Edit">
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={() => item.id && handleDelete(item.id, item.display_name)} className="h-9 w-9 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-destructive" title="Delete">
+                      <Trash className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Table (>= md) */}
+      <div className="hidden md:block bg-card border border-border rounded-xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-zinc-300">
-            <thead className="bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 text-zinc-400 dark:text-zinc-600 uppercase text-[10px] tracking-[0.2em] font-black">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-muted/50 border-b border-border text-muted-foreground uppercase text-[11px] tracking-wider font-semibold">
               <tr>
-                <th className="px-4 md:px-8 py-6">Add-on Name</th>
-                <th className="px-4 md:px-8 py-6 text-right">Price</th>
-                <th className="px-4 md:px-8 py-6 text-center">Pricing Type</th>
-                <th className="px-4 md:px-8 py-6 text-center">Status</th>
-                <th className="px-4 md:px-8 py-6 text-center">Actions</th>
+                <th className="px-4 py-3">Add-on Name</th>
+                <th className="px-4 py-3 text-right">Price</th>
+                <th className="px-4 py-3 text-center">Pricing Type</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-center">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/40 text-zinc-500 dark:text-zinc-400 font-medium">
+            <tbody className="divide-y divide-border font-medium">
               {initialAddons.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 md:px-8 py-32 text-center">
-                    <div className="flex flex-col items-center gap-4">
-                      <div className="w-16 h-16 rounded-[24px] bg-zinc-50 dark:bg-zinc-950 border border-zinc-100 dark:border-zinc-800 flex items-center justify-center shadow-inner">
-                        <Blocks className="w-8 h-8 text-zinc-300 dark:text-zinc-800" />
+                  <td colSpan={5} className="px-4 py-14 text-center">
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="w-12 h-12 rounded-xl bg-secondary border border-border flex items-center justify-center">
+                        <Blocks className="w-6 h-6 text-muted-foreground" />
                       </div>
                       <div className="space-y-1">
-                        <p className="text-zinc-900 dark:text-white font-black text-xl uppercase tracking-widest leading-none">No Add-ons Yet</p>
-                        <p className="text-zinc-400 dark:text-zinc-600 text-xs font-bold uppercase tracking-tight">Create your first add-on to begin.</p>
+                        <p className="text-foreground font-bold text-base">No Add-ons Yet</p>
+                        <p className="text-muted-foreground text-xs">Create your first hardware or service add-on to begin.</p>
                       </div>
                     </div>
                   </td>
                 </tr>
               ) : (
                 initialAddons.map((item) => (
-                  <tr key={item.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/20 transition-all group/row">
-                    <td className="px-4 md:px-8 py-6">
-                      <div className="font-black text-zinc-900 dark:text-white text-base leading-tight group-hover/row:text-blue-600 dark:group-hover/row:text-blue-400 transition-colors uppercase tracking-tight">{item.display_name}</div>
-                      <div className="flex items-center gap-3 mt-1.5 flex-wrap">
+                  <tr key={item.id} className="hover:bg-muted/30 transition-colors group/row">
+                    <td className="px-4 py-3.5">
+                      <div className="font-semibold text-foreground text-sm leading-snug group-hover/row:text-primary transition-colors">{item.display_name}</div>
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
                         {item.category && (
-                          <span className="inline-flex items-center gap-1.5 bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest border border-blue-100 dark:border-blue-500/20">
+                          <span className="inline-flex items-center bg-primary/10 text-primary px-2 py-0.5 rounded text-[10px] font-semibold uppercase border border-primary/20">
                             {item.category}
                           </span>
                         )}
                         {item.category === "storage" && item.storage_type && (
-                          <span className="inline-flex items-center gap-1.5 bg-purple-50 dark:bg-purple-500/10 text-purple-600 dark:text-purple-400 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest border border-purple-100 dark:border-purple-500/20">
+                          <span className="inline-flex items-center bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded text-[10px] font-semibold uppercase border border-purple-200 dark:border-purple-800">
                             {item.storage_type}
                           </span>
                         )}
                         {item.hsn_code ? (
-                          <span className="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded-md text-[9px] font-black font-mono uppercase tracking-widest border border-emerald-100 dark:border-emerald-500/20">
+                          <span className="inline-flex items-center bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded text-[10px] font-mono font-semibold border border-emerald-200 dark:border-emerald-800">
                             HSN: {item.hsn_code}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 bg-zinc-50 dark:bg-zinc-800 text-zinc-500 px-2 py-0.5 rounded-md text-[9px] font-mono">
+                          <span className="inline-flex items-center bg-secondary text-muted-foreground px-2 py-0.5 rounded text-[10px] font-mono border border-border">
                             HSN/SAC: {item.category === "service" ? "9987" : "8525"}
                           </span>
                         )}
                         {item.technical_name && (
-                          <div className="text-[10px] text-zinc-400 dark:text-zinc-600 font-bold uppercase tracking-widest flex items-center gap-2">
-                             <span className="w-1 h-1 rounded-full bg-zinc-200 dark:bg-zinc-800" /> {item.technical_name}
-                          </div>
+                          <span className="text-[11px] text-muted-foreground font-mono">
+                            • {item.technical_name}
+                          </span>
                         )}
                       </div>
                     </td>
-                    <td className="px-4 md:px-8 py-6 text-right">
+                    <td className="px-4 py-3.5 text-right tabular-nums">
                       <div className="flex flex-col items-end">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-black text-zinc-900 dark:text-white text-base">
+                          <span className="font-bold text-foreground text-sm">
                             ₹{Math.round(((item.price || item.unit_price || 0)) * (1 + (item.gst_rate ?? 18) / 100)).toLocaleString('en-IN')}
                           </span>
-                          <span className="text-[9px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800">
+                          <span className="text-[10px] font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800">
                             GST Paid
                           </span>
                         </div>
-                        <span className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 font-mono mt-0.5">
-                          Pre-GST: ₹{(item.price || item.unit_price || 0).toLocaleString('en-IN')} ({item.gst_rate ?? 18}%)
+                        <span className="text-[11px] text-muted-foreground font-mono mt-0.5">
+                          Base: ₹{(item.price || item.unit_price || 0).toLocaleString('en-IN')} ({item.gst_rate ?? 18}%)
                         </span>
                       </div>
                     </td>
-                    <td className="px-4 md:px-8 py-6 text-center">
+                    <td className="px-4 py-3.5 text-center">
                       {item.unit_multiplier === "camera_count" ? (
-                        <span className="inline-flex items-center gap-2 bg-blue-50 dark:bg-blue-500/5 text-blue-700 dark:text-blue-400 border border-blue-100 dark:border-blue-500/10 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest shadow-inner">
+                        <span className="inline-flex items-center bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2.5 py-1 rounded-md text-[11px] font-semibold">
                           Per Camera
                         </span>
                       ) : (
-                        <span className="text-zinc-400 dark:text-zinc-700 text-[10px] font-black uppercase tracking-widest">Fixed Price</span>
+                        <span className="text-muted-foreground text-xs font-medium">Fixed Price</span>
                       )}
                     </td>
-                    <td className="px-4 md:px-8 py-6 text-center">
+                    <td className="px-4 py-3.5 text-center">
                       {item.is_active ? (
-                        <span className="inline-flex items-center gap-2 bg-emerald-50 dark:bg-emerald-500/5 text-emerald-600 dark:text-emerald-400 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest border border-emerald-100 dark:border-emerald-500/10 shadow-inner">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span className="inline-flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 rounded-md text-[11px] font-semibold border border-emerald-200 dark:border-emerald-800">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                           Active
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-2 bg-zinc-50 dark:bg-zinc-900 text-zinc-400 dark:text-zinc-700 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest border border-zinc-100 dark:border-zinc-800">
-                          <span className="w-1.5 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800" />
+                        <span className="inline-flex items-center gap-1.5 bg-secondary text-muted-foreground px-2.5 py-1 rounded-md text-[11px] font-semibold border border-border">
+                          <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground" />
                           Disabled
                         </span>
                       )}
                     </td>
-                    <td className="px-4 md:px-8 py-6">
-                      <div className="flex items-center justify-center gap-3">
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center justify-center gap-2">
                         <button
                           onClick={() => handleEdit(item)}
-                          className="w-10 h-10 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-400 dark:text-zinc-600 hover:text-blue-600 dark:hover:text-blue-500 hover:border-blue-200 dark:hover:border-blue-500/30 flex items-center justify-center transition-all shadow-inner active:scale-90"
+                          className="w-8 h-8 rounded-lg bg-background border border-border text-muted-foreground hover:text-primary hover:border-primary/40 flex items-center justify-center transition-colors"
                           title="Edit Add-on"
                         >
-                          <Pencil className="w-4 h-4" />
+                          <Pencil className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => item.id && handleDelete(item.id, item.display_name)}
-                          className="w-10 h-10 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-400 dark:text-zinc-600 hover:text-red-500 dark:hover:text-red-500 hover:border-red-200 dark:hover:border-red-500/30 flex items-center justify-center transition-all shadow-inner active:scale-90"
+                          className="w-8 h-8 rounded-lg bg-background border border-border text-muted-foreground hover:text-destructive hover:border-destructive/40 flex items-center justify-center transition-colors"
                           title="Delete Add-on"
                         >
-                          <Trash className="w-4 h-4" />
+                          <Trash className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </td>

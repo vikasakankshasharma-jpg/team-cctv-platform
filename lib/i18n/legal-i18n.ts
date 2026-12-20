@@ -603,8 +603,8 @@ export const TERMS_I18N: Record<LocaleCode, LegalDocBundle> = {
         heading: "3. Quotation Validity & 18% GST Standard",
         bullets: [
           "Online quotes include 18% GST (Taxable Base = Gross / 1.18) with zero hidden tax surprises.",
-          "Final invoice may adjust slightly (±10%) only if actual cable length or site mounting needs extra conduit/brackets during physical inspection.",
-          "Quotations remain valid for 7 days from issue.",
+          "System-generated quotations (not Tax Invoices) remain valid for 3 days from issue (or as stated on the quote), subject to stock availability and prevailing GST rates until booking confirmation.",
+          "Final invoice adjusts only for customer-approved hardware changes or measurable on-site additions (e.g., extra cable/conduit verified during physical site inspection).",
         ],
       },
       {
@@ -624,7 +624,7 @@ export const TERMS_I18N: Record<LocaleCode, LegalDocBundle> = {
       {
         heading: "6. Payment Milestones",
         bullets: [
-          "Booking Token: Flat ₹500 booking advance to lock price & dispatch surveyor.",
+          "Booking Token: Flat ₹500 refundable booking advance to reserve your slot & quoted availability (100% refundable prior to dispatch).",
           "Material Delivery (90%): Paid on hardware arrival & serial/box verification at site (unlocking Delivery OTP).",
           "Final Handover (10%): Paid after live mobile app testing & Completion PIN sign-off.",
           "18% GST Tax Invoice and official Warranty Certificate are issued automatically.",

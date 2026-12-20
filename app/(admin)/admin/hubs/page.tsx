@@ -1,9 +1,9 @@
 import { requireAdmin } from "@/lib/auth-server";
 import { adminDb } from "@/lib/firebase-admin";
+import { serializeDoc } from "@/lib/serialization";
 import type { Hub } from "@/types";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { HubsClient } from "@/components/admin/HubsClient";
-import { OperationsSubNav } from "@/components/admin/navigation/AdminSubNav";
 import { Building2 } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -19,15 +19,7 @@ export default async function HubsAdminPage() {
   let hubs: Hub[] = [];
   try {
     const snapshot = await adminDb.collection("hubs").orderBy("created_at", "desc").get();
-    hubs = snapshot.docs.map(doc => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        ...data,
-        created_at: data.created_at?.toDate?.()?.toISOString() || data.created_at || null,
-        updated_at: data.updated_at?.toDate?.()?.toISOString() || data.updated_at || null,
-      };
-    }) as Hub[];
+    hubs = snapshot.docs.map((doc) => serializeDoc<Hub>(doc));
   } catch (err) {
     console.warn("⚠️ Failed to load hubs from Firestore, using baseline state:", err);
     hubs = [
@@ -47,15 +39,14 @@ export default async function HubsAdminPage() {
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-700">
-      <OperationsSubNav />
+    <div className="space-y-5">
       <PageHeader
         title="City Hubs (Hardware & Inventory)"
-        description="Manage micro-franchise hubs responsible for securely holding and dispatching hardware inventory."
+        description="Manage micro-franchise hubs holding and dispatching regional surveillance hardware."
         icon={Building2}
       />
-      
-      <div className="bg-card/80 backdrop-blur-md rounded-2xl border border-border/50 shadow-2xl p-6 md:p-8">
+
+      <div className="bg-card rounded-xl border border-border shadow-xs p-4 md:p-6">
         <HubsClient data={hubs} />
       </div>
     </div>

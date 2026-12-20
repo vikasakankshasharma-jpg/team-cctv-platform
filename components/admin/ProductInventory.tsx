@@ -60,11 +60,11 @@ function sellingPrice(p: Product): number {
 
 function Chip({ label, value, dot }: { label: string; value: number; dot: string }) {
   return (
-    <div className="flex items-center gap-3 px-4 py-3 bg-card border border-border rounded-xl shadow-sm cursor-default flex-1 min-w-[140px]">
-      <div className={`w-2 h-2 rounded-full ${dot}`} />
-      <div className="flex flex-col">
-        <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-0.5">{label}</span>
-        <span className="text-sm font-semibold text-foreground leading-none">{value}</span>
+    <div className="flex items-center gap-3 px-3.5 py-2.5 bg-card border border-border rounded-xl shadow-2xs flex-1 min-w-[140px]">
+      <div className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />
+      <div className="flex flex-col min-w-0">
+        <span className="text-[10.5px] font-semibold text-muted-foreground uppercase tracking-wider truncate">{label}</span>
+        <span className="text-base font-bold text-foreground tabular-nums leading-tight mt-0.5">{value}</span>
       </div>
     </div>
   );
@@ -1443,12 +1443,12 @@ export function ProductInventory({
     <div className="space-y-8">
 
       {/* ── Stats bar ── */}
-      <div className="flex flex-wrap gap-4 px-1">
-        <Chip label="Total Master Catalog"  value={counts.total}     dot="bg-muted-foreground" />
-        <Chip label="Vision Sensors"        value={counts.camera}    dot="bg-primary" />
-        <Chip label="Processing Units"      value={counts.recorder}  dot="bg-amber-500" />
-        <Chip label="Infrastructure"        value={counts.addons}    dot="bg-teal-500" />
-        <Chip label="Active Deployment"     value={counts.active}    dot="bg-success" />
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <Chip label="Total Catalog"         value={counts.total}     dot="bg-slate-400" />
+        <Chip label="CCTV Cameras"          value={counts.camera}    dot="bg-blue-600" />
+        <Chip label="DVR & NVR Units"       value={counts.recorder}  dot="bg-amber-500" />
+        <Chip label="Storage & Infra"       value={counts.addons}    dot="bg-indigo-500" />
+        <Chip label="Active SKUs"           value={counts.active}    dot="bg-emerald-600" />
       </div>
 
       {/* ── GST Paid Master Accounting Callout ── */}

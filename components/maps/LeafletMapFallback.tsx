@@ -1,5 +1,5 @@
 import React, { useRef, useMemo } from "react";
-import { MapContainer, TileLayer, Marker, Polyline, useMapEvents, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Polyline, Polygon, useMapEvents, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -101,11 +101,22 @@ interface PolylineProps {
   opacity?: number;
 }
 
+interface PolygonOverlayProps {
+  id: string;
+  rings: [number, number][][];
+  color?: string;
+  fillColor?: string;
+  fillOpacity?: number;
+  weight?: number;
+  dashArray?: string;
+}
+
 interface LeafletMapFallbackProps {
   center: { lat: number; lng: number };
   zoom: number;
   markers: MarkerProps[];
   polylines?: PolylineProps[];
+  polygons?: PolygonOverlayProps[];
   onClick?: (lat: number, lng: number) => void;
 }
 
@@ -173,7 +184,7 @@ const LeafletDraggableMarker = ({ marker }: { marker: MarkerProps }) => {
   );
 };
 
-export default function LeafletMapFallback({ center, zoom, markers, polylines, onClick }: LeafletMapFallbackProps) {
+export default function LeafletMapFallback({ center, zoom, markers, polylines, polygons, onClick }: LeafletMapFallbackProps) {
   return (
     <>
       <style jsx global>{`
@@ -208,6 +219,20 @@ export default function LeafletMapFallback({ center, zoom, markers, polylines, o
         maxZoom={20}
       />
       <MapClickHandler onClick={onClick} />
+      {polygons && polygons.map((poly) => (
+        <Polygon
+          key={poly.id}
+          positions={poly.rings as any}
+          interactive={false}
+          pathOptions={{
+            color: poly.color || "#d93025",
+            fillColor: poly.fillColor || "#d93025",
+            fillOpacity: poly.fillOpacity ?? 0.04,
+            weight: poly.weight ?? 2,
+            dashArray: poly.dashArray ?? "4, 6",
+          }}
+        />
+      ))}
       {markers.map((marker) => (
         <LeafletDraggableMarker key={marker.id} marker={marker} />
       ))}

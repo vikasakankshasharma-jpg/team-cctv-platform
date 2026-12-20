@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { RecaptchaVerifier, signInWithCustomToken, ConfirmationResult } from "firebase/auth";
 import { auth } from "@/lib/firebase-client";
-import { createLeadAction } from "@/app/actions/lead";
+import { createLeadAction, upsertPartialOtpLeadAction } from "@/app/actions/lead";
 import { ShieldCheck, Loader2, Sparkles, Wrench, MapPin, CheckCircle2, HelpCircle, ChevronDown, ChevronUp, Plus, Minus, SlidersHorizontal, Info, Check } from "lucide-react";
 import { useTranslation } from "@/hooks/useTranslation";
 import { LocaleCode, getStateLanguage } from "@/lib/i18n/mapping";
@@ -25,6 +25,8 @@ import { extractErrorMessage } from "@/lib/utils";
 import { InteractivePageTour } from "@/components/tour/InteractivePageTour";
 import { cctvWizardTour } from "@/components/tour/tours/cctv-wizard-tour";
 import { trackTourEvent } from "@/lib/analytics/tour-analytics";
+import { trackEvent } from "@/components/shared/TrackingProvider";
+import { SUPPORT_WHATSAPP_NUMBER, getWhatsAppUniversalUrl } from "@/lib/whatsapp";
 
 const GOOGLE_MAPS_LIBRARIES: any = ["places"];
 
@@ -505,6 +507,7 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
       const isCallbackScenario = req.installation_type === "addon" && req.existing_system_known === false;
       const newLeadId = await createLeadAction({
         ...payload,
+        partial_lead_id: leadId || undefined,
         preferred_language: locale,
         wizard_answers: {
           ...payload.wizard_answers,
@@ -517,6 +520,15 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
       if (newLeadId && 'success' in newLeadId && newLeadId.success && newLeadId.id) {
         setLeadId(newLeadId.id);
         setCreatedCallbackLeadId(newLeadId.id);
+
+        trackEvent("generate_lead", {
+          lead_id: newLeadId.id,
+          property_type: req.property_type || "home",
+          technology_choice: payload.technology_choice,
+          camera_count: payload.camera_count,
+          pincode,
+          source: payload.source,
+        });
 
         if (isCallbackScenario) {
           setCallbackSubmitted(true);
@@ -587,6 +599,21 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
       setCountdown(30);
       setOtp(["", "", "", ""]);
       toast.success(t("toast_otp_sent_to_number", "WhatsApp OTP sent to your number."));
+
+      // Zero-Loss OTP Capture: save partial lead in background so OTP drop-offs are never lost
+      upsertPartialOtpLeadAction({
+        customer_name: req.customer_name || "",
+        mobile_number: cleanMobile,
+        pincode: req.customer_pincode || "",
+        property_type: req.property_type || "home",
+        technology_choice: req.technology_preference || "HD",
+        camera_count: (Number(req.outdoor_camera_count) || 0) + (Number(req.indoor_camera_count) || 0) + (Number(req.wifi_camera_count) || 0) || Number(req.camera_count) || 4,
+        wizard_answers: { ...req, locale, preferred_language: locale },
+        source: req.partner_id ? "partner_referral_otp_pending" : "wizard_otp_pending",
+        preferred_language: locale,
+      }).then((res) => {
+        if (res?.success && res.id) setLeadId(res.id);
+      }).catch(() => {});
       
     } catch (error: any) {
       console.error("OTP Send Error:", error);
@@ -833,7 +860,7 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                   <Wrench className="w-3.5 h-3.5 inline-block shrink-0" />
                   {t("wz_custom_build_advanced")}:
                 </span>
-                <span className="underline underline-offset-4 decoration-slate-300 dark:decoration-zinc-700 hover:decoration-blue-500">
+                <span>
                   {t("wz_i_already_know_exactly_what_ca")}
                 </span>
               </button>
@@ -1064,10 +1091,11 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                    {/* Quick Action Buttons */}
                    <div className="space-y-2.5 max-w-md mx-auto pt-2">
                      <a
-                       href={`https://wa.me/${process.env.NEXT_PUBLIC_ADMIN_WHATSAPP || process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "917357612865"}?text=${encodeURIComponent(
-                          `Hi TEAM CCTV, I just requested a compatibility callback for adding cameras to my existing system.\n\n• Name: ${req.customer_name || ''}\n• Mobile: +91 ${req.customer_mobile || ''}\n• Request Ref: #${(createdCallbackLeadId || '').slice(-6).toUpperCase()}`
-                        )}`}
-                        target="_blank"
+                       href={getWhatsAppUniversalUrl(
+                         process.env.NEXT_PUBLIC_ADMIN_WHATSAPP || SUPPORT_WHATSAPP_NUMBER,
+                         `Hi TEAM CCTV, I just requested a compatibility callback for adding cameras to my existing system.\n\n• Name: ${req.customer_name || ''}\n• Mobile: +91 ${req.customer_mobile || ''}\n• Request Ref: #${(createdCallbackLeadId || '').slice(-6).toUpperCase()}`
+                       )}
+                       target="_blank"
                        rel="noopener noreferrer"
                        className="w-full min-h-12 h-auto py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer text-sm text-center whitespace-normal"
                      >
@@ -1152,6 +1180,17 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                      >
                        {countdown > 0 ? t("pb_resend_in", "Resend OTP in {s}s", { s: String(countdown) }) : t("pb_resend_otp", "Resend OTP")}
                      </button>
+                   </div>
+
+                   <div className="pt-2 border-t border-gray-100 dark:border-zinc-800 text-center">
+                     <a
+                       href="/wa/WEBOTP"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                     >
+                       <span>{t("wz_otp_wa_fallback", "OTP not received? Get your quotation directly on WhatsApp →")}</span>
+                     </a>
                    </div>
                  </div>
                );
@@ -1269,7 +1308,7 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                </div>
 
                <h3 className="font-semibold text-sm sm:text-base text-gray-900 dark:text-white mt-6">
-                 {t("wz_4_existing_storage_action", "4. रिकॉर्डिंग स्टोरेज (हार्ड डिस्क) का क्या करना है?")}
+                 {t("wz_4_existing_storage_action", "4. What would you like to do with recording storage (Hard Disk)?")}
                </h3>
                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                  <button
@@ -1281,16 +1320,16 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                        : 'bg-white dark:bg-zinc-900 border-gray-200 dark:border-zinc-800 hover:border-blue-300'
                    }`}
                  >
-                   <div className="flex items-center justify-between mb-1">
+                   <div className="flex items-center justify-between mb-1 gap-2">
                      <span className="font-bold text-sm flex items-center gap-1.5">
-                       <span>💾</span> {t("wz_storage_keep_old", "मेरी पुरानी हार्ड डिस्क रखें")}
+                       <span>💾</span> {t("wz_storage_keep_old", "Keep my existing Hard Disk")}
                      </span>
-                     <span className="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-                       ₹0 नई लागत
+                     <span className="text-[10px] font-black px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 shrink-0">
+                       {t("wz_storage_zero_cost", "₹0 New Cost")}
                      </span>
                    </div>
                    <p className="text-[11px] text-muted-foreground leading-relaxed">
-                     {t("wz_storage_keep_old_desc", "पुराने DVR की डिस्क ही उपयोग करें (कैमरे बढ़ने पर बैकअप दिन घटकर ~3-5 दिन रह जाएगा)।")}
+                     {t("wz_storage_keep_old_desc", "Reuse the hard disk from your old DVR (backup days reduce to ~3-5 days after adding more cameras).")}
                    </p>
                  </button>
 
@@ -1303,16 +1342,16 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                        : 'bg-white dark:bg-zinc-900 border-gray-200 dark:border-zinc-800 hover:border-blue-300'
                    }`}
                  >
-                   <div className="flex items-center justify-between mb-1">
+                   <div className="flex items-center justify-between mb-1 gap-2">
                      <span className="font-bold text-sm flex items-center gap-1.5">
-                       <span>⭐</span> {t("wz_storage_upgrade_new", "नई 2TB/4TB डिस्क अपग्रेड")}
+                       <span>⭐</span> {t("wz_storage_upgrade_new", "Upgrade to New 2TB/4TB HDD")}
                      </span>
-                     <span className="text-[10px] font-black px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300">
-                       अनुशंसित
+                     <span className="text-[10px] font-black px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 shrink-0">
+                       {t("wz_popular_choice", "Best Backup")}
                      </span>
                    </div>
                    <p className="text-[11px] text-muted-foreground leading-relaxed">
-                     {t("wz_storage_upgrade_new_desc", "नए व पुराने सभी कैमरों के पूरे 15-30 दिन बैकअप के लिए नई 24×7 सर्विलांस ड्राइव जोड़ें।")}
+                     {t("wz_storage_upgrade_new_desc", "Add a fresh 24x7 surveillance drive for full 15-30 day backup across all old and new cameras.")}
                    </p>
                  </button>
                </div>
@@ -3843,6 +3882,17 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                   >
                     {countdown > 0 ? t("pb_resend_in", "Resend OTP in {s}s", { s: String(countdown) }) : t("pb_resend_otp", "Resend OTP")}
                   </button>
+                </div>
+
+                <div className="pt-2 border-t border-gray-100 dark:border-zinc-800 text-center">
+                  <a
+                    href="/wa/WEBOTP"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                  >
+                    <span>{t("wz_otp_wa_fallback", "OTP not received? Get your quotation directly on WhatsApp →")}</span>
+                  </a>
                 </div>
               </div>
             );

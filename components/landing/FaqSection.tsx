@@ -17,7 +17,7 @@ export const faqs = [
     qKey: "faq_s_q3",
     aKey: "faq_s_a3",
     q: "How much does a 4-camera CCTV system cost?",
-    a: "A complete 4-camera setup starts from ~₹14,200 to ₹18,000 depending on brand and configuration. All prices include 18% GST, cabling, and professional installation.",
+    a: "A complete 4-camera setup starts from ~₹17,000 to ₹23,000 depending on brand and storage (2-camera setups start ~₹11,499 or ₹649/mo EMI). All prices include 18% GST, cabling, and professional installation.",
   },
   {
     qKey: "faq_s_q4",

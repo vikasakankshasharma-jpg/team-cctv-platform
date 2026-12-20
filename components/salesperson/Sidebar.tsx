@@ -17,6 +17,7 @@ import {
   X,
   HandCoins,
   MapPin,
+  MessageCircle,
 } from "lucide-react";
 
 const NAV_GROUPS = [
@@ -33,6 +34,7 @@ const NAV_GROUPS = [
     items: [
       { nameKey: "sls_nav_visits" as const, nameFallback: "Daily Client Visits", href: "/salesperson/route", icon: MapPin },
       { nameKey: "sls_nav_my_leads" as const, nameFallback: "My Leads", href: "/salesperson/leads", icon: Users },
+      { nameKey: "sls_nav_whatsapp" as const, nameFallback: "WhatsApp Web", href: "/salesperson/whatsapp", icon: MessageCircle },
       { nameKey: "sls_nav_walkin" as const, nameFallback: "Walk-In Quote", href: "/salesperson/create-quote", icon: FileText },
     ]
   },

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import { executeAiGateway } from "@/lib/ai/ai-gateway";
 import { isStrictZeroCostModeActive } from "@/lib/billing/budget-tracker";
+import { resolveStaticHierarchy } from "@/lib/geo/geoHierarchy";
+import { getRegionalPincodeEntry } from "@/lib/geo/regional-pincodes";
 
 export const dynamic = 'force-dynamic';
 
@@ -53,11 +55,30 @@ export async function GET(req: NextRequest) {
       promptData += `PIN ${pin}: ${areas.join(", ")}\n`;
     }
 
-    const fallbackTehsils: Record<string, string[]> = {
-      [`${district} Hub`]: Object.keys(pincodeMap)
+    const buildDeterministicTehsils = (): Record<string, string[]> => {
+      const grouped: Record<string, Set<string>> = {};
+      for (const pin of Object.keys(pincodeMap)) {
+        const staticMeta = resolveStaticHierarchy(pin);
+        const regional = getRegionalPincodeEntry(pin);
+        const rawOffice = offices.find((o: any) => o.pincode === pin);
+        const taluk =
+          staticMeta?.tehsil ||
+          (rawOffice?.taluk && rawOffice.taluk !== "NA" ? String(rawOffice.taluk) : "") ||
+          (regional?.b && regional.b !== "NA" ? regional.b : "") ||
+          `${district} Hub`;
+        if (!grouped[taluk]) grouped[taluk] = new Set();
+        grouped[taluk].add(pin);
+      }
+      const out: Record<string, string[]> = {};
+      for (const [k, set] of Object.entries(grouped)) {
+        out[k] = Array.from(set).sort();
+      }
+      return out;
     };
 
-    // Zero-Cost Mode Circuit Breaker: Group by District Central without billable API calls
+    const fallbackTehsils = buildDeterministicTehsils();
+
+    // Zero-Cost Mode Circuit Breaker: Group deterministically by static hierarchy / taluk without billable AI calls
     if (await isStrictZeroCostModeActive()) {
       await cacheRef.set({
         state,

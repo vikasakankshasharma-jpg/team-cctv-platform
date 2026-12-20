@@ -67,86 +67,149 @@ export function FinanceDashboardClient() {
   const totalPendingAmount = payouts.reduce((acc, curr) => acc + (curr.amount || 0), 0);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-border">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <IndianRupee className="w-6 h-6 text-emerald-600" /> Accounts Payable
+          <h1 className="text-lg sm:text-xl font-bold text-foreground tracking-tight flex items-center gap-2">
+            <IndianRupee className="w-5 h-5 text-emerald-600" /> Accounts Payable
           </h1>
-          <p className="text-sm text-slate-500 font-medium mt-1">Manage overdue commissions and installer payouts.</p>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">Manage overdue commissions and installer payouts.</p>
         </div>
         
-        <div className="bg-white border border-slate-200 px-6 py-3 rounded-2xl shadow-sm flex items-center gap-4">
-          <div className="p-2 bg-rose-50 rounded-lg text-rose-600">
-            <Clock className="w-5 h-5" />
+        <div className="bg-card border border-border px-4 py-2.5 rounded-xl shadow-xs flex items-center gap-3">
+          <div className="p-2 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg text-red-600 dark:text-red-400">
+            <Clock className="w-4 h-4" />
           </div>
           <div>
-            <p className="text-[10px] uppercase tracking-widest font-bold text-slate-500">Total Pending Outflow</p>
-            <p className="text-xl font-black text-slate-900">₹{totalPendingAmount.toLocaleString('en-IN')}</p>
+            <p className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">Total Pending Outflow</p>
+            <p className="text-lg font-bold tabular-nums text-foreground">₹{totalPendingAmount.toLocaleString('en-IN')}</p>
           </div>
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
+      {/* Mobile Cards (< md) */}
+      <div className="space-y-2.5 md:hidden">
+        {loading ? (
+          <div className="bg-card border border-border rounded-xl p-8 text-center">
+            <Loader2 className="w-5 h-5 animate-spin mx-auto text-muted-foreground" />
+          </div>
+        ) : payouts.length === 0 ? (
+          <div className="bg-card border border-border rounded-xl p-8 text-center text-sm text-muted-foreground">
+            No pending payouts right now.
+          </div>
+        ) : (
+          payouts.map((p) => (
+            <div key={p.id} className="bg-card border border-border rounded-xl p-3.5 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold text-sm text-foreground truncate">{p.recipient_name}</p>
+                  <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                    <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                      p.type === 'installer'
+                        ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                        : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                    }`}>
+                      {p.type}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground font-mono">Lead: {p.lead_id?.substring(0, 8)}</span>
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="font-bold text-base tabular-nums text-foreground">₹{p.amount?.toLocaleString('en-IN') || 0}</div>
+                  {p.overdue_days > 0 && (
+                    <span className="text-[10px] font-semibold text-red-600 dark:text-red-400">{p.overdue_days}d overdue</span>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t border-border">
+                <span className={`flex items-center gap-1 text-xs ${p.bank_details ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-muted-foreground'}`}>
+                  <Landmark className="w-3.5 h-3.5" /> {p.bank_details ? 'Bank Added' : 'No Bank Details'}
+                </span>
+                <button
+                  onClick={() => setSelectedPayout(p)}
+                  className="px-3.5 py-2 bg-primary text-primary-foreground rounded-lg text-xs font-semibold hover:bg-primary/90 transition-colors"
+                >
+                  Settle Now
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Desktop Table (>= md) */}
+      <div className="hidden md:block bg-card border border-border rounded-xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left border-collapse text-sm">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200">
-                <th className="px-6 py-4 text-[11px] font-black text-slate-500 uppercase tracking-widest">Recipient</th>
-                <th className="px-6 py-4 text-[11px] font-black text-slate-500 uppercase tracking-widest">Type / Lead</th>
-                <th className="px-6 py-4 text-[11px] font-black text-slate-500 uppercase tracking-widest">Amount</th>
-                <th className="px-6 py-4 text-[11px] font-black text-slate-500 uppercase tracking-widest">Maturity</th>
-                <th className="px-6 py-4 text-[11px] font-black text-slate-500 uppercase tracking-widest">Action</th>
+              <tr className="bg-muted/50 border-b border-border">
+                <th className="px-4 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Recipient</th>
+                <th className="px-4 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Type / Lead</th>
+                <th className="px-4 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider text-right">Amount</th>
+                <th className="px-4 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Maturity</th>
+                <th className="px-4 py-3 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-border">
               {loading ? (
-                <tr><td colSpan={5} className="p-10 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-slate-400" /></td></tr>
+                <tr><td colSpan={5} className="p-10 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-muted-foreground" /></td></tr>
               ) : payouts.length === 0 ? (
-                <tr><td colSpan={5} className="p-10 text-center text-slate-500 font-medium">No pending payouts!</td></tr>
+                <tr><td colSpan={5} className="p-10 text-center text-muted-foreground text-sm">No pending payouts!</td></tr>
               ) : (
                 payouts.map(p => (
-                  <tr key={p.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-6 py-4">
+                  <tr key={p.id} className="hover:bg-muted/30 transition-colors">
+                    <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm ${p.type === 'installer' ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-50 text-amber-700'}`}>
+                        <div className={`w-9 h-9 rounded-lg flex items-center justify-center font-semibold text-sm border shrink-0 ${
+                          p.type === 'installer'
+                            ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
+                            : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                        }`}>
                           {p.type === 'installer' ? <Building2 className="w-4 h-4" /> : <Link className="w-4 h-4" />}
                         </div>
                         <div>
-                          <p className="font-bold text-slate-900 text-sm">{p.recipient_name}</p>
+                          <p className="font-semibold text-foreground text-sm">{p.recipient_name}</p>
                           <div className="flex items-center gap-1 mt-0.5 text-xs">
                             {p.bank_details ? (
-                              <span className="flex items-center gap-1 text-emerald-600 font-medium"><Landmark className="w-3 h-3" /> Bank Added</span>
+                              <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium"><Landmark className="w-3 h-3" /> Bank Added</span>
                             ) : (
-                              <span className="flex items-center gap-1 text-slate-400"><Landmark className="w-3 h-3" /> No Bank Details</span>
+                              <span className="flex items-center gap-1 text-muted-foreground"><Landmark className="w-3 h-3" /> No Bank Details</span>
                             )}
                           </div>
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider mb-1 ${p.type === 'installer' ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-700'}`}>
+                    <td className="px-4 py-3.5">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider mb-1 border ${
+                        p.type === 'installer'
+                          ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800'
+                          : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                      }`}>
                         {p.type}
                       </span>
-                      <p className="text-xs text-slate-500 font-mono">Lead: {p.lead_id?.substring(0,8)}</p>
+                      <p className="text-xs text-muted-foreground font-mono">Lead: {p.lead_id?.substring(0,8)}</p>
                     </td>
-                    <td className="px-6 py-4 font-black text-slate-900">
+                    <td className="px-4 py-3.5 font-bold text-foreground tabular-nums text-right">
                       ₹{p.amount?.toLocaleString('en-IN') || 0}
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-4 py-3.5">
                       {p.overdue_days > 0 ? (
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold ${p.overdue_days > 7 ? 'bg-rose-50 text-rose-600 border border-rose-200' : 'bg-amber-50 text-amber-600'}`}>
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold border ${
+                          p.overdue_days > 7
+                            ? 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800'
+                            : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                        }`}>
                           <AlertTriangle className="w-3.5 h-3.5" />
                           {p.overdue_days} Days Pending
                         </span>
                       ) : (
-                        <span className="text-xs font-bold text-slate-400">Today</span>
+                        <span className="text-xs font-medium text-muted-foreground">Today</span>
                       )}
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-4 py-3.5 text-right">
                       <button 
                         onClick={() => setSelectedPayout(p)}
-                        className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-colors shadow-sm"
+                        className="px-3.5 py-1.5 bg-primary text-primary-foreground rounded-lg text-xs font-semibold hover:bg-primary/90 transition-colors shadow-xs"
                       >
                         Settle Now
                       </button>
@@ -161,57 +224,57 @@ export function FinanceDashboardClient() {
 
       {/* SETTLEMENT MODAL */}
       {selectedPayout && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden">
-            <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <h2 className="font-black text-lg text-slate-900">Settle Payout</h2>
-              <button onClick={() => setSelectedPayout(null)} className="text-slate-400 hover:text-slate-600">&times;</button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="bg-card border border-border rounded-2xl w-full max-w-md shadow-xl overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-border flex justify-between items-center bg-muted/40">
+              <h2 className="font-bold text-base text-foreground">Settle Payout</h2>
+              <button onClick={() => setSelectedPayout(null)} className="text-muted-foreground hover:text-foreground text-xl leading-none px-1">&times;</button>
             </div>
 
-            <div className="p-6 space-y-6">
+            <div className="p-5 space-y-4">
               {/* Bank Details Card */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-1.5"><Landmark className="w-3.5 h-3.5" /> Recipient Bank Details</h3>
+              <div className="bg-secondary/40 border border-border rounded-xl p-3.5">
+                <h3 className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2.5 flex items-center gap-1.5"><Landmark className="w-3.5 h-3.5" /> Recipient Bank Details</h3>
                 
                 {selectedPayout.bank_details ? (
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-sm"><span className="text-slate-500">Beneficiary:</span> <span className="font-bold text-slate-900">{selectedPayout.bank_details.account_name || selectedPayout.recipient_name}</span></div>
-                    <div className="flex justify-between text-sm"><span className="text-slate-500">Account No:</span> <span className="font-mono font-bold text-slate-900">{selectedPayout.bank_details.account_number}</span></div>
-                    <div className="flex justify-between text-sm"><span className="text-slate-500">IFSC Code:</span> <span className="font-mono font-bold text-slate-900">{selectedPayout.bank_details.ifsc_code}</span></div>
-                    {selectedPayout.bank_details.bank_name && <div className="flex justify-between text-sm"><span className="text-slate-500">Bank Name:</span> <span className="font-bold text-slate-900">{selectedPayout.bank_details.bank_name}</span></div>}
+                  <div className="space-y-1.5 text-xs">
+                    <div className="flex justify-between"><span className="text-muted-foreground">Beneficiary:</span> <span className="font-semibold text-foreground">{selectedPayout.bank_details.account_name || selectedPayout.recipient_name}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Account No:</span> <span className="font-mono font-semibold text-foreground">{selectedPayout.bank_details.account_number}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">IFSC Code:</span> <span className="font-mono font-semibold text-foreground">{selectedPayout.bank_details.ifsc_code}</span></div>
+                    {selectedPayout.bank_details.bank_name && <div className="flex justify-between"><span className="text-muted-foreground">Bank Name:</span> <span className="font-semibold text-foreground">{selectedPayout.bank_details.bank_name}</span></div>}
                   </div>
                 ) : (
-                  <div className="text-center py-4 space-y-2">
-                    <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto opacity-50" />
-                    <p className="text-sm font-bold text-slate-700">No Bank Details Provided</p>
-                    <p className="text-xs text-slate-500">You must ask the {selectedPayout.type} for their UPI or Account details.</p>
+                  <div className="text-center py-3 space-y-1.5">
+                    <AlertTriangle className="w-6 h-6 text-amber-500 mx-auto opacity-75" />
+                    <p className="text-xs font-semibold text-foreground">No Bank Details Provided</p>
+                    <p className="text-[11px] text-muted-foreground">Ask the {selectedPayout.type} for their UPI or bank account details.</p>
                   </div>
                 )}
               </div>
 
-              <div className="flex items-center justify-between p-4 bg-emerald-50 text-emerald-700 rounded-2xl border border-emerald-100">
-                <span className="font-bold">Total to Pay:</span>
-                <span className="text-2xl font-black tracking-tight">₹{selectedPayout.amount?.toLocaleString('en-IN')}</span>
+              <div className="flex items-center justify-between p-3.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 rounded-xl border border-emerald-200 dark:border-emerald-800">
+                <span className="font-semibold text-sm">Total to Pay:</span>
+                <span className="text-xl font-bold tabular-nums">₹{selectedPayout.amount?.toLocaleString('en-IN')}</span>
               </div>
 
-              <form onSubmit={handleSettle} className="space-y-4">
+              <form onSubmit={handleSettle} className="space-y-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Bank UTR / Transaction ID *</label>
+                  <label className="block text-xs font-semibold text-muted-foreground mb-1">Bank UTR / Transaction ID *</label>
                   <input 
                     type="text" 
                     required 
                     value={utrNumber}
                     onChange={e => setUtrNumber(e.target.value)}
                     placeholder="e.g. UTR123456789" 
-                    className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none text-sm font-mono"
+                    className="w-full h-10 px-3 rounded-lg border border-border bg-background text-foreground focus:ring-2 focus:ring-primary/20 outline-none text-sm font-mono"
                   />
                 </div>
 
-                <div className="flex gap-3 pt-2">
-                  <button type="button" onClick={() => setSelectedPayout(null)} className="flex-1 py-3 rounded-xl font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">
+                <div className="flex gap-2.5 pt-1">
+                  <button type="button" onClick={() => setSelectedPayout(null)} className="flex-1 py-2.5 rounded-lg text-xs font-semibold text-foreground bg-secondary hover:bg-secondary/80 border border-border transition-colors">
                     Cancel
                   </button>
-                  <button type="submit" disabled={isSettling} className="flex-1 py-3 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 transition-colors flex justify-center items-center gap-2">
+                  <button type="submit" disabled={isSettling} className="flex-1 py-2.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 transition-colors flex justify-center items-center gap-1.5">
                     {isSettling ? <Loader2 className="w-4 h-4 animate-spin" /> : <><CheckCircle2 className="w-4 h-4" /> Mark as Paid</>}
                   </button>
                 </div>

@@ -86,7 +86,7 @@ export function CommissionLedgerClient({ initialRecords, nameMap, stats }: Commi
   const pendingCount = initialRecords.filter(r => r.status === 'pending').length;
 
   return (
-    <div className="space-y-10 animate-in fade-in duration-500">
+    <div className="space-y-5">
       <PageHeader
         icon={HandCoins}
         title="Commission Ledger"
@@ -94,149 +94,189 @@ export function CommissionLedgerClient({ initialRecords, nameMap, stats }: Commi
         badge={`${pendingCount} Pending`}
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="relative bg-card border border-border hover:border-warning/30 rounded-2xl p-4 md:p-8 overflow-hidden group transition-all shadow-sm">
-          <div className="absolute right-[-20px] bottom-[-20px] opacity-[0.03] group-hover:opacity-[0.08] transition-all duration-700 group-hover:scale-110">
-            <AlertCircle className="w-40 h-40 text-warning" />
-          </div>
-          <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Unpaid Liability</p>
-          <p className="text-4xl font-semibold text-warning tracking-tight group-hover:scale-105 origin-left transition-transform">₹{stats.totalPending.toLocaleString('en-IN')}</p>
-          <div className="flex items-center gap-3 mt-6">
-             <span className="text-[11px] font-semibold bg-warning/10 text-warning px-3 py-1 rounded-md border border-warning/20">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="bg-card border border-border rounded-xl p-4 sm:p-5 shadow-xs">
+          <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Unpaid Liability</p>
+          <p className="text-2xl sm:text-3xl font-bold tabular-nums text-amber-600 dark:text-amber-400 tracking-tight">₹{stats.totalPending.toLocaleString('en-IN')}</p>
+          <div className="flex items-center gap-2 mt-3">
+             <span className="text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-md border border-amber-200 dark:border-amber-800">
                 {pendingCount} Records Pending
              </span>
-             <div className="w-2 h-2 rounded-full bg-warning animate-pulse" />
           </div>
         </div>
 
-        <div className="relative bg-card border border-border hover:border-success/30 rounded-2xl p-4 md:p-8 overflow-hidden group transition-all shadow-sm">
-          <div className="absolute right-[-20px] bottom-[-20px] opacity-[0.03] group-hover:opacity-[0.08] transition-all duration-700 group-hover:scale-110">
-            <CheckCircle2 className="w-40 h-40 text-success" />
-          </div>
-          <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">All-Time Settled</p>
-          <p className="text-4xl font-semibold text-success tracking-tight group-hover:scale-105 origin-left transition-transform">₹{stats.totalPaid.toLocaleString('en-IN')}</p>
-          <div className="flex items-center gap-2 mt-6 text-[11px] font-medium text-muted-foreground">
-             <CheckCircle2 className="w-4 h-4 text-success" />
-              Fully settled
+        <div className="bg-card border border-border rounded-xl p-4 sm:p-5 shadow-xs">
+          <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">All-Time Settled</p>
+          <p className="text-2xl sm:text-3xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400 tracking-tight">₹{stats.totalPaid.toLocaleString('en-IN')}</p>
+          <div className="flex items-center gap-1.5 mt-3 text-xs font-medium text-muted-foreground">
+             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              Verified settlements
            </div>
         </div>
       </div>
 
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 px-1">
-          <div className="relative w-full max-w-lg group">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div className="relative w-full max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <input
               type="text"
               placeholder="Filter by name or ID..."
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              className="w-full bg-background border border-border text-foreground rounded-xl pl-11 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all font-medium placeholder-muted-foreground shadow-sm"
+              className="w-full h-9 bg-background border border-border text-foreground rounded-lg pl-9 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 placeholder-muted-foreground"
             />
           </div>
           <button 
             onClick={handleExportCSV}
-            className="flex items-center gap-2 bg-zinc-800 hover:bg-zinc-700 text-white px-4 py-2 rounded-lg text-sm transition-colors border border-zinc-700 whitespace-nowrap"
+            className="flex items-center justify-center gap-2 bg-card hover:bg-muted text-foreground px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors border border-border whitespace-nowrap"
           >
-            <Download className="w-4 h-4" />
-            Export Pending to CSV
+            <Download className="w-3.5 h-3.5" />
+            Export Pending CSV
           </button>
         </div>
 
-        <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm transition-all">
+        {/* Mobile Cards (< md) */}
+        <div className="space-y-2.5 md:hidden">
+          {filteredRecords.length === 0 ? (
+            <div className="bg-card border border-border rounded-xl p-8 text-center text-sm text-muted-foreground">
+              No commission records match your search.
+            </div>
+          ) : (
+            filteredRecords.map((record) => {
+              const userId = record.user_id || record.promoter_id;
+              const nameData = (userId ? nameMap[userId] : undefined) || { name: "Unassigned", role: record.user_type || "Promoter" };
+              return (
+                <div key={record.id} className="bg-card border border-border rounded-xl p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm text-foreground truncate">{nameData.name}</div>
+                      <div className="text-[11px] font-mono text-muted-foreground">REF-{record.id!.slice(-8).toUpperCase()} • {nameData.role}</div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-bold text-base tabular-nums text-emerald-600 dark:text-emerald-400">₹{record.commission_amount.toLocaleString('en-IN')}</div>
+                      <div className="text-[10px] text-muted-foreground tabular-nums">Ex-Tax Sale: ₹{record.ex_tax_amount.toLocaleString('en-IN')}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-border">
+                    {record.status === 'paid' ? (
+                      <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded text-[11px] font-semibold border border-emerald-200 dark:border-emerald-800">
+                        <CheckCircle2 className="w-3 h-3" /> Paid
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded text-[11px] font-semibold border border-amber-200 dark:border-amber-800">
+                        Pending
+                      </span>
+                    )}
+                    {record.status === 'pending' && (
+                      <button
+                        onClick={() => handleMarkPaid(record.id!)}
+                        disabled={isProcessing === record.id}
+                        className="px-3.5 py-1.5 bg-primary text-primary-foreground rounded-lg text-xs font-semibold hover:bg-primary/90 disabled:opacity-50"
+                      >
+                        {isProcessing === record.id ? "Settling..." : "Settle"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block bg-card border border-border rounded-xl overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-foreground">
-              <thead className="bg-secondary/40 border-b border-border text-muted-foreground uppercase text-[11px] font-semibold tracking-wider">
+              <thead className="bg-muted/50 border-b border-border text-muted-foreground uppercase text-[11px] font-semibold tracking-wider">
                  <tr>
-                   <th className="px-6 py-4">Record</th>
-                   <th className="px-6 py-4">Payee</th>
-                   <th className="px-6 py-4 text-right">Sale Value</th>
-                   <th className="px-6 py-4 text-right">Commission</th>
-                   <th className="px-6 py-4 text-center">Status</th>
-                   <th className="px-6 py-4 text-right">Action</th>
+                   <th className="px-4 py-3">Record</th>
+                   <th className="px-4 py-3">Payee</th>
+                   <th className="px-4 py-3 text-right">Sale Value</th>
+                   <th className="px-4 py-3 text-right">Commission</th>
+                   <th className="px-4 py-3 text-center">Status</th>
+                   <th className="px-4 py-3 text-right">Action</th>
                  </tr>
               </thead>
-              <tbody className="divide-y divide-border text-muted-foreground font-medium">
+              <tbody className="divide-y divide-border font-medium">
                 {filteredRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-24 text-center">
-                      <div className="flex flex-col items-center gap-3 opacity-60">
-                        <HandCoins className="w-10 h-10 text-muted-foreground" />
-                        <p className="text-sm font-medium">No records found matching your search</p>
+                    <td colSpan={6} className="px-4 py-14 text-center">
+                      <div className="flex flex-col items-center gap-2">
+                        <HandCoins className="w-8 h-8 text-muted-foreground/60" />
+                        <p className="text-sm text-muted-foreground">No records found matching your search.</p>
                       </div>
                     </td>
                   </tr>
                 ) : (
                   filteredRecords.map((record) => {
                     const userId = record.user_id || record.promoter_id;
-                    const nameData = (userId ? nameMap[userId] : undefined) || { name: "Unknown", role: record.user_type || "Promoter" };
+                    const nameData = (userId ? nameMap[userId] : undefined) || { name: "Unassigned", role: record.user_type || "Promoter" };
                     return (
-                    <tr key={record.id} className="hover:bg-secondary/40 transition-colors group/row">
-                      <td className="px-6 py-4">
-                        <div className="flex flex-col gap-1">
-                           <span className="text-[11px] font-semibold uppercase tracking-wider font-mono text-muted-foreground">REF-{record.id!.slice(-8).toUpperCase()}</span>
-                           <span className="text-[10px] font-medium text-muted-foreground">Lead: {record.lead_id.slice(-8).toUpperCase()}</span>
+                    <tr key={record.id} className="hover:bg-muted/30 transition-colors">
+                      <td className="px-4 py-3">
+                        <div className="flex flex-col gap-0.5">
+                           <span className="text-xs font-semibold font-mono text-foreground">REF-{record.id!.slice(-8).toUpperCase()}</span>
+                           <span className="text-[11px] text-muted-foreground font-mono">Lead: {record.lead_id.slice(-8).toUpperCase()}</span>
                         </div>
                       </td>
-                      <td className="px-6 py-4">
-                        <div className="flex flex-col items-start gap-1">
+                      <td className="px-4 py-3">
+                        <div className="flex flex-col items-start gap-0.5">
                           <div className="flex items-center gap-2">
-                            <span className="font-semibold text-foreground group-hover/row:text-primary transition-colors text-sm truncate max-w-[200px]">
+                            <span className="font-semibold text-foreground text-sm truncate max-w-[200px]">
                               {nameData.name}
                             </span>
-                            <Badge variant="outline" className="text-[9px] py-0 h-4 uppercase tracking-wider">{nameData.role}</Badge>
+                            <Badge variant="outline" className="text-[10px] py-0 h-4 uppercase">{nameData.role}</Badge>
                           </div>
-                          <span className="text-[10px] font-medium text-muted-foreground truncate max-w-[200px]">{userId}</span>
+                          <span className="text-[11px] text-muted-foreground truncate max-w-[200px]">{userId}</span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-right">
-                        <div className="flex flex-col items-end gap-1">
-                          <span className="font-medium text-foreground text-sm">₹{record.ex_tax_amount.toLocaleString('en-IN')}</span>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        <div className="flex flex-col items-end">
+                          <span className="font-semibold text-foreground text-sm">₹{record.ex_tax_amount.toLocaleString('en-IN')}</span>
                            <span className="text-[10px] text-muted-foreground">Ex-Tax</span>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-right">
-                        <div className="flex flex-col items-end gap-1">
-                          <span className="font-semibold text-base text-success tracking-tight">₹{record.commission_amount.toLocaleString('en-IN')}</span>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        <div className="flex flex-col items-end">
+                          <span className="font-bold text-sm text-emerald-600 dark:text-emerald-400">₹{record.commission_amount.toLocaleString('en-IN')}</span>
                           {record.status === 'paid' && (record.paid_at as any) && (
-                            <span className="text-[10px] font-medium text-muted-foreground mt-1">
-                              {new Date(((record.paid_at as any).seconds ? (record.paid_at as any).seconds * 1000 : record.paid_at) as any).toLocaleDateString()}
+                            <span className="text-[10px] text-muted-foreground mt-0.5">
+                              {new Date(((record.paid_at as any).seconds ? (record.paid_at as any).seconds * 1000 : record.paid_at) as any).toLocaleDateString('en-IN')}
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-center">
+                      <td className="px-4 py-3 text-center">
                         {record.status === 'paid' ? (
-                          <div className="inline-flex items-center justify-center gap-1.5 text-success bg-success/10 px-2.5 py-1 rounded-md">
-                             <CheckCircle2 className="w-3.5 h-3.5" />
+                          <div className="inline-flex items-center justify-center gap-1 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-md">
+                             <CheckCircle2 className="w-3 h-3" />
                              <span className="text-[11px] font-semibold">Paid</span>
                           </div>
                         ) : (
-                          <div className="inline-flex items-center justify-center gap-1.5 text-warning bg-warning/10 px-2.5 py-1 rounded-md">
-                             <div className="w-1.5 h-1.5 rounded-full bg-warning animate-pulse" />
+                          <div className="inline-flex items-center justify-center gap-1 text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded-md">
                              <span className="text-[11px] font-semibold">Pending</span>
                           </div>
                         )}
                       </td>
-                      <td className="px-6 py-4 text-right">
+                      <td className="px-4 py-3 text-right">
                          {record.status === 'pending' ? (
                            <button
                              onClick={() => handleMarkPaid(record.id!)}
                              disabled={isProcessing === record.id}
-                             className="group flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-5 py-2.5 rounded-full text-xs font-semibold transition-all ml-auto shadow-sm active:scale-95 disabled:opacity-50"
+                             className="inline-flex items-center justify-center gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ml-auto disabled:opacity-50"
                            >
                              {isProcessing === record.id ? (
-                               <Loader2 className="w-4 h-4 animate-spin" />
+                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
                              ) : (
-                               <HandCoins className="w-4 h-4 group-hover:-translate-y-0.5 transition-transform" />
+                               <HandCoins className="w-3.5 h-3.5" />
                              )}
                             Settle
                            </button>
                         ) : (
-                            <div className="text-muted-foreground text-[11px] font-medium flex justify-end items-center gap-1.5">
-                              <CheckCircle2 className="w-4 h-4 text-success" />
+                            <span className="text-muted-foreground text-xs font-medium inline-flex justify-end items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                               Settled
-                            </div>
+                            </span>
                         )}
                       </td>
                     </tr>

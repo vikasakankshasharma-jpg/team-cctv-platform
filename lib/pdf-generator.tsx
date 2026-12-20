@@ -2,7 +2,7 @@ import React from 'react';
 import { Page, Text, View, Document, StyleSheet } from '@react-pdf/renderer';
 import type { PricingResult, Lead, AppSettings } from '@/types';
 import { ensurePdfFontsForLocale, normalizePdfLocale } from '@/lib/pdf/pdf-fonts-indic';
-import { formatHardwarePackageTitle, getPdfLabels } from '@/lib/pdf/pdf-i18n';
+import { formatHardwarePackageTitle, getPdfLabels, getQuoteValidityNote } from '@/lib/pdf/pdf-i18n';
 import { SPEECH_LOCALE_MAP } from '@/lib/i18n/mapping';
 
 const styles = StyleSheet.create({
@@ -295,11 +295,11 @@ export function QuotePDFDocument({ quote, lead, settings, quoteId, sharedToNumbe
           <View style={[styles.infoCol, { backgroundColor: '#fff' }]}>
             <Text style={[styles.infoLabel, pdfLocale !== 'en' ? { textTransform: 'none' } : {}]}>{L.termsTitle}</Text>
             <Text style={[styles.blockText, { fontSize: 8 }]}>
-              1. {L.bookingAdvance500}: Flat ₹500 booking token locks quote pricing &amp; site visit.{"\n"}
+              1. {L.advanceTitle}: {L.advanceBody}{"\n"}
               2. {L.deliveryPayment90} at material delivery before installation starts.{"\n"}
               3. {L.finalPayment10} after final testing &amp; site handover.{"\n"}
               4. {L.warranty1YrTitle}: {L.warranty1YrBody}{"\n"}
-              5. Validity: {settings.quote_validity_days || 7} Days from {dateStr}.
+              5. {getQuoteValidityNote(pdfLocale, settings.quote_validity_days || 3)}
             </Text>
           </View>
           <View style={[styles.infoCol, { backgroundColor: '#fff' }]}>

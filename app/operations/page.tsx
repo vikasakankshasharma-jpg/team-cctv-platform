@@ -30,7 +30,7 @@ export default function OperationsDashboard() {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-semibold text-white px-2">{t("ops_assigned_jobs", "Assigned Jobs")}</h2>
+      <h2 className="text-2xl font-bold text-slate-900 dark:text-white px-2">{t("ops_assigned_jobs", "Assigned Jobs")}</h2>
 
       {error && (
         <div className="bg-red-900/50 text-red-200 p-4 rounded-lg border border-red-700 mx-2">

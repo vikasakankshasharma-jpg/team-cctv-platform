@@ -1,7 +1,17 @@
 import { MetadataRoute } from 'next';
+import { cityDatabase } from '@/lib/city-data';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = "https://cctvquotation.com";
+  const now = new Date();
+  const priorityCities = new Set(['jaipur', 'jodhpur', 'kota', 'ajmer', 'delhi', 'gurugram', 'noida']);
+  const cityEntries: MetadataRoute.Sitemap = Object.keys(cityDatabase).flatMap((slug) => {
+    const p = priorityCities.has(slug) ? 0.85 : 0.7;
+    return [
+      { url: `${baseUrl}/${slug}`, lastModified: now, changeFrequency: 'weekly', priority: p },
+      { url: `${baseUrl}/cctv-quotation-in-${slug}`, lastModified: now, changeFrequency: 'weekly', priority: p },
+    ];
+  });
 
   return [
     {
@@ -17,34 +27,59 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.9,
     },
     {
-      url: `${baseUrl}/for-installers`,
+      url: `${baseUrl}/build`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly',
+      priority: 0.85,
+    },
+    {
+      url: `${baseUrl}/pro-builder`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly',
+      priority: 0.85,
+    },
+    {
+      url: `${baseUrl}/book-survey`,
+      lastModified: new Date(),
+      changeFrequency: 'monthly',
+      priority: 0.85,
+    },
+    {
+      url: `${baseUrl}/refer-and-earn`,
       lastModified: new Date(),
       changeFrequency: 'monthly',
       priority: 0.8,
     },
     {
-      url: `${baseUrl}/jaipur`,
+      url: `${baseUrl}/for-installers`,
       lastModified: new Date(),
       changeFrequency: 'monthly',
-      priority: 0.7,
+      priority: 0.8,
+    },
+    ...cityEntries,
+    {
+      url: `${baseUrl}/cp-plus-cctv-installation-in-jaipur`,
+      lastModified: now,
+      changeFrequency: 'weekly',
+      priority: 0.8,
     },
     {
-      url: `${baseUrl}/jodhpur`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.7,
+      url: `${baseUrl}/hikvision-cctv-installation-in-jaipur`,
+      lastModified: now,
+      changeFrequency: 'weekly',
+      priority: 0.8,
     },
     {
-      url: `${baseUrl}/kota`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.7,
+      url: `${baseUrl}/cp-plus-cctv-quotation-in-jaipur`,
+      lastModified: now,
+      changeFrequency: 'weekly',
+      priority: 0.8,
     },
     {
-      url: `${baseUrl}/ajmer`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.7,
+      url: `${baseUrl}/hikvision-cctv-quotation-in-jaipur`,
+      lastModified: now,
+      changeFrequency: 'weekly',
+      priority: 0.8,
     },
     {
       url: `${baseUrl}/privacy-policy`,
@@ -54,6 +89,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     {
       url: `${baseUrl}/terms-of-service`,
+      lastModified: new Date(),
+      changeFrequency: 'yearly',
+      priority: 0.3,
+    },
+    {
+      url: `${baseUrl}/refund-policy`,
       lastModified: new Date(),
       changeFrequency: 'yearly',
       priority: 0.3,

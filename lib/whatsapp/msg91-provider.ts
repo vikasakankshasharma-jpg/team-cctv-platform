@@ -1,5 +1,6 @@
 import { cleanEnvVar, cleanPhoneEnvVar } from "../env-utils";
 import { recordServiceUsage, isHardStopActiveForCurrentPeriod } from "../billing/budget-tracker";
+import { logWhatsAppChatMessage } from "./chat-logger";
 
 export interface Msg91QuotePayload {
   phone: string;
@@ -33,33 +34,14 @@ export interface Msg91SurveyPayload {
   preferredLanguage?: string;
 }
 
+function namedParam(parameter_name: string, text: string | number) {
+  return { type: "text", parameter_name, text: String(text ?? "") };
+}
+
 export class Msg91WhatsAppProvider {
   async sendNegotiationNudge(payload: Msg91FollowupPayload) {
-    console.log(`[MSG91] Sending negotiation nudge to ${payload.phone}`);
-    
-    if (!payload.phone) return { success: false, error: 'Missing phone number' };
-    let to = String(payload.phone).replace(/[^0-9]/g, '');
-    if (to.length === 10) to = `91${to}`;
-
-    const msg91Payload = {
-      to,
-      type: "template",
-      template: {
-        name: "cctv_negotiation_nudge",
-        language: { code: "en", policy: "deterministic" },
-        components: [
-          {
-            type: "body",
-            parameters: [
-              { type: "text", text: payload.customerName || "Customer" },
-              { type: "text", text: (payload.amount || "your custom price").toString() }
-            ]
-          }
-        ]
-      }
-    };
-
-    return this.sendMessage(msg91Payload);
+    console.log(`[MSG91] Routing negotiation nudge via approved cctv_quote_followup for ${payload.phone}`);
+    return this.sendQuoteFollowup(payload);
   }
 
   async sendQuoteFollowup(payload: Msg91FollowupPayload) {
@@ -78,7 +60,10 @@ export class Msg91WhatsAppProvider {
         components: [
           {
             type: "body",
-            parameters: [ { type: "text", text: payload.customerName || "Customer" }, { type: "text", text: (payload.amount || "your custom price").toString() } ]
+            parameters: [
+              namedParam("name", payload.customerName || "Customer"),
+              namedParam("amount", payload.amount || "your custom price"),
+            ]
           }
         ]
       }
@@ -144,6 +129,33 @@ export class Msg91WhatsAppProvider {
 
       await recordServiceUsage("whatsapp_messages", 1);
 
+      const templateName = String(payload?.template?.name || "template");
+      const components: any[] = Array.isArray(payload?.template?.components) ? payload.template.components : [];
+      const docParam = components
+        .filter((c) => c?.type === "header")
+        .flatMap((c) => (Array.isArray(c?.parameters) ? c.parameters : []))
+        .find((p) => p?.type === "document")?.document;
+      const bodyParams = components
+        .filter((c) => c?.type === "body")
+        .flatMap((c) => (Array.isArray(c?.parameters) ? c.parameters : []))
+        .map((p) => String(p?.text || ""))
+        .filter(Boolean);
+      const previewBody = options?.isAuthOtp
+        ? `🔐 Verification OTP dispatched (${templateName}: ****)`
+        : `📣 Template [${templateName}]${bodyParams.length ? `: ${bodyParams.join(" • ")}` : ""}`;
+
+      if (payload?.to) {
+        await logWhatsAppChatMessage(payload.to, {
+          direction: "out",
+          sender_type: "template",
+          sender_name: templateName,
+          type: docParam?.link ? "document" : "template",
+          body: previewBody,
+          ...(docParam?.link ? { document_url: String(docParam.link) } : {}),
+          ...(docParam?.filename ? { document_filename: String(docParam.filename) } : {}),
+        });
+      }
+
       return {
         success: true,
         messageId: data?.data?.message_uuid || data?.msgId || data?.message_uuid,
@@ -204,10 +216,7 @@ export class Msg91WhatsAppProvider {
           {
             type: "body",
             parameters: [
-              {
-                type: "text",
-                text: payload.customerName || "Customer"
-              }
+              namedParam("name", payload.customerName || "Customer")
             ]
           }
         ]
@@ -246,14 +255,8 @@ export class Msg91WhatsAppProvider {
           {
             type: "body",
             parameters: [
-              {
-                type: "text",
-                text: payload.customerName || "Customer"
-              },
-              {
-                type: "text",
-                text: payload.amount.toString()
-              }
+              namedParam("name", payload.customerName || "Customer"),
+              namedParam("amount", payload.amount)
             ]
           }
         ]
@@ -280,18 +283,9 @@ export class Msg91WhatsAppProvider {
           {
             type: "body",
             parameters: [
-              {
-                type: "text",
-                text: payload.customerName || "Customer"
-              },
-              {
-                type: "text",
-                text: payload.date
-              },
-              {
-                type: "text",
-                text: payload.timeSlot
-              }
+              namedParam("name", payload.customerName || "Customer"),
+              namedParam("date", payload.date),
+              namedParam("time", payload.timeSlot)
             ]
           }
         ]
@@ -316,11 +310,11 @@ export class Msg91WhatsAppProvider {
       to, type: "template", template: {
         name: "cctv_job_alert", language: { code: "en", policy: "deterministic" },
         components: [{ type: "body", parameters: [
-          { type: "text", text: payload.recipientName },
-          { type: "text", text: payload.jobType },
-          { type: "text", text: payload.customer },
-          { type: "text", text: payload.customerAddress },
-          { type: "text", text: payload.scheduledDate }
+          namedParam("name", payload.recipientName),
+          namedParam("jobtype", payload.jobType),
+          namedParam("customer", payload.customer),
+          namedParam("address", payload.customerAddress),
+          namedParam("date", payload.scheduledDate)
         ]}]
       }
     });
@@ -335,8 +329,8 @@ export class Msg91WhatsAppProvider {
       to, type: "template", template: {
         name: "cctv_lead_welcome", language: { code: "en", policy: "deterministic" },
         components: [{ type: "body", parameters: [
-          { type: "text", text: payload.customerName },
-          { type: "text", text: payload.configDetails }
+          namedParam("name", payload.customerName || "Customer"),
+          namedParam("project", payload.configDetails)
         ]}]
       }
     });
@@ -351,9 +345,9 @@ export class Msg91WhatsAppProvider {
       to, type: "template", template: {
         name: "cctv_refund_initiated", language: { code: "en", policy: "deterministic" },
         components: [{ type: "body", parameters: [
-          { type: "text", text: payload.customerName },
-          { type: "text", text: payload.amount.toString() },
-          { type: "text", text: payload.orderId }
+          namedParam("name", payload.customerName || "Customer"),
+          namedParam("amount", payload.amount),
+          namedParam("order_id", payload.orderId)
         ]}]
       }
     });
@@ -367,10 +361,10 @@ export class Msg91WhatsAppProvider {
       to, type: "template", template: {
         name: "cctv_sales_lead", language: { code: "en", policy: "deterministic" },
         components: [{ type: "body", parameters: [
-          { type: "text", text: payload.adminName || "Sales Team" },
-          { type: "text", text: payload.customerName },
-          { type: "text", text: payload.customerPhone },
-          { type: "text", text: payload.requirement }
+          namedParam("name", payload.adminName || "Sales Team"),
+          namedParam("customer", payload.customerName),
+          namedParam("phone", payload.customerPhone),
+          namedParam("requirement", payload.requirement)
         ]}]
       }
     });
@@ -385,9 +379,9 @@ export class Msg91WhatsAppProvider {
       to, type: "template", template: {
         name: "cctv_promoter_earned", language: { code: "en", policy: "deterministic" },
         components: [{ type: "body", parameters: [
-          { type: "text", text: payload.promoterName },
-          { type: "text", text: payload.customerName },
-          { type: "text", text: payload.amount.toString() }
+          namedParam("name", payload.promoterName),
+          namedParam("customer", payload.customerName),
+          namedParam("amount", payload.amount)
         ]}]
       }
     });
@@ -405,7 +399,7 @@ export class Msg91WhatsAppProvider {
           {
             type: "body",
             parameters: [
-              { type: "text", text: payload.customerName }
+              namedParam("name", payload.customerName || "Customer")
             ]
           },
           {
@@ -421,25 +415,12 @@ export class Msg91WhatsAppProvider {
     });
   }
 
-  async sendReviewAndReferral(payload: { phone: string, customerName: string, referralCode: string, reviewLink: string }) {
-    console.log(`[MSG91] Sending Review & Referral to ${payload.phone}`);
-    if (!payload.phone) return { success: false, error: 'Missing phone number' };
-    let to = String(payload.phone).replace(/[^0-9]/g, '');
-    if (to.length === 10) to = `91${to}`;
-    return this.sendMessage({
-      to, type: "template", template: {
-        name: "cctv_review_referral", language: { code: "en", policy: "deterministic" },
-        components: [
-          {
-            type: "body",
-            parameters: [
-              { type: "text", text: payload.customerName },
-              { type: "text", text: payload.referralCode },
-              { type: "text", text: payload.reviewLink }
-            ]
-          }
-        ]
-      }
+  async sendReviewAndReferral(payload: { phone: string, customerName: string, referralCode: string, reviewLink: string, leadId?: string }) {
+    console.log(`[MSG91] Routing Review & Referral via approved cctv_feedback_request to ${payload.phone}`);
+    return this.sendFeedbackRequest({
+      phone: payload.phone,
+      customerName: payload.customerName,
+      leadId: payload.leadId || payload.referralCode,
     });
   }
 
@@ -463,9 +444,9 @@ export async function sendWarrantyActiveAlert(phone: string, name: string, years
         {
           type: "body",
           parameters: [
-            { type: "text", text: name },
-            { type: "text", text: years },
-            { type: "text", text: link }
+            namedParam("name", name),
+            namedParam("years", years),
+            namedParam("link", link)
           ]
         }
       ]

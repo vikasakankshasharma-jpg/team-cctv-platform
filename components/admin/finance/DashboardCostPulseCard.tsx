@@ -24,7 +24,7 @@ interface CachedBillingPayload {
   budgetSettings: ServiceCostBudget;
 }
 
-export function DashboardCostPulseCard() {
+export function DashboardCostPulseCard({ compact = false }: { compact?: boolean } = {}) {
   const [summary, setSummary] = useState<ServiceUsageSummary | null>(null);
   const [budget, setBudget] = useState<ServiceCostBudget | null>(null);
   const [loading, setLoading] = useState(true);
@@ -141,6 +141,54 @@ export function DashboardCostPulseCard() {
     : isWarning
     ? { label: msg91Low ? "Low MSG91 Balance" : "70%+ Budget Watch", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30" }
     : { label: "Within Budget", cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30" };
+
+  if (compact) {
+    return (
+      <section className={`rounded-xl border p-4 space-y-3 transition-colors ${statusTone}`}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-foreground leading-snug flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Cloud Cost &amp; Budget Pulse</span>
+            </h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5">{summary.period} · cached 5m</p>
+          </div>
+          {zeroCostOn && (
+            <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40 shrink-0 whitespace-nowrap">
+              Zero-Cost Shield ON
+            </span>
+          )}
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between text-xs mb-1">
+            <span className="text-muted-foreground">MTD Cloud Spend</span>
+            <span className="font-mono font-bold tabular-nums text-foreground">
+              ₹{totalCost} <span className="text-muted-foreground font-normal">/ ₹{capInr}</span>
+            </span>
+          </div>
+          <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+            <div
+              className={`h-full rounded-full ${isCritical ? "bg-red-500" : isWarning ? "bg-amber-500" : "bg-emerald-600"}`}
+              style={{ width: `${Math.max(4, utilPct)}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/60 text-xs">
+          <span className={`font-semibold truncate ${msg91Low ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}`}>
+            MSG91 Balance: ₹{Math.round(msg91Bal || 0)}
+          </span>
+          <Link
+            href="/admin/finance/billing"
+            className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+          >
+            Full Billing <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className={`rounded-2xl border p-4 shadow-sm transition-colors ${statusTone}`}>

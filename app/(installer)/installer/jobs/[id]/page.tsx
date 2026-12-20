@@ -13,7 +13,8 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function InstallerJobDetailPage({ params }: { params: { id: string } }) {
+export default async function InstallerJobDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const session = await verifyInstallerSession();
 
   if (!session.isAuthenticated) {
@@ -23,7 +24,7 @@ export default async function InstallerJobDetailPage({ params }: { params: { id:
   const installerId = session.installerId!;
 
   // Fetch lead to verify assignment
-  const leadDoc = await adminDb.collection("leads").doc(params.id).get();
+  const leadDoc = await adminDb.collection("leads").doc(id).get();
   if (!leadDoc.exists) {
     redirect("/installer/jobs");
   }
@@ -43,7 +44,7 @@ export default async function InstallerJobDetailPage({ params }: { params: { id:
   if (candidateQuoteId) {
      let quoteDoc = await adminDb.collection("quotes").doc(candidateQuoteId).get();
      if (!quoteDoc.exists) {
-        quoteDoc = await adminDb.collection("leads").doc(params.id).collection("quotes").doc(candidateQuoteId).get();
+        quoteDoc = await adminDb.collection("leads").doc(id).collection("quotes").doc(candidateQuoteId).get();
      }
      if (quoteDoc.exists) {
         const snapshot = quoteDoc.data()?.configuration_snapshot || quoteDoc.data()?.items || [];
@@ -72,7 +73,7 @@ export default async function InstallerJobDetailPage({ params }: { params: { id:
   // Fetch Job details
   let job: any = null;
   let hub: any = null;
-  const jobsSnap = await adminDb.collection("jobs").where("lead_id", "==", params.id).limit(1).get();
+  const jobsSnap = await adminDb.collection("jobs").where("lead_id", "==", id).limit(1).get();
   if (!jobsSnap.empty) {
     job = { id: jobsSnap.docs[0].id, ...jobsSnap.docs[0].data() };
     if (job.hub_id) {
@@ -92,7 +93,7 @@ export default async function InstallerJobDetailPage({ params }: { params: { id:
       />
       
       <InstallerJobDetailClient 
-        leadId={params.id} 
+        leadId={id} 
         lead={JSON.parse(JSON.stringify(lead))} 
         hardware={JSON.parse(JSON.stringify(hardware))}
         isAssigned={isAssigned}

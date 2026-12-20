@@ -41,7 +41,7 @@ export function LeadsClient({ initialLeads, industrialLeads, nextCursor, salespe
   const { t, locale } = useTranslation();
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"standard" | "industrial">("standard");
-  const [viewMode, setViewMode] = useState<"table" | "kanban">("kanban");
+  const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
   const [filter, setFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [isUpdating, setIsUpdating] = useState<string | null>(null);
@@ -403,9 +403,9 @@ export function LeadsClient({ initialLeads, industrialLeads, nextCursor, salespe
           {activeTab === "standard" && (
             <button
               onClick={() => setIsDialerOpen(true)}
-              className="px-4 py-1.5 rounded-md text-xs font-black text-white bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 transition-all shadow-sm flex items-center gap-2 border border-green-600/50 leading-snug shrink-0"
+              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 transition-colors flex items-center gap-1.5 leading-snug shrink-0 cursor-pointer"
             >
-              {t("adm_lc_dialer", "🚀 Launch Dialer")}
+              {t("adm_lc_dialer", "Launch Dialer")}
             </button>
           )}
         </div>

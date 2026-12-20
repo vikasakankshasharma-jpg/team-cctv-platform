@@ -6,7 +6,7 @@ import { PwaInstallBanner } from "@/components/shared/PwaInstallBanner";
 
 export const metadata = {
   title: "Delivery Daily Route Planner | TEAM CCTV",
-  description: "Daily hardware dispatch route sequencing, OTP verification, and COD collection",
+  description: "Daily hardware dispatch route sequencing, online payment lock check, and 4-digit OTP verification (Zero-Cash Authority)",
 };
 
 export const dynamic = "force-dynamic";

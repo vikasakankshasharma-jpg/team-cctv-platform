@@ -1,9 +1,9 @@
 import { requireAdmin } from "@/lib/auth-server";
 import { adminDb } from "@/lib/firebase-admin";
+import { toPlainSerializable } from "@/lib/serialization";
 import { Calendar, AlertTriangle } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { BookingsClient } from "@/components/admin/BookingsClient";
-import { CrmSubNav } from "@/components/admin/navigation/AdminSubNav";
 import type { Metadata } from "next";
 import fs from "fs";
 import path from "path";
@@ -94,7 +94,7 @@ export default async function BookingsPage() {
     const lead = leadMap[b.lead_id];
     const promoter = lead?.promoter_id ? promoterMap[lead.promoter_id] : null;
 
-    return {
+    return toPlainSerializable({
       ...b,
       customer_name: b.customer_name || lead?.customer_name || "Customer",
       mobile_number: b.customer_mobile || lead?.mobile_number || "No Contact",
@@ -103,7 +103,7 @@ export default async function BookingsPage() {
       created_at: (b.created_at as any)?.toDate?.()?.toISOString() || b.created_at || null,
       site_visit_date: (b.site_visit_date as any)?.toDate?.()?.toISOString() || b.site_visit_date || b.preferred_date || null,
       ttl: (b.ttl as any)?.toDate?.()?.toISOString() || b.ttl || null,
-    };
+    });
   });
 
   // Fallback to cached leads that have site surveys scheduled if DB returned empty
@@ -135,8 +135,7 @@ export default async function BookingsPage() {
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <CrmSubNav />
+    <div className="space-y-5">
 
       {isQuotaFallback && (
         <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-3">

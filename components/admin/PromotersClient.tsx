@@ -28,7 +28,7 @@ export function PromotersClient({ initialPromoters, availableLayouts = [] }: Pro
   const [selectedPromoter, setSelectedPromoter] = useState<Promoter | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const WA_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "917357612865";
+  const WA_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "919982549315";
 
   const handleCreateNew = () => {
     setEditingPromoter(null);
@@ -69,9 +69,11 @@ export function PromotersClient({ initialPromoters, availableLayouts = [] }: Pro
   const activeCount = initialPromoters.filter(p => p.is_active).length;
 
   const getWaLink = (promoter: Promoter) => {
-    const code = promoter.referral_code;
-    const msg = `Hi ${code} I want a CCTV quotation`;
-    return `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(msg)}`;
+    const code = encodeURIComponent(promoter.referral_code.toUpperCase().trim());
+    if (typeof window !== "undefined") {
+      return `${window.location.origin}/wa/${code}`;
+    }
+    return `https://cctvquotation.com/wa/${code}`;
   };
 
   const copyLink = (link: string) => {
@@ -145,7 +147,7 @@ export function PromotersClient({ initialPromoters, availableLayouts = [] }: Pro
 
       ctx.fillStyle = "#94a3b8";
       ctx.font = "13px sans-serif";
-      ctx.fillText("cctvquotation.com | Helpline: +91 73576 12865", 300, 740);
+      ctx.fillText("cctvquotation.com | Helpline: +91 97726 99395", 300, 740);
 
       const pngFile = canvas.toDataURL("image/png");
       const downloadLink = document.createElement("a");
@@ -166,155 +168,209 @@ export function PromotersClient({ initialPromoters, availableLayouts = [] }: Pro
         description="Manage referral partners (commission & flat discount), generate trackable WhatsApp QR codes, and monitor leads."
         badge={`${activeCount} Active`}
         action={
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={() => setBatchModalOpen(true)}
-              className="inline-flex items-center gap-2 bg-zinc-800 hover:bg-zinc-700 text-amber-400 border border-amber-500/30 px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-sm active:scale-95"
+              className="inline-flex items-center gap-1.5 bg-card hover:bg-muted text-amber-700 dark:text-amber-400 border border-amber-300 dark:border-amber-800 px-3 py-2 rounded-lg font-semibold text-xs transition-colors"
             >
-              <QrCode className="w-4 h-4 text-amber-500" />
+              <QrCode className="w-3.5 h-3.5" />
               Pre-Printed QR Batches
             </button>
             <button
               onClick={handleCreateNew}
-              className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-md active:scale-95"
+              className="inline-flex items-center gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground px-3.5 py-2 rounded-lg font-semibold text-xs transition-colors shadow-xs"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5" />
               Add Partner
             </button>
           </div>
         }
       />
 
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-md dark:shadow-md transition-all">
+      {/* Mobile Cards (< md) */}
+      <div className="space-y-2.5 md:hidden">
+        {initialPromoters.length === 0 ? (
+          <div className="bg-card border border-border rounded-xl p-8 text-center">
+            <BadgeDollarSign className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
+            <p className="text-foreground font-semibold text-sm">No Partners Yet</p>
+            <p className="text-muted-foreground text-xs mt-1">Add your first referral partner to start tracking leads.</p>
+          </div>
+        ) : (
+          initialPromoters.map((agent) => (
+            <div key={agent.id} className="bg-card border border-border rounded-xl p-3.5 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm text-foreground truncate">{agent.name}</div>
+                  {(agent as any).business_name && (
+                    <div className="text-xs text-muted-foreground truncate">{(agent as any).business_name}</div>
+                  )}
+                  {agent.mobile_number && (
+                    <div className="text-xs text-muted-foreground font-mono mt-0.5">+91 {agent.mobile_number}</div>
+                  )}
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="font-bold text-sm tabular-nums text-foreground">₹{(agent.total_ex_tax_business || 0).toLocaleString('en-IN')}</div>
+                  <span className="font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-400">{agent.referral_code}</span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+                <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${
+                  agent.is_active
+                    ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                    : "bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800"
+                }`}>
+                  {agent.is_active ? "Active" : "Disabled"}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => handleOpenQR(agent)}
+                    className="h-8 px-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <QrCode className="w-3.5 h-3.5" /> QR
+                  </button>
+                  <button
+                    onClick={() => handleEdit(agent)}
+                    className="h-8 w-8 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-primary"
+                    title="Edit"
+                  >
+                    <Settings2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="hidden md:block bg-card border border-border rounded-xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-zinc-300">
-            <thead className="bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 text-zinc-400 dark:text-zinc-600 uppercase text-[10px] tracking-[0.2em] font-black">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-muted/50 border-b border-border text-muted-foreground uppercase text-[11px] tracking-wider font-semibold">
               <tr>
-                <th className="px-4 md:px-8 py-6">Partner</th>
-                <th className="px-4 md:px-8 py-6 text-center">Referral Code</th>
-                <th className="px-4 md:px-8 py-6 text-center">Commission / Discount</th>
-                <th className="px-4 md:px-8 py-6 text-right">Total Business</th>
-                <th className="px-4 md:px-8 py-6 text-center">Status</th>
-                <th className="px-4 md:px-8 py-6 text-center">Actions</th>
+                <th className="px-4 py-3">Partner</th>
+                <th className="px-4 py-3 text-center">Referral Code</th>
+                <th className="px-4 py-3 text-center">Commission / Discount</th>
+                <th className="px-4 py-3 text-right">Total Business</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-center">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/40 text-zinc-500 dark:text-zinc-400 font-medium">
+            <tbody className="divide-y divide-border font-medium">
               {initialPromoters.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 md:px-8 py-32 text-center">
-                    <div className="flex flex-col items-center gap-4">
-                      <div className="w-16 h-16 rounded-[24px] bg-zinc-50 dark:bg-zinc-950 border border-zinc-100 dark:border-zinc-800 flex items-center justify-center shadow-inner">
-                        <BadgeDollarSign className="w-8 h-8 text-zinc-300 dark:text-zinc-700" />
+                  <td colSpan={6} className="px-4 py-14 text-center">
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="w-12 h-12 rounded-xl bg-secondary border border-border flex items-center justify-center">
+                        <BadgeDollarSign className="w-6 h-6 text-muted-foreground" />
                       </div>
                       <div className="space-y-1">
-                        <p className="text-zinc-900 dark:text-white font-black text-xl uppercase tracking-widest leading-none">No Partners Yet</p>
-                        <p className="text-zinc-400 dark:text-zinc-600 text-xs font-medium">Add your first referral agent or shop partner to start tracking leads.</p>
+                        <p className="text-foreground font-bold text-base">No Partners Yet</p>
+                        <p className="text-muted-foreground text-xs">Add your first referral agent or shop partner to start tracking leads.</p>
                       </div>
                     </div>
                   </td>
                 </tr>
               ) : (
                 initialPromoters.map((agent) => (
-                  <tr key={agent.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/20 transition-all group/row">
-                    <td className="px-4 md:px-8 py-6">
-                      <div className="font-black text-zinc-900 dark:text-white text-base leading-tight group-hover/row:text-blue-600 dark:group-hover/row:text-blue-500 transition-colors uppercase tracking-tight">{agent.name}</div>
+                  <tr key={agent.id} className="hover:bg-muted/30 transition-colors">
+                    <td className="px-4 py-3.5">
+                      <div className="font-semibold text-foreground text-sm leading-snug">{agent.name}</div>
                       {(agent as any).business_name && (
-                        <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mt-0.5">{(agent as any).business_name}</div>
+                        <div className="text-xs text-muted-foreground mt-0.5">{(agent as any).business_name}</div>
                       )}
                       {(() => {
                         const lastTouch = (agent as any).last_contacted_at || (agent as any).last_visited_at || (agent as any).created_at;
                         const aging = calculateInactivityAging(lastTouch, (agent as any).visit_frequency_days || 14);
                         return (
-                          <span className={`inline-block text-[9px] font-bold px-2 py-0.5 rounded-full mt-1.5 border ${aging.badge_color}`}>
+                          <span className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-md mt-1 border ${aging.badge_color}`}>
                             {aging.badge_text}
                           </span>
                         );
                       })()}
                       {agent.mobile_number && (
-                        <div className="flex items-center gap-2 text-[10px] text-zinc-400 dark:text-zinc-600 font-bold mt-2 uppercase tracking-widest">
-                          <Phone className="w-3.5 h-3.5 text-zinc-300 dark:text-zinc-700" />
+                        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-mono mt-1.5">
+                          <Phone className="w-3 h-3 text-muted-foreground" />
                           +91 {agent.mobile_number}
                         </div>
                       )}
                     </td>
-                    <td className="px-4 md:px-8 py-6 text-center">
+                    <td className="px-4 py-3.5 text-center">
                       <div className="flex flex-col items-center gap-1">
-                        <span className="bg-amber-50 dark:bg-amber-500/5 text-amber-700 dark:text-amber-500 px-4 py-1.5 rounded-2xl font-mono font-black text-xs tracking-[0.2em] border border-amber-100 dark:border-amber-500/10 shadow-inner group-hover/row:bg-amber-100 dark:group-hover/row:bg-amber-500/10 transition-colors">
+                        <span className="bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 px-2.5 py-1 rounded-lg font-mono font-bold text-xs tracking-wider border border-amber-200 dark:border-amber-800">
                           {agent.referral_code}
                         </span>
                         {agent.is_preprinted && (
-                          <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                          <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
                             Pre-Printed Card
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="px-4 md:px-8 py-6 text-center text-xs">
+                    <td className="px-4 py-3.5 text-center text-xs">
                       {agent.partner_type === "flat" || agent.discount_type === "flat" ? (
                         <div className="flex flex-col items-center gap-0.5">
-                          <span className="font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-lg border border-emerald-200/50">
-                            Type 2: Flat ₹{agent.promoter_incentive_value ?? agent.discount_value ?? 500} Partner
+                          <span className="font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+                            Flat ₹{agent.promoter_incentive_value ?? agent.discount_value ?? 500} Partner
                           </span>
-                          <span className="text-[10px] text-zinc-500">
+                          <span className="text-[11px] text-muted-foreground">
                             Client: ₹{agent.discount_value ?? 500} off {agent.min_order_value ? `(Min ₹${agent.min_order_value})` : ""}
                           </span>
                         </div>
                       ) : (
                         <div className="flex flex-col items-center gap-0.5">
-                          <span className="font-bold text-blue-600 bg-blue-50 dark:bg-blue-950/40 px-2.5 py-1 rounded-lg border border-blue-200/50">
-                            Type 1: {agent.promoter_incentive_value ?? agent.discount_value ?? 3}% Partner
+                          <span className="font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800">
+                            {agent.promoter_incentive_value ?? agent.discount_value ?? 3}% Partner
                           </span>
-                          <span className="text-[10px] text-zinc-500">
+                          <span className="text-[11px] text-muted-foreground">
                             Client: {agent.discount_value ?? 3}% Discount
                           </span>
                         </div>
                       )}
                     </td>
-                    <td className="px-4 md:px-8 py-6 text-right">
+                    <td className="px-4 py-3.5 text-right tabular-nums">
                       <div className="flex flex-col items-end">
-                        <span className="font-black text-zinc-900 dark:text-white text-base">₹{(agent.total_ex_tax_business || 0).toLocaleString('en-IN')}</span>
-                        <span className="text-[9px] font-bold text-zinc-400 dark:text-zinc-600 uppercase tracking-widest mt-1 italic">Total business</span>
+                        <span className="font-bold text-foreground text-sm">₹{(agent.total_ex_tax_business || 0).toLocaleString('en-IN')}</span>
+                        <span className="text-[11px] text-muted-foreground">Ex-tax business</span>
                       </div>
                     </td>
-                    <td className="px-4 md:px-8 py-6 text-center">
+                    <td className="px-4 py-3.5 text-center">
                       {agent.is_active ? (
-                        <span className="inline-flex items-center gap-2 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest border border-emerald-100 dark:border-emerald-500/20 shadow-inner">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span className="inline-flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 rounded-md text-[11px] font-semibold border border-emerald-200 dark:border-emerald-800">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                           Active
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-2 bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-500 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest border border-red-100 dark:border-red-500/20 shadow-inner">
-                          <UserX className="w-3.5 h-3.5" />
+                        <span className="inline-flex items-center gap-1.5 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 px-2.5 py-1 rounded-md text-[11px] font-semibold border border-red-200 dark:border-red-800">
+                          <UserX className="w-3 h-3" />
                           Disabled
                         </span>
                       )}
                     </td>
-                    <td className="px-4 md:px-8 py-6">
-                      <div className="flex items-center justify-center gap-2">
-                        {/* WhatsApp QR & Link Generator Button */}
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center justify-center gap-1.5">
                         <button
                           onClick={() => handleOpenQR(agent)}
-                          className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 flex items-center gap-1.5 font-bold text-xs transition-all shadow-sm active:scale-95"
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 flex items-center gap-1.5 font-semibold text-xs transition-colors"
                           title="Generate WhatsApp QR & Link"
                         >
-                          <QrCode className="w-4 h-4 text-emerald-600" />
-                          <span>QR & Link</span>
+                          <QrCode className="w-3.5 h-3.5" />
+                          <span>QR &amp; Link</span>
                         </button>
 
                         <button
                           onClick={() => handleEdit(agent)}
-                          className="w-9 h-9 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-400 hover:text-blue-600 flex items-center justify-center transition-all shadow-inner active:scale-90"
+                          className="w-8 h-8 rounded-lg bg-background border border-border text-muted-foreground hover:text-primary flex items-center justify-center transition-colors"
                           title="Edit partner"
                         >
-                          <Settings2 className="w-4 h-4" />
+                          <Settings2 className="w-3.5 h-3.5" />
                         </button>
                         {agent.is_active && (
                           <button
                             onClick={() => agent.id && handleBan(agent.id, agent.name)}
-                            className="w-9 h-9 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-zinc-400 hover:text-red-500 flex items-center justify-center transition-all shadow-inner active:scale-90"
+                            className="w-8 h-8 rounded-lg bg-background border border-border text-muted-foreground hover:text-destructive flex items-center justify-center transition-colors"
                             title="Disable partner"
                           >
-                            <UserX className="w-4 h-4" />
+                            <UserX className="w-3.5 h-3.5" />
                           </button>
                         )}
                       </div>

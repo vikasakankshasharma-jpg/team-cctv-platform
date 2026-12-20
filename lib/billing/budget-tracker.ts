@@ -143,7 +143,7 @@ export const DEFAULT_BUDGET_CONFIG: ServiceCostBudget = {
   hard_stop_reason: null,
   hard_stop_triggered_at: null,
   notifications_enabled: true,
-  admin_alert_whatsapp: cleanPhoneEnvVar(process.env.ADMIN_WHATSAPP_NUMBER, "917357612865"),
+  admin_alert_whatsapp: cleanPhoneEnvVar(process.env.ADMIN_WHATSAPP_NUMBER, "919772699395"),
   admin_alert_email: cleanEnvVar(process.env.ADMIN_ALERT_EMAIL) || "sales@teamcctv.com",
   last_alerts: {},
 };
@@ -545,7 +545,7 @@ export async function enforceMonthlyHardStop(
   const totalInr = summary.cost_breakdown.total_cloud_and_api_inr;
   const capInr = Number(budget.monthly_hard_cap_inr ?? 1000);
 
-  if (totalInr < capInr) {
+  if (!Number.isFinite(totalInr) || totalInr < capInr) {
     return { triggered: false, summary };
   }
 

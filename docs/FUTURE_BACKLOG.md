@@ -1,7 +1,7 @@
 # Future Growth & Optimization Backlog
 
 > **Status:** Active Roadmap  
-> **Last Updated:** December 7, 2026  
+> **Last Updated:** December 15, 2026  
 > Items documented here were evaluated and scheduled during planning discussions across sprint reviews.
 
 ---
@@ -38,5 +38,6 @@
 ---
 
 ## 4. Enterprise SEO & Regional Landing Pages
-1. **Programmatic Tier-2 & Tier-3 City Pages:**
-   - Automated localized landing pages for 500+ Indian towns and industrial hubs featuring hyper-local CCTV installation pricing, regional installer profiles, and verified local case studies.
+1. **Pan-India City SEO & USP Scorecards:**
+   - **Completed Phase 1 (Dec 15, 2026):** Expanded `cityDatabase` (`lib/city-data.ts`) to **22 pan-India cities** with dynamic `state`-aware JSON-LD `@graph` (`LocalBusinessSchema.tsx`), canonical/robots rules (`app/(customer)/[city]/page.tsx`, `app/robots.ts`), dynamic XML sitemap (`app/sitemap.ts`), Paid Ads focus mode (`/?utm_source=ads`), and the 4-point local dealer USP scorecard in `CityLandingPage.tsx`.
+   - **Next Phase:** Programmatic localized landing pages for 500+ Tier-2 & Tier-3 Indian towns and industrial hubs featuring hyper-local CCTV installation pricing, structured `FAQPage` schemas, and verified local case studies.

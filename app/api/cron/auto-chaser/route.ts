@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { Msg91WhatsAppProvider } from "@/lib/whatsapp/msg91-provider";
+import { nudgeExpiringFreeWindows } from "@/lib/whatsapp/inbox-service";
 import { addLeadActivity } from "@/app/actions/leads";
 import { verifyCronRequest } from "@/lib/automation/cron-auth";
 import { assertPaidFeatureAllowed } from "@/lib/billing/budget-tracker";
@@ -35,7 +36,9 @@ export async function GET(req: Request) {
       const lead = doc.data();
       const leadId = doc.id;
       
-      if (!lead.phone) continue;
+      const leadPhone = lead.mobile_number || lead.phone;
+      const leadName = lead.customer_name || lead.name || "Customer";
+      if (!leadPhone) continue;
 
       // Check the 3-Strike Limit
       const currentCount = lead.followup_count || 0;
@@ -61,15 +64,20 @@ export async function GET(req: Request) {
         let quoteAmount = lead.total_payable || "your custom price";
         if (!lead.total_payable) {
            // Try to find the latest quote
-           const qs = await adminDb.collection("quotes").where("lead_id", "==", leadId).orderBy("created_at", "desc").limit(1).get();
+           const qs = await adminDb.collection("quotes").where("lead_id", "==", leadId).limit(5).get();
            if (!qs.empty) {
-             quoteAmount = qs.docs[0].data().total_payable || quoteAmount;
+             const sorted = qs.docs.sort((a, b) => {
+               const ta = new Date(a.data().createdAt || a.data().created_at || 0).getTime();
+               const tb = new Date(b.data().createdAt || b.data().created_at || 0).getTime();
+               return tb - ta;
+             });
+             quoteAmount = sorted[0].data().total_payable || quoteAmount;
            }
         }
 
         const res = await msg91.sendQuoteFollowup({
-          phone: lead.phone,
-          customerName: lead.name || "Customer",
+          phone: leadPhone,
+          customerName: leadName,
           amount: quoteAmount
         });
 
@@ -79,15 +87,20 @@ export async function GET(req: Request) {
       } else if (lead.status === "negotiating") {
         let quoteAmount = lead.total_payable || "your custom price";
         if (!lead.total_payable) {
-           const qs = await adminDb.collection("quotes").where("lead_id", "==", leadId).orderBy("created_at", "desc").limit(1).get();
+           const qs = await adminDb.collection("quotes").where("lead_id", "==", leadId).limit(5).get();
            if (!qs.empty) {
-             quoteAmount = qs.docs[0].data().total_payable || quoteAmount;
+             const sorted = qs.docs.sort((a, b) => {
+               const ta = new Date(a.data().createdAt || a.data().created_at || 0).getTime();
+               const tb = new Date(b.data().createdAt || b.data().created_at || 0).getTime();
+               return tb - ta;
+             });
+             quoteAmount = sorted[0].data().total_payable || quoteAmount;
            }
         }
 
         const res = await msg91.sendNegotiationNudge({
-          phone: lead.phone,
-          customerName: lead.name || "Customer",
+          phone: leadPhone,
+          customerName: leadName,
           amount: quoteAmount
         });
 
@@ -129,10 +142,11 @@ export async function GET(req: Request) {
       const completedTime = lead.updated_at ? new Date(lead.updated_at.toDate ? lead.updated_at.toDate() : lead.updated_at).getTime() : now - ONE_DAY_MS;
       
       if (now - completedTime >= ONE_DAY_MS) {
-        if (lead.phone) {
+        const feedbackPhone = lead.mobile_number || lead.phone;
+        if (feedbackPhone) {
           const res = await msg91.sendFeedbackRequest({
-            phone: lead.phone,
-            customerName: lead.name || "Customer",
+            phone: feedbackPhone,
+            customerName: lead.customer_name || lead.name || "Customer",
             leadId: doc.id
           });
 
@@ -149,9 +163,15 @@ export async function GET(req: Request) {
     }
 
 
-    return NextResponse.json({ 
-      success: true, 
-      message: `Auto-Chaser complete. Sent ${followedUpCount} messages. Staled ${staledCount} ghosted leads.` 
+    const freeWindowStats = await nudgeExpiringFreeWindows().catch(() => ({
+      checked: 0,
+      nudged: 0,
+    }));
+
+    return NextResponse.json({
+      success: true,
+      freeWindowNudged: freeWindowStats.nudged,
+      message: `Auto-Chaser complete. Sent ${followedUpCount} messages, ${freeWindowStats.nudged} free-window nudges. Staled ${staledCount} ghosted leads.`,
     });
 
   } catch (error: any) {

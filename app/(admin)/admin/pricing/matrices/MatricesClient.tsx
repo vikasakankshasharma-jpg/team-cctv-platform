@@ -362,57 +362,57 @@ export function MatricesClient({ products, settings, addons }: MatricesClientPro
           <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 shadow-sm overflow-hidden">
             <div className="bg-zinc-50 dark:bg-zinc-900/80 px-4 md:px-6 py-4 border-b border-zinc-200/80 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div>
-                <h3 className="font-black text-zinc-900 dark:text-white uppercase tracking-wider text-xs flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-blue-500" /> Dynamic Quotation Matrix
+                <h3 className="font-bold text-foreground text-sm flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-primary" /> Dynamic Quotation Matrix
                 </h3>
-                <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mt-0.5">
-                  Full 1–16 camera combinations across equipment tiers
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Full 1–16 camera combinations across hardware specifications &amp; resolutions
                 </p>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 {/* Price vs Margin Switcher */}
-                <div className="flex bg-zinc-200/80 dark:bg-zinc-800 p-0.5 rounded-xl border border-zinc-200 dark:border-zinc-700/60">
+                <div className="flex bg-muted p-0.5 rounded-lg border border-border">
                   <button
                     onClick={() => setViewMode("price")}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all ${
+                    className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all whitespace-nowrap ${
                       viewMode === "price"
-                        ? "bg-white dark:bg-zinc-700 shadow-xs text-blue-600 dark:text-blue-400"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                        ? "bg-card shadow-xs text-primary"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    <DollarSign className="w-3 h-3" /> Price (₹)
+                    <DollarSign className="w-3.5 h-3.5 shrink-0" /> Price (₹)
                   </button>
                   <button
                     onClick={() => setViewMode("margin")}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all ${
+                    className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all whitespace-nowrap ${
                       viewMode === "margin"
-                        ? "bg-white dark:bg-zinc-700 shadow-xs text-blue-600 dark:text-blue-400"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                        ? "bg-card shadow-xs text-primary"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    <TrendingUp className="w-3 h-3" /> Margin (%)
+                    <TrendingUp className="w-3.5 h-3.5 shrink-0" /> Margin (%)
                   </button>
                 </div>
 
                 {/* Technology Tabs */}
-                <div className="flex bg-zinc-200/80 dark:bg-zinc-800 p-0.5 rounded-xl border border-zinc-200 dark:border-zinc-700/60">
+                <div className="flex bg-muted p-0.5 rounded-lg border border-border">
                   <button
                     onClick={() => setActiveTab("IP")}
-                    className={`px-3 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all ${
+                    className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all whitespace-nowrap ${
                       activeTab === "IP"
-                        ? "bg-white dark:bg-zinc-700 shadow-xs text-blue-600 dark:text-blue-400"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                        ? "bg-card shadow-xs text-primary"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     IP Series
                   </button>
                   <button
                     onClick={() => setActiveTab("HD")}
-                    className={`px-3 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-lg transition-all ${
+                    className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-all whitespace-nowrap ${
                       activeTab === "HD"
-                        ? "bg-white dark:bg-zinc-700 shadow-xs text-blue-600 dark:text-blue-400"
-                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                        ? "bg-card shadow-xs text-primary"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     HD Analog
@@ -421,23 +421,23 @@ export function MatricesClient({ products, settings, addons }: MatricesClientPro
               </div>
             </div>
 
-            <div className="overflow-x-auto p-4 md:p-6">
-              <table className="w-full text-left border-separate border-spacing-2">
-                <thead className="text-zinc-400 dark:text-zinc-500 uppercase text-[9px] font-black tracking-widest">
+            <div className="overflow-x-auto p-4 md:p-5">
+              <table className="w-full text-left border-separate border-spacing-1.5">
+                <thead className="text-muted-foreground uppercase text-[10px] font-semibold tracking-wider">
                   <tr>
-                    <th className="px-2 py-3 text-center">Cameras</th>
+                    <th className="px-2 py-2.5 text-center whitespace-nowrap">Cameras</th>
                     {activeTab === "IP" ? (
                       <>
-                        <th className="px-3 py-3 text-right">Opt 1 (Budget)</th>
-                        <th className="px-3 py-3 text-right">Opt 2 (Standard)</th>
-                        <th className="px-3 py-3 text-right">Opt 3 (Color)</th>
-                        <th className="px-3 py-3 text-right">Opt 4 (Prem. Color)</th>
-                        <th className="px-3 py-3 text-right">Opt 5 (High Res)</th>
+                        <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Spec 1 (2MP Entry)</th>
+                        <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Spec 2 (2MP IR)</th>
+                        <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Spec 3 (Color Night)</th>
+                        <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Spec 4 (Dual-Light)</th>
+                        <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Spec 5 (4MP–5MP)</th>
                       </>
                     ) : (
                       <>
-                        <th className="px-3 py-3 text-right">Opt 1 (Standard)</th>
-                        <th className="px-3 py-3 text-right">Opt 2 (Color+)</th>
+                        <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Spec 1 (2MP HD IR)</th>
+                        <th className="px-2.5 py-2.5 text-right whitespace-nowrap">Spec 2 (HD Color+)</th>
                       </>
                     )}
                   </tr>

@@ -6,6 +6,7 @@ import { LocaleCode, ALL_11_LANGUAGES, getLanguageFromPincodePrefix } from "@/li
 import { Globe2, X, Sparkles, Check } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTranslation } from "@/hooks/useTranslation";
+import { isAdsQuery } from "@/lib/ads-mode";
 
 const languages: { code: LocaleCode; name: string; native: string }[] = [
   { code: "hi", name: "Hindi", native: "हिन्दी" },
@@ -20,10 +21,11 @@ const languages: { code: LocaleCode; name: string; native: string }[] = [
   { code: "or", name: "Odia", native: "ଓଡ଼ିଆ" },
 ];
 
-export function LanguageWelcomeModal() {
+export function LanguageWelcomeModal({ initialAdsMode = false }: { initialAdsMode?: boolean }) {
   const { t } = useTranslation();
   const [mounted, setMounted] = useState(false);
   const [forceOpen, setForceOpen] = useState(false);
+  const [isAdsMode, setIsAdsMode] = useState(initialAdsMode);
   const [geoSuggestedLocale, setGeoSuggestedLocale] = useState<LocaleCode | null>(null);
   const { locale, hasSeenWelcome, setLocale, setHasSeenWelcome } = useI18nStore();
 
@@ -31,6 +33,9 @@ export function LanguageWelcomeModal() {
     setMounted(true);
     try {
       const sp = new URLSearchParams(window.location.search);
+      if (isAdsQuery(sp)) {
+        setIsAdsMode(true);
+      }
       const pinHint = getLanguageFromPincodePrefix(sp.get("pincode"));
       if (pinHint) {
         setGeoSuggestedLocale(pinHint);
@@ -80,35 +85,35 @@ export function LanguageWelcomeModal() {
 
   return (
     <AnimatePresence>
-      {!hasSeenWelcome && !forceOpen && (
+      {!hasSeenWelcome && !forceOpen && !isAdsMode && (
         <motion.div
           key="language-quick-bar"
           initial={{ y: 24, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 24, opacity: 0 }}
           transition={{ type: "spring", damping: 24, stiffness: 260 }}
-          className="fixed bottom-20 sm:bottom-6 inset-x-3 sm:inset-x-auto sm:right-6 z-[75] max-w-md bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-zinc-200 dark:border-zinc-700 rounded-2xl shadow-2xl p-3.5"
+          className="fixed bottom-[68px] md:bottom-5 inset-x-2.5 md:inset-x-auto md:left-5 md:right-auto z-[75] max-w-md bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-slate-200 dark:border-zinc-700 rounded-xl shadow-lg p-2.5 sm:p-3"
         >
-          <div className="flex items-center justify-between gap-2 mb-2.5">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                <Globe2 className="w-4 h-4" />
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="w-6 h-6 rounded-md bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                <Globe2 className="w-3.5 h-3.5" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-zinc-900 dark:text-white leading-tight break-words">
+                <p className="text-xs font-bold text-zinc-900 dark:text-white leading-tight truncate">
                   {t("lwm_title", "Choose Your Language")}
                 </p>
               </div>
             </div>
             <button
               onClick={handleDismiss}
-              className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0"
+              className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0 cursor-pointer"
               aria-label={t("lwm_close_picker", "Close language picker")}
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto sm:overflow-visible gap-1.5 pb-0.5 sm:pb-0">
             {orderedLanguages.map((lang) => {
               const isSuggested = geoSuggestedLocale === lang.code;
               const isActive = locale === lang.code;
@@ -116,7 +121,7 @@ export function LanguageWelcomeModal() {
                 <button
                   key={lang.code}
                   onClick={() => handleSelect(lang.code)}
-                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors flex items-center gap-1 ${
+                  className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer ${
                     isActive
                       ? "border-blue-600 bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300"
                       : isSuggested
@@ -131,7 +136,7 @@ export function LanguageWelcomeModal() {
             })}
             <button
               onClick={() => handleSelect('en')}
-              className="px-2.5 py-1.5 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold hover:opacity-90 transition-opacity"
+              className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
             >
               English
             </button>

@@ -7,10 +7,9 @@
 
 import { adminDb } from "../firebase-admin";
 import { COLLECTIONS } from "../constants";
-import { cleanEnvVar, cleanPhoneEnvVar } from "../env-utils";
-import { recordServiceUsage, isHardStopActiveForCurrentPeriod } from "../billing/budget-tracker";
 import { WhatsAppBotState, WhatsAppSession, WhatsAppIncomingType } from "../../types/whatsapp";
 import { MessageBuilder, WhatsAppMessagePayload } from "./message-builder";
+import { logWhatsAppChatMessage, sendOutboundWhatsAppPayload } from "./chat-logger";
 import { addLeadActivity } from "@/app/actions/leads";
 import { normalizePhoneNumber } from "./deduplication";
 import { resolveLanguageInput, languageNames, ALL_11_LANGUAGES } from "../i18n/mapping";
@@ -63,11 +62,69 @@ import {
 import { 
   generateAndSendPriceRanges, 
   sendBrandVariations, 
+  lockBrandVariationByKey,
+  generateAndSendFastBallpark,
   finalizeAndSendQuote, 
   handleCheckoutAction, 
   handleSlotSelection,
   resolveDispatchTech
 } from "./quote-dispatch";
+import { resolvePincodeHierarchy } from "../geo/pincode-resolver";
+
+async function resolvePincodeInput(
+  incomingType: WhatsAppIncomingType,
+  content: any,
+  locationCoords?: { latitude: number; longitude: number }
+): Promise<{ pincode: string; autoDetectedName: string }> {
+  let pincode = "";
+  let autoDetectedName = "";
+
+  if (incomingType === "location" && locationCoords?.latitude && locationCoords?.longitude) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      const geoRes = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(locationCoords.latitude))}&lon=${encodeURIComponent(String(locationCoords.longitude))}`,
+        { headers: { "User-Agent": "TEAM-CCTV-WhatsAppBot/1.0" }, signal: controller.signal }
+      );
+      clearTimeout(timer);
+      if (geoRes.ok) {
+        const geoData = await geoRes.json();
+        const post = String(geoData?.address?.postcode || "").replace(/\D/g, "");
+        if (/^\d{6}$/.test(post)) {
+          pincode = post;
+        }
+      }
+    } catch {
+      // If reverse geocoding times out or fails, leave pincode empty so bot asks cleanly
+    }
+    return { pincode, autoDetectedName };
+  }
+
+  if (typeof content === "string") {
+    const text = normalizeIndicDigits(content.trim());
+    const pinMatch = text.match(/\b\d{6}\b/);
+    if (pinMatch) {
+      pincode = pinMatch[0];
+      const remaining = text.replace(pinMatch[0], "").replace(/[^\p{L}\p{M}\s]/gu, " ").trim();
+      const stopWords = ["pincode", "pin", "code", "jaipur", "delhi", "area", "my", "is", "location", "address", "near", "hi", "hello"];
+      const words = remaining.split(/\s+/).filter(w => w.length > 1 && !stopWords.includes(w.toLowerCase()));
+      if (words.length >= 1 && words.join(" ").length >= 3) {
+        autoDetectedName = words.map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
+      }
+    } else {
+      const lower = text.toLowerCase();
+      if (lower.includes("jaipur")) pincode = "302012";
+      else if (lower.includes("chirawa")) pincode = "333026";
+      else if (lower.includes("jhunjhunu")) pincode = "333001";
+      else if (lower.includes("sikar")) pincode = "332001";
+      else if (lower.includes("delhi")) pincode = "110001";
+      else if (lower.includes("gurgaon") || lower.includes("gurugram")) pincode = "122001";
+      else if (lower.includes("noida")) pincode = "201301";
+    }
+  }
+  return { pincode, autoDetectedName };
+}
 
 function syncWizardHybridState(answers: Record<string, any>) {
   if (!answers) return;
@@ -246,6 +303,38 @@ function buildInstallTypeList(recipient: string, conv: ConversationalStrings, bo
   ]);
 }
 
+function buildHybridWirelessPromptPayload(
+  recipient: string,
+  conv: ConversationalStrings,
+  session: WhatsAppSession
+): WhatsAppMessagePayload {
+  const outWired = session.wizard_answers?.outdoor_camera_count || 0;
+  const inWired = session.wizard_answers?.indoor_camera_count || 0;
+  const totalWired = outWired + inWired;
+  const existingWifi = session.wizard_answers?.wifi_camera_count || 0;
+  const isHybridIntent =
+    session.wizard_answers?.installation_type === "hybrid" ||
+    session.wizard_answers?.is_hybrid === true;
+
+  if (existingWifi > 0) {
+    return buildWirelessOptionsList(recipient, conv, conv.wirelessMorePrompt, "add_more");
+  }
+
+  const bodyText = (isHybridIntent ? conv.hybridRequiredPrompt : conv.hybridPrompt)
+    .replace("{total}", String(totalWired))
+    .replace("{out}", String(outWired))
+    .replace("{in}", String(inWired));
+
+  if (isHybridIntent) {
+    return buildWirelessOptionsList(recipient, conv, bodyText, "hybrid_required");
+  }
+
+  return MessageBuilder.buttons(recipient, bodyText, [
+    { id: "wf_none", title: conv.quickBtnDoneProceed.slice(0, 20) },
+    { id: "wf_show_options", title: (`📡 ${conv.btnWirelessOptions}`).slice(0, 20) },
+  ]);
+}
+
 function buildWirelessOptionsList(
   recipient: string,
   conv: ConversationalStrings,
@@ -364,6 +453,59 @@ export function getStepPrompt(
   switch (state) {
     case "IDLE":
     case "GREETING":
+    case "ASK_FAST_SETUP_TYPE": {
+      if (!session.language) {
+        replies.push(buildWelcomeLanguagePayload(from));
+      } else {
+        replies.push(MessageBuilder.buttons(
+          from,
+          `*${conv.fastSetupHeader}*\n${conv.fastSetupQuestion}`,
+          [
+            { id: "fast_wired", title: (conv.btnFastWired || "🔌 New Wired").slice(0, 20) },
+            { id: "fast_wireless", title: (conv.btnFastWireless || "📡 Wireless / 4G").slice(0, 20) },
+            { id: "fast_addon", title: (conv.btnFastAddon || "🔧 Add to Existing").slice(0, 20) }
+          ]
+        ));
+      }
+      break;
+    }
+
+    case "ASK_FAST_TOTAL_CAMS": {
+      const camLabel = conv.fastCamPlural || "Cameras";
+      replies.push(buildQuantityButtonsMessage(
+        from, "fastcam",
+        `*${conv.fastTotalCamHeader}*\n\n${conv.fastTotalCamQuestion}`,
+        [
+          { id: "fastcam_2", title: `2 ${camLabel}`.slice(0, 20) },
+          { id: "fastcam_4", title: `4 ${camLabel}`.slice(0, 20) },
+          { id: "fastcam_8", title: `8 ${camLabel}`.slice(0, 20) }
+        ],
+        conv.numberReplyHint
+      ));
+      break;
+    }
+
+    case "ASK_FAST_PINCODE": {
+      replies.push(MessageBuilder.text(
+        from,
+        `*${conv.fastPinHeader}*\n\n${conv.fastPinQuestion}`
+      ));
+      break;
+    }
+
+    case "SHOW_FAST_BALLPARK": {
+      replies.push(MessageBuilder.buttons(
+        from,
+        conv.fastBallparkFooter || "All prices include *18% GST + Fitting*. Choose your next step:",
+        [
+          { id: "fast_exact_quote", title: (conv.btnFastExactQuote || "📄 Exact Quote").slice(0, 20) },
+          { id: "open_web_studio", title: (conv.btnFastViewWeb || "🌐 View on Web").slice(0, 20) },
+          { id: "action_book_survey", title: (conv.btnFastBookVisit || "📞 Free Site Visit").slice(0, 20) }
+        ]
+      ));
+      break;
+    }
+
     case "ASK_PROP": {
       if (!session.language) {
         replies.push(buildWelcomeLanguagePayload(from));
@@ -425,25 +567,7 @@ export function getStepPrompt(
     }
 
     case "ASK_HYBRID_WIRELESS": {
-      const outWired = session.wizard_answers?.outdoor_camera_count || 0;
-      const inWired = session.wizard_answers?.indoor_camera_count || 0;
-      const totalWired = outWired + inWired;
-      const existingWifi = session.wizard_answers?.wifi_camera_count || 0;
-      const isHybridIntent = session.wizard_answers?.installation_type === "hybrid" || session.wizard_answers?.is_hybrid === true;
-      if (existingWifi > 0) {
-        replies.push(buildWirelessOptionsList(from, conv, conv.wirelessMorePrompt, "add_more"));
-      } else {
-        const promptTpl = isHybridIntent ? conv.hybridRequiredPrompt : conv.hybridPrompt;
-        replies.push(buildWirelessOptionsList(
-          from,
-          conv,
-          promptTpl
-            .replace("{total}", String(totalWired))
-            .replace("{out}", String(outWired))
-            .replace("{in}", String(inWired)),
-          isHybridIntent ? "hybrid_required" : "hybrid_first"
-        ));
-      }
+      replies.push(buildHybridWirelessPromptPayload(from, conv, session));
       break;
     }
 
@@ -785,15 +909,30 @@ async function processIncomingMessageInternal(
   // ──────────────────────────────────────────────────────────────────────────
   if (incomingType === "text" && typeof content === "string") {
     const textLower = content.toLowerCase().trim();
-    if (isGreetingOrRestartText(textLower)) {
+    const isExplicitReset =
+      RESET_PHRASES.some((p) => textLower === p) ||
+      (session.state === "PAUSED_FOR_AGENT" && ["bot", "menu", "resume", "resume bot"].includes(textLower));
+    const isStaleSession = lastMsgTime > 0 && nowMs - lastMsgTime > 6 * 60 * 60 * 1000;
+    const canGreetingReset =
+      session.state !== "ASK_NAME" &&
+      (isExplicitReset ||
+        (session.state !== "PAUSED_FOR_AGENT" &&
+          (["IDLE", "GREETING", "COMPLETED", "QUOTE_FROZEN", "SHOW_PRICE_RANGES", "SHOW_BRAND_VARIATIONS", "SHOW_FAST_BALLPARK", "BOOKING_SLOT"].includes(session.state) ||
+            isStaleSession) &&
+          isGreetingOrRestartText(textLower)) ||
+        (/\b(?:p\d+|ref-\w+|partner-\w+)\b/i.test(textLower) && isGreetingOrRestartText(textLower)));
+
+    if (canGreetingReset) {
       session.state = "GREETING";
       session.wizard_answers = {}; // Reset for fresh customer journey with zero state leakage
+      (session as any).needs_human_attention = false;
       await sessionRef.update({
         state: "GREETING",
         wizard_answers: {},
+        needs_human_attention: false,
         updated_at: new Date()
       }).catch(() => {});
-      const parts = textLower.split(" ");
+      const parts = textLower.replace(/[,]+/g, " ").trim().split(/\s+/);
       if (parts.length > 1) {
         const keyword = parts[1].toUpperCase();
         // Check if keyword matches a Partner code (starts with P, REF, or PARTNER)
@@ -820,6 +959,29 @@ async function processIncomingMessageInternal(
 
   let conv = getConversationalStrings(session.language || "en");
 
+  await logWhatsAppChatMessage(from, {
+    direction: "in",
+    sender_type: "customer",
+    sender_name: session.customer_name || context?.profileName || "WhatsApp Customer",
+    type: incomingType,
+    body: formatInboundChatBody(incomingType, content, context),
+    media_id: context?.mediaId,
+    state_at_send: session.state,
+    lead_id: leadId,
+    customer_name: session.customer_name,
+    partner_id: session.partner_id,
+    language: session.language,
+  });
+
+  const isPausedForAgent = session.state === "PAUSED_FOR_AGENT";
+  const flagPausedHumanAttention = async () => {
+    await sessionRef.set({
+      state: "PAUSED_FOR_AGENT",
+      needs_human_attention: true,
+      updated_at: new Date(),
+    }, { merge: true }).catch(() => {});
+  };
+
   // ──────────────────────────────────────────────────────────────────────────
   // 3. INBOUND MEDIA HANDLER (Site Photos, Blueprints & Competitor Quotations)
   // Preserves active customer journey, attaches media to CRM lead, and re-prompts the active step
@@ -841,9 +1003,14 @@ async function processIncomingMessageInternal(
       ).catch(console.error);
     }
 
+    if (isPausedForAgent) {
+      await flagPausedHumanAttention();
+      return;
+    }
+
     const ackMsg = MessageBuilder.text(from, conv.mediaPhotoAck);
     const stepPrompts = getStepPrompt(session, session.state, from);
-    await sendWhatsAppMessages([ackMsg, ...stepPrompts]);
+    await sendWhatsAppMessages([ackMsg, ...stepPrompts], { stateAtSend: session.state, leadId });
     return;
   }
 
@@ -864,9 +1031,14 @@ async function processIncomingMessageInternal(
       }).catch(console.error);
     }
 
+    if (isPausedForAgent) {
+      await flagPausedHumanAttention();
+      return;
+    }
+
     const ackMsg = MessageBuilder.text(from, conv.mediaVoiceAck);
     const stepPrompts = getStepPrompt(session, session.state, from);
-    await sendWhatsAppMessages([ackMsg, ...stepPrompts]);
+    await sendWhatsAppMessages([ackMsg, ...stepPrompts], { stateAtSend: session.state, leadId });
     return;
   }
 
@@ -883,16 +1055,32 @@ async function processIncomingMessageInternal(
       }).catch(console.error);
     }
 
+    if (isPausedForAgent) {
+      await flagPausedHumanAttention();
+      return;
+    }
+
     const ackMsg = MessageBuilder.text(from, conv.mediaVideoAck);
     const stepPrompts = getStepPrompt(session, session.state, from);
-    await sendWhatsAppMessages([ackMsg, ...stepPrompts]);
+    await sendWhatsAppMessages([ackMsg, ...stepPrompts], { stateAtSend: session.state, leadId });
     return;
   }
 
   if (incomingType === "sticker") {
+    if (isPausedForAgent) {
+      await flagPausedHumanAttention();
+      return;
+    }
     const ackMsg = MessageBuilder.text(from, conv.mediaGenericAck);
     const stepPrompts = getStepPrompt(session, session.state, from);
-    await sendWhatsAppMessages([ackMsg, ...stepPrompts]);
+    await sendWhatsAppMessages([ackMsg, ...stepPrompts], { stateAtSend: session.state, leadId });
+    return;
+  }
+
+  // While a human agent has taken over (PAUSED_FOR_AGENT), keep logging inbound messages
+  // and stay completely silent unless the customer explicitly types reset/restart/menu/bot.
+  if (isPausedForAgent) {
+    await flagPausedHumanAttention();
     return;
   }
 
@@ -982,19 +1170,31 @@ async function processIncomingMessageInternal(
     }
   }
 
-  // Handle explicit request for website / web wizard at any point
+  // Handle explicit request for website / web wizard (or scrolled-up "View on Web" button) at any point
   const rawInbound = typeof content === "string" ? normalizeIndicDigits(cleanInboundText(content)).toLowerCase().trim() : "";
-  if (rawInbound === "website" || rawInbound === "web" || rawInbound === "link" || rawInbound === "web wizard" || rawInbound === "studio") {
+  const isWebStudioRequest =
+    rawInbound === "website" ||
+    rawInbound === "web" ||
+    rawInbound === "link" ||
+    rawInbound === "web wizard" ||
+    rawInbound === "studio" ||
+    (incomingType === "interactive" && content === "open_web_studio");
+  if (isWebStudioRequest) {
+    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://cctvquotation.com";
+    const hasQuotedCatalog = ["SHOW_PRICE_RANGES", "SHOW_BRAND_VARIATIONS", "QUOTE_FROZEN", "BOOKING_SLOT"].includes(session.state) && Boolean(leadId);
     const cleanPhone = from.replace(/\D/g, "");
     const partnerRef = session.partner_id ? `&ref=${session.partner_id}` : "";
     const nameParam = session.customer_name && session.customer_name !== "WhatsApp Customer" ? `&name=${encodeURIComponent(session.customer_name)}` : "";
     const propParam = session.wizard_answers?.property_type ? `&property=${session.wizard_answers.property_type}` : "";
     const pinParam = session.wizard_answers?.lead_pincode || session.wizard_answers?.pincode ? `&pincode=${session.wizard_answers?.lead_pincode || session.wizard_answers?.pincode}` : "";
     const langParam = session.language ? `&lang=${session.language}` : "";
-    const webWizardUrl = `https://cctvquotation.com/wizard?phone=${cleanPhone}${partnerRef}${nameParam}${propParam}${pinParam}${langParam}&source=wa_chat_help`;
+    const sourceTag = session.state === "SHOW_FAST_BALLPARK" ? "wa_fasttrack" : "wa_chat_help";
+    const targetUrl = hasQuotedCatalog
+      ? `${baseUrl}/quote/${leadId}${session.language ? `?lang=${session.language}` : ""}`
+      : `${baseUrl}/wizard?phone=${cleanPhone}${partnerRef}${nameParam}${propParam}${pinParam}${langParam}&source=${sourceTag}`;
     await sendWhatsAppMessages([
-      MessageBuilder.text(from, conv.intentWebStudio.replace("{url}", webWizardUrl))
-    ]);
+      MessageBuilder.text(from, conv.intentWebStudio.replace("{url}", targetUrl))
+    ], { stateAtSend: session.state, leadId });
     return;
   }
 
@@ -1131,27 +1331,271 @@ async function processIncomingMessageInternal(
     switch (session.state) {
       case "IDLE":
       case "GREETING": {
-        nextState = "ASK_PROP";
-        const cleanPhone = from.replace(/\D/g, "");
-        const partnerRef = session.partner_id ? `&ref=${session.partner_id}` : "";
-        const nameParam = session.customer_name && session.customer_name !== "WhatsApp Customer" ? `&name=${encodeURIComponent(session.customer_name)}` : "";
-        const propParam = session.wizard_answers?.property_type ? `&property=${session.wizard_answers.property_type}` : "";
-        const pinParam = session.wizard_answers?.pincode ? `&pincode=${session.wizard_answers.pincode}` : "";
-        const langParam = session.language ? `&lang=${session.language}` : "";
-        const webWizardUrl = `https://cctvquotation.com/wizard?phone=${cleanPhone}${partnerRef}${nameParam}${propParam}${pinParam}${langParam}&source=wa_welcome`;
-
         if (!session.language) {
+          nextState = "ASK_FAST_SETUP_TYPE";
           replies.push(buildWelcomeLanguagePayload(from));
         } else {
+          nextState = "ASK_FAST_SETUP_TYPE";
           conv = getConversationalStrings(session.language);
           replies.push(MessageBuilder.buttons(
             from,
-            `*${conv.propHeader}*\n${conv.propQuestion}`,
+            `*${conv.fastSetupHeader}*\n${conv.fastSetupQuestion}`,
             [
-              { id: "prop_home", title: conv.propHomeTitle.slice(0, 20) },
-              { id: "prop_office", title: conv.propOfficeTitle.slice(0, 20) },
-              { id: "prop_factory", title: conv.propFactoryTitle.slice(0, 20) }
+              { id: "fast_wired", title: (conv.btnFastWired || "🔌 New Wired").slice(0, 20) },
+              { id: "fast_wireless", title: (conv.btnFastWireless || "📡 Wireless / 4G").slice(0, 20) },
+              { id: "fast_addon", title: (conv.btnFastAddon || "🔧 Add to Existing").slice(0, 20) }
             ]
+          ));
+        }
+        break;
+      }
+
+      case "ASK_FAST_SETUP_TYPE": {
+        const text = normalizeIndicDigits(String(content || "")).toLowerCase().trim();
+        if (text === "lang_other_help" && !session.language) {
+          replies.push(MessageBuilder.text(
+            from,
+            "🌐 Please reply with a number *3 to 11* or type your language name (e.g. *Marathi*, *Gujarati*, *Tamil*, *Telugu*, *Kannada*, *Bengali*, *Malayalam*, *Punjabi*, *Odia*):"
+          ));
+          nextState = "ASK_FAST_SETUP_TYPE";
+          break;
+        }
+
+        const langSelected = resolveLanguageInput(text);
+        if (langSelected && !session.language) {
+          session.language = langSelected;
+          if (leadId) {
+            await adminDb.collection(COLLECTIONS.LEADS).doc(leadId).update({
+              preferred_language: langSelected,
+              preferred_language_name: languageNames[langSelected],
+              updated_at: new Date()
+            }).catch(console.error);
+          }
+          conv = getConversationalStrings(langSelected);
+          replies.push(MessageBuilder.text(from, conv.langConfirmed));
+          replies.push(MessageBuilder.buttons(
+            from,
+            `*${conv.fastSetupHeader}*\n${conv.fastSetupQuestion}`,
+            [
+              { id: "fast_wired", title: (conv.btnFastWired || "🔌 New Wired").slice(0, 20) },
+              { id: "fast_wireless", title: (conv.btnFastWireless || "📡 Wireless / 4G").slice(0, 20) },
+              { id: "fast_addon", title: (conv.btnFastAddon || "🔧 Add to Existing").slice(0, 20) }
+            ]
+          ));
+          nextState = "ASK_FAST_SETUP_TYPE";
+          break;
+        }
+
+        if (!session.language) {
+          session.language = "en";
+          conv = getConversationalStrings("en");
+        }
+
+        let fastChoice: "wired" | "wireless" | "addon" | null = null;
+        if (text.includes("fast_addon") || text.includes("addon") || text.includes("existing") || text.includes("upgrade") || hasIndicOrPhrase(text, INSTALL_ADDON_INDIC) || text === "3") {
+          fastChoice = "addon";
+        } else if (text.includes("fast_wireless") || text.includes("wireless") || text.includes("wifi") || text.includes("4g") || hasIndicOrPhrase(text, INSTALL_WIRELESS_INDIC) || text === "2") {
+          fastChoice = "wireless";
+        } else if (text.includes("fast_wired") || text.includes("wired") || text.includes("new") || hasIndicOrPhrase(text, INSTALL_WIRED_INDIC) || text === "1") {
+          fastChoice = "wired";
+        }
+
+        if (!fastChoice) {
+          replies.push(MessageBuilder.buttons(
+            from,
+            `${conv.errUnrecognized.replace("{input}", text.slice(0, 30))}\n\n*${conv.fastSetupHeader}*\n${conv.fastSetupQuestion}`,
+            [
+              { id: "fast_wired", title: (conv.btnFastWired || "🔌 New Wired").slice(0, 20) },
+              { id: "fast_wireless", title: (conv.btnFastWireless || "📡 Wireless / 4G").slice(0, 20) },
+              { id: "fast_addon", title: (conv.btnFastAddon || "🔧 Add to Existing").slice(0, 20) }
+            ]
+          ));
+          break;
+        }
+
+        session.wizard_answers.fast_setup_type = fastChoice;
+        if (fastChoice === "wireless") {
+          session.wizard_answers.installation_type = "new";
+          session.wizard_answers.technology = "Wireless";
+          session.wizard_answers.technology_preference = "Wireless";
+          session.wizard_answers.cabling_done = true;
+        } else if (fastChoice === "addon") {
+          session.wizard_answers.installation_type = "addon";
+          session.wizard_answers.technology = "HD";
+        } else {
+          session.wizard_answers.installation_type = "new";
+          session.wizard_answers.technology = "HD";
+        }
+
+        const camLabel = conv.fastCamPlural || "Cameras";
+        nextState = "ASK_FAST_TOTAL_CAMS";
+        replies.push(buildQuantityButtonsMessage(
+          from, "fastcam",
+          `*${conv.fastTotalCamHeader}*\n\n${conv.fastTotalCamQuestion}`,
+          [
+            { id: "fastcam_2", title: `2 ${camLabel}`.slice(0, 20) },
+            { id: "fastcam_4", title: `4 ${camLabel}`.slice(0, 20) },
+            { id: "fastcam_8", title: `8 ${camLabel}`.slice(0, 20) }
+          ],
+          conv.numberReplyHint
+        ));
+        break;
+      }
+
+      case "ASK_FAST_TOTAL_CAMS": {
+        const text = normalizeIndicDigits(String(content || "")).toLowerCase().trim();
+        if (text.startsWith("fast_")) {
+          return;
+        }
+        let camCount: number | null = null;
+        let requestedCount = 0;
+        let isOutOfBounds = false;
+
+        if (text.startsWith("fastcam_") && !text.includes("page") && !text.includes("custom")) {
+          camCount = parseInt(text.replace("fastcam_", ""), 10);
+        } else {
+          const match = text.match(/\b\d+\b/);
+          if (match) {
+            requestedCount = parseInt(match[0], 10);
+            if (requestedCount > 32) {
+              isOutOfBounds = true;
+            } else if (requestedCount >= 1) {
+              camCount = requestedCount;
+            }
+          }
+        }
+
+        if (isOutOfBounds) {
+          replies.push(MessageBuilder.buttons(
+            from,
+            conv.errMax32.replace("{n}", String(requestedCount)),
+            [
+              { id: "fastcam_16", title: `16 ${conv.fastCamPlural || "Cameras"}`.slice(0, 20) },
+              { id: "fastcam_32", title: `32 ${conv.fastCamPlural || "Cameras"}`.slice(0, 20) },
+              { id: "addon_free_callback", title: conv.btnCallSpecialist }
+            ]
+          ));
+          break;
+        }
+
+        if (!camCount || isNaN(camCount) || camCount < 1) {
+          const camLabel = conv.fastCamPlural || "Cameras";
+          replies.push(buildQuantityButtonsMessage(
+            from, "fastcam",
+            `${conv.errUnrecognized.replace("{input}", text.slice(0, 30))}\n\n*${conv.fastTotalCamHeader}*\n\n${conv.fastTotalCamQuestion}`,
+            [
+              { id: "fastcam_2", title: `2 ${camLabel}`.slice(0, 20) },
+              { id: "fastcam_4", title: `4 ${camLabel}`.slice(0, 20) },
+              { id: "fastcam_8", title: `8 ${camLabel}`.slice(0, 20) }
+            ],
+            conv.numberReplyHint
+          ));
+          break;
+        }
+
+        session.wizard_answers.fast_total_cams = camCount;
+        session.wizard_answers.camera_count = camCount;
+        if (session.wizard_answers.fast_setup_type === "wireless") {
+          session.wizard_answers.wifi_camera_count = camCount;
+          session.wizard_answers.outdoor_camera_count = 0;
+          session.wizard_answers.indoor_camera_count = 0;
+        } else {
+          session.wizard_answers.outdoor_camera_count = Math.ceil(camCount / 2);
+          session.wizard_answers.indoor_camera_count = Math.floor(camCount / 2);
+        }
+
+        nextState = "ASK_FAST_PINCODE";
+        replies.push(MessageBuilder.text(
+          from,
+          `*${conv.fastPinHeader}*\n\n${conv.fastPinQuestion}`
+        ));
+        break;
+      }
+
+      case "ASK_FAST_PINCODE": {
+        const { pincode, autoDetectedName } = await resolvePincodeInput(incomingType, content, context?.locationCoords);
+        if (pincode) {
+          session.wizard_answers.lead_pincode = pincode;
+          if (context?.locationCoords) {
+            session.wizard_answers.location_coords = context.locationCoords;
+          }
+          const geo = resolvePincodeHierarchy(pincode);
+          if (geo.isRecognized && leadId) {
+            await adminDb.collection(COLLECTIONS.LEADS).doc(leadId).update({
+              "address.pincode": pincode,
+              "address.city": geo.city,
+              "address.district": geo.district,
+              "address.state": geo.state,
+              updated_at: new Date(),
+            }).catch(console.error);
+          }
+          if (autoDetectedName) {
+            session.customer_name = autoDetectedName;
+          }
+          nextState = "SHOW_FAST_BALLPARK";
+          session.wizard_answers._trigger_fast_ballpark = true;
+        } else {
+          const rawInput = typeof content === "string" ? normalizeIndicDigits(content.trim()) : "";
+          const mobMatch = rawInput.match(/\b[6-9]\d{9}\b/);
+          const digitMatch = rawInput.match(/\b\d+\b/);
+          if (mobMatch) {
+            replies.push(MessageBuilder.text(from, conv.pincodePhoneWarn.replace("{num}", mobMatch[0])));
+          } else if (digitMatch && digitMatch[0].length !== 6) {
+            replies.push(MessageBuilder.text(from, conv.pincodeDigitWarn.replace("{num}", digitMatch[0])));
+          } else if (rawInput.length > 0) {
+            replies.push(MessageBuilder.text(from, conv.pincodeTextWarn.replace("{place}", rawInput.slice(0, 40))));
+          } else {
+            replies.push(MessageBuilder.text(from, `*${conv.fastPinHeader}*\n\n${conv.fastPinQuestion}`));
+          }
+        }
+        break;
+      }
+
+      case "SHOW_FAST_BALLPARK": {
+        const text = normalizeIndicDigits(String(content || "")).toLowerCase().trim();
+        if (text.includes("open_web_studio") || text.includes("view on web") || text === "2") {
+          const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://cctvquotation.com";
+          const cleanPhone = from.replace(/\D/g, "");
+          const langParam = session.language ? `&lang=${session.language}` : "";
+          const pinParam = session.wizard_answers?.lead_pincode ? `&pincode=${session.wizard_answers.lead_pincode}` : "";
+          const camParam = session.wizard_answers?.camera_count ? `&cameras=${session.wizard_answers.camera_count}` : "";
+          const partnerParam = session.partner_id ? `&ref=${session.partner_id}` : "";
+          const webUrl = `${baseUrl}/wizard?phone=${cleanPhone}${pinParam}${camParam}${partnerParam}${langParam}&source=wa_fasttrack`;
+          replies.push(MessageBuilder.text(from, conv.openStudioReply.replace("{url}", webUrl)));
+          break;
+        }
+        if (text.includes("action_book_survey") || text.includes("visit") || text.includes("survey") || text === "3") {
+          await handleCheckoutAction(from, session, "action_book_survey");
+          nextState = "BOOKING_SLOT";
+          break;
+        }
+        // Default or "fast_exact_quote": proceed into detailed split/specs
+        const setupType = session.wizard_answers?.fast_setup_type || "wired";
+        if (setupType === "wireless") {
+          nextState = "ASK_WIRELESS_VARIANT";
+          replies.push(buildWirelessOptionsList(from, conv, conv.wirelessVariantPrompt, "standalone"));
+        } else if (setupType === "addon") {
+          nextState = "ASK_ADDON_COMPATIBILITY";
+          replies.push(MessageBuilder.buttons(
+            from,
+            conv.addonCheckBody,
+            [
+              { id: "addon_upload_photo", title: conv.btnSendDvrPhoto },
+              { id: "addon_know_specs", title: conv.btnKnowSpecs },
+              { id: "addon_free_callback", title: conv.btnCallMe }
+            ]
+          ));
+        } else {
+          nextState = "ASK_CAMERA_OUTDOOR";
+          replies.push(buildQuantityButtonsMessage(
+            from, "out",
+            `*${conv.outdoorHeader}*\n\n${conv.outdoorQuestion}`,
+            [
+              { id: "out_2", title: `2 ${conv.quickBtnBullets}` },
+              { id: "out_4", title: `4 ${conv.quickBtnBullets}` },
+              { id: "out_0", title: conv.quickBtnNone }
+            ],
+            conv.numberReplyHint
           ));
         }
         break;
@@ -1657,6 +2101,31 @@ async function processIncomingMessageInternal(
         }
 
         session.wizard_answers.outdoor_camera_count = outdoorCount;
+        if (session.wizard_answers._editing_camera_only) {
+          delete session.wizard_answers._editing_camera_only;
+          const inCount = session.wizard_answers.indoor_camera_count || 0;
+          const wifiCount = session.wizard_answers.wifi_camera_count || 0;
+          const grandTotal = Math.max(1, outdoorCount + inCount + wifiCount);
+          session.wizard_answers.camera_count = grandTotal;
+          syncWizardHybridState(session.wizard_answers);
+          nextState = "ASK_HYBRID_WIRELESS";
+          const summaryTag = wifiCount > 0
+            ? conv.wfSetupHybridTag.replace("{wired}", String(outdoorCount + inCount)).replace("{wifi}", String(wifiCount))
+            : `${outdoorCount} + ${inCount}`;
+          replies.push(MessageBuilder.buttons(
+            from,
+            conv.confirmSetupBody
+              .replace("{status}", conv.askOutSaved.replace("{n}", String(outdoorCount)))
+              .replace("{items}", "")
+              .replace("{total}", String(grandTotal))
+              .replace("{summary}", summaryTag),
+            [
+              { id: "wf_done_proceed", title: conv.quickBtnDoneProceed },
+              { id: "wf_change_qty", title: conv.quickBtnChangeQty }
+            ]
+          ));
+          break;
+        }
         nextState = "ASK_CAMERA_INDOOR";
 
         replies.push(buildQuantityButtonsMessage(
@@ -1789,25 +2258,7 @@ async function processIncomingMessageInternal(
           session.wizard_answers.is_hybrid === true;
 
         nextState = "ASK_HYBRID_WIRELESS";
-        if (existingWifi > 0) {
-          replies.push(buildWirelessOptionsList(
-            from,
-            conv,
-            conv.wirelessMorePrompt,
-            "add_more"
-          ));
-        } else {
-          const promptTpl = isHybridIntent ? conv.hybridRequiredPrompt : conv.hybridPrompt;
-          replies.push(buildWirelessOptionsList(
-            from,
-            conv,
-            promptTpl
-              .replace("{total}", String(totalWired))
-              .replace("{out}", String(outCount))
-              .replace("{in}", String(indoorCount)),
-            isHybridIntent ? "hybrid_required" : "hybrid_first"
-          ));
-        }
+        replies.push(buildHybridWirelessPromptPayload(from, conv, session));
         break;
       }
 
@@ -1861,6 +2312,24 @@ async function processIncomingMessageInternal(
             ));
             break;
           }
+        }
+
+        // 0B. Check if user clicked "Add Wi-Fi" button to expand the Wi-Fi list
+        if (text.includes("wf_show_options")) {
+          const outW = session.wizard_answers.outdoor_camera_count || 0;
+          const inW = session.wizard_answers.indoor_camera_count || 0;
+          const totW = outW + inW;
+          nextState = "ASK_HYBRID_WIRELESS";
+          replies.push(buildWirelessOptionsList(
+            from,
+            conv,
+            conv.hybridPrompt
+              .replace("{total}", String(totW))
+              .replace("{out}", String(outW))
+              .replace("{in}", String(inW)),
+            "hybrid_first"
+          ));
+          break;
         }
 
         // 1. Check if user wants to add another wireless camera variant FIRST
@@ -2102,7 +2571,21 @@ async function processIncomingMessageInternal(
 
       case "ASK_CAMERA_EDIT_CHOICE": {
         const text = normalizeIndicDigits(String(content || "")).toLowerCase().trim();
-        if (text.includes("outdoor") || text.includes("bullet") || text.includes("out_") || text.includes("बाहर") || text === "1") {
+        if (text.includes("edit_qty_all") || text === "all") {
+          delete session.wizard_answers._editing_camera_only;
+          nextState = "ASK_CAMERA_OUTDOOR";
+          replies.push(buildQuantityButtonsMessage(
+            from, "out",
+            `*${conv.outdoorHeader}*\n\n${conv.outdoorQuestion}`,
+            [
+              { id: "out_2", title: `2 ${conv.quickBtnBullets}` },
+              { id: "out_4", title: `4 ${conv.quickBtnBullets}` },
+              { id: "out_0", title: conv.quickBtnNone }
+            ],
+            conv.numberReplyHint
+          ));
+        } else if (text.includes("outdoor") || text.includes("bullet") || text.includes("out_") || text.includes("बाहर") || text === "1") {
+          session.wizard_answers._editing_camera_only = true;
           nextState = "ASK_CAMERA_OUTDOOR";
           const currentOut = session.wizard_answers?.outdoor_camera_count || 0;
           replies.push(buildQuantityButtonsMessage(
@@ -2548,11 +3031,22 @@ async function processIncomingMessageInternal(
           netChoice = stripLeadingEmoji(conv.btnNetWifi);
         }
 
-        nextState = "ASK_PINCODE";
-        replies.push(MessageBuilder.text(
-          from,
-          `${conv.askNetSaved.replace("{net}", netChoice)}\n\n*${conv.pincodeHeader}*\n\n${conv.pincodeQuestion}`
-        ));
+        if (session.wizard_answers.lead_pincode && /^\d{6}$/.test(String(session.wizard_answers.lead_pincode))) {
+          const savedPin = String(session.wizard_answers.lead_pincode);
+          const knownName = session.customer_name && session.customer_name !== "WhatsApp Customer" && !/^\+?\d+$/.test(session.customer_name)
+            ? session.customer_name
+            : "";
+          nextState = "ASK_NAME";
+          const namePrompt = `${conv.askNetSaved.replace("{net}", netChoice)}\n${conv.askPinSaved.replace("{pin}", savedPin)}\n\n*${conv.nameHeader}*\n\n${conv.nameQuestion}` +
+            (knownName ? conv.nameHintKnown.replace("{name}", knownName) : "");
+          replies.push(MessageBuilder.text(from, namePrompt));
+        } else {
+          nextState = "ASK_PINCODE";
+          replies.push(MessageBuilder.text(
+            from,
+            `${conv.askNetSaved.replace("{net}", netChoice)}\n\n*${conv.pincodeHeader}*\n\n${conv.pincodeQuestion}`
+          ));
+        }
         break;
       }
 
@@ -2562,38 +3056,21 @@ async function processIncomingMessageInternal(
           console.log(`[BotEngine] Suppressing stale internet/cable replay in ASK_PINCODE for ${from}`);
           return;
         }
-        let pincode = "";
-        let autoDetectedName = "";
-
-        if (incomingType === "location" && context?.locationCoords) {
-          pincode = "302012"; // Default Jaipur if reverse geocode pending
+        const { pincode, autoDetectedName } = await resolvePincodeInput(incomingType, content, context?.locationCoords);
+        if (pincode) {
           session.wizard_answers.lead_pincode = pincode;
-          session.wizard_answers.location_coords = context.locationCoords;
-        } else if (typeof content === "string") {
-          const text = normalizeIndicDigits(content.trim());
-          const pinMatch = text.match(/\b\d{6}\b/);
-          if (pinMatch) {
-            pincode = pinMatch[0];
-            session.wizard_answers.lead_pincode = pincode;
-
-            const remaining = text.replace(pinMatch[0], "").replace(/[^\p{L}\p{M}\s]/gu, " ").trim();
-            const stopWords = ["pincode", "pin", "code", "jaipur", "delhi", "area", "my", "is", "location", "address", "near", "hi", "hello"];
-            const words = remaining.split(/\s+/).filter(w => w.length > 1 && !stopWords.includes(w.toLowerCase()));
-            if (words.length >= 1 && words.join(" ").length >= 3) {
-              autoDetectedName = words.map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
-            }
-          } else {
-            const lower = text.toLowerCase();
-            if (lower.includes("jaipur")) pincode = "302012";
-            else if (lower.includes("chirawa")) pincode = "333026";
-            else if (lower.includes("jhunjhunu")) pincode = "333001";
-            else if (lower.includes("sikar")) pincode = "332001";
-            else if (lower.includes("delhi")) pincode = "110001";
-            else if (lower.includes("gurgaon") || lower.includes("gurugram")) pincode = "122001";
-            else if (lower.includes("noida")) pincode = "201301";
-            if (pincode) {
-              session.wizard_answers.lead_pincode = pincode;
-            }
+          if (context?.locationCoords) {
+            session.wizard_answers.location_coords = context.locationCoords;
+          }
+          const geo = resolvePincodeHierarchy(pincode);
+          if (geo.isRecognized && leadId) {
+            await adminDb.collection(COLLECTIONS.LEADS).doc(leadId).update({
+              "address.pincode": pincode,
+              "address.city": geo.city,
+              "address.district": geo.district,
+              "address.state": geo.state,
+              updated_at: new Date(),
+            }).catch(console.error);
           }
         }
 
@@ -2665,11 +3142,26 @@ async function processIncomingMessageInternal(
           "chahiye", "nahi", "batana", "no", "yes", "ok", "pincode", "details", "bolo",
           ...INDIC_NAME_STOPWORDS
         ];
-        const isOffTopicInName = nameStopWords.some(sw => lower.includes(sw));
+        const cleanedLower = lower.replace(/[^\p{L}\p{M}\s]/gu, " ").replace(/\s+/g, " ").trim();
+        const wordTokens = cleanedLower.split(" ").filter(Boolean);
+        const introStrippedWords = wordTokens.filter(
+          (w) => !["hi", "hello", "hey", "i", "am", "im", "my", "name", "is", "this", "main", "mera", "naam", "hai"].includes(w)
+        );
+        const nameToCheck = introStrippedWords.join(" ");
 
-        // Accept English & all Indic script customer names
+        const isOffTopicInName =
+          introStrippedWords.length === 0 ||
+          nameStopWords.some((sw) => {
+            if (sw.includes(" ")) return cleanedLower.includes(sw);
+            return introStrippedWords.includes(sw);
+          });
+
+        // Accept English & all Indic script customer names (without false substring matches on Manoj/Rohit/Ashok)
         if (!finalName && !isOffTopicInName) {
-          const cleaned = text.replace(/[^\p{L}\p{M}\s\.]/gu, "").trim();
+          const sourceText = introStrippedWords.length > 0 && introStrippedWords.length < wordTokens.length
+            ? nameToCheck
+            : text;
+          const cleaned = sourceText.replace(/[^\p{L}\p{M}\s\.]/gu, "").trim();
           const words = cleaned.split(/\s+/).filter(w => w.length > 0);
           if (words.length >= 1 && cleaned.length >= 2 && words.length <= 4) {
             finalName = words.map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
@@ -2729,18 +3221,24 @@ async function processIncomingMessageInternal(
             const parts = content.split("_");
             const brandKey = parts[1];
             const variantType = parts[2]; // "standard" | "color" | "economy"
+            const persistedBrandQuotes = (session as any).selected_brand_quotes;
             const cachedSummaries = (session as any).cached_brand_summaries || [];
             const summary = cachedSummaries.find((b: any) => b.brandKey === brandKey);
-            let targetQuote = summary?.standardQuote;
-            if (variantType === "color" && summary?.colorNightQuote) {
-              targetQuote = summary.colorNightQuote;
-            } else if (variantType === "economy" && summary?.economyQuote) {
-              targetQuote = summary.economyQuote;
+            let targetQuote =
+              persistedBrandQuotes?.[variantType] ||
+              persistedBrandQuotes?.standard ||
+              summary?.standardQuote;
+            if (variantType === "color" && (persistedBrandQuotes?.color || summary?.colorNightQuote)) {
+              targetQuote = persistedBrandQuotes?.color || summary?.colorNightQuote;
+            } else if (variantType === "economy" && (persistedBrandQuotes?.economy || summary?.economyQuote)) {
+              targetQuote = persistedBrandQuotes?.economy || summary?.economyQuote;
             }
             if (targetQuote) {
               await finalizeAndSendQuote(from, session, targetQuote);
               return;
             }
+            await lockBrandVariationByKey(from, session, brandKey, variantType);
+            return;
           } else if (content === "back_to_brands") {
             await generateAndSendPriceRanges(from, session);
             return;
@@ -2791,7 +3289,13 @@ async function processIncomingMessageInternal(
             ));
           }
         }
+        if (replies.length === 0) {
+          replies.push(...getStepPrompt(session, session.state, from));
+        }
         break;
+
+      case "PAUSED_FOR_AGENT":
+        return;
 
       default:
         break;
@@ -2802,10 +3306,18 @@ async function processIncomingMessageInternal(
     nextState = "IDLE";
   }
 
+  const shouldTriggerFastBallpark = Boolean(session.wizard_answers?._trigger_fast_ballpark);
+  if (shouldTriggerFastBallpark) {
+    delete session.wizard_answers._trigger_fast_ballpark;
+  }
+
   // Persist State & Real-Time Sync to Leads Document
   session.state = nextState;
   session.last_message_at = new Date();
-  await sessionRef.set(session);
+  if (nextState === "PAUSED_FOR_AGENT") {
+    (session as any).needs_human_attention = true;
+  }
+  await sessionRef.set(session, { merge: true });
 
   if (leadId) {
     await adminDb.collection(COLLECTIONS.LEADS).doc(leadId).update({
@@ -2817,82 +3329,58 @@ async function processIncomingMessageInternal(
   }
 
   // Send replies
-  await sendWhatsAppMessages(replies);
+  await sendWhatsAppMessages(replies, { stateAtSend: nextState, leadId });
 
-  // If reached GENERATING state, await price calculation and summary dispatch
-  if (nextState === "GENERATING") {
+  // If reached GENERATING state or Fast-Track Ballpark, await calculation and summary dispatch
+  if (shouldTriggerFastBallpark) {
+    await generateAndSendFastBallpark(from, session);
+  } else if (nextState === "GENERATING") {
     await generateAndSendPriceRanges(from, session);
   }
 }
 
-async function sendWhatsAppMessages(messages: WhatsAppMessagePayload[]) {
-  const hardStop = await isHardStopActiveForCurrentPeriod();
-  if (hardStop.active) {
-    console.warn(`🛑 [Auto-Stopper] Blocked ${messages.length} bot WhatsApp message(s): ${hardStop.reason}`);
-    return;
+function formatInboundChatBody(
+  incomingType: WhatsAppIncomingType,
+  content: any,
+  context?: { locationCoords?: { latitude: number; longitude: number }; mediaId?: string }
+): string {
+  switch (incomingType) {
+    case "text":
+      return typeof content === "string" ? content.trim() : String(content || "");
+    case "interactive":
+      return typeof content === "string"
+        ? content
+        : String(content?.title || content?.id || "[Option Selected]");
+    case "location":
+      return context?.locationCoords
+        ? `📍 Location Pin (${context.locationCoords.latitude.toFixed(4)}, ${context.locationCoords.longitude.toFixed(4)})`
+        : String(content || "📍 Shared Location");
+    case "image":
+      return typeof content === "string" && content.trim() ? `📷 Photo: ${content.trim()}` : "📷 Sent a Photo";
+    case "document":
+      return typeof content === "string" && content.trim() ? `📄 Document: ${content.trim()}` : "📄 Sent a Document";
+    case "audio":
+      return "🎤 Sent a Voice Note";
+    case "video":
+      return typeof content === "string" && content.trim() ? `🎥 Video: ${content.trim()}` : "🎥 Sent a Video";
+    case "sticker":
+      return "✨ Sent a Sticker";
+    case "nfm_reply":
+      return "📋 Submitted WhatsApp Quick-Quote Form";
+    default:
+      return typeof content === "string" ? content : `[${incomingType}]`;
   }
+}
 
-  const whatsappPhoneId = cleanPhoneEnvVar(process.env.WHATSAPP_PHONE_ID || process.env.WA_PHONE_NUMBER_ID);
-  const whatsappToken = cleanEnvVar(process.env.WHATSAPP_TOKEN || process.env.WA_ACCESS_TOKEN);
-  const msg91AuthKey = cleanEnvVar(process.env.MSG91_AUTH_KEY);
-  const msg91FromNumber = cleanPhoneEnvVar(process.env.MSG91_WHATSAPP_NUMBER);
-  const providerPref = cleanEnvVar(process.env.WHATSAPP_PROVIDER).toLowerCase();
-
-  const useMsg91 = providerPref === "msg91" || (!!msg91AuthKey && providerPref !== "meta");
-
-  if (useMsg91 && msg91AuthKey && msg91FromNumber) {
-    // Mode B (Active with MSG91): MSG91 WhatsApp Outbound API
-    for (const msg of messages) {
-      try {
-        const msg91Payload: any = {
-          integrated_number: msg91FromNumber,
-          recipient_number: msg.to,
-          content_type: msg.type || "text",
-          payload: msg,
-        };
-
-        if (msg.type === "text" && msg.text?.body) {
-          msg91Payload.text = msg.text.body;
-        } else if (msg.type === "interactive" && msg.interactive) {
-          msg91Payload.interactive = msg.interactive;
-        } else if (msg.type === "document" && msg.document) {
-          msg91Payload.document = msg.document;
-        }
-
-        const res = await fetch("https://control.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "authkey": msg91AuthKey,
-          },
-          body: JSON.stringify(msg91Payload),
-        });
-        const resText = await res.text();
-        console.log(`[MSG91 Outbound Response]: HTTP ${res.status}`, resText);
-        if (res.ok) {
-          await recordServiceUsage("whatsapp_messages", 1);
-        }
-      } catch (e) {
-        console.error("🔥 Failed to send WhatsApp message via MSG91:", e);
-      }
-    }
-  } else if (whatsappPhoneId && whatsappToken) {
-    // Mode A (Future with Meta Cloud API): Direct Meta WhatsApp Cloud API
-    for (const msg of messages) {
-      try {
-        await fetch(`https://graph.facebook.com/v20.0/${whatsappPhoneId}/messages`, {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${whatsappToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(msg),
-        });
-      } catch (e) {
-        console.error("🔥 Failed to send WhatsApp message via Meta Cloud API:", e);
-      }
-    }
-  } else {
-    console.warn("⚠️ [WhatsApp Simulated] Neither Meta Cloud API nor MSG91 credentials found. Payload:", JSON.stringify(messages, null, 2));
+async function sendWhatsAppMessages(
+  messages: WhatsAppMessagePayload[],
+  meta?: { stateAtSend?: string; leadId?: string }
+) {
+  for (const msg of messages) {
+    await sendOutboundWhatsAppPayload(msg, {
+      senderType: "bot",
+      stateAtSend: meta?.stateAtSend,
+      leadId: meta?.leadId,
+    });
   }
 }

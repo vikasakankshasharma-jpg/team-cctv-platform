@@ -143,81 +143,81 @@ export default function LeadDetailPage() {
   };
 
   return (
-    <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-6">
+    <div className="space-y-5">
       
       {/* Top Header */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-white dark:bg-zinc-900 p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-zinc-900 dark:text-white">
-              {lead.customer_name || billing?.contact_name || t("adm_ld_unk_cust", "Unknown Customer")}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 bg-card p-4 sm:p-5 rounded-xl border border-border shadow-xs">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+              {lead.customer_name || billing?.contact_name || t("adm_ld_unk_cust", "Customer")}
             </h1>
             {isPaid ? (
-              <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold whitespace-normal leading-snug">
-                ✓ {t("adm_leads_tab_won", "Won / Paid")}
+              <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold whitespace-normal leading-snug">
+                {t("adm_leads_tab_won", "Won / Paid")}
               </Badge>
             ) : hasSiteVisit ? (
-              <Badge className="bg-purple-600 hover:bg-purple-700 text-white font-bold whitespace-normal leading-snug">
-                📅 {t("adm_leads_st_survey", "Site Survey")}
+              <Badge className="bg-purple-600 hover:bg-purple-700 text-white font-semibold whitespace-normal leading-snug">
+                {t("adm_leads_st_survey", "Site Survey")}
               </Badge>
             ) : (
-              <Badge variant="secondary" className="font-bold whitespace-normal leading-snug">
+              <Badge variant="secondary" className="font-semibold whitespace-normal leading-snug">
                 {getStatusLabel(lead.leadStatus)}
               </Badge>
             )}
             {isB2B && (
-              <Badge variant="outline" className="border-blue-400 bg-blue-50 text-blue-800 font-bold text-xs whitespace-normal leading-snug">
-                {t("adm_ld_b2b_firm", "🏢 GST Firm (B2B)")}
+              <Badge variant="outline" className="border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-semibold text-xs whitespace-normal leading-snug">
+                {t("adm_ld_b2b_firm", "GST Firm (B2B)")}
               </Badge>
             )}
             {lead.competitor_quote_url && (
-              <Badge className="bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs whitespace-normal leading-snug">
-                {t("adm_ld_comp_att", "📸 Competitor Quote Attached")}
+              <Badge className="bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs whitespace-normal leading-snug">
+                {t("adm_ld_comp_att", "Competitor Quote Attached")}
               </Badge>
             )}
             {(() => {
               const tl = (lead.timeline || lead.wizard_answers?.timeline || lead.wizard_answers?.q_timeline || "").toLowerCase();
               if (tl === "asap" || tl.includes("immediately") || lead.priority === "HOT") {
                 return (
-                  <Badge className="bg-red-500 hover:bg-red-600 text-white font-bold text-xs whitespace-normal leading-snug">
-                    {t("adm_leads_tl_asap", "⚡ ASAP (1-2 Days)")}
+                  <Badge className="bg-red-600 hover:bg-red-700 text-white font-semibold text-xs whitespace-normal leading-snug">
+                    {t("adm_leads_tl_asap", "ASAP (1-2 Days)")}
                   </Badge>
                 );
               }
               if (tl === "week" || tl.includes("week")) {
                 return (
-                  <Badge className="bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs whitespace-normal leading-snug">
-                    {t("adm_leads_tl_week", "📅 Within a Week")}
+                  <Badge variant="outline" className="border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-semibold text-xs whitespace-normal leading-snug">
+                    {t("adm_leads_tl_week", "Within a Week")}
                   </Badge>
                 );
               }
               if (tl === "month" || tl.includes("month")) {
                 return (
-                  <Badge className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs whitespace-normal leading-snug">
-                    {t("adm_leads_tl_month", "🗓️ This Month")}
+                  <Badge variant="outline" className="border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-semibold text-xs whitespace-normal leading-snug">
+                    {t("adm_leads_tl_month", "This Month")}
                   </Badge>
                 );
               }
               if (tl === "research" || tl.includes("plan")) {
                 return (
-                  <Badge variant="outline" className="border-zinc-400 text-zinc-600 font-bold text-xs whitespace-normal leading-snug">
-                    {t("adm_leads_tl_plan", "🔍 Planning")}
+                  <Badge variant="outline" className="border-border text-muted-foreground font-semibold text-xs whitespace-normal leading-snug">
+                    {t("adm_leads_tl_plan", "Planning")}
                   </Badge>
                 );
               }
               return null;
             })()}
           </div>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1 flex flex-wrap items-center gap-2">
-            <span>📞 {lead.customer_mobile || t("adm_ld_no_mob", "No Mobile")}</span>
+          <div className="text-xs sm:text-sm text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-mono">{lead.customer_mobile || t("adm_ld_no_mob", "No Mobile")}</span>
             <span>•</span>
-            <span>{t("adm_ld_src", "Source:")} <strong className="capitalize">{lead.source}</strong></span>
+            <span>{t("adm_ld_src", "Source:")} <strong className="capitalize font-semibold text-foreground">{String(lead.source || "wizard").replace(/_/g, " ")}</strong></span>
             <span>•</span>
             <span className="font-mono">ID: {quoteId}</span>
             {lead.address?.pincode && (
               <>
                 <span>•</span>
-                <span className="text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                <span className="text-emerald-700 dark:text-emerald-400 font-medium inline-flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5 shrink-0" />
                   {formatLocationDisplay({
                     area: lead.address?.area || lead.address?.landmark1,
@@ -229,7 +229,7 @@ export default function LeadDetailPage() {
                 </span>
               </>
             )}
-          </p>
+          </div>
         </div>
 
         {/* Action Buttons & Status Selector */}
@@ -393,7 +393,7 @@ export default function LeadDetailPage() {
                         : "₹" + Number(lead.pricing_breakdown?.total_payable || 0).toLocaleString("en-IN")}
                     </p>
                     <p className="text-xs text-blue-800/80 dark:text-blue-300/80 truncate mt-0.5 font-medium">
-                      {lead.selected_package_title || t("adm_ld_std_pkg", "Standard CCTV Package")}
+                      {lead.selected_package_title || t("adm_ld_std_pkg", "Matched Hardware Package")}
                     </p>
                   </div>
                 </div>
@@ -722,22 +722,22 @@ export default function LeadDetailPage() {
               </CardContent>
             </Card>
           ) : (
-            <Card className="border-blue-200 bg-blue-50/60 dark:bg-blue-950/20 shadow-sm">
+            <Card className="border-border bg-card shadow-xs">
               <CardHeader className="pb-2">
-                <CardTitle className="text-blue-800 dark:text-blue-300 text-base font-bold">{t("adm_ld_nego_t", "Negotiate & Close Deal")}</CardTitle>
+                <CardTitle className="text-foreground text-base font-bold">{t("adm_ld_nego_t", "Negotiate & Close Deal")}</CardTitle>
               </CardHeader>
-              <CardContent className="text-xs text-blue-900 dark:text-blue-200 space-y-3">
+              <CardContent className="text-xs text-muted-foreground space-y-3">
                 <p>{t("adm_ld_nego_d", "Convert this active quote into a deal with commercial margin controls and custom discounts.")}</p>
                 <div className="flex flex-col gap-2">
                   <Button
                     onClick={() => setShowCompleteModal(true)}
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 min-h-[2.5rem] h-auto py-2.5 rounded-xl shadow-xs whitespace-normal leading-snug"
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[2.5rem] h-auto py-2.5 rounded-lg shadow-xs whitespace-normal leading-snug"
                   >
                     <Zap className="w-3.5 h-3.5 shrink-0" />
-                    <span>{t("adm_ld_fin_q_btn", "⚡ Complete & Finalize Quote")}</span>
+                    <span>{t("adm_ld_fin_q_btn", "Complete & Finalize Quote").replace(/^⚡\s*/, "")}</span>
                   </Button>
                   <Link href={`/admin/leads/${quoteId}/deal`}>
-                    <Button variant="outline" className="w-full min-h-[2.25rem] h-auto py-2 text-xs font-bold border-blue-300 text-blue-700 hover:bg-blue-50 whitespace-normal leading-snug">
+                    <Button variant="outline" className="w-full min-h-[2.25rem] h-auto py-2 text-xs font-semibold border-primary/30 text-primary hover:bg-primary/5 whitespace-normal leading-snug rounded-lg">
                       {t("adm_ld_conv_deal", "Convert to Deal")}
                     </Button>
                   </Link>
@@ -760,7 +760,7 @@ export default function LeadDetailPage() {
                 {lead.cash_collection_approved ? (
                   <Badge className="bg-emerald-600 text-white text-[10px] font-bold">{t("adm_ld_cash_auth", "Authorized")}</Badge>
                 ) : lead.cash_approval_requested ? (
-                  <Badge className="bg-amber-600 text-white text-[10px] font-bold animate-pulse">{t("adm_ld_cash_pend", "Request Pending")}</Badge>
+                  <Badge className="bg-amber-600 text-white text-[10px] font-bold">{t("adm_ld_cash_pend", "Request Pending")}</Badge>
                 ) : (
                   <Badge variant="outline" className="text-[10px] text-zinc-500 font-bold">{t("adm_ld_cash_lock", "Locked")}</Badge>
                 )}

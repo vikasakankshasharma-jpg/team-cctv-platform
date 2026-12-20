@@ -18,27 +18,58 @@ export function HubsClient({ data }: { data: Hub[] }) {
   );
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row gap-4 justify-between items-center">
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row gap-3 justify-between items-stretch sm:items-center">
         <div className="relative w-full max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input 
             placeholder="Search hubs or managers..." 
-            className="pl-9 bg-black/20 border-border/50"
+            className="pl-9 bg-background border-border"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <Button className="w-full sm:w-auto gap-2 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 border border-emerald-500/20">
+        <Button className="w-full sm:w-auto gap-2">
           <PlusCircle className="w-4 h-4" />
           Onboard New Hub
         </Button>
       </div>
 
-      <div className="rounded-xl border border-border/50 overflow-hidden bg-black/40">
+      {/* Mobile Cards (< md) */}
+      <div className="space-y-2.5 md:hidden">
+        {filtered.length === 0 ? (
+          <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+            No City Hubs found.
+          </div>
+        ) : (
+          filtered.map((hub) => (
+            <div key={hub.id} className="rounded-xl border border-border bg-card p-3.5 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-sm text-foreground">{hub.name}</div>
+                  <div className="text-xs text-muted-foreground">{hub.manager_name} • {hub.mobile_number}</div>
+                </div>
+                <Badge variant="outline" className={hub.is_active ? "border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300" : "border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300"}>
+                  {hub.is_active ? "Active" : "Inactive"}
+                </Badge>
+              </div>
+              <div className="flex flex-wrap gap-1 pt-2 border-t border-border">
+                {hub.pincode_coverage?.slice(0, 4).map(pin => (
+                  <Badge key={pin} variant="secondary" className="text-[10px] font-mono">{pin}</Badge>
+                ))}
+                {(hub.pincode_coverage?.length || 0) > 4 && (
+                  <Badge variant="outline" className="text-[10px]">+{hub.pincode_coverage.length - 4}</Badge>
+                )}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="hidden md:block rounded-xl border border-border overflow-hidden bg-card shadow-xs">
         <Table>
           <TableHeader className="bg-muted/50">
-            <TableRow className="border-border/50 hover:bg-transparent">
+            <TableRow className="border-border hover:bg-transparent">
               <TableHead>Hub Name</TableHead>
               <TableHead>Manager</TableHead>
               <TableHead>Pincode Coverage</TableHead>
@@ -48,23 +79,23 @@ export function HubsClient({ data }: { data: Hub[] }) {
           </TableHeader>
           <TableBody>
             {filtered.length === 0 ? (
-              <TableRow className="border-border/50">
-                <TableCell colSpan={5} className="text-center py-4 md:py-8 text-muted-foreground">
+              <TableRow className="border-border">
+                <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
                   No City Hubs found.
                 </TableCell>
               </TableRow>
             ) : (
               filtered.map((hub) => (
-                <TableRow key={hub.id} className="border-border/50 hover:bg-muted/20">
-                  <TableCell className="font-medium">{hub.name}</TableCell>
+                <TableRow key={hub.id} className="border-border hover:bg-muted/30">
+                  <TableCell className="font-semibold text-foreground">{hub.name}</TableCell>
                   <TableCell>
-                    <div className="text-sm">{hub.manager_name}</div>
+                    <div className="text-sm font-medium text-foreground">{hub.manager_name}</div>
                     <div className="text-xs text-muted-foreground">{hub.mobile_number}</div>
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       {hub.pincode_coverage?.slice(0, 3).map(pin => (
-                        <Badge key={pin} variant="secondary" className="text-[10px] bg-blue-500/10 text-blue-400 border-blue-500/20">{pin}</Badge>
+                        <Badge key={pin} variant="secondary" className="text-[10px] font-mono bg-primary/10 text-primary border border-primary/20">{pin}</Badge>
                       ))}
                       {(hub.pincode_coverage?.length || 0) > 3 && (
                         <Badge variant="outline" className="text-[10px]">+{hub.pincode_coverage.length - 3}</Badge>
@@ -72,12 +103,12 @@ export function HubsClient({ data }: { data: Hub[] }) {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <Badge variant="outline" className={hub.is_active ? "border-emerald-500/50 text-emerald-400" : "border-rose-500/50 text-rose-400"}>
+                    <Badge variant="outline" className={hub.is_active ? "border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300" : "border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300"}>
                       {hub.is_active ? "Active" : "Inactive"}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">
-                    <Button variant="ghost" size="sm" className="h-8">Manage</Button>
+                    <Button variant="outline" size="sm" className="h-8 text-xs">Manage</Button>
                   </TableCell>
                 </TableRow>
               ))

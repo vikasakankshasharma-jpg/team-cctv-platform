@@ -188,38 +188,35 @@ export function BulkOperationsClient({ products }: BulkOperationsClientProps) {
     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
       
       {/* EXPORT CARD */}
-      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-100 dark:border-zinc-800 p-4 md:p-8 shadow-md flex flex-col items-center text-center relative overflow-hidden group">
-        <div className="absolute -top-24 -left-24 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl group-hover:bg-blue-500/20 transition-colors duration-700" />
-        <div className="w-20 h-20 rounded-full bg-blue-50 dark:bg-blue-500/10 border border-blue-100 dark:border-blue-500/20 flex items-center justify-center mb-6 relative z-10 group-hover:scale-110 transition-transform duration-500">
-          <Download className="w-10 h-10 text-blue-600 dark:text-blue-400" />
+      <div className="bg-card rounded-xl border border-border p-5 sm:p-7 shadow-xs flex flex-col items-center text-center">
+        <div className="w-12 h-12 rounded-xl bg-primary/10 border border-primary/15 flex items-center justify-center mb-4">
+          <Download className="w-6 h-6 text-primary" />
         </div>
-        <h3 className="text-xl font-black text-zinc-900 dark:text-white uppercase tracking-tight mb-2 relative z-10">Export Catalog</h3>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-8 max-w-[280px] relative z-10">
-          Download a complete CSV backup of all <strong className="text-zinc-900 dark:text-white">{products.length}</strong> products. All Cost and Retail prices are GST-Paid (18% GST inclusive).
+        <h3 className="text-lg font-bold text-foreground mb-1.5">Export Catalog</h3>
+        <p className="text-xs text-muted-foreground mb-6 max-w-xs leading-relaxed">
+          Download a complete CSV backup of all <strong className="text-foreground">{products.length}</strong> products. All Cost and Retail prices are GST-Paid (18% GST inclusive).
         </p>
         <button
           onClick={handleExport}
           disabled={isExporting}
-          className="w-full relative z-10 flex items-center justify-center gap-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white px-6 py-4 rounded-[20px] font-black text-[11px] uppercase tracking-[0.2em] transition-all shadow-md shadow-blue-600/20 hover:shadow-blue-600/40 active:scale-95 disabled:opacity-50"
+          className="w-full flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-5 py-3 rounded-lg font-semibold text-xs transition-colors shadow-xs disabled:opacity-50"
         >
-          {isExporting ? <RefreshCw className="w-5 h-5 animate-spin" /> : <FileSpreadsheet className="w-5 h-5" />}
+          {isExporting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <FileSpreadsheet className="w-4 h-4" />}
           Generate CSV
         </button>
       </div>
 
       {/* IMPORT CARD */}
-      <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-4 md:p-8 shadow-md relative overflow-hidden flex flex-col items-center text-center group">
-        <div className="absolute -top-24 -right-24 w-64 h-64 bg-indigo-500/20 rounded-full blur-3xl group-hover:bg-indigo-500/30 transition-colors duration-700" />
-        <div className="absolute -bottom-24 -left-24 w-64 h-64 bg-purple-500/10 rounded-full blur-3xl group-hover:bg-purple-500/20 transition-colors duration-700" />
+      <div className="bg-card rounded-xl border border-border p-5 sm:p-7 shadow-xs flex flex-col items-center text-center">
         
         {!parsedData ? (
           <>
-            <div className="w-20 h-20 rounded-full bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mb-6 z-10 group-hover:scale-110 transition-transform duration-500">
-              <Upload className="w-10 h-10 text-indigo-400" />
+            <div className="w-12 h-12 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mb-4">
+              <Upload className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
             </div>
-            <h3 className="text-xl font-black text-white uppercase tracking-tight mb-2 z-10">Import Modifications</h3>
-            <p className="text-xs text-zinc-400 mb-8 max-w-[280px] z-10">
-              Upload your modified CSV. Submitted Base Cost and Unit Price are GST-Paid (18% GST inclusive). Ensure you do not alter the <strong className="text-white">id</strong> column if you are updating existing products.
+            <h3 className="text-lg font-bold text-foreground mb-1.5">Import Modifications</h3>
+            <p className="text-xs text-muted-foreground mb-6 max-w-xs leading-relaxed">
+              Upload your modified CSV. Submitted Base Cost and Unit Price are GST-Paid (18% GST inclusive). Ensure you do not alter the <strong className="text-foreground">id</strong> column if you are updating existing products.
             </p>
             
             <input 
@@ -232,54 +229,54 @@ export function BulkOperationsClient({ products }: BulkOperationsClientProps) {
             
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="w-full relative z-10 flex items-center justify-center gap-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white px-6 py-4 rounded-[20px] font-black text-[11px] uppercase tracking-[0.2em] transition-all shadow-md shadow-indigo-600/20 hover:shadow-indigo-600/40 active:scale-95"
+              className="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-3 rounded-lg font-semibold text-xs transition-colors shadow-xs"
             >
-              <Upload className="w-5 h-5" />
+              <Upload className="w-4 h-4" />
               Select CSV File
             </button>
           </>
         ) : (
-          <div className="w-full text-left z-10 space-y-6">
-            <div className="flex items-center gap-3 border-b border-zinc-800 pb-4">
-              <CheckCircle2 className="w-8 h-8 text-emerald-400" />
+          <div className="w-full text-left space-y-4">
+            <div className="flex items-center gap-3 border-b border-border pb-3">
+              <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
               <div>
-                <h4 className="text-white font-black uppercase tracking-widest text-sm">Data Parsed Successfully</h4>
-                <p className="text-xs text-zinc-500">{importStats.total} rows detected</p>
+                <h4 className="text-foreground font-bold text-sm">Data Parsed Successfully</h4>
+                <p className="text-xs text-muted-foreground">{importStats.total} rows detected</p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-               <div className="bg-zinc-950 p-4 rounded-2xl border border-zinc-800">
-                  <div className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">Existing Products to Update</div>
-                  <div className="text-3xl font-black text-blue-400 mt-1">{importStats.updated}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+               <div className="bg-secondary/40 p-3.5 rounded-lg border border-border">
+                  <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Existing Products to Update</div>
+                  <div className="text-2xl font-bold tabular-nums text-primary mt-1">{importStats.updated}</div>
                </div>
-               <div className="bg-zinc-950 p-4 rounded-2xl border border-zinc-800">
-                  <div className="text-[10px] font-black text-zinc-500 uppercase tracking-widest">New Products to Create</div>
-                  <div className="text-3xl font-black text-emerald-400 mt-1">{importStats.new}</div>
+               <div className="bg-secondary/40 p-3.5 rounded-lg border border-border">
+                  <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">New Products to Create</div>
+                  <div className="text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">{importStats.new}</div>
                </div>
             </div>
 
-            <div className="bg-amber-500/10 border border-amber-500/20 p-4 rounded-2xl flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
-              <p className="text-xs text-amber-200/70 leading-relaxed font-medium">
-                This action is irreversible. All matching products in the database will be overwritten with the values from your CSV.
+            <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-3.5 rounded-lg flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <p className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                This action overwrites matching products in Firestore with the values from your CSV.
               </p>
             </div>
 
-            <div className="flex gap-3">
+            <div className="flex gap-2.5">
               <button
                 onClick={() => { setParsedData(null); setReviewRows([]); if (fileInputRef.current) fileInputRef.current.value = ""; }}
                 disabled={isImporting}
-                className="flex-1 py-4 rounded-[20px] font-black text-[11px] uppercase tracking-widest text-zinc-400 bg-zinc-800 hover:bg-zinc-700 transition-colors disabled:opacity-50"
+                className="flex-1 py-2.5 rounded-lg font-semibold text-xs text-foreground bg-secondary hover:bg-secondary/80 border border-border transition-colors disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 onClick={() => setIsModalOpen(true)}
                 disabled={isImporting}
-                className="flex-[2] flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white py-4 rounded-[20px] font-black text-[11px] uppercase tracking-[0.2em] transition-all shadow-lg shadow-indigo-600/20 active:scale-95 disabled:opacity-50"
+                className="flex-[2] flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground py-2.5 rounded-lg font-semibold text-xs transition-colors disabled:opacity-50"
               >
-                {isImporting ? <RefreshCw className="w-5 h-5 animate-spin" /> : "Review Changes"}
+                {isImporting ? <RefreshCw className="w-4 h-4 animate-spin" /> : "Review Changes"}
               </button>
             </div>
           </div>

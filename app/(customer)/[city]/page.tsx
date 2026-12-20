@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CityLandingPage from "@/components/shared/CityLandingPage";
-import { getCityData, cityDatabase } from "@/lib/city-data";
+import LocalBusinessSchema from "@/components/seo/LocalBusinessSchema";
+import { getCityData } from "@/lib/city-data";
 import { getDynamicPackageCatalog } from "@/lib/dynamic-package-pricing";
 import { getServerTranslations } from "@/lib/i18n/server-locale";
 import { buildCitySeoMetadata } from "@/lib/i18n/seo-metadata";
@@ -68,9 +69,17 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title,
     description,
+    alternates: {
+      canonical: `https://cctvquotation.com/${city.toLowerCase().trim()}`,
+    },
+    robots: {
+      index: true,
+      follow: true,
+    },
     openGraph: {
       title,
       description,
+      url: `https://cctvquotation.com/${city.toLowerCase().trim()}`,
       locale: ogLocale,
     },
     twitter: {
@@ -97,16 +106,26 @@ export default async function DynamicCityLandingPage({ params }: PageProps) {
   const commercialPrice = dynamicPackages?.shop?.[8]?.cpplus?.price ?? 32999;
 
   return (
-    <CityLandingPage 
-      cityName={data.name}
-      citySlug={citySlug}
-      heroHighlight={data.heroHighlight}
-      neighborhoods={data.neighborhoods}
-      commercialAreas={data.commercialAreas}
-      brand={brand}
-      intent={intent}
-      residentialStartingPrice={residentialPrice}
-      commercialStartingPrice={commercialPrice}
-    />
+    <>
+      <LocalBusinessSchema
+        cityName={data.name}
+        citySlug={city}
+        stateName={data.state || "India"}
+        brand={brand}
+        residentialStartingPrice={residentialPrice}
+        commercialStartingPrice={commercialPrice}
+      />
+      <CityLandingPage 
+        cityName={data.name}
+        citySlug={citySlug}
+        heroHighlight={data.heroHighlight}
+        neighborhoods={data.neighborhoods}
+        commercialAreas={data.commercialAreas}
+        brand={brand}
+        intent={intent}
+        residentialStartingPrice={residentialPrice}
+        commercialStartingPrice={commercialPrice}
+      />
+    </>
   );
 }

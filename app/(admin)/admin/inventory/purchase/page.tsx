@@ -1,7 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { format } from "date-fns";
+import { ShoppingCart } from "lucide-react";
+import { PageHeader } from "@/components/admin/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -72,64 +75,76 @@ export default function PurchaseOrdersPage() {
   if (loading) return <div className="p-4 md:p-8">Loading Procurement...</div>;
 
   return (
-    <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
-      <div className="flex justify-between items-end">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-gray-900">Procurement</h1>
-          <p className="text-muted-foreground mt-1">Manage Supplier Purchase Orders (POs)</p>
-        </div>
-        <Button onClick={createMockPO} className="bg-blue-600 hover:bg-blue-700">Create Mock PO</Button>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        icon={ShoppingCart}
+        title="Procurement & Purchase Orders"
+        description="Track supplier purchase orders and confirm inbound stock receipts."
+        badge={`${pos.length} POs`}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/admin/inventory" className="px-3 py-2 rounded-lg border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-colors">
+              Warehouse Stock
+            </Link>
+            <Link href="/admin/inventory/ledger" className="px-3 py-2 rounded-lg border border-border bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-colors">
+              Stock Ledger
+            </Link>
+            <Button onClick={createMockPO} variant="outline" size="sm" className="text-xs font-semibold">
+              + Generate Sample PO
+            </Button>
+          </div>
+        }
+      />
 
       <div className="space-y-4">
-         {pos.length === 0 && <p className="text-gray-500 italic">No Purchase Orders found.</p>}
-         {pos.map(po => (
-            <Card key={po.id}>
-               <CardHeader className="pb-2 flex flex-row items-center justify-between">
-                  <div>
-                     <CardTitle className="text-lg">{po.id} - {po.supplierName}</CardTitle>
-                     <p className="text-xs text-gray-500 mt-1">Created: {format(new Date(po.createdAt), "PPP")}</p>
-                  </div>
-                  <Badge className={
-                     po.status === "RECEIVED" ? "bg-green-100 text-green-800" :
-                     po.status === "PARTIAL_RECEIVED" ? "bg-orange-100 text-orange-800" :
-                     "bg-gray-100 text-gray-800"
-                  }>{po.status}</Badge>
-               </CardHeader>
-               <CardContent>
-                  <div className="overflow-x-auto w-full">
-<table className="w-full text-sm text-left mb-4">
-                     <thead className="text-xs text-gray-500 uppercase bg-gray-50 border-b">
-                        <tr>
-                           <th className="px-4 py-2">Item</th>
-                           <th className="px-4 py-2 text-right">Ordered</th>
-                           <th className="px-4 py-2 text-right">Received</th>
-                           <th className="px-4 py-2 text-right">Pending</th>
-                        </tr>
-                     </thead>
-                     <tbody>
-                        {po.items.map((item: any, i: number) => (
-                           <tr key={i} className="border-b">
-                              <td className="px-4 py-2 font-medium">{item.displayName} <span className="text-xs text-gray-400 block">{item.skuId}</span></td>
-                              <td className="px-4 py-2 text-right">{item.orderedQty}</td>
-                              <td className="px-4 py-2 text-right text-green-600">{item.receivedQty || 0}</td>
-                              <td className="px-4 py-2 text-right text-orange-600">{item.orderedQty - (item.receivedQty || 0)}</td>
-                           </tr>
-                        ))}
-                     </tbody>
-                  </table>
-</div>
-                  
-                  {po.status !== "RECEIVED" && (
-                     <div className="flex justify-end">
-                        <Button onClick={() => receiveMockPO(po.id, po.items)} variant="outline" className="border-green-600 text-green-600 hover:bg-green-50">
-                           Receive All Pending Items
-                        </Button>
-                     </div>
-                  )}
-               </CardContent>
-            </Card>
-         ))}
+        {pos.length === 0 && <p className="text-sm text-muted-foreground">No Purchase Orders found.</p>}
+        {pos.map(po => (
+          <Card key={po.id} className="border-border shadow-2xs">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-base font-bold">{po.id} — {po.supplierName}</CardTitle>
+                <p className="text-xs text-muted-foreground mt-0.5">Created: {format(new Date(po.createdAt), "PPP")}</p>
+              </div>
+              <Badge variant="outline" className={
+                po.status === "RECEIVED" ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800" :
+                po.status === "PARTIAL_RECEIVED" ? "bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800" :
+                "bg-secondary text-muted-foreground border-border"
+              }>{po.status}</Badge>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto w-full">
+                <table className="w-full text-sm text-left mb-3">
+                  <thead className="text-[11px] text-muted-foreground uppercase bg-secondary/60 border-b border-border">
+                    <tr>
+                      <th className="px-4 py-2.5">Item</th>
+                      <th className="px-4 py-2.5 text-right">Ordered</th>
+                      <th className="px-4 py-2.5 text-right">Received</th>
+                      <th className="px-4 py-2.5 text-right">Pending</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {po.items.map((item: any, i: number) => (
+                      <tr key={i}>
+                        <td className="px-4 py-2.5 font-medium text-foreground">{item.displayName} <span className="text-xs font-mono text-muted-foreground block">{item.skuId}</span></td>
+                        <td className="px-4 py-2.5 text-right tabular-nums">{item.orderedQty}</td>
+                        <td className="px-4 py-2.5 text-right text-emerald-600 dark:text-emerald-400 tabular-nums font-medium">{item.receivedQty || 0}</td>
+                        <td className="px-4 py-2.5 text-right text-amber-600 dark:text-amber-400 tabular-nums font-medium">{item.orderedQty - (item.receivedQty || 0)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {po.status !== "RECEIVED" && (
+                <div className="flex justify-end pt-1">
+                  <Button onClick={() => receiveMockPO(po.id, po.items)} variant="outline" size="sm" className="border-emerald-600 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40">
+                    Receive All Pending Items
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        ))}
       </div>
     </div>
   );

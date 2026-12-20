@@ -8,7 +8,7 @@ import { TranslatedText } from "@/components/shared/TranslatedText";
 const faqs = [
   { qKey: "faq_1_q", defaultQ: "Is GST included in the quote price?", aKey: "faq_1_a", defaultA: "Yes. All CCTVQuotation quotations include 18% GST with no hidden charges. The price covers cameras, DVR/NVR, cabling, and professional installation — completely transparent." },
   { qKey: "faq_2_q", defaultQ: "Does the price include installation?", aKey: "faq_2_a", defaultA: "Yes. Every quotation includes full professional installation — camera mounting, cable routing, DVR/NVR setup, mobile app configuration on your phone, and a complete system demonstration." },
-  { qKey: "faq_3_q", defaultQ: "How much does a 4-camera CCTV system cost?", aKey: "faq_3_a", defaultA: "A complete 4-camera setup starts from ~₹14,200 to ₹18,000 depending on brand and configuration. All prices include 18% GST, cabling, and professional installation." },
+  { qKey: "faq_3_q", defaultQ: "How much does a 4-camera CCTV system cost?", aKey: "faq_3_a", defaultA: "A complete 4-camera setup starts from ~₹17,000 to ₹23,000 depending on brand and storage (2-camera setups start ~₹11,499 or ₹649/mo EMI). All prices include 18% GST, cabling, and professional installation." },
   { qKey: "faq_4_q", defaultQ: "Are your cameras BIS-ER compliant?", aKey: "faq_4_a", defaultA: "Yes. We install CP Plus and Prama cameras which carry BIS-ER certification — suitable for government tenders, housing societies, and commercial projects." },
 ] as const;
 

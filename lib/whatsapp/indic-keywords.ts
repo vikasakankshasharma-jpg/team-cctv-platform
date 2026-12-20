@@ -75,7 +75,7 @@ const START_GREETING_INDIC = [
 
 export function isGreetingOrRestartText(textLower: string): boolean {
   const trimmed = textLower.trim();
-  if (/^(hi|hello|hey|start|restart|reset|menu)(?:\s|$)/i.test(trimmed)) return true;
+  if (/^(hi|hello|hey|start|restart|reset|menu)(?:[\s,!.]|$)/i.test(trimmed)) return true;
   return START_GREETING_INDIC.some((g) => trimmed.startsWith(g) || trimmed === g);
 }
 

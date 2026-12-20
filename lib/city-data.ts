@@ -2,6 +2,7 @@ import type { LocaleCode } from "@/lib/i18n/mapping";
 
 export interface CityConfig {
   name: string;
+  state?: string;
   heroHighlight: string;
   neighborhoods: string[];
   commercialAreas: string;
@@ -948,6 +949,132 @@ export const cityDatabase: Record<string, CityConfig> = {
         commercialAreas: "ମାଖୁପୁରା ବା କିଶନଗଡ଼",
       },
     },
+  },
+  udaipur: {
+    name: "Udaipur",
+    state: "Rajasthan",
+    heroHighlight: "Across Udaipur & Mewar.",
+    neighborhoods: ["Hiran Magri", "Fatehpura", "Pratap Nagar", "Sector 14", "Sukher Industrial Area", "Bapu Bazar", "Madri Industrial Area", "Goverdhan Vilas"],
+    commercialAreas: "Sukher, Madri Industrial Area or Hiran Magri",
+  },
+  bikaner: {
+    name: "Bikaner",
+    state: "Rajasthan",
+    heroHighlight: "Across Bikaner.",
+    neighborhoods: ["JNV Colony", "Sadul Ganj", "Rani Bazar", "Pawanpuri", "Bichhwal Industrial Area", "Gangashahar", "Karni Industrial Area", "Murlidhar Vyas Colony"],
+    commercialAreas: "Bichhwal, Karni Industrial Area or Rani Bazar",
+  },
+  alwar: {
+    name: "Alwar",
+    state: "Rajasthan",
+    heroHighlight: "Across Alwar & Bhiwadi.",
+    neighborhoods: ["Lajpat Nagar", "Malviya Nagar", "MIA Industrial Area", "Kala Kuan", "Bhiwadi Phase", "Neemrana RIICO", "Naya Bass", "Shalimar Township"],
+    commercialAreas: "MIA Alwar, Bhiwadi or Neemrana Industrial Zones",
+  },
+  sikar: {
+    name: "Sikar",
+    state: "Rajasthan",
+    heroHighlight: "Across Sikar & Shekhawati.",
+    neighborhoods: ["Piprali Road", "Station Road", "Fatehpur Road", "Udyog Nagar", "Subhash Chowk", "Bajaj Gram", "Navalgarh Road", "RIICO Industrial Area"],
+    commercialAreas: "Piprali Road coaching hub or RIICO Industrial Area",
+  },
+  jhunjhunu: {
+    name: "Jhunjhunu",
+    state: "Rajasthan",
+    heroHighlight: "Across Jhunjhunu & Chirawa.",
+    neighborhoods: ["Churu Bypass", "Mandawa Mor", "Fauz Ka Mohalla", "Gudha Gorji", "Pilani Road", "Chirawa", "Nawalgarh", "Khetri Nagar"],
+    commercialAreas: "Jhunjhunu Market, Chirawa or Pilani",
+  },
+  delhi: {
+    name: "Delhi",
+    state: "Delhi",
+    heroHighlight: "Across Delhi NCR.",
+    neighborhoods: ["Rohini", "Dwarka", "Lajpat Nagar", "Karol Bagh", "Laxmi Nagar", "Okhla Industrial Area", "Pitampura", "Vasant Kunj"],
+    commercialAreas: "Okhla, Nehru Place, Karol Bagh or Bawana Industrial Area",
+  },
+  gurugram: {
+    name: "Gurugram",
+    state: "Haryana",
+    heroHighlight: "Across Gurugram.",
+    neighborhoods: ["DLF Phase 1–5", "Sector 14", "Sohna Road", "Udyog Vihar", "IMT Manesar", "Golf Course Road", "Palam Vihar", "MG Road"],
+    commercialAreas: "Udyog Vihar, Cyber City or IMT Manesar",
+  },
+  noida: {
+    name: "Noida",
+    state: "Uttar Pradesh",
+    heroHighlight: "Across Noida & Greater Noida.",
+    neighborhoods: ["Sector 18", "Sector 62", "Sector 63", "Indirapuram", "Greater Noida West", "Sector 15", "Pari Chowk", "Ecotech"],
+    commercialAreas: "Sector 62, Sector 63 IT Parks or Ecotech Industrial Hub",
+  },
+  faridabad: {
+    name: "Faridabad",
+    state: "Haryana",
+    heroHighlight: "Across Faridabad.",
+    neighborhoods: ["Sector 15", "NIT Faridabad", "Sector 21C", "Ballabgarh", "Greater Faridabad", "DLF Industrial Area", "Greenfields", "Badarpur Border"],
+    commercialAreas: "NIT Faridabad, IMT or DLF Industrial Area",
+  },
+  ahmedabad: {
+    name: "Ahmedabad",
+    state: "Gujarat",
+    heroHighlight: "Across Ahmedabad.",
+    neighborhoods: ["Satellite", "Prahlad Nagar", "SG Highway", "Naroda GIDC", "Navrangpura", "Bopal", "Maninagar", "Vatva GIDC"],
+    commercialAreas: "SG Highway, Naroda GIDC or Vatva Industrial Estate",
+  },
+  surat: {
+    name: "Surat",
+    state: "Gujarat",
+    heroHighlight: "Across Surat.",
+    neighborhoods: ["Adajan", "Vesu", "Varachha", "Ring Road Textile Market", "Katargam", "Sachin GIDC", "Piplod", "Udhna"],
+    commercialAreas: "Ring Road Textile Hub, Katargam or Sachin GIDC",
+  },
+  mumbai: {
+    name: "Mumbai",
+    state: "Maharashtra",
+    heroHighlight: "Across Mumbai & MMR.",
+    neighborhoods: ["Andheri East", "Bandra", "Borivali", "Powai", "Thane West", "Navi Mumbai Vashi", "Lower Parel", "Dadar"],
+    commercialAreas: "Andheri MIDC, BKC, Lower Parel or Vashi",
+  },
+  pune: {
+    name: "Pune",
+    state: "Maharashtra",
+    heroHighlight: "Across Pune & PCMC.",
+    neighborhoods: ["Hinjewadi", "Kothrud", "Wakad", "Viman Nagar", "Bhosari MIDC", "Baner", "Hadapsar", "Chakan MIDC"],
+    commercialAreas: "Hinjewadi IT Park, Bhosari or Chakan MIDC",
+  },
+  indore: {
+    name: "Indore",
+    state: "Madhya Pradesh",
+    heroHighlight: "Across Indore.",
+    neighborhoods: ["Vijay Nagar", "Palasia", "Rau", "Sanwer Road Industrial Area", "Rajwada", "Bhawarkua", "Super Corridor", "Pithampur"],
+    commercialAreas: "Vijay Nagar, Sanwer Road or Pithampur Industrial Area",
+  },
+  lucknow: {
+    name: "Lucknow",
+    state: "Uttar Pradesh",
+    heroHighlight: "Across Lucknow.",
+    neighborhoods: ["Gomti Nagar", "Hazratganj", "Alambagh", "Indira Nagar", "Aliganj", "Chinhat Industrial Area", "Aminabad", "Jankipuram"],
+    commercialAreas: "Gomti Nagar, Hazratganj or Chinhat Industrial Zone",
+  },
+  chandigarh: {
+    name: "Chandigarh",
+    state: "Chandigarh",
+    heroHighlight: "Across Chandigarh Tricity.",
+    neighborhoods: ["Sector 17", "Sector 22", "Mohali Phase 7", "Panchkula Sector 11", "Industrial Area Phase 1", "Zirakpur", "Manimajra", "IT Park"],
+    commercialAreas: "Industrial Area Phase 1–2, Mohali or Zirakpur",
+  },
+  bengaluru: {
+    name: "Bengaluru",
+    state: "Karnataka",
+    heroHighlight: "Across Bengaluru.",
+    neighborhoods: ["Whitefield", "Electronic City", "Indiranagar", "Koramangala", "Peenya Industrial Area", "Yelahanka", "HSR Layout", "Marathahalli"],
+    commercialAreas: "Peenya, Whitefield or Electronic City",
+  },
+  hyderabad: {
+    name: "Hyderabad",
+    state: "Telangana",
+    heroHighlight: "Across Hyderabad.",
+    neighborhoods: ["HITEC City", "Madhapur", "Gachibowli", "Secunderabad", "Balanagar", "Kukatpally", "Banjara Hills", "Jeedimetla"],
+    commercialAreas: "HITEC City, Jeedimetla or Balanagar Industrial Hubs",
   },
 };
 

@@ -5,10 +5,10 @@ import { extractLeadLocation } from "@/lib/geo/pincode-resolver";
 import { Button } from "@/components/ui/button";
 import { adminDb } from "@/lib/firebase-admin";
 import { requireAdmin } from "@/lib/auth-server";
-import { CrmSubNav } from "@/components/admin/navigation/AdminSubNav";
 import { TranslatedText } from "@/components/shared/TranslatedText";
 import { LeadPipelineTableClient, type LeadListRow } from "@/components/admin/leads/LeadPipelineTableClient";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { AlertTriangle, CheckCircle2, Users } from "lucide-react";
 import fs from "fs";
 import path from "path";
 
@@ -295,36 +295,40 @@ export default async function LeadsPage({
   displayLeads = displayLeads.filter((l) => l.leadStatus !== "ARCHIVED" && l.status !== "ARCHIVED");
 
   return (
-    <div className="space-y-6">
-      <CrmSubNav />
-      
-      {/* ── Quota Alert or Live Badge ── */}
-      {isQuotaFallback ? (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-3 animate-in fade-in">
-          <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+    <div className="space-y-5">
+      <PageHeader
+        icon={Users}
+        title={<TranslatedText tKey="adm_leads_title" defaultText="Lead Management" />}
+        description={<TranslatedText tKey="adm_leads_desc" defaultText="Track quotations, site survey bookings, and B2B GST tax invoices" />}
+        badge={`${leads.length} Leads`}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {!isQuotaFallback && (
+              <span className="inline-flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg font-medium">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <TranslatedText tKey="adm_leads_live_sync" defaultText="Live Firestore Sync" />
+              </span>
+            )}
+            <Link href="/admin/wizard" className="shrink-0">
+              <Button size="sm" className="h-9 px-3.5 text-xs font-semibold rounded-lg">
+                <TranslatedText tKey="adm_leads_new_manual" defaultText="+ Create Manual Quote" />
+              </Button>
+            </Link>
+          </div>
+        }
+      />
+
+      {isQuotaFallback && (
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3.5 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-3">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
             <p className="font-semibold text-sm leading-snug"><TranslatedText tKey="adm_dash_quota_t" defaultText="Firestore Free Spark Quota Active — Showing Cached Telemetry" /></p>
-            <p className="text-xs text-amber-800 dark:text-amber-300 mt-1 leading-relaxed">
+            <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5 leading-relaxed">
               <TranslatedText tKey="adm_dash_quota_d" defaultText="Google Cloud Firestore daily read quota has reached the 50k reads limit on the Spark Plan. Displaying cached operational metrics so you can navigate the system smoothly." />
             </p>
           </div>
         </div>
-      ) : (
-        <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-lg w-fit">
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-          <span className="font-medium leading-snug"><TranslatedText tKey="adm_leads_live_sync" defaultText="Live Firestore Pipeline Synchronized" /></span>
-        </div>
       )}
-
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div className="min-w-0">
-          <h1 className="text-3xl font-bold tracking-tight leading-snug"><TranslatedText tKey="adm_leads_title" defaultText="Lead Management" /></h1>
-          <p className="text-muted-foreground mt-1 leading-relaxed"><TranslatedText tKey="adm_leads_desc" defaultText="Track quotations, site survey bookings, and B2B GST tax invoices" /></p>
-        </div>
-        <Link href="/admin/wizard" className="shrink-0">
-          <Button className="w-full sm:w-auto h-auto py-2.5 px-4 whitespace-normal leading-snug"><TranslatedText tKey="adm_leads_new_manual" defaultText="+ Create Manual Quote" /></Button>
-        </Link>
-      </div>
 
       {/* ── 1-Click Interactive Pipeline Tabs (Mobile Scrollable) ── */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">

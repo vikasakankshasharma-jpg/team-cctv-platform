@@ -395,7 +395,7 @@ export function InstantQuotationReview({
             </h2>
             <p className="text-[11px] sm:text-xs text-blue-200/80 mt-0.5">
               {selection.recording_days === 0
-                ? `${t("wz_complete_system_for")} ${camCount} कैमरों के लिए · 🚫 बिना स्टोरेज (केवल Live View)`
+                ? `${t("wz_complete_system_for")} ${camCount} ${t("wz_cameras_label", "cameras")} · ${t("iqr_no_storage_live", "No Storage (Live View Only)")}`
                 : `${t("wz_complete_system_for")} ${camCount} ${t("wz_cameras_with")} ${selection.recording_days || 7} ${t("wz_days_storage")}`}
             </p>
           </div>
@@ -441,10 +441,10 @@ export function InstantQuotationReview({
                   }`}>
                     <span>
                       {isFreeSurvey
-                        ? `✅ ₹${minFree.toLocaleString("en-IN")}+ · फ्री साइट विज़िट योग्य`
+                        ? t("iqr_survey_free_pill", "✅ ₹{min}+ · Free Site Visit Eligible", { min: minFree.toLocaleString("en-IN") })
                         : isVisitChecked
-                        ? `🏠 +₹${visitFee} साइट विज़िट शामिल (एडजस्ट योग्य)`
-                        : `📱 ₹${minFree.toLocaleString("en-IN")} से कम · WhatsApp सलाह फ्री`}
+                        ? t("iqr_survey_paid_pill", "🏠 +₹{fee} Site Visit Included (Adjustable)", { fee: String(visitFee) })
+                        : t("iqr_survey_wa_pill", "📱 Below ₹{min} · Free WhatsApp Consultation", { min: minFree.toLocaleString("en-IN") })}
                     </span>
                     <button
                       type="button"
@@ -452,7 +452,7 @@ export function InstantQuotationReview({
                       className="underline font-extrabold shrink-0 cursor-pointer flex items-center gap-0.5 hover:opacity-80"
                     >
                       <Info className="w-3 h-3" />
-                      <span>नियम</span>
+                      <span>{t("iqr_rules_btn", "Rules")}</span>
                     </button>
                   </div>
                   {!isFreeSurvey && (
@@ -463,7 +463,7 @@ export function InstantQuotationReview({
                         onChange={(e) => updateSelection({ include_site_visit: e.target.checked })}
                         className="w-3.5 h-3.5 rounded border-white/40 text-emerald-500 focus:ring-emerald-400 cursor-pointer shrink-0"
                       />
-                      <span>इंजीनियर साइट विज़िट जोड़ें (+₹{visitFee})</span>
+                      <span>{t("iqr_add_site_visit", "Add Engineer Site Visit (+₹{fee})", { fee: String(visitFee) })}</span>
                     </label>
                   )}
                 </div>
@@ -518,7 +518,7 @@ export function InstantQuotationReview({
             <div className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400">{t("wz_label_storage")}</div>
             <div className="text-xs font-bold text-zinc-900 dark:text-white whitespace-normal break-words leading-snug">
               {selection.recording_days === 0
-                ? "0 दिन (Live View Only)"
+                ? t("iqr_0_days_live", "0 Days (Live View Only)")
                 : (selection as any).hybrid_storage_mode === "wired_only"
                 ? `Wired HDD (${selection.recording_days || 7}d) + Wi-Fi Live Only`
                 : (selection as any).hybrid_storage_mode === "wireless_only"
@@ -583,17 +583,17 @@ export function InstantQuotationReview({
             <div className="space-y-0.5 text-xs leading-relaxed">
               <div className="font-black">
                 {selection.recording_days === 0
-                  ? "⚠️ चेतावनी: इस कोटेशन में कोई रिकॉर्डिंग स्टोरेज (HDD / MicroSD) शामिल नहीं है"
+                  ? t("iqr_no_storage_warn_title", "⚠️ Notice: No recording storage (HDD / MicroSD) is included in this quotation")
                   : (selection as any).hybrid_storage_mode === "wired_only"
-                  ? "ℹ️ Hybrid स्टोरेज: केवल Wired DVR/NVR में HDD शामिल है — Wi-Fi कैमरे Live View पर रहेंगे (0 SD कार्ड)"
-                  : "ℹ️ Hybrid स्टोरेज: केवल Wi-Fi कैमरों में SD कार्ड है — Wired DVR/NVR बिना HDD के रहेगा"}
+                  ? t("iqr_hybrid_wired_only_title", "ℹ️ Hybrid Storage: HDD included only for Wired DVR/NVR — Wi-Fi cameras stay on Live View (0 SD card)")
+                  : t("iqr_hybrid_wifi_only_title", "ℹ️ Hybrid Storage: SD cards included only for Wi-Fi cameras — Wired DVR/NVR has no HDD")}
               </div>
               <p className="opacity-90">
                 {selection.recording_days === 0
-                  ? "कैमरे केवल मोबाइल ऐप या TV पर Live दिखेंगे। पिछला वीडियो रिकॉर्ड व रीप्ले नहीं होगा (या अपनी HDD/SD कार्ड अलग से लगानी होगी)।"
+                  ? t("iqr_no_storage_warn_desc", "Cameras will show live view on mobile app or TV only. Past video will not be recorded or replayed unless you add your own HDD/SD card.")
                   : (selection as any).hybrid_storage_mode === "wired_only"
-                  ? "मुख्य तार वाले कैमरों की रिकॉर्डिंग हार्ड डिस्क में सेव होगी; वायरलेस कैमरों में रिकॉर्डिंग के लिए MicroSD कार्ड अलग से जोड़ा जा सकता है।"
-                  : "वायरलेस कैमरों में SD कार्ड रिकॉर्डिंग होगी; तार वाले DVR/NVR में अपनी पुरानी SATA HDD लगाएं या Live View उपयोग करें।"}
+                  ? t("iqr_hybrid_wired_only_desc", "Wired camera footage saves to the hard disk; MicroSD cards for wireless cameras can be added separately if needed.")
+                  : t("iqr_hybrid_wifi_only_desc", "Wireless cameras record to MicroSD cards; reuse an existing SATA HDD in the wired DVR/NVR or use Live View.")}
               </p>
             </div>
           </div>
@@ -604,10 +604,10 @@ export function InstantQuotationReview({
               className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shrink-0 cursor-pointer shadow-xs"
             >
               {isWireless
-                ? "+ कम से कम 32GB SD जोड़ें"
+                ? t("iqr_add_min_sd", "+ Add 32GB MicroSD (Min)")
                 : selection.is_hybrid
-                ? "+ कम से कम 500GB HDD + 32GB SD जोड़ें"
-                : "+ कम से कम 500GB HDD जोड़ें"}
+                ? t("iqr_add_min_hybrid", "+ Add 500GB HDD + 32GB SD")
+                : t("iqr_add_min_hdd", "+ Add 500GB HDD (Min)")}
             </button>
           )}
         </div>
@@ -1127,8 +1127,8 @@ export function InstantQuotationReview({
                         {remotePreview.paid_visit_amount > 0 && remotePreview.reason_hi
                           ? remotePreview.reason_hi
                           : isEligible
-                            ? t("iqr_free_survey_ok", "₹15,000+ सेटअप: कवरेज एरिया में फ्री साइट सर्वे उपलब्ध (बाहर होने पर बैकएंड टीम उपलब्धता चेक करके बताएगी)।")
-                            : t("iqr_below_min_survey", "₹15,000 से कम सेटअप: फोन/WhatsApp पर साइट की फोटो-वीडियो भेजकर फ्री गाइडेंस पाएं, या ₹500 पेड साइट विज़िट बुक करें।")}
+                            ? t("iqr_free_survey_ok", "₹15,000+ Setup: Free site survey eligible in active service zones (outside zones, our dispatch team confirms availability).")
+                            : t("iqr_below_min_survey", "Below ₹15,000 Setup: Share site photos/videos on phone/WhatsApp for free guidance, or book a ₹500 paid engineer visit.")}
                       </span>
                     </div>
                   </div>

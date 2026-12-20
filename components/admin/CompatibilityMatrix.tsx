@@ -60,26 +60,26 @@ function SortableTreeNode({
     <div 
       ref={setNodeRef} 
       style={style}
-      className={`flex items-center gap-2 py-2 px-2 rounded-xl transition-colors ${
-        isSelected ? "bg-indigo-600/10 text-indigo-400" : "hover:bg-zinc-800/30 text-zinc-400"
-      } ${isDragging ? "opacity-50 ring-2 ring-indigo-500 bg-zinc-900" : ""}`}
+      className={`flex items-center gap-2 py-1.5 px-2 rounded-lg transition-colors ${
+        isSelected ? "bg-primary/10 text-primary" : "hover:bg-secondary text-foreground"
+      } ${isDragging ? "opacity-50 ring-2 ring-primary bg-card" : ""}`}
       onClick={onClick}
     >
       <div 
         {...attributes} 
         {...listeners}
-        className="cursor-grab active:cursor-grabbing p-1 opacity-40 hover:opacity-100 text-zinc-500 hover:text-zinc-300"
+        className="cursor-grab active:cursor-grabbing p-1 opacity-50 hover:opacity-100 text-muted-foreground hover:text-foreground"
       >
         <GripVertical className="w-3.5 h-3.5" />
       </div>
       <button 
         onClick={(e) => { e.stopPropagation(); if (hasChildren) onToggle(); }}
-        className="w-5 h-5 flex items-center justify-center opacity-70 hover:opacity-100 transition-opacity"
+        className="w-5 h-5 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
       >
         {hasChildren ? (isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />) : <div className="w-4 h-4" />}
       </button>
-      {isExpanded ? <FolderOpen className={`w-4 h-4 ${isSelected ? "text-indigo-400" : "text-blue-400"}`} /> : <Folder className={`w-4 h-4 ${isSelected ? "text-indigo-400" : "text-zinc-500"}`} />}
-      <span className={`text-sm font-bold tracking-wide cursor-pointer ${isSelected ? "text-indigo-100" : "text-zinc-300"}`}>
+      {isExpanded ? <FolderOpen className={`w-4 h-4 ${isSelected ? "text-primary" : "text-primary/80"}`} /> : <Folder className={`w-4 h-4 ${isSelected ? "text-primary" : "text-muted-foreground"}`} />}
+      <span className={`text-sm font-semibold cursor-pointer ${isSelected ? "text-primary" : "text-foreground"}`}>
         {getLeafName(id)}
       </span>
     </div>

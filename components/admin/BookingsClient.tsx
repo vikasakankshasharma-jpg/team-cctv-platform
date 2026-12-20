@@ -57,20 +57,20 @@ export function BookingsClient({ initialBookings }: BookingsClientProps) {
             />
           </div>
         </div>
-        <div className="flex flex-wrap gap-1.5 w-full sm:w-auto">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full sm:w-auto">
           {[
             { id: "all", label: "All Visits" },
-            { id: "coverage_review", label: "Out-of-Coverage Review" },
-            { id: "awaiting_pay", label: "Custom Quoted (Unpaid)" },
+            { id: "coverage_review", label: "Out-of-Coverage" },
+            { id: "awaiting_pay", label: "Unpaid Quote" },
             { id: "paid_or_scheduled", label: "Scheduled / Paid" },
           ].map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setStatusFilter(tab.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 statusFilter === tab.id
-                  ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                  ? "bg-primary text-primary-foreground border-primary"
                   : "bg-card text-muted-foreground border-border hover:bg-muted"
               }`}
             >

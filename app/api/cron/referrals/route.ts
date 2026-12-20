@@ -75,7 +75,8 @@ export async function GET(request: Request) {
            phone: phone,
            customerName: lead.name || "Valued Customer",
            referralCode: referralCode,
-           reviewLink: REVIEW_LINK
+           reviewLink: REVIEW_LINK,
+           leadId: job.leadId
         });
 
         // Mark the job as processed

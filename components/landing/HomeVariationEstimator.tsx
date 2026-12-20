@@ -10,7 +10,10 @@ import {
   Building2, 
   Store, 
   Home as HomeIcon,
-  ShieldCheck
+  ShieldCheck,
+  MessageCircle,
+  Zap,
+  ChevronDown,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import type { DynamicPackageMap } from "@/lib/dynamic-package-pricing";
@@ -23,6 +26,8 @@ interface BrandReference {
   resolution: string;
   emiRef: string;
   startingRef: string;
+  priceFormatted?: string;
+  emiShort?: string;
   desc: string;
   features: string[];
   recommended?: boolean;
@@ -40,7 +45,7 @@ const VARIATION_REFERENCES: Record<"home" | "shop" | "office", Record<number, Re
         resolution: "2MP Full HD",
         emiRef: "Starting ₹649 / mo*",
         startingRef: "From ~₹11,499*",
-        desc: "Essential security for entry gates, porch, or living room with night vision.",
+        desc: "Reliable security for entry gates, porch, or living room with night vision.",
         features: ["2x Weatherproof Night-Vision Cameras", "4-Channel Smart DVR Unit", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
       hik: {
@@ -110,7 +115,7 @@ const VARIATION_REFERENCES: Record<"home" | "shop" | "office", Record<number, Re
         features: ["8x Weatherproof Night-Vision Cameras", "8-Channel Smart DVR Unit", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
       hik: {
-        name: "HIKVISION Pro Perimeter",
+        name: "HIKVISION 8-Cam Ultra HD",
         tag: "World #1 Leader",
         tagColor: "bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300",
         resolution: "3K / 5MP Clarity",
@@ -121,7 +126,7 @@ const VARIATION_REFERENCES: Record<"home" | "shop" | "office", Record<number, Re
         recommended: true
       },
       prama: {
-        name: "PRAMA Pro ColorPro",
+        name: "PRAMA 8-Cam Color Night",
         tag: "Make In India 🇮🇳",
         tagColor: "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300",
         resolution: "24/7 Color Night",
@@ -133,7 +138,7 @@ const VARIATION_REFERENCES: Record<"home" | "shop" | "office", Record<number, Re
     },
     16: {
       cpplus: {
-        name: "CP PLUS Enterprise",
+        name: "CP PLUS 16-Cam Setup",
         tag: "India's #1 Brand",
         tagColor: "bg-orange-100 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300",
         resolution: "2MP Full HD",
@@ -143,7 +148,7 @@ const VARIATION_REFERENCES: Record<"home" | "shop" | "office", Record<number, Re
         features: ["16x Night-Vision Weatherproof Cams", "16-Channel Smart DVR Unit", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
       hik: {
-        name: "HIKVISION Enterprise",
+        name: "HIKVISION 16-Cam Ultra HD",
         tag: "World #1 Leader",
         tagColor: "bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300",
         resolution: "3K / 5MP Clarity",
@@ -154,7 +159,7 @@ const VARIATION_REFERENCES: Record<"home" | "shop" | "office", Record<number, Re
         recommended: true
       },
       prama: {
-        name: "PRAMA Enterprise",
+        name: "PRAMA 16-Cam Color Night",
         tag: "Make In India 🇮🇳",
         tagColor: "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300",
         resolution: "24/7 Color Night",
@@ -178,7 +183,7 @@ const VARIATION_REFERENCES: Record<"home" | "shop" | "office", Record<number, Re
         features: ["2x Compact High-Resolution Cameras", "4-Channel Smart DVR Unit", "CCTV Cabling (15m Free Labor/Cam)", "Mobile Live View on Store Phone"]
       },
       hik: {
-        name: "HIKVISION Cash Counter Pro",
+        name: "HIKVISION Counter Ultra HD",
         tag: "World #1 Leader",
         tagColor: "bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300",
         resolution: "3K / 5MP Clarity",
@@ -211,7 +216,7 @@ const VARIATION_REFERENCES: Record<"home" | "shop" | "office", Record<number, Re
         features: ["4x Store Surveillance Cameras", "4-Channel Smart DVR Unit", "CCTV Cabling (15m Free Labor/Cam)", "Mobile Live View on Store Phone"]
       },
       hik: {
-        name: "HIKVISION Retail Quad Pro",
+        name: "HIKVISION 4-Cam Ultra HD",
         tag: "World #1 Leader",
         tagColor: "bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300",
         resolution: "3K / 5MP Clarity",
@@ -345,7 +350,7 @@ const VARIATION_REFERENCES: Record<"home" | "shop" | "office", Record<number, Re
         features: ["4x Office Grade Cameras", "4-Channel Smart DVR Unit", "CCTV Cabling (15m Free Labor/Cam)", "Mobile & Desktop Live View"]
       },
       hik: {
-        name: "HIKVISION Office Quad Pro",
+        name: "HIKVISION 4-Cam Office Ultra",
         tag: "World #1 Leader",
         tagColor: "bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300",
         resolution: "3K / 5MP Clarity",
@@ -437,13 +442,15 @@ const VARIATION_REFERENCES: Record<"home" | "shop" | "office", Record<number, Re
 
 interface HomeVariationEstimatorProps {
   initialPackages?: DynamicPackageMap;
+  isAdsMode?: boolean;
 }
 
-export function HomeVariationEstimator({ initialPackages }: HomeVariationEstimatorProps = {}) {
+export function HomeVariationEstimator({ initialPackages, isAdsMode = false }: HomeVariationEstimatorProps = {}) {
   const { t } = useTranslation();
   const router = useRouter();
   const [propertyType, setPropertyType] = useState<"home" | "shop" | "office">("home");
   const [cameraCount, setCameraCount] = useState<number>(4);
+  const [showAllInAds, setShowAllInAds] = useState<boolean>(false);
 
   const fallbackGroup = VARIATION_REFERENCES[propertyType][cameraCount] || VARIATION_REFERENCES.home[4];
   const dynamicGroup = initialPackages?.[propertyType]?.[cameraCount];
@@ -489,6 +496,8 @@ export function HomeVariationEstimator({ initialPackages }: HomeVariationEstimat
       desc: t(`est_desc_${propertyType}_${keySuffix}`, t(`est_desc_${propertyType}_${brandKey}`, base.desc)),
       startingRef: t("est_from_price", base.startingRef, { price: `₹${priceNum.toLocaleString("en-IN")}` }),
       emiRef: t("est_emi_starting", base.emiRef, { emi: emiNum.toLocaleString("en-IN") }),
+      priceFormatted: `₹${priceNum.toLocaleString("en-IN")}`,
+      emiShort: `₹${emiNum.toLocaleString("en-IN")}/mo`,
       features: rawFeatures.map(localizeFeature),
     };
   };
@@ -504,289 +513,358 @@ export function HomeVariationEstimator({ initialPackages }: HomeVariationEstimat
     router.push(`/wizard?property=${propertyType}&cameras=${cameraCount}${brandParam}`);
   };
 
-  return (
-    <div className="w-full max-w-5xl mx-auto bg-white dark:bg-zinc-900 rounded-3xl sm:rounded-[32px] p-4 sm:p-6 md:p-8 shadow-xl border border-slate-200/80 dark:border-zinc-800 text-left relative z-20">
-      
-      {/* Header bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 sm:pb-6 border-b border-slate-100 dark:border-zinc-800">
-        <div>
-          <div className="text-[10px] sm:text-[11px] font-black uppercase tracking-[0.2em] text-blue-600 dark:text-blue-400 flex items-center gap-1.5 mb-1.5">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{t("est_badge")}</span>
-          </div>
-          <h2 className="text-xl sm:text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-            {t("est_title")}
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-1 font-medium">
-            {t("est_subtitle")}
-          </p>
-        </div>
+  const orderedCards: Array<{
+    key: "cpplus" | "hik" | "prama";
+    brandSlug: string;
+    data: BrandReference;
+    isPopular?: boolean;
+  }> = [
+    { key: "cpplus", brandSlug: "cpplus", data: currentGroup.cpplus },
+    { key: "hik", brandSlug: "hikvision", data: currentGroup.hik, isPopular: true },
+    { key: "prama", brandSlug: "prama", data: currentGroup.prama },
+  ];
 
-        {/* Property Selector Pills - Full width 3-cols on mobile, auto on desktop */}
-        <div className="grid grid-cols-3 sm:flex items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-1 rounded-2xl text-xs font-bold w-full sm:w-auto border border-slate-200/50 dark:border-zinc-700/50">
+  const propertyLabelMap: Record<"home" | "shop" | "office", string> = {
+    home: t("est_prop_home_short", "Home"),
+    shop: t("est_prop_shop_short", "Shop"),
+    office: t("est_prop_office_short", "Office"),
+  };
+
+  const propertySelector = (
+    <div className={`grid grid-cols-3 ${isAdsMode ? "gap-2 w-full" : "sm:flex items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-1 rounded-xl w-full sm:w-auto border border-slate-200/70 dark:border-zinc-700/60"} text-xs font-semibold`}>
+      {(
+        [
+          { id: "home" as const, Icon: HomeIcon, full: t("est_prop_home_full", "Home / Villa"), short: t("est_prop_home_short", "Home") },
+          { id: "shop" as const, Icon: Store, full: t("est_prop_shop_full", "Shop / Retail"), short: t("est_prop_shop_short", "Shop") },
+          { id: "office" as const, Icon: Building2, full: t("est_prop_office_full", "Office / Factory"), short: t("est_prop_office_short", "Office") },
+        ]
+      ).map(({ id, Icon, full, short }) => {
+        const active = propertyType === id;
+        return (
           <button
+            key={id}
             type="button"
-            onClick={() => setPropertyType("home")}
-            className={`flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl transition-all cursor-pointer ${
-              propertyType === "home"
-                ? "bg-white dark:bg-zinc-700 text-blue-700 dark:text-blue-300 shadow-sm"
-                : "text-slate-600 dark:text-zinc-400 hover:text-slate-900"
+            onClick={() => setPropertyType(id)}
+            className={
+              isAdsMode
+                ? `flex items-center justify-center gap-1.5 min-h-[42px] px-2.5 py-2 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? "border-[#2563eb] bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300"
+                      : "border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300"
+                  }`
+                : `flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg transition-all whitespace-nowrap cursor-pointer ${
+                    active
+                      ? "bg-white dark:bg-zinc-700 text-blue-700 dark:text-blue-300 shadow-xs"
+                      : "text-slate-600 dark:text-zinc-400 hover:text-slate-900"
+                  }`
+            }
+          >
+            <Icon className="w-3.5 h-3.5 shrink-0" />
+            <span className={isAdsMode ? "" : "hidden xl:inline"}>{isAdsMode ? short : full}</span>
+            {!isAdsMode && <span className="xl:hidden">{short}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const cameraButtonsBar = (
+    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
+      {[2, 4, 8, 16].map((count) => {
+        const isSelected = cameraCount === count;
+        return (
+          <button
+            key={count}
+            type="button"
+            onClick={() => setCameraCount(count)}
+            className={`h-11 min-h-[44px] px-2.5 sm:px-3.5 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 border cursor-pointer whitespace-nowrap ${
+              isSelected
+                ? "border-[#2563eb] bg-[#2563eb] text-white"
+                : "border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 hover:border-slate-300"
             }`}
           >
-            <HomeIcon className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">{t("est_prop_home_full")}</span>
-            <span className="sm:hidden">{t("est_prop_home_short")}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPropertyType("shop")}
-            className={`flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl transition-all cursor-pointer ${
-              propertyType === "shop"
-                ? "bg-white dark:bg-zinc-700 text-blue-700 dark:text-blue-300 shadow-sm"
-                : "text-slate-600 dark:text-zinc-400 hover:text-slate-900"
-            }`}
-          >
-            <Store className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">{t("est_prop_shop_full")}</span>
-            <span className="sm:hidden">{t("est_prop_shop_short")}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPropertyType("office")}
-            className={`flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl transition-all cursor-pointer ${
-              propertyType === "office"
-                ? "bg-white dark:bg-zinc-700 text-blue-700 dark:text-blue-300 shadow-sm"
-                : "text-slate-600 dark:text-zinc-400 hover:text-slate-900"
-            }`}
-          >
-            <Building2 className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">{t("est_prop_office_full")}</span>
-            <span className="sm:hidden">{t("est_prop_office_short")}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Camera Count Bar - Balanced 2x2 grid on mobile, row on desktop */}
-      <div className="py-4 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 w-full">
-        <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-slate-400 dark:text-zinc-500 sm:mr-2">
-          {t("est_req_cameras")}
-        </span>
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
-          {[2, 4, 8, 16].map((count) => {
-            const isSelected = cameraCount === count;
-            return (
-              <button
-                key={count}
-                type="button"
-                onClick={() => setCameraCount(count)}
-                className={`px-3 sm:px-4 py-2.5 sm:py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 border-2 cursor-pointer ${
+            <span className="whitespace-nowrap">{t("est_n_cameras", "{count} Cameras", { count: String(count) })}</span>
+            {count === 4 && (
+              <span
+                className={`hidden min-[340px]:inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none whitespace-nowrap ${
                   isSelected
-                    ? "border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 shadow-xs"
-                    : "border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:border-slate-300"
+                    ? "bg-white/20 text-white"
+                    : "bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300"
                 }`}
               >
-                <span>{t("est_n_cameras", undefined, { count: String(count) })}</span>
-                {count === 4 && (
-                  <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${
-                    isSelected
-                      ? "bg-blue-600 text-white"
-                      : "bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300"
-                  }`}>
-                    {t("est_4cam_badge", "Popular")}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 3 Brand Comparison Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2">
-        
-        {/* CP Plus Card */}
-        <motion.div 
-          layout 
-          className="rounded-2xl border-2 border-slate-200 dark:border-zinc-800 hover:border-blue-500 dark:hover:border-blue-500 p-5 bg-white dark:bg-zinc-800/40 flex flex-col justify-between transition-all group shadow-xs hover:shadow-md"
-        >
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${currentGroup.cpplus.tagColor}`}>
-                {currentGroup.cpplus.tag}
+                {t("est_4cam_badge", "Popular")}
               </span>
-              <span className="text-xs font-bold text-slate-400 dark:text-zinc-500 text-right">{currentGroup.cpplus.resolution}</span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <div className="w-full max-w-5xl mx-auto bg-white dark:bg-zinc-900 rounded-xl p-3.5 sm:p-6 md:p-7 shadow-xs border border-slate-200 dark:border-zinc-800 text-left relative z-20">
+      {isAdsMode ? (
+        <div className="space-y-3.5">
+          <div>
+            <div className="text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1.5">
+              {t("ads_step_a_prop", "Step A · Property Type")}
             </div>
-            
-            <h3 className="text-lg font-black text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+            {propertySelector}
+          </div>
+
+          <div>
+            <div className="text-xs font-semibold text-slate-500 dark:text-zinc-400 mb-1.5">
+              {t("ads_step_b_cam", "Step B · Cameras Needed")}
+            </div>
+            {cameraButtonsBar}
+          </div>
+
+          {/* Focused Single Instant Estimate Box (Stitch Screen 4) */}
+          <div className="rounded-xl bg-slate-50 dark:bg-zinc-950/70 border border-slate-200 dark:border-zinc-800 p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="inline-flex items-center gap-1 font-bold text-[#2563eb] dark:text-blue-400">
+                <Zap className="w-3.5 h-3.5 shrink-0" />
+                <span>{t("ads_instant_label", "Instant Estimate")}</span>
+              </span>
+              <span className="text-slate-500 dark:text-zinc-400 font-medium">
+                {t("ads_for_prefix", "For")} {propertyLabelMap[propertyType]}
+              </span>
+            </div>
+
+            <div className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug">
               {currentGroup.cpplus.name}
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 mb-4 leading-relaxed font-medium">
-              {currentGroup.cpplus.desc}
-            </p>
-
-            {/* Price Benchmark Box */}
-            <div className="bg-slate-50 dark:bg-zinc-900 p-3.5 rounded-xl border border-slate-200/80 dark:border-zinc-750 mb-4 shadow-2xs">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-zinc-500">{t("est_ind_pricing")}</span>
-                <span className="text-xs font-bold text-slate-700 dark:text-zinc-300 text-right">{currentGroup.cpplus.startingRef}</span>
-              </div>
-              <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 mt-1.5">
-                <CreditCard className="w-4 h-4 shrink-0" />
-                <span><strong>{currentGroup.cpplus.emiRef}</strong></span>
-              </div>
             </div>
 
-            {/* Feature Bullets */}
-            <ul className="text-xs text-slate-600 dark:text-zinc-300 space-y-2 mb-5 font-medium">
-              {currentGroup.cpplus.features.map((feat, i) => (
-                <li key={i} className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>{feat}</span>
-                </li>
-              ))}
-            </ul>
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="text-2xl sm:text-3xl font-bold text-[#2563eb] dark:text-blue-400 tabular-nums">
+                {currentGroup.cpplus.priceFormatted}
+              </span>
+              <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-zinc-400 tabular-nums">
+                (EMI {currentGroup.cpplus.emiShort})
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <Check className="w-4 h-4 shrink-0" />
+              <span>{t("ads_incl_fit_wire", "Full Wire, 18% GST & App Fitting Included")}</span>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleStartExactQuote("cpplus")}
-            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-slate-900 dark:bg-zinc-700 hover:bg-blue-600 text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-sm active:scale-98 cursor-pointer text-center"
-          >
-            <span>{t("est_cta_btn")}</span>
-            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-          </button>
-        </motion.div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleStartExactQuote()}
+              className="w-full min-h-[46px] px-4 py-3 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>{t("ads_unlock_btn", "Unlock Full Brand Comparison")}</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+            <a
+              href="/wa/HOME"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full min-h-[46px] px-4 py-3 rounded-xl bg-[#008069] hover:bg-[#006e5a] text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2"
+            >
+              <MessageCircle className="w-4 h-4 shrink-0" />
+              <span>{t("ads_wa_send_btn", "Send This Estimate to WhatsApp")}</span>
+            </a>
+          </div>
 
-        {/* Hikvision Card */}
-        <motion.div 
-          layout 
-          className="rounded-2xl border-2 border-blue-600 p-5 bg-blue-50/20 dark:bg-blue-950/20 flex flex-col justify-between shadow-lg relative group mt-4 md:mt-0"
-        >
-          <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-            <span className="px-3 py-1 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-[10px] font-black uppercase tracking-widest shadow-sm whitespace-nowrap">
-              {t("est_hik_top_badge")}
+          <div className="text-center pt-0.5">
+            <button
+              type="button"
+              onClick={() => setShowAllInAds((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+            >
+              <span>{showAllInAds ? t("ads_hide_brands", "Hide brand breakdown") : t("ads_show_brands", "Compare CP Plus, Hikvision & Prama prices right here")}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAllInAds ? "rotate-180" : ""}`} />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Header bar */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 sm:pb-5 border-b border-slate-100 dark:border-zinc-800">
+            <div>
+              <div className="hidden sm:flex text-xs font-semibold text-blue-600 dark:text-blue-400 items-center gap-1.5 mb-1">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{t("est_badge")}</span>
+              </div>
+              <h2 className="text-base sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                {t("est_title")}
+              </h2>
+              <p className="hidden sm:block text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-1 font-medium">
+                {t("est_subtitle")}
+              </p>
+            </div>
+
+            {propertySelector}
+          </div>
+
+          {/* Camera Count Bar */}
+          <div className="py-3 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5 w-full">
+            <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400 sm:mr-1">
+              {t("est_req_cameras")}
             </span>
+            {cameraButtonsBar}
           </div>
+        </>
+      )}
 
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-3 mt-1">
-              <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${currentGroup.hik.tagColor}`}>
-                {currentGroup.hik.tag}
-              </span>
-              <span className="text-xs font-bold text-blue-600 dark:text-blue-400 text-right">{currentGroup.hik.resolution}</span>
-            </div>
+      {/* 3 Brand Comparison Cards Grid (Always shown in Normal mode; expandable in Ads mode) */}
+      {(!isAdsMode || showAllInAds) && (
+        <div className={`grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-5 ${isAdsMode ? "mt-4 pt-4 border-t border-slate-100 dark:border-zinc-800" : "pt-1 sm:pt-2"}`}>
+          {orderedCards.map(({ key, brandSlug, data, isPopular }) => (
+            <motion.div
+              key={key}
+              layout
+              className={`rounded-xl p-3.5 sm:p-5 bg-white dark:bg-zinc-900 flex flex-col justify-between transition-colors relative group ${
+                isPopular
+                  ? "border-2 border-[#2563eb] mt-2.5 md:mt-0"
+                  : "border border-slate-200 dark:border-zinc-800 hover:border-blue-500"
+              }`}
+            >
+              {isPopular && (
+                <div className="absolute -top-3 left-3.5">
+                  <span className="px-2.5 py-0.5 rounded-md bg-[#2563eb] text-white text-[11px] font-semibold whitespace-nowrap">
+                    {t("est_hik_top_badge")}
+                  </span>
+                </div>
+              )}
 
-            <h3 className="text-lg font-black text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-              {currentGroup.hik.name}
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 mb-4 leading-relaxed font-medium">
-              {currentGroup.hik.desc}
-            </p>
+              {/* Mobile Compact Horizontal Price Card Layout (Stitch Screen 1) */}
+              <div className="md:hidden">
+                <div className={`flex items-start justify-between gap-3 ${isPopular ? "mt-1" : ""}`}>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${data.tagColor}`}>
+                        {data.tag}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">
+                        {data.resolution}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                      {data.name}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1 line-clamp-2 leading-relaxed">
+                      {data.features[1]} · {data.features[2]}
+                    </p>
+                  </div>
 
-            {/* Price Benchmark Box */}
-            <div className="bg-white dark:bg-zinc-900 p-3.5 rounded-xl border border-blue-200 dark:border-blue-900/60 mb-4 shadow-2xs">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-zinc-500">{t("est_ind_pricing")}</span>
-                <span className="text-xs font-bold text-slate-700 dark:text-zinc-300 text-right">{currentGroup.hik.startingRef}</span>
+                  <div className="text-right shrink-0">
+                    <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
+                      {data.priceFormatted}
+                    </div>
+                    <div className="text-[10px] font-medium text-slate-500 dark:text-zinc-400">
+                      {t("gst_incl_short", "Incl. 18% GST")}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-slate-100 dark:border-zinc-800">
+                  <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                    EMI {data.emiShort}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleStartExactQuote(brandSlug)}
+                    className={`min-h-[40px] px-3.5 py-2 rounded-lg font-semibold text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                      isPopular
+                        ? "bg-[#2563eb] hover:bg-[#1d4ed8] text-white"
+                        : "bg-slate-900 dark:bg-zinc-700 hover:bg-[#2563eb] text-white"
+                    }`}
+                  >
+                    <span>{t("est_cta_short", "Get Exact Quote")}</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                  </button>
+                </div>
               </div>
-              <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 mt-1.5">
-                <CreditCard className="w-4 h-4 shrink-0" />
-                <span><strong>{currentGroup.hik.emiRef}</strong></span>
+
+              {/* Tablet/Desktop Card Layout (Stitch Screen 2) */}
+              <div className="hidden md:flex md:flex-col md:justify-between md:h-full">
+                <div>
+                  <div className={`flex items-center justify-between gap-2 mb-3 ${isPopular ? "mt-1" : ""}`}>
+                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${data.tagColor}`}>
+                      {data.tag}
+                    </span>
+                    <span className={`text-xs font-semibold text-right ${isPopular ? "text-[#2563eb] dark:text-blue-400" : "text-slate-500 dark:text-zinc-400"}`}>
+                      {data.resolution}
+                    </span>
+                  </div>
+
+                  <h3 className="text-base lg:text-lg font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors leading-snug">
+                    {data.name}
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-zinc-400 mt-1.5 mb-4 leading-relaxed">
+                    {data.desc}
+                  </p>
+
+                  {/* Price Benchmark Box */}
+                  <div className={`p-3.5 rounded-lg border mb-4 ${
+                    isPopular
+                      ? "bg-blue-50/40 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900/60"
+                      : "bg-slate-50 dark:bg-zinc-950/60 border-slate-200 dark:border-zinc-800"
+                  }`}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xl lg:text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+                        {data.priceFormatted}
+                      </span>
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400 text-right">
+                        {t("gst_incl_short", "Incl. 18% GST")}
+                      </span>
+                    </div>
+                    <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 mt-1">
+                      <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                      <span>{data.emiRef}</span>
+                    </div>
+                  </div>
+
+                  {/* Feature Bullets */}
+                  <ul className="text-xs text-slate-700 dark:text-zinc-300 space-y-2 mb-5">
+                    {data.features.map((feat, i) => (
+                      <li key={i} className="flex items-center gap-2">
+                        <Check className={`w-4 h-4 shrink-0 ${isPopular ? "text-[#2563eb] dark:text-blue-400" : "text-emerald-600 dark:text-emerald-400"}`} />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleStartExactQuote(brandSlug)}
+                  className={`w-full min-h-[44px] py-2.5 px-4 rounded-lg font-semibold text-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer text-center ${
+                    isPopular
+                      ? "bg-[#2563eb] hover:bg-[#1d4ed8] text-white"
+                      : "bg-white dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 hover:border-[#2563eb] hover:text-[#2563eb] dark:hover:text-blue-400 text-slate-900 dark:text-white"
+                  }`}
+                >
+                  <span>{t("est_cta_short", "Get Exact Quote")}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
               </div>
-            </div>
-
-            {/* Feature Bullets */}
-            <ul className="text-xs text-slate-700 dark:text-zinc-300 space-y-2 mb-5 font-medium">
-              {currentGroup.hik.features.map((feat, i) => (
-                <li key={i} className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-                  <span>{feat}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => handleStartExactQuote("hikvision")}
-            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-md shadow-blue-500/25 active:scale-98 cursor-pointer text-center"
-          >
-            <span>{t("est_cta_btn")}</span>
-            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-          </button>
-        </motion.div>
-
-        {/* Prama Card */}
-        <motion.div 
-          layout 
-          className="rounded-2xl border-2 border-slate-200 dark:border-zinc-800 hover:border-emerald-500 dark:hover:border-emerald-500 p-5 bg-white dark:bg-zinc-800/40 flex flex-col justify-between transition-all group shadow-xs hover:shadow-md"
-        >
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${currentGroup.prama.tagColor}`}>
-                {currentGroup.prama.tag}
-              </span>
-              <span className="text-xs font-bold text-slate-400 dark:text-zinc-500 text-right">{currentGroup.prama.resolution}</span>
-            </div>
-
-            <h3 className="text-lg font-black text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-              {currentGroup.prama.name}
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 mb-4 leading-relaxed font-medium">
-              {currentGroup.prama.desc}
-            </p>
-
-            {/* Price Benchmark Box */}
-            <div className="bg-slate-50 dark:bg-zinc-900 p-3.5 rounded-xl border border-slate-200 dark:border-zinc-750 mb-4 shadow-2xs">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-zinc-500">{t("est_ind_pricing")}</span>
-                <span className="text-xs font-bold text-slate-700 dark:text-zinc-300 text-right">{currentGroup.prama.startingRef}</span>
-              </div>
-              <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 mt-1.5">
-                <CreditCard className="w-4 h-4 shrink-0" />
-                <span><strong>{currentGroup.prama.emiRef}</strong></span>
-              </div>
-            </div>
-
-            {/* Feature Bullets */}
-            <ul className="text-xs text-slate-600 dark:text-zinc-300 space-y-2 mb-5 font-medium">
-              {currentGroup.prama.features.map((feat, i) => (
-                <li key={i} className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>{feat}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => handleStartExactQuote("prama")}
-            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-slate-900 dark:bg-zinc-700 hover:bg-emerald-600 text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shadow-sm active:scale-98 cursor-pointer text-center"
-          >
-            <span>{t("est_cta_btn")}</span>
-            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-          </button>
-        </motion.div>
-
-      </div>
+            </motion.div>
+          ))}
+        </div>
+      )}
 
       {/* Trust & Guarantee Strip below cards */}
-      <div className="mt-6 pt-5 border-t border-slate-100 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 dark:text-zinc-400">
-        <div className="flex items-center gap-2 font-bold text-slate-700 dark:text-zinc-300">
-          <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{t("est_trust_strip")}</span>
+      {!isAdsMode && (
+        <div className="mt-4 sm:mt-6 pt-4 border-t border-slate-100 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs text-slate-600 dark:text-zinc-400">
+          <div className="flex items-center gap-2 font-semibold text-slate-700 dark:text-zinc-300 text-center sm:text-left">
+            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{t("est_trust_strip")}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleStartExactQuote()}
+            className="text-blue-600 dark:text-blue-400 font-semibold hover:underline flex items-center gap-1 cursor-pointer min-h-[36px] shrink-0"
+          >
+            <span>{t("est_calc_exact")}</span>
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => handleStartExactQuote()}
-          className="text-blue-600 dark:text-blue-400 font-extrabold hover:underline flex items-center gap-1 self-end sm:self-auto cursor-pointer"
-        >
-          <span>{t("est_calc_exact")}</span>
-        </button>
-      </div>
+      )}
 
     </div>
   );

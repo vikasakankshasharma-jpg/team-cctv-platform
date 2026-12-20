@@ -24,11 +24,22 @@ interface PolylineProps {
   opacity?: number;
 }
 
+interface PolygonOverlayProps {
+  id: string;
+  rings: [number, number][][];
+  color?: string;
+  fillColor?: string;
+  fillOpacity?: number;
+  weight?: number;
+  dashArray?: string;
+}
+
 interface HybridMapProps {
   center: { lat: number; lng: number };
   zoom: number;
   markers: MarkerProps[];
   polylines?: PolylineProps[];
+  polygons?: PolygonOverlayProps[];
   onClick?: (lat: number, lng: number) => void;
 }
 
@@ -43,6 +54,7 @@ export default function HybridMap({
   zoom,
   markers,
   polylines,
+  polygons,
   onClick,
 }: HybridMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
@@ -201,7 +213,7 @@ export default function HybridMap({
 
       {mapEngine === "leaflet" && (
         <div className="w-full h-full absolute inset-0 z-0">
-          <LeafletMapFallback center={center} zoom={zoom} markers={markers} polylines={polylines} onClick={onClick} />
+          <LeafletMapFallback center={center} zoom={zoom} markers={markers} polylines={polylines} polygons={polygons} onClick={onClick} />
         </div>
       )}
     </div>

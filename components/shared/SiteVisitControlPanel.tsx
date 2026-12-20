@@ -143,16 +143,16 @@ export function SiteVisitControlPanel({
     if (lead?.coverage_status === "out_of_coverage") {
       return <Badge className="bg-amber-600 text-white">Out-of-Coverage · Needs Backend Review</Badge>;
     }
-    return <Badge variant="outline">Standard ₹15,000+ Policy</Badge>;
+    return <Badge variant="outline">₹{minFreeOrder.toLocaleString("en-IN")}+ Free Adjustment Policy</Badge>;
   };
 
   return (
-    <Card className="border-indigo-200 dark:border-indigo-900/50 bg-gradient-to-br from-indigo-50/40 to-white dark:from-indigo-950/20 dark:to-zinc-900 shadow-sm">
-      <CardHeader className="pb-3 border-b border-indigo-100 dark:border-indigo-900/30">
+    <Card className="border-border bg-card shadow-xs rounded-xl">
+      <CardHeader className="pb-3 border-b border-border">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-base font-black text-indigo-950 dark:text-indigo-200 flex items-center gap-2">
-            <MapPin className="w-4 h-4 text-indigo-600 shrink-0" />
-            <span>Site Visit Fee, Remote Tech Allowance & Order Adjustment</span>
+          <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
+            <MapPin className="w-4 h-4 text-primary shrink-0" />
+            <span>Site Visit Fee, Remote Tech Allowance &amp; Order Adjustment</span>
           </CardTitle>
           {statusBadge()}
         </div>
@@ -178,7 +178,9 @@ export function SiteVisitControlPanel({
                 </span>
               )}
             </div>
-            {adjustment.reason_hi && <p className="leading-relaxed opacity-90">{adjustment.reason_hi}</p>}
+            {(adjustment.reason_en || adjustment.reason_hi) && (
+              <p className="leading-relaxed opacity-90">{adjustment.reason_en || adjustment.reason_hi}</p>
+            )}
           </div>
         )}
 
@@ -482,7 +484,7 @@ export function SiteVisitControlPanel({
                 <span>Recommended Cams: <strong>{surveyReport.recommended_camera_count}</strong></span>
               )}
               <span>Ladder &gt;12ft: <strong>{surveyReport.ladder_required ? "Yes" : "No"}</strong></span>
-              <span>Surface: <strong className="capitalize">{surveyReport.surface_type || "standard"}</strong></span>
+              <span>Surface: <strong className="capitalize">{surveyReport.surface_type || "Brick / Plaster"}</strong></span>
             </div>
             {surveyReport.survey_remarks && (
               <p className="text-[11px] italic text-zinc-500">"{surveyReport.survey_remarks}"</p>

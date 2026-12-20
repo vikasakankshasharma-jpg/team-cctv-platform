@@ -1,20 +1,25 @@
-
 "use client";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { TrendingUp, Users, Zap, Activity, ArrowRight, BarChart3, AlertTriangle, Clock, CheckCircle2 } from "lucide-react";
-import { collection, query, orderBy, limit, onSnapshot, where } from "firebase/firestore";
-import { db } from "@/lib/firebase-client";
-import { Lead } from "@/types";
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from "recharts";
+import {
+  Phone,
+  ArrowRight,
+  BarChart3,
+  Clock,
+  Inbox,
+} from "lucide-react";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+  ResponsiveContainer,
+} from "recharts";
 import { LeadStatusBadge } from "@/components/shared/LeadStatusBadge";
 import { useTranslation } from "@/hooks/useTranslation";
-
-const LOCALE_MAP: Record<string, string> = {
-  en: "en-IN", hi: "hi-IN", mr: "mr-IN", gu: "gu-IN", ta: "ta-IN",
-  te: "te-IN", kn: "kn-IN", bn: "bn-IN", ml: "ml-IN", pa: "pa-IN", or: "or-IN"
-};
 
 export interface WeeklyBucket {
   label: string;
@@ -33,7 +38,15 @@ export interface SourceBreakdown {
 export interface RecentActivity {
   id: string;
   customer_name: string;
+  mobile_number?: string;
+  pincode?: string;
+  city?: string;
+  package_title?: string;
+  total_payable?: number;
   status: string;
+  price_match_status?: string;
+  is_escalated?: boolean;
+  assigned_to_salesperson_name?: string;
   delivery_status?: string;
   install_status?: string;
   created_at: unknown;
@@ -50,192 +63,254 @@ export interface DashboardClientProps {
 }
 
 const CustomTooltip = ({ active, payload, label }: any) => {
-  const { t } = useTranslation();
   if (active && payload && payload.length) {
     return (
-      <div className="bg-white/90 backdrop-blur-md p-3 border border-zinc-200 rounded-xl shadow-xl">
-        <p className="font-bold text-zinc-900 mb-1">{label}</p>
-        <p className="text-blue-600 font-semibold text-sm">{t("adm_dash_total_leads", "Total Leads")}: {payload[0].value}</p>
-        <p className="text-emerald-600 font-semibold text-sm">{t("adm_dash_won_deals", "Won Deals")}: {payload[1].value}</p>
+      <div className="bg-[var(--surface)] p-2.5 border border-[var(--border)] rounded-lg shadow-md text-xs">
+        <p className="font-bold text-[var(--text)] mb-1">{label}</p>
+        <p className="text-blue-600 font-semibold font-mono">Pipeline: {payload[0]?.value ?? 0}</p>
+        <p className="text-emerald-600 font-semibold font-mono">Won: {payload[1]?.value ?? 0}</p>
       </div>
     );
   }
   return null;
 };
 
-function SalesTrendChart({ trend }: { trend: WeeklyBucket[] }) {
-  const { t, locale } = useTranslation();
-  const intlLoc = LOCALE_MAP[locale] || "en-IN";
-  const localizedTrend = trend.map((b) => ({
-    ...b,
-    displayLabel: b.isoDate
-      ? new Date(b.isoDate).toLocaleDateString(intlLoc, { weekday: "short" })
-      : b.label,
-  }));
-
-  return (
-    <div className="h-full flex flex-col min-h-[300px]">
-      <div className="flex-1 w-full mt-4">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={localizedTrend} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-            <defs>
-              <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3}/>
-                <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
-              </linearGradient>
-              <linearGradient id="colorWon" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
-                <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-              </linearGradient>
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e4e4e7" opacity={0.5} />
-            <XAxis dataKey="displayLabel" axisLine={false} tickLine={false} tick={{ fill: '#71717a', fontSize: 11 }} dy={10} />
-            <YAxis axisLine={false} tickLine={false} tick={{ fill: '#71717a', fontSize: 11 }} />
-            <RechartsTooltip content={<CustomTooltip />} cursor={{ stroke: '#e4e4e7', strokeWidth: 2, strokeDasharray: '3 3' }} />
-            <Legend iconType="circle" wrapperStyle={{ fontSize: '12px', fontWeight: '500', color: '#71717a', paddingTop: '10px' }} />
-            <Area type="monotone" dataKey="total" name={t("adm_dash_total_leads", "Total Leads")} stroke="#3b82f6" strokeWidth={3} fillOpacity={1} fill="url(#colorTotal)" activeDot={{ r: 6, fill: '#3b82f6', stroke: '#fff', strokeWidth: 2 }} />
-            <Area type="monotone" dataKey="won" name={t("adm_dash_won_deals", "Won Deals")} stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorWon)" activeDot={{ r: 6, fill: '#10b981', stroke: '#fff', strokeWidth: 2 }} />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
-    </div>
-  );
-}
-
-export function DashboardClient({ trend, sources, initialRecentLeads, initialInternalLeads, internalLeadsCount, conversionRate }: DashboardClientProps) {
+export function DashboardClient({
+  trend,
+  initialRecentLeads,
+  initialInternalLeads,
+}: DashboardClientProps) {
   const { t } = useTranslation();
+  const [activeTab, setActiveTab] = useState<"needs_action" | "recent" | "unassigned">("needs_action");
   const [recentLeads, setRecentLeads] = useState<RecentActivity[]>(initialRecentLeads);
-  const [internalLeads, setInternalLeads] = useState<RecentActivity[]>(initialInternalLeads);
-  const [liveInternalCount, setLiveInternalCount] = useState(internalLeadsCount);
 
   useEffect(() => {
-    // Recent Leads Listener
-    const qRecent = query(collection(db, "leads"), orderBy("created_at", "desc"), limit(6));
-    const unsubRecent = onSnapshot(qRecent, (snapshot) => {
-      const leads = snapshot.docs.map(doc => {
-        const d = doc.data() as Lead;
-        return {
-          id: doc.id,
-          customer_name: d.customer_name ?? t("adm_ld_unk_cust", "Unknown Customer"),
-          status: d.status ?? "new",
-          delivery_status: (d as any).delivery_status,
-          install_status: (d as any).install_status,
-          created_at: (d.created_at as any)?.toDate?.()?.toISOString() ?? "",
-        } as RecentActivity;
-      });
-      setRecentLeads(leads);
-    });
+    setRecentLeads(initialRecentLeads);
+  }, [initialRecentLeads]);
 
-    const qInternal = query(collection(db, "leads"), where("is_escalated", "==", true), limit(5));
-    const unsubInternal = onSnapshot(qInternal, (snapshot) => {
-      const leads = snapshot.docs.map(doc => {
-        const d = doc.data() as Lead;
-        return {
-          id: doc.id,
-          customer_name: d.customer_name ?? t("adm_ld_unk_cust", "Unknown Customer"),
-          status: d.status ?? "new",
-          created_at: (d.created_at as any)?.toDate?.()?.toISOString() ?? "",
-        } as RecentActivity;
-      });
-      setInternalLeads(leads);
-      if (snapshot.docs.length < 5) {
-        setLiveInternalCount(snapshot.docs.length);
-      }
-    });
+  const unassignedLeads = recentLeads.filter((l) => !l.assigned_to_salesperson_name);
+  const needsActionLeads =
+    initialInternalLeads.length > 0
+      ? initialInternalLeads
+      : recentLeads.filter((l) => l.is_escalated || l.price_match_status === "pending" || !l.assigned_to_salesperson_name);
 
-    return () => {
-      unsubRecent();
-      unsubInternal();
-    };
-  }, []);
+  const visibleRows = (
+    activeTab === "needs_action"
+      ? needsActionLeads
+      : activeTab === "unassigned"
+      ? unassignedLeads
+      : recentLeads
+  ).slice(0, 6);
+
+  const actionLabel = (lead: RecentActivity) => {
+    if (lead.price_match_status === "pending") return { text: "Deal Desk", href: `/admin/leads/${lead.id}/deal`, primary: true };
+    if (["won", "booked", "advance_paid"].includes((lead.status || "").toLowerCase())) {
+      return { text: "Dispatch", href: "/admin/dispatch", primary: true };
+    }
+    if (!lead.assigned_to_salesperson_name) return { text: "Assign", href: `/admin/leads/${lead.id}`, primary: false };
+    return { text: "Open", href: `/admin/leads/${lead.id}`, primary: false };
+  };
 
   return (
-    <div className="flex flex-col lg:flex-row gap-6 h-full p-4 md:p-6 animate-in fade-in zoom-in-95 duration-300">
-      
-      {/* Left Panel: Analytics */}
-      <div className="flex-1 flex flex-col bg-white rounded-3xl shadow-sm border border-zinc-100 p-6 min-h-[400px]">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <h2 className="text-xl font-black text-zinc-900 tracking-tight leading-snug flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-blue-500 shrink-0" />
-            <span>{t("adm_dash_sales_analytics", "Sales Analytics")}</span>
-          </h2>
-          <Link href="/admin/reports" className="text-xs font-bold uppercase tracking-widest text-blue-600 hover:text-blue-700 bg-blue-50 px-3 py-1.5 rounded-full transition-colors whitespace-normal leading-snug">
-            {t("adm_dash_full_report", "View Full Report")}
+    <div className="space-y-4">
+      {/* ── Priority Lead & Booking Triage Card ── */}
+      <section className="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
+        <div className="px-4 py-3.5 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <h2 className="text-sm sm:text-[15px] font-bold text-[var(--text)] leading-snug">
+              Priority Lead &amp; Booking Triage
+            </h2>
+            <p className="text-xs text-[var(--muted)] mt-0.5">
+              High-intent quotes awaiting Deal Desk, assignment, or dispatch.
+            </p>
+          </div>
+          <Link
+            href="/admin/leads"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline shrink-0"
+          >
+            <span>View All Pipeline</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
-        <SalesTrendChart trend={trend} />
-      </div>
-      
-      {/* Right Column: Actions & Feed */}
-      <div className="w-full lg:w-[400px] flex flex-col gap-6">
-        
-        {/* Urgent Escalated Queue */}
-        <div className={`flex flex-col bg-white rounded-3xl shadow-sm border ${liveInternalCount > 0 ? 'border-red-200' : 'border-zinc-100'} overflow-hidden`}>
-          <div className={`flex items-center justify-between px-6 py-4 border-b ${liveInternalCount > 0 ? 'border-red-100 bg-red-50' : 'border-zinc-50 bg-zinc-50'}`}>
-            <div className={`flex items-center gap-2 font-black tracking-tight leading-snug ${liveInternalCount > 0 ? 'text-red-700' : 'text-zinc-500'}`}>
-              {liveInternalCount > 0 ? <AlertTriangle className="w-5 h-5 animate-pulse text-red-500 shrink-0" /> : <Activity className="w-5 h-5 text-zinc-400 shrink-0" />}
-              <span>{t("adm_dash_urgent_req", "Urgent Action Required")}</span>
+
+        {/* Tab Strip */}
+        <div className="px-4 py-2 border-b border-[var(--border)] bg-[var(--bg)]/60 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {[
+            { id: "needs_action" as const, label: `Needs Action (${needsActionLeads.length})` },
+            { id: "recent" as const, label: `Recent Leads (${recentLeads.length})` },
+            { id: "unassigned" as const, label: `Unassigned (${unassignedLeads.length})` },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                activeTab === tab.id
+                  ? "bg-[var(--surface)] text-[var(--text)] border border-[var(--border2)] shadow-xs"
+                  : "text-[var(--muted)] hover:text-[var(--text)]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {visibleRows.length === 0 ? (
+          <div className="py-10 px-4 text-center text-[var(--muted)]">
+            <Inbox className="w-7 h-7 mx-auto mb-2 opacity-35" />
+            <p className="text-xs font-semibold">No leads in this queue right now.</p>
+          </div>
+        ) : (
+          <>
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[var(--border)] bg-[var(--surface2)]/40 text-[11px] font-semibold text-[var(--muted)]">
+                    <th className="py-2.5 px-4">Customer / Location</th>
+                    <th className="py-2.5 px-3">Hardware / Tech</th>
+                    <th className="py-2.5 px-3 text-right">Total (Incl. GST)</th>
+                    <th className="py-2.5 px-3">Stage</th>
+                    <th className="py-2.5 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)] text-xs">
+                  {visibleRows.map((lead) => {
+                    const act = actionLabel(lead);
+                    return (
+                      <tr key={lead.id} className="hover:bg-[var(--surface2)]/40 transition-colors">
+                        <td className="py-3 px-4 min-w-[180px]">
+                          <Link href={`/admin/leads/${lead.id}`} className="font-semibold text-[var(--text)] hover:text-blue-600 block truncate max-w-[210px]">
+                            {lead.customer_name}
+                          </Link>
+                          <div className="text-[11px] text-[var(--muted)] font-mono mt-0.5 truncate">
+                            {[lead.city, lead.pincode].filter(Boolean).join(" · ") || (lead.mobile_number || "Direct Inquiry")}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-[var(--text)] max-w-[190px]">
+                          <span className="truncate block font-medium">
+                            {lead.package_title || "CCTV Setup Inquiry"}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono font-semibold tabular-nums text-[var(--text)] whitespace-nowrap">
+                          {lead.total_payable && lead.total_payable > 0
+                            ? `₹${Math.round(lead.total_payable).toLocaleString("en-IN")}`
+                            : "—"}
+                        </td>
+                        <td className="py-3 px-3">
+                          <LeadStatusBadge lead={lead} />
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <Link
+                            href={act.href}
+                            className={`inline-flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                              act.primary
+                                ? "bg-blue-600 hover:bg-blue-700 text-white"
+                                : "border border-[var(--border2)] bg-[var(--surface)] hover:bg-[var(--surface2)] text-[var(--text)]"
+                            }`}
+                          >
+                            {act.text}
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-            {liveInternalCount > 0 && (
-              <span className="bg-red-500 text-white text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-sm shadow-red-500/30 shrink-0">
-                {liveInternalCount}
-              </span>
-            )}
-          </div>
-          
-          <div className="p-4 flex flex-col gap-2">
-            {internalLeads.length === 0 ? (
-              <div className="py-6 text-center text-zinc-400">
-                <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-2 opacity-50" />
-                <p className="text-xs font-semibold">{t("adm_dash_no_esc", "No escalated issues. Great work!")}</p>
-              </div>
-            ) : (
-              internalLeads.map(lead => (
-                <Link key={lead.id} href="/admin/dispatch" className="flex items-center justify-between p-3 bg-white hover:bg-red-50 border border-red-100 rounded-2xl transition-colors group">
-                  <div className="flex flex-col min-w-0 flex-1 pr-2">
-                    <span className="text-sm font-bold text-red-800 truncate">{lead.customer_name}</span>
-                    <span className="text-xs font-semibold text-red-500/70 leading-snug">{t("adm_dash_unmapped_terr", "Unmapped Territory (Dispatch Required)")}</span>
+
+            {/* Mobile Card Stack (< md) */}
+            <div className="md:hidden divide-y divide-[var(--border)]">
+              {visibleRows.map((lead) => {
+                const act = actionLabel(lead);
+                return (
+                  <div key={lead.id} className="p-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[var(--text)] truncate">{lead.customer_name}</p>
+                        <p className="text-[11px] text-[var(--muted)] font-mono truncate">
+                          {[lead.package_title || "CCTV Setup", lead.pincode].filter(Boolean).join(" · ")}
+                        </p>
+                      </div>
+                      <LeadStatusBadge lead={lead} />
+                    </div>
+
+                    <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[var(--surface2)]/60 border border-[var(--border)] text-xs">
+                      <span className="text-[var(--muted)]">Value (Incl. 18% GST)</span>
+                      <span className="font-mono font-bold tabular-nums text-[var(--text)]">
+                        {lead.total_payable && lead.total_payable > 0
+                          ? `₹${Math.round(lead.total_payable).toLocaleString("en-IN")}`
+                          : "—"}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      {lead.mobile_number ? (
+                        <a
+                          href={`tel:${lead.mobile_number}`}
+                          className="min-h-[42px] rounded-lg border border-[var(--border2)] bg-[var(--surface)] text-[var(--text)] text-xs font-semibold flex items-center justify-center gap-1.5"
+                        >
+                          <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Call</span>
+                        </a>
+                      ) : (
+                        <Link
+                          href={`/admin/leads/${lead.id}`}
+                          className="min-h-[42px] rounded-lg border border-[var(--border2)] bg-[var(--surface)] text-[var(--text)] text-xs font-semibold flex items-center justify-center"
+                        >
+                          Details
+                        </Link>
+                      )}
+                      <Link
+                        href={act.href}
+                        className="min-h-[42px] rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                      >
+                        <span>{act.text}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-red-400 group-hover:translate-x-1 transition-transform shrink-0" />
-                </Link>
-              ))
-            )}
+                );
+              })}
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* ── 7-Day Pipeline vs Won Bookings Bar Chart ── */}
+      <section className="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 className="text-sm font-bold text-[var(--text)] flex items-center gap-1.5">
+              <BarChart3 className="w-4 h-4 text-blue-600" />
+              <span>7-Day Pipeline vs Won Bookings</span>
+            </h2>
+            <p className="text-[11px] text-[var(--muted)] mt-0.5">
+              Daily quotes captured compared to confirmed token bookings
+            </p>
+          </div>
+          <div className="flex items-center gap-3 text-[11px] font-medium text-[var(--muted)]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-blue-600" /> Pipeline Leads
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-emerald-600" /> Won Bookings
+            </span>
           </div>
         </div>
-
-        {/* Recent Activity */}
-        <div className="flex flex-col bg-white rounded-3xl shadow-sm border border-zinc-100 overflow-hidden flex-1">
-          <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-50 bg-zinc-50">
-            <h3 className="font-black tracking-tight text-zinc-800 flex items-center gap-2 leading-snug">
-              <Clock className="w-4 h-4 text-zinc-400 shrink-0" />
-              <span>{t("adm_dash_live_act", "Live Activity")}</span>
-            </h3>
-            <Link href="/admin/leads" className="text-xs font-bold text-zinc-500 hover:text-zinc-900 transition-colors leading-snug">
-              {t("adm_dash_view_all", "View All")}
-            </Link>
-          </div>
-          <div className="p-4 flex flex-col gap-3">
-            {recentLeads.length === 0 ? (
-              <p className="text-xs text-zinc-400 text-center py-6">{t("adm_dash_no_recent", "No recent activity")}</p>
-            ) : (
-              recentLeads.map((lead) => (
-                <Link href="/admin/leads" key={lead.id} className="flex items-center justify-between p-3 hover:bg-zinc-50 border border-transparent hover:border-zinc-100 rounded-2xl transition-colors">
-                  <div className="flex flex-col min-w-0 flex-1 pr-2">
-                    <span className="text-sm font-bold text-zinc-900 truncate">{lead.customer_name}</span>
-                    <span className="text-xs text-zinc-500 font-medium truncate">{t("adm_dash_gen_inq", "General Inquiry")}</span>
-                  </div>
-                  <div className="shrink-0">
-                    <LeadStatusBadge lead={lead} />
-                  </div>
-                </Link>
-              ))
-            )}
-          </div>
+        <div className="h-[190px] w-full min-w-0">
+          <ResponsiveContainer width="100%" height={190} minWidth={0}>
+            <BarChart data={trend} margin={{ top: 6, right: 6, left: -24, bottom: 0 }} barGap={4}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+              <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} />
+              <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} />
+              <RechartsTooltip content={<CustomTooltip />} cursor={{ fill: "var(--surface2)", opacity: 0.5 }} />
+              <Bar dataKey="total" name={t("adm_dash_total_leads", "Pipeline")} fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={18} />
+              <Bar dataKey="won" name={t("adm_dash_won_deals", "Won")} fill="#059669" radius={[4, 4, 0, 0]} maxBarSize={18} />
+            </BarChart>
+          </ResponsiveContainer>
         </div>
-
-      </div>
+      </section>
     </div>
   );
 }
-
-

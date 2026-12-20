@@ -50,20 +50,20 @@ export function SiteFooter() {
         </div>
 
         <div className="flex flex-col md:items-end gap-5 sm:gap-6">
-          <div className="flex items-center gap-2 px-4 py-2 bg-zinc-50 dark:bg-zinc-900/50 rounded-2xl border border-zinc-100 dark:border-zinc-800">
+          <div className="flex items-center gap-2 px-4 py-2 bg-zinc-50 dark:bg-zinc-900/50 rounded-xl border border-zinc-200/80 dark:border-zinc-800">
             <Lock className="w-4 h-4 text-emerald-500" />
-            <span className="text-xs sm:text-sm font-black text-zinc-600 dark:text-zinc-400 uppercase tracking-widest"><TranslatedText tKey="footer_secure" defaultText="Secure & Verified Platform" /></span>
+            <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300"><TranslatedText tKey="footer_secure" defaultText="Secure & Verified Platform" /></span>
           </div>
           
           <div className="flex flex-wrap gap-x-4 sm:gap-x-6 gap-y-2 items-center md:justify-end">
-             <span className="text-xs sm:text-sm font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-widest flex items-center gap-2">
+             <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 flex items-center gap-2">
                🇮🇳 <TranslatedText tKey="footer_serving" defaultText="Serving Pan-India • Doorstep Service Across India" />
              </span>
           </div>
           
-          <div className="flex flex-wrap gap-x-4 gap-y-2 sm:gap-6 text-xs sm:text-sm font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          <div className="flex flex-wrap gap-x-4 gap-y-2 sm:gap-6 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
              <Link href="/customer/login" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"><TranslatedText tKey="footer_customer_portal" defaultText="Customer Portal" /></Link>
-             <Link href="/refer-and-earn" className="text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors flex items-center gap-1 font-black">🎁 <TranslatedText tKey="footer_refer_earn" defaultText="Refer & Earn (₹500)" /></Link>
+             <Link href="/refer-and-earn" className="text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 transition-colors flex items-center gap-1 font-semibold">🎁 <TranslatedText tKey="footer_refer_earn" defaultText="Refer & Earn (₹500)" /></Link>
              <Link href="/partner/login" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"><TranslatedText tKey="footer_partner_login" defaultText="Partner Login" /></Link>
              <Link href="/installer/login" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"><TranslatedText tKey="footer_installer_login" defaultText="Installer Login" /></Link>
              <Link href="/admin/login" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"><TranslatedText tKey="footer_staff_portal" defaultText="Staff Portal" /></Link>
@@ -85,7 +85,7 @@ export function SiteFooter() {
             </p>
           </div>
 
-          <p className="text-[11px] sm:text-xs font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-[0.2em] mt-1 sm:mt-2">
+          <p className="text-[11px] sm:text-xs font-medium text-zinc-500 dark:text-zinc-400 mt-1 sm:mt-2">
             <TranslatedText tKey="footer_copyright" defaultText="© {year} CCTVQuotation — A TEAM Platform" params={{ year: String(new Date().getFullYear()) }} />
           </p>
         </div>

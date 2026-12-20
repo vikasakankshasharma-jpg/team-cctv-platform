@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { Product, BuilderSelection } from "@/types";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "@/hooks/useTranslation";
+import { getWhatsAppUniversalUrl, SUPPORT_WHATSAPP_NUMBER } from "@/lib/whatsapp";
 
 export default function BuilderClient() {
   const router = useRouter();
@@ -191,7 +192,7 @@ export default function BuilderClient() {
         <h2 className="text-3xl font-bold mb-4 leading-tight">{t("bld_ready_title")}</h2>
         <p className="mb-6">{t("bld_quote_id", "Your Quote ID: {id}", { id: savedQuoteId })}</p>
         <a 
-          href={`https://wa.me/${process.env.NEXT_PUBLIC_ADMIN_WHATSAPP || "917357612865"}?text=${encodeURIComponent(t("dlq_wa_msg", "Hi TEAM CCTV, please send me the official PDF for my Quote ID: {id}", { id: savedQuoteId }))}`}
+          href={getWhatsAppUniversalUrl(process.env.NEXT_PUBLIC_ADMIN_WHATSAPP || SUPPORT_WHATSAPP_NUMBER, t("dlq_wa_msg", "Hi TEAM CCTV, please send me the official PDF for my Quote ID: {id}", { id: savedQuoteId }))}
           target="_blank"
           rel="noreferrer"
           className="bg-emerald-600 text-white px-6 py-3 rounded-full shadow-sm hover:bg-emerald-700 transition-colors inline-block"

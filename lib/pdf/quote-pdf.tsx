@@ -3,7 +3,7 @@ import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/render
 import { QuoteSnapshot, AppSettings } from '@/types';
 import { ensurePdfFontsForLocale, normalizePdfLocale } from '@/lib/pdf/pdf-fonts-indic';
 import { resolvePdfImageSrc } from '@/lib/pdf/pdf-image';
-import { getPdfLabels } from '@/lib/pdf/pdf-i18n';
+import { getPdfLabels, getQuoteValidityNote } from '@/lib/pdf/pdf-i18n';
 import {
   calculateGstBreakup,
   cleanPdfItemName,
@@ -269,10 +269,12 @@ export const QuotePDFDocument = ({ quote, settings, locale }: { quote: QuoteSnap
     settings?.company_state ? `${settings.company_state}${settings.company_pincode ? ` - ${settings.company_pincode}` : ''}` : settings?.company_pincode
   );
 
+  const validityDays = Math.max(1, Number(settings?.quote_validity_days || 3));
   const validUntil = quote.validUntil || quote.valid_until || quote.expires_at;
   const createdAt = quote.createdAt || quote.created_at || quote._serverCreatedAt;
   const createdDateObj = parsePdfDate(createdAt) || new Date();
-  const effectiveValidUntil = validUntil || new Date(createdDateObj.getTime() + (settings?.quote_validity_days || 7) * 24 * 60 * 60 * 1000);
+  const effectiveValidUntil = validUntil || new Date(createdDateObj.getTime() + validityDays * 24 * 60 * 60 * 1000);
+  const validityNote = getQuoteValidityNote(pdfLocale, validityDays);
 
   let rawItemsAll: any[] = [];
   if (Array.isArray(quote?.items) && quote.items.length > 0) {
@@ -470,7 +472,7 @@ export const QuotePDFDocument = ({ quote, settings, locale }: { quote: QuoteSnap
         <View style={styles.bottomSection} wrap={false}>
           <View style={styles.termsBox}>
             <Text style={styles.termsTitle}>{L.termsTitle}</Text>
-            <Text style={styles.termsText}>1. {L.validUntil}: {validDate} ({settings?.quote_validity_days || 7} days).</Text>
+            <Text style={styles.termsText}>1. {validityNote}</Text>
             <Text style={styles.termsText}>2. {L.warranty1YrTitle}: {L.warranty1YrBody}</Text>
             <Text style={styles.termsText}>3. {L.supportTitle}: {L.supportBody}</Text>
             <Text style={styles.termsText}>4. {L.advanceTitle}: {L.advanceBody}</Text>

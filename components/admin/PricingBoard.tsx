@@ -155,51 +155,51 @@ export default function PricingBoard({ initialProducts, settings, addons }: Pric
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
       
       {/* ————————————————— LEFT: Product Catalog Editor (8 Cols) —————————————————— */}
-      <div className="xl:col-span-8 space-y-6">
-        <div className="flex items-center justify-between bg-card p-6 rounded-2xl border border-border shadow-sm">
-          <div className="flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-              <Zap className="w-5 h-5 text-primary" />
+      <div className="xl:col-span-8 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-card p-4 sm:p-5 rounded-xl border border-border shadow-xs">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-primary/10 border border-primary/15 flex items-center justify-center shrink-0">
+              <Zap className="w-4 h-4 text-primary" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-foreground tracking-tight">Active Price Board</h2>
-              <p className="text-xs font-medium text-muted-foreground mt-0.5">Modified {changedIds.size} SKUs in this session</p>
+              <h2 className="text-base font-bold text-foreground tracking-tight">Active Price Board</h2>
+              <p className="text-xs text-muted-foreground">Modified {changedIds.size} SKUs in this session</p>
             </div>
           </div>
           
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Link 
               href="/admin/pricing/logs"
-              className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
             >
-              <RotateCcw className="w-4 h-4" /> History
+              <RotateCcw className="w-3.5 h-3.5" /> History
             </Link>
             {changedIds.size > 0 && (
               <button 
                 onClick={handleReset}
-                className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs font-semibold text-foreground hover:bg-secondary transition-colors"
               >
-                <RotateCcw className="w-4 h-4" /> Reset
+                <RotateCcw className="w-3.5 h-3.5" /> Reset
               </button>
             )}
             <button 
               onClick={handlePublish}
               disabled={changedIds.size === 0 || isPublishing}
-              className={`flex items-center gap-2 px-6 py-2 rounded-full text-xs font-semibold transition-all ${
+              className={`flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 changedIds.size > 0 
-                  ? "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm" 
-                  : "bg-secondary text-muted-foreground cursor-not-allowed"
+                  ? "bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs" 
+                  : "bg-secondary text-muted-foreground border border-border cursor-not-allowed"
               }`}
             >
-              {isPublishing ? "Publishing..." : <><Save className="w-4 h-4" /> Publish Prices</>}
+              {isPublishing ? "Publishing..." : <><Save className="w-3.5 h-3.5" /> Publish Prices</>}
             </button>
           </div>
         </div>
 
         {categories.map((cat, idx) => (
-          <div key={idx} className="bg-card rounded-2xl border border-border shadow-sm overflow-hidden">
-            <div className="bg-secondary/50 px-6 py-4 border-b border-border flex items-center gap-3">
-              <cat.icon className="w-4 h-4 text-muted-foreground" />
+          <div key={idx} className="bg-card rounded-xl border border-border shadow-xs overflow-hidden">
+            <div className="bg-secondary/40 px-4 py-3 border-b border-border flex items-center gap-2.5">
+              <cat.icon className="w-4 h-4 text-primary" />
               <h3 className="font-semibold text-foreground text-sm tracking-tight">{cat.name}</h3>
             </div>
             <div className="overflow-x-auto">
@@ -297,15 +297,15 @@ export default function PricingBoard({ initialProducts, settings, addons }: Pric
       {/* â”€â”€â”€ RIGHT: Live Quote Preview (4 Cols) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="xl:col-span-4 space-y-6">
         <div className="sticky top-24">
-          <div className="bg-card rounded-2xl border border-border p-6 shadow-sm relative overflow-hidden group">
-            <div className="relative space-y-6">
+          <div className="bg-card rounded-xl border border-border p-5 shadow-xs relative overflow-hidden">
+            <div className="relative space-y-5">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center">
-                  <TrendingUp className="w-5 h-5 text-muted-foreground" />
+                <div className="w-9 h-9 rounded-lg bg-primary/10 border border-primary/15 flex items-center justify-center shrink-0">
+                  <TrendingUp className="w-4 h-4 text-primary" />
                 </div>
                 <div>
-                  <h3 className="text-base font-semibold text-foreground tracking-tight">Live Impact Preview</h3>
-                  <p className="text-xs font-medium text-muted-foreground">Standard Configurations</p>
+                  <h3 className="text-base font-bold text-foreground tracking-tight">Live Impact Preview</h3>
+                  <p className="text-xs text-muted-foreground">Active Hardware Configurations</p>
                 </div>
               </div>
 

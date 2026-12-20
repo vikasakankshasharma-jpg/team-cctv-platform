@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { adminDb } from "./firebase-admin";
+import { toPlainSerializable } from "./serialization";
 import type { Product, Addon } from "@/types";
 
 /**
@@ -21,7 +22,7 @@ export const getCachedProducts = unstable_cache(
           if (!Array.isArray(data.technologies)) {
             data.technologies = data.technology ? [data.technology] : ["Common"];
           }
-          return { id: doc.id, ...data } as Product;
+          return toPlainSerializable({ id: doc.id, ...data }) as Product;
         })
         .filter(p => p.is_deleted !== true && p.is_addon !== true && p.is_quotation_eligible !== false);
       
@@ -51,7 +52,7 @@ export const getCachedAddons = unstable_cache(
         .get();
 
       const items = snap.docs
-        .map(doc => ({ id: doc.id, ...doc.data() } as Addon))
+        .map(doc => toPlainSerializable({ id: doc.id, ...doc.data() }) as Addon)
         .filter(a => (a as any).is_deleted !== true);
 
       // Map any Products that are explicitly flagged as addons
@@ -102,7 +103,7 @@ export const getCachedGeoRules = unstable_cache(
         .where("is_active", "==", true)
         .get();
 
-      return snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      return snap.docs.map(doc => toPlainSerializable({ id: doc.id, ...doc.data() }));
     } catch (error) {
       console.error("Error fetching cached geo pricing rules:", error);
       return [];

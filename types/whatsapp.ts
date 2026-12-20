@@ -1,6 +1,10 @@
 export type WhatsAppBotState = 
   | "IDLE"
   | "GREETING"
+  | "ASK_FAST_SETUP_TYPE"
+  | "ASK_FAST_TOTAL_CAMS"
+  | "ASK_FAST_PINCODE"
+  | "SHOW_FAST_BALLPARK"
   | "ASK_PROP"
   | "ASK_INSTALL_TYPE"
   | "ASK_ADDON_COMPATIBILITY"

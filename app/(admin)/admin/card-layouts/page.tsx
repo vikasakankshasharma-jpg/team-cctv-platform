@@ -1,17 +1,17 @@
 import { adminDb } from "@/lib/firebase-admin";
 import { requireAdmin } from "@/lib/auth-server";
+import { serializeDoc } from "@/lib/serialization";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { LayoutGrid } from "lucide-react";
 import { CardLayoutClient } from "@/components/admin/CardLayoutClient";
-import { PricingSubNav } from "@/components/admin/navigation/AdminSubNav";
 import type { CardLayoutRule, Product } from "@/types";
 import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Card Layout Builder | Admin Command Centre",
-  description: "Control which 3 comparison cards are shown to customers based on technology, property type, and camera count.",
+  title: "Comparison Matrix Layouts | Admin Command Centre",
+  description: "Configure hardware showcase rules based on technology, property type, and camera count.",
 };
 
 export default async function CardLayoutsPage() {
@@ -39,27 +39,14 @@ export default async function CardLayoutsPage() {
       .where("category", "==", "camera")
       .get();
 
-    layouts = layoutsSnap.docs.map((doc) => {
-      const d = doc.data();
-      return {
-        id: doc.id,
-        ...d,
-        created_at: d.created_at?.toDate?.()?.toISOString() || null,
-        updated_at: d.updated_at?.toDate?.()?.toISOString() || null,
-      } as CardLayoutRule;
-    });
+    layouts = layoutsSnap.docs.map((doc) => serializeDoc<CardLayoutRule>(doc));
 
     cameras = productsSnap.docs.map((doc) => {
       const d = doc.data() as any;
       if (!Array.isArray(d.technologies)) {
         d.technologies = d.technology ? [d.technology] : ["Common"];
       }
-      return {
-        id: doc.id,
-        ...d,
-        created_at: d.created_at?.toDate?.()?.toISOString() ?? d.created_at ?? null,
-        updated_at: d.updated_at?.toDate?.()?.toISOString() ?? d.updated_at ?? null,
-      } as Product;
+      return serializeDoc<Product>({ id: doc.id, data: () => d });
     });
   } catch (err) {
     console.error("[CardLayoutsPage] Fetch failed:", err);
@@ -67,12 +54,11 @@ export default async function CardLayoutsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <PricingSubNav />
+    <div className="space-y-5">
       <PageHeader
         icon={LayoutGrid}
-        title="Card Layout Builder"
-        description="Define which 3 comparison cards customers see based on their technology choice, property type, and camera count. Admin-controlled — no code changes needed."
+        title="Comparison Matrix Layouts"
+        description="Configure hardware showcase rules by technology, property type, and camera count."
         badge={fetchError ? "Error" : `${layouts.length} Layouts`}
       />
       {fetchError ? (

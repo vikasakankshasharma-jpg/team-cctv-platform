@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Download, Loader2, MessageSquare } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { Lead, PricingResult, AppSettings } from '@/types';
+import { SUPPORT_WHATSAPP_NUMBER } from '@/lib/whatsapp';
 
 interface DownloadQuoteButtonProps {
   lead: Lead;
@@ -45,7 +46,7 @@ export function DownloadQuoteButton({ lead, quote, settings, className = "", for
   const buttonClasses = `group px-6 py-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 rounded-full font-semibold flex items-center justify-center gap-2 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all shadow-sm active:scale-95 ${className}`;
 
   if (forceWhatsAppFlow) {
-    const adminWhatsApp = process.env.NEXT_PUBLIC_ADMIN_WHATSAPP || "917357612865";
+    const adminWhatsApp = process.env.NEXT_PUBLIC_ADMIN_WHATSAPP || SUPPORT_WHATSAPP_NUMBER;
     const waText = encodeURIComponent(t('dlq_wa_msg', `Hi TEAM CCTV, please send me the official PDF for my Quote ID: ${quote.id}`, { id: String(quote.id || '') }));
     
     return (

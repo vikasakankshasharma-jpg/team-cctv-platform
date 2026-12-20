@@ -17,8 +17,8 @@ import { BUILTIN_SPEC_BRAIN, deriveProductCapabilitiesFromSpecs, type SpecKnowle
 import { buildVendorLiveCheckUrl, normalizeVendorUrl } from "@/lib/vendor/vendor-url";
 import { normalizeVendorPid } from "@/lib/vendor/pid-matcher";
 import { computeSyncedLooseRates, resolveLooseUnitInfo } from "@/lib/vendor/loose-rate-sync";
-import { CatalogSubNav } from "@/components/admin/navigation/AdminSubNav";
 import { LockInExposureBanner } from "@/components/admin/LockInExposureBanner";
+import { PageHeader } from "@/components/admin/PageHeader";
 import Link from "next/link";
 import { auth } from "@/lib/firebase-client";
 
@@ -550,78 +550,66 @@ export default function AdminProductsPage() {
   ] as const;
 
   return (
-    <div className="bg-background min-h-screen pb-24 transition-colors duration-500">
-      <CatalogSubNav />
-      {/* â”€â”€ Page Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-      <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b border-border shadow-sm">
-        <div className="max-w-[1600px] mx-auto px-6 py-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex items-center gap-5">
-            <BackButton />
-            <div className="w-12 h-12 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center shadow-sm">
-              <Package className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 mb-0.5">
-                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                 <span className="text-[10px] font-semibold text-emerald-500 uppercase tracking-wider">Operational Real-time</span>
-              </div>
-              <h1 className="text-2xl font-semibold text-foreground tracking-tight">
-                Hardware Management
-              </h1>
-              <p className="text-sm font-medium text-muted-foreground mt-0.5">
-                 Inventory Control & Price Engine Configuration
-              </p>
-            </div>
+    <div className="space-y-5 pb-16">
+      <PageHeader
+        icon={Package}
+        title="Product Master"
+        description="Manage hardware SKUs, wholesale costs, GST-paid customer pricing, and vendor live price links."
+        badge={`${products.length} SKUs`}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <BulkImportExport
+              activeFilters={activeFilters}
+              onImportSuccess={fetchProducts}
+            />
+
+            {selectedIds.size > 0 && (
+              <button
+                onClick={handleDeleteSelected}
+                className="inline-flex items-center gap-1.5 px-3 py-2 bg-destructive text-destructive-foreground rounded-lg text-xs font-semibold hover:bg-destructive/90 transition-colors cursor-pointer whitespace-nowrap min-h-[38px]"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete ({selectedIds.size})</span>
+              </button>
+            )}
+
+            <Link
+              href="/admin/products/health"
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-card hover:bg-secondary border border-border text-foreground rounded-lg text-xs font-semibold transition-colors whitespace-nowrap min-h-[38px]"
+            >
+              <span>Health Audit</span>
+            </Link>
+
+            <Link
+              href="/admin/products/enrich"
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors whitespace-nowrap min-h-[38px]"
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>AI Enrich</span>
+            </Link>
+
+            <button
+              onClick={() => handleAdd()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary text-primary-foreground rounded-lg text-xs font-semibold hover:bg-primary/90 transition-colors cursor-pointer whitespace-nowrap min-h-[38px]"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>New Product</span>
+            </button>
           </div>
+        }
+      />
 
-          <div className="flex items-center gap-3">
-             <BulkImportExport
-               activeFilters={activeFilters}
-               onImportSuccess={fetchProducts}
-             />
-
-             {selectedIds.size > 0 && (
-               <button
-                 onClick={handleDeleteSelected}
-                 className="flex items-center gap-2 px-4 py-2.5 bg-destructive text-destructive-foreground rounded-full text-xs font-semibold hover:bg-destructive/90 transition-all shadow-sm"
-               >
-                 <Trash2 className="w-4 h-4" />
-                 Delete ({selectedIds.size})
-               </button>
-             )}
-
-             <div className="w-px h-8 bg-border" />
-
-             <Link
-               href="/admin/products/enrich"
-               className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full text-xs font-semibold transition-all shadow-sm active:scale-95"
-             >
-               <Sparkles className="w-4 h-4" />
-               AI Enrich
-             </Link>
-
-             <button
-               onClick={() => handleAdd()}
-               className="flex items-center gap-2 px-6 py-2.5 bg-primary text-primary-foreground rounded-full text-xs font-semibold hover:bg-primary/90 transition-all shadow-sm active:scale-95"
-             >
-               <Plus className="w-4 h-4" />
-               New Product
-             </button>
-          </div>
-        </div>
-      </header>
-
-      {/* â”€â”€ Main Content Area â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-      <main className="max-w-[1600px] mx-auto px-6 py-4 md:py-8">
+      {/* ── Main Content Area ────────────────────────────────────────────── */}
+      <div>
         {isLoading ? (
           <ProductsSkeleton />
         ) : (
-          <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
+          <div>
             <ProductInventory onAddProduct={handleAdd}
               products={products}
               onRefresh={fetchProducts}
               onEdit={handleEdit}
-                onDuplicate={handleDuplicate}
+              onDuplicate={handleDuplicate}
               onToggle={handleToggleActive}
               onDelete={handleDeleteProduct}
               onFiltersChange={setActiveFilters}
@@ -632,7 +620,7 @@ export default function AdminProductsPage() {
             />
           </div>
         )}
-      </main>
+      </div>
 
       {/* â”€â”€ Premium Modal Interface (Tabbed) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {isModalOpen && editingProduct && (

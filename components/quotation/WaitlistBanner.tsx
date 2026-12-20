@@ -142,33 +142,42 @@ export function WaitlistBanner({
               </button>
             )}
 
-            <button
-              onClick={() => handleNotify("waitlist")}
-              disabled={loadingType !== null}
-              className={`flex items-center justify-center gap-2 px-4 py-3 text-white rounded-2xl text-[11px] font-black uppercase tracking-wider transition-all shadow-md hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50 ${
-                isNearby
-                  ? "bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 shadow-slate-800/20"
-                  : "bg-blue-600 hover:bg-blue-700 shadow-blue-600/20"
-              }`}
-            >
-              {loadingType === "waitlist" ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <>
-                  <BellRing className="w-3.5 h-3.5" />
-                  <span>{t("waitlist_btn_notify", "Get WhatsApp Launch Alert")}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </>
-              )}
-            </button>
-          </div>
-        )}
-      </div>
+              <button
+                onClick={() => handleNotify("waitlist")}
+                disabled={loadingType !== null}
+                className={`flex items-center justify-center gap-2 px-4 py-3 text-white rounded-2xl text-[11px] font-black uppercase tracking-wider transition-all shadow-md hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50 ${
+                  isNearby
+                    ? "bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 shadow-slate-800/20"
+                    : "bg-blue-600 hover:bg-blue-700 shadow-blue-600/20"
+                }`}
+              >
+                {loadingType === "waitlist" ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <>
+                    <BellRing className="w-3.5 h-3.5" />
+                    <span>{t("waitlist_btn_notify", "Get WhatsApp Launch Alert")}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </button>
+              <a
+                href="/wizard?tech=Wireless"
+                className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-white/90 dark:bg-zinc-900 hover:bg-white dark:hover:bg-zinc-800 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800 rounded-2xl text-[11px] font-black uppercase tracking-wider transition-all shadow-xs"
+              >
+                <span>{t("waitlist_btn_diy_courier", "Order Wi-Fi / 4G DIY Kit (Pan-India Courier)")}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          )}
+        </div>
 
-      <div className="mt-3.5 pt-3 border-t border-black/5 dark:border-white/10 flex items-center gap-2 text-[11px] font-medium opacity-80">
-        <Info className="w-3.5 h-3.5 shrink-0" />
-        <span>{t("waitlist_reference_tip", "Explore and customize the camera packages below for your price reference.")}</span>
-      </div>
+        <div className="mt-3.5 pt-3 border-t border-black/5 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium opacity-80">
+          <div className="flex items-center gap-2">
+            <Info className="w-3.5 h-3.5 shrink-0" />
+            <span>{t("waitlist_reference_tip", "Explore and customize the camera packages below for your price reference.")}</span>
+          </div>
+        </div>
     </div>
   );
 }
