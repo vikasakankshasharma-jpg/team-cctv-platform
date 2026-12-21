@@ -1,0 +1,577 @@
+{
+  "302001:Ajmeri Gate": {
+    "lat": 26.91532,
+    "lng": 75.81693,
+    "source": "osm_landmark"
+  },
+  "302001:Chandpole Bazar": {
+    "lat": 26.92495,
+    "lng": 75.80722,
+    "source": "osm_landmark"
+  },
+  "302001:Panch Batti / GPO": {
+    "lat": 26.91579,
+    "lng": 75.81012,
+    "source": "osm_landmark"
+  },
+  "302001:Tripolia Bazar": {
+    "lat": 26.92336,
+    "lng": 75.82549,
+    "source": "osm_landmark"
+  },
+  "302002:Chaura Rasta": {
+    "lat": 26.91988,
+    "lng": 75.82165,
+    "source": "osm_landmark"
+  },
+  "302002:Kishanpole Bazar": {
+    "lat": 26.92061,
+    "lng": 75.81734,
+    "source": "osm_landmark"
+  },
+  "302002:Nehru Bazar / Sanganeri Gate": {
+    "lat": 26.91531,
+    "lng": 75.82426,
+    "source": "osm_landmark"
+  },
+  "302003:Ghat Gate": {
+    "lat": 26.91357,
+    "lng": 75.83281,
+    "source": "osm_landmark"
+  },
+  "302003:Ramganj Bazar": {
+    "lat": 26.92119,
+    "lng": 75.83493,
+    "source": "osm_landmark"
+  },
+  "302003:Surajpole Gate": {
+    "lat": 26.91922,
+    "lng": 75.84447,
+    "source": "osm_landmark"
+  },
+  "302003:Transport Nagar / Agra Road": {
+    "lat": 26.90699,
+    "lng": 75.84109,
+    "source": "osm_landmark"
+  },
+  "302004:Jawahar Nagar Sectors": {
+    "lat": 26.88573,
+    "lng": 75.83908,
+    "source": "verified_manual"
+  },
+  "302004:Pink Square Mall": {
+    "lat": 26.89948,
+    "lng": 75.83363,
+    "source": "verified_manual"
+  },
+  "302004:Raja Park Main Market": {
+    "lat": 26.89425,
+    "lng": 75.82914,
+    "source": "verified_manual"
+  },
+  "302004:Tilak Nagar / LBS College": {
+    "lat": 26.89198,
+    "lng": 75.82265,
+    "source": "verified_manual"
+  },
+  "302005:Ambedkar Circle / Rambagh": {
+    "lat": 26.8948,
+    "lng": 75.80866,
+    "source": "osm_landmark"
+  },
+  "302005:Rajasthan Secretariat": {
+    "lat": 26.90409,
+    "lng": 75.80214,
+    "source": "osm_landmark"
+  },
+  "302005:Vidhan Sabha / Jyoti Nagar": {
+    "lat": 26.89274,
+    "lng": 75.79526,
+    "source": "osm_landmark"
+  },
+  "302006:22 Godown / Hawa Sadak": {
+    "lat": 26.91546,
+    "lng": 75.81898,
+    "source": "osm_landmark"
+  },
+  "302006:Civil Lines / Raj Bhawan": {
+    "lat": 26.90945,
+    "lng": 75.78114,
+    "source": "osm_landmark"
+  },
+  "302006:Jaipur Junction Railway Station": {
+    "lat": 26.91546,
+    "lng": 75.81898,
+    "source": "osm_landmark"
+  },
+  "302006:Khasa Kothi Circle": {
+    "lat": 26.92089,
+    "lng": 75.79396,
+    "source": "osm_landmark"
+  },
+  "302011:DCM Ajmer Road": {
+    "lat": 26.89854,
+    "lng": 75.7592,
+    "source": "osm_landmark"
+  },
+  "302011:Gurjar Ki Thadi": {
+    "lat": 26.88055,
+    "lng": 75.76716,
+    "source": "osm_landmark"
+  },
+  "302011:Kings Road / Nirman Nagar": {
+    "lat": 26.89583,
+    "lng": 75.75112,
+    "source": "osm_landmark"
+  },
+  "302011:Rani Sati Nagar": {
+    "lat": 26.88801,
+    "lng": 75.74168,
+    "source": "osm_landmark"
+  },
+  "302012:Jhotwara Industrial Area": {
+    "lat": 26.94473,
+    "lng": 75.76063,
+    "source": "verified_manual"
+  },
+  "302012:Khatipura Tiraha": {
+    "lat": 26.92964,
+    "lng": 75.75214,
+    "source": "verified_manual"
+  },
+  "302012:Lata Circle": {
+    "lat": 26.95322,
+    "lng": 75.74704,
+    "source": "verified_manual"
+  },
+  "302012:Niwaru Road": {
+    "lat": 26.96883,
+    "lng": 75.73307,
+    "source": "verified_manual"
+  },
+  "302013:Harmada / Sikar Highway": {
+    "lat": 27.01505,
+    "lng": 75.76933,
+    "source": "osm_landmark"
+  },
+  "302013:Murlipura Chauraha / Sikar Road": {
+    "lat": 26.97773,
+    "lng": 75.76571,
+    "source": "osm_landmark"
+  },
+  "302015:Bajaj Nagar Enclave": {
+    "lat": 26.86981,
+    "lng": 75.80047,
+    "source": "osm_landmark"
+  },
+  "302015:Gandhi Nagar Station": {
+    "lat": 26.8728,
+    "lng": 75.79922,
+    "source": "osm_landmark"
+  },
+  "302015:Himmat Nagar / Barkat Nagar": {
+    "lat": 26.87699,
+    "lng": 75.79268,
+    "source": "osm_landmark"
+  },
+  "302015:Tonk Phatak": {
+    "lat": 26.87827,
+    "lng": 75.79768,
+    "source": "osm_landmark"
+  },
+  "302016:Collectorate Circle": {
+    "lat": 26.92732,
+    "lng": 75.79247,
+    "source": "osm_landmark"
+  },
+  "302016:Sawai Jai Singh Highway": {
+    "lat": 26.92986,
+    "lng": 75.78761,
+    "source": "osm_landmark"
+  },
+  "302016:Shastri Nagar / Science Park": {
+    "lat": 26.94604,
+    "lng": 75.80231,
+    "source": "osm_landmark"
+  },
+  "302016:Sindhi Camp / Kanti Nagar": {
+    "lat": 26.92259,
+    "lng": 75.7999,
+    "source": "osm_landmark"
+  },
+  "302017:Apex Circle / Malviya Industrial": {
+    "lat": 26.85686,
+    "lng": 75.81801,
+    "source": "verified_manual"
+  },
+  "302017:Calgiri Road / Fortis": {
+    "lat": 26.84735,
+    "lng": 75.81686,
+    "source": "verified_manual"
+  },
+  "302017:Gaurav Tower (GT)": {
+    "lat": 26.85485,
+    "lng": 75.80533,
+    "source": "verified_manual"
+  },
+  "302017:World Trade Park (WTP)": {
+    "lat": 26.85296,
+    "lng": 75.80477,
+    "source": "verified_manual"
+  },
+  "302018:Durgapura Flyover / Maharani Farm": {
+    "lat": 26.85509,
+    "lng": 75.78702,
+    "source": "osm_landmark"
+  },
+  "302018:Durgapura Railway Station": {
+    "lat": 26.85509,
+    "lng": 75.78702,
+    "source": "osm_landmark"
+  },
+  "302018:Gopalpura Bypass / Triveni Nagar": {
+    "lat": 26.87382,
+    "lng": 75.77805,
+    "source": "osm_landmark"
+  },
+  "302019:Ram Nagar / Hawa Sadak": {
+    "lat": 26.90177,
+    "lng": 75.77462,
+    "source": "osm_landmark"
+  },
+  "302019:Shyam Nagar Metro Station": {
+    "lat": 26.89227,
+    "lng": 75.76234,
+    "source": "osm_landmark"
+  },
+  "302019:Sodala / Purani Chungi": {
+    "lat": 26.90204,
+    "lng": 75.77359,
+    "source": "osm_landmark"
+  },
+  "302019:Swej Farm / New Sanganer Road": {
+    "lat": 26.81462,
+    "lng": 75.77319,
+    "source": "osm_landmark"
+  },
+  "302020:Madhyam Marg / Thadi Market": {
+    "lat": 26.85012,
+    "lng": 75.76895,
+    "source": "verified_manual"
+  },
+  "302020:Patel Marg / Mansarovar Stadium": {
+    "lat": 26.85889,
+    "lng": 75.76524,
+    "source": "verified_manual"
+  },
+  "302020:Shipra Path / Dhanwantri": {
+    "lat": 26.85595,
+    "lng": 75.75684,
+    "source": "verified_manual"
+  },
+  "302020:VT Road / Metro Station": {
+    "lat": 26.87948,
+    "lng": 75.75013,
+    "source": "verified_manual"
+  },
+  "302021:Amrapali Circle / Queens Road": {
+    "lat": 26.90892,
+    "lng": 75.74451,
+    "source": "verified_manual"
+  },
+  "302021:Chitrakoot / DCM Border": {
+    "lat": 26.89811,
+    "lng": 75.74587,
+    "source": "verified_manual"
+  },
+  "302021:Gandhi Path West / Akshardham": {
+    "lat": 26.90167,
+    "lng": 75.72943,
+    "source": "verified_manual"
+  },
+  "302021:Nursery Circle / Rangoli": {
+    "lat": 26.91285,
+    "lng": 75.73669,
+    "source": "verified_manual"
+  },
+  "302022:India Gate / Tonk Road": {
+    "lat": 26.78543,
+    "lng": 75.82266,
+    "source": "osm_landmark"
+  },
+  "302022:Mahatma Gandhi Hospital": {
+    "lat": 26.77054,
+    "lng": 75.85282,
+    "source": "osm_landmark"
+  },
+  "302022:Sitapura Gate No. 1 / JECC": {
+    "lat": 26.78275,
+    "lng": 75.83795,
+    "source": "osm_landmark"
+  },
+  "302022:Sitapura Phase 3 & 4": {
+    "lat": 26.78275,
+    "lng": 75.83795,
+    "source": "osm_landmark"
+  },
+  "302023:Diggi Malpura Road / Stadium": {
+    "lat": 26.90846,
+    "lng": 75.92732,
+    "source": "osm_landmark"
+  },
+  "302023:Sanganer Flyover": {
+    "lat": 26.81462,
+    "lng": 75.77319,
+    "source": "osm_landmark"
+  },
+  "302023:Sanganer Main Bazar": {
+    "lat": 26.81462,
+    "lng": 75.77319,
+    "source": "osm_landmark"
+  },
+  "302024:Khatipura Chauraha": {
+    "lat": 26.83612,
+    "lng": 75.89107,
+    "source": "osm_landmark"
+  },
+  "302024:Panchyawala": {
+    "lat": 26.91877,
+    "lng": 75.72114,
+    "source": "osm_landmark"
+  },
+  "302024:Sirsi Road / Kanakpura": {
+    "lat": 26.9292,
+    "lng": 75.70328,
+    "source": "osm_landmark"
+  },
+  "302025:Jagatpura Flyover / Station": {
+    "lat": 26.83358,
+    "lng": 75.8273,
+    "source": "osm_landmark"
+  },
+  "302025:Mahal Road / NRI Colony": {
+    "lat": 26.82153,
+    "lng": 75.84846,
+    "source": "osm_landmark"
+  },
+  "302025:SKIT College / Akshay Patra": {
+    "lat": 26.8229,
+    "lng": 75.86598,
+    "source": "osm_landmark"
+  },
+  "302026:Bad Ke Balaji / Ring Road": {
+    "lat": 26.84943,
+    "lng": 75.63548,
+    "source": "osm_landmark"
+  },
+  "302026:Bhankrota Chauraha": {
+    "lat": 26.87009,
+    "lng": 75.69416,
+    "source": "osm_landmark"
+  },
+  "302026:Jaisinghpura / DPS": {
+    "lat": 26.95163,
+    "lng": 75.89015,
+    "source": "osm_landmark"
+  },
+  "302026:Mahapura / Omaxe City": {
+    "lat": 26.85765,
+    "lng": 75.66104,
+    "source": "osm_landmark"
+  },
+  "302027:Jaisinghpura Khor": {
+    "lat": 26.95163,
+    "lng": 75.89015,
+    "source": "osm_landmark"
+  },
+  "302027:Langariyawas / Saiwar": {
+    "lat": 27.01088,
+    "lng": 75.93323,
+    "source": "osm_landmark"
+  },
+  "302027:Saipura / Rahori": {
+    "lat": 26.98391,
+    "lng": 75.92445,
+    "source": "osm_landmark"
+  },
+  "302028:Amber Palace / Maota Lake": {
+    "lat": 26.98547,
+    "lng": 75.85009,
+    "source": "osm_landmark"
+  },
+  "302028:Delhi Highway / Kunda": {
+    "lat": 26.99555,
+    "lng": 75.8761,
+    "source": "osm_landmark"
+  },
+  "302028:Nangal Soosawatan / Natata": {
+    "lat": 27.06413,
+    "lng": 75.56275,
+    "source": "osm_landmark"
+  },
+  "302029:Airport Cargo / Jagatpura Link": {
+    "lat": 26.82997,
+    "lng": 75.80516,
+    "source": "osm_landmark"
+  },
+  "302029:Airport Terminal 1 / Old Airport": {
+    "lat": 26.82997,
+    "lng": 75.80516,
+    "source": "osm_landmark"
+  },
+  "302029:Airport Terminal 2": {
+    "lat": 26.82997,
+    "lng": 75.80516,
+    "source": "osm_landmark"
+  },
+  "302029:Tonk Road Airport Crossing": {
+    "lat": 26.82997,
+    "lng": 75.80516,
+    "source": "osm_landmark"
+  },
+  "302030:Bagru Industrial Area": {
+    "lat": 26.8225,
+    "lng": 75.54392,
+    "source": "osm_landmark"
+  },
+  "302030:Mahindra World City Link": {
+    "lat": 26.80668,
+    "lng": 75.62954,
+    "source": "osm_landmark"
+  },
+  "302032:Ahinsa Circle / Ashok Nagar": {
+    "lat": 26.91436,
+    "lng": 75.80608,
+    "source": "osm_landmark"
+  },
+  "302032:Government Secretariat": {
+    "lat": 26.90365,
+    "lng": 75.80284,
+    "source": "osm_landmark"
+  },
+  "302032:Statue Circle": {
+    "lat": 26.90816,
+    "lng": 75.8043,
+    "source": "osm_landmark"
+  },
+  "302032:Subhash Marg": {
+    "lat": 26.90775,
+    "lng": 75.79857,
+    "source": "osm_landmark"
+  },
+  "302033:Haldi Ghati Marg / Sector 8-11": {
+    "lat": 26.80607,
+    "lng": 75.81404,
+    "source": "osm_landmark"
+  },
+  "302033:Kumbha Marg / Sector 16-22": {
+    "lat": 26.797,
+    "lng": 75.8134,
+    "source": "osm_landmark"
+  },
+  "302033:Pratap Nagar Sector 1-5": {
+    "lat": 26.88081,
+    "lng": 75.79193,
+    "source": "osm_landmark"
+  },
+  "302034:Chitrakoot West Border": {
+    "lat": 26.89763,
+    "lng": 75.73908,
+    "source": "osm_landmark"
+  },
+  "302034:Meena Wala / Gandhi Path": {
+    "lat": 26.90564,
+    "lng": 75.72899,
+    "source": "osm_landmark"
+  },
+  "302034:Panchyawala Main Market": {
+    "lat": 26.91877,
+    "lng": 75.72114,
+    "source": "osm_landmark"
+  },
+  "302037:MWC DTA / Industrial": {
+    "lat": 26.9922,
+    "lng": 75.78406,
+    "source": "osm_landmark"
+  },
+  "302037:MWC IT SEZ Gate 1": {
+    "lat": 26.90667,
+    "lng": 75.83843,
+    "source": "osm_landmark"
+  },
+  "302037:Mahindra Bloomdale": {
+    "lat": 26.91822,
+    "lng": 75.80093,
+    "source": "osm_landmark"
+  },
+  "302038:Dhand / Kookas Village": {
+    "lat": 27.07403,
+    "lng": 75.93604,
+    "source": "osm_landmark"
+  },
+  "302038:RIICO Industrial Area Kukas": {
+    "lat": 26.80768,
+    "lng": 75.56989,
+    "source": "osm_landmark"
+  },
+  "302039:Ambabari / Sikar Road": {
+    "lat": 26.94465,
+    "lng": 75.77832,
+    "source": "osm_landmark"
+  },
+  "302039:Dadi Ka Phatak / Alka Cinema": {
+    "lat": 26.966,
+    "lng": 75.77212,
+    "source": "osm_landmark"
+  },
+  "302039:Murlipura Scheme": {
+    "lat": 26.97207,
+    "lng": 75.76298,
+    "source": "osm_landmark"
+  },
+  "302041:Bindayaka Industrial Area": {
+    "lat": 26.92362,
+    "lng": 75.65159,
+    "source": "osm_landmark"
+  },
+  "302041:Dhankya Village / Station": {
+    "lat": 26.91212,
+    "lng": 75.58474,
+    "source": "osm_landmark"
+  },
+  "302041:Mundia Rampura / Bichpari": {
+    "lat": 26.97605,
+    "lng": 76.00526,
+    "source": "osm_landmark"
+  },
+  "302042:Bad Ke Balaji Temple": {
+    "lat": 26.84943,
+    "lng": 75.63548,
+    "source": "osm_landmark"
+  },
+  "302042:Bhankrota Western Border": {
+    "lat": 26.87009,
+    "lng": 75.69416,
+    "source": "osm_landmark"
+  },
+  "302044:Kalwar Road Highway": {
+    "lat": 26.98637,
+    "lng": 75.58562,
+    "source": "osm_landmark"
+  },
+  "302048:Harmada Ghati North": {
+    "lat": 27.01505,
+    "lng": 75.76933,
+    "source": "osm_landmark"
+  },
+  "302049:Jal Mahal / Man Sagar": {
+    "lat": 26.9534,
+    "lng": 75.84614,
+    "source": "osm_landmark"
+  },
+  "302049:Ramgarh Mod": {
+    "lat": 26.9441,
+    "lng": 75.83951,
+    "source": "osm_landmark"
+  }
+}

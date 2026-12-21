@@ -139,14 +139,23 @@ export async function getOrSenseCityBoundary(
       const docSnap = await adminDb.collection("geo_boundaries").doc(docId).get();
       if (docSnap.exists) {
         const d = docSnap.data()!;
-        if (Array.isArray(d.rings) && d.rings.length > 0) {
+        let cachedRings: [number, number][][] = [];
+        if (typeof d.rings_json === "string") {
+          try {
+            const parsed = JSON.parse(d.rings_json);
+            if (Array.isArray(parsed)) cachedRings = parsed;
+          } catch (_) {}
+        } else if (Array.isArray(d.rings)) {
+          cachedRings = d.rings;
+        }
+        if (cachedRings.length > 0) {
           return {
             key,
             name: d.name || cleanCity,
             state: d.state || stateName || "",
             source: d.source || "firestore_cached",
-            center: d.center || computeRingCenter(d.rings),
-            rings: d.rings,
+            center: d.center || computeRingCenter(cachedRings),
+            rings: cachedRings,
           };
         }
       }
@@ -282,8 +291,9 @@ export async function fetchPincodePolygonFromShards(
   const cleanPin = String(pin || "").replace(/\D/g, "");
   if (cleanPin.length !== 6) return null;
 
-  // 1. Check built-in curated polygons first
-  const localPoly = KNOWN_PINCODE_POLYGONS[cleanPin] || OFFICIAL_PINCODE_POLYGONS[cleanPin];
+  // 1. Check official India Post / data.gov.in polygon first, then curated fallback
+  const officialPoly = OFFICIAL_PINCODE_POLYGONS[cleanPin];
+  const localPoly = officialPoly || KNOWN_PINCODE_POLYGONS[cleanPin];
   if (localPoly && localPoly.length >= 3) {
     const ring: [number, number][] = localPoly.map((p) => [p.lat, p.lng]);
     const center = computeRingCenter([ring]);
@@ -292,7 +302,7 @@ export async function fetchPincodePolygonFromShards(
       lat: center.lat,
       lng: center.lng,
       rings: [ring],
-      source: OFFICIAL_PINCODE_POLYGONS[cleanPin] ? "official_static" : "known_static",
+      source: officialPoly ? "official_static" : "known_static",
     };
   }
 

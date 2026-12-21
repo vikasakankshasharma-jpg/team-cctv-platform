@@ -81,9 +81,13 @@ function loadMapplsSDK(cb: () => void) {
     cbs.forEach((fn) => fn());
   };
 
-  const apiKey = process.env.NEXT_PUBLIC_MAPPLS_API_KEY?.trim() || "607539836d89fdc1f0cd8fddb1294763";
+  const apiKey = process.env.NEXT_PUBLIC_MAPPLS_API_KEY?.trim() || "";
   if (!apiKey) {
     console.error("Mappls API key is missing (NEXT_PUBLIC_MAPPLS_API_KEY)");
+    window._mapplsSDKLoading = false;
+    const cbs = window._mapplsSDKCallbacks || [];
+    window._mapplsSDKCallbacks = [];
+    cbs.forEach((fn) => fn());
     return;
   }
 
@@ -442,17 +446,18 @@ export default function MapplsBoundaryMap({
                     // Frontend Fallback if backend didn't have Google Maps API key and got blocked by Nominatim
                     if (!lat || !lng) {
                        try {
-                         const geoRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${pinQuery.trim()}+India&format=json`);
+                         const geoRes = await fetch(`/api/geo/search?q=${encodeURIComponent(`${pinQuery.trim()} India`)}&limit=1`);
                          if (geoRes.ok) {
-                           const geoData = await geoRes.json();
-                           if (geoData && geoData.length > 0) {
-                              lat = parseFloat(geoData[0].lat);
-                              lng = parseFloat(geoData[0].lon);
+                           const geoJson = await geoRes.json();
+                           const first = geoJson?.hits?.[0];
+                           if (first && typeof first.lat === "number" && typeof first.lng === "number") {
+                              lat = first.lat;
+                              lng = first.lng;
                               radius = 5000;
                            }
                          }
                        } catch(e) {
-                         console.warn("Frontend nominatim fallback failed:", e);
+                         console.warn("Server geocoding fallback failed:", e);
                        }
                     }
 
@@ -581,12 +586,13 @@ export default function MapplsBoundaryMap({
                              // 3. Fallback to OpenStreetMap + Save to Firebase forever!
                              await new Promise(r => setTimeout(r, 800)); // prevent rate limit
                              try {
-                               const geoRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(item.searchQuery)}&format=json`);
+                               const geoRes = await fetch(`/api/geo/search?q=${encodeURIComponent(item.searchQuery)}&limit=1`);
                                if (geoRes.ok) {
-                                  const geoData = await geoRes.json();
-                                  if (geoData && geoData.length > 0) {
-                                     aLat = parseFloat(geoData[0].lat);
-                                     aLng = parseFloat(geoData[0].lon);
+                                  const geoJson = await geoRes.json();
+                                  const first = geoJson?.hits?.[0];
+                                  if (first && typeof first.lat === "number" && typeof first.lng === "number") {
+                                     aLat = first.lat;
+                                     aLng = first.lng;
                                      
                                      // Cache locally
                                      localStorage.setItem(item.cacheKey, JSON.stringify({lat: aLat, lng: aLng}));
@@ -644,14 +650,15 @@ export default function MapplsBoundaryMap({
             }
 
         } else if (type === "district" && query) {
-            // For districts, we can use Nominatim to at least center the map
+            // Center district via server-side cached geocoding proxy
             try {
-               const geoRes = await fetch(`https://nominatim.openstreetmap.org/search?q=${query}+District+India&format=json`);
+               const geoRes = await fetch(`/api/geo/search?q=${encodeURIComponent(`${query} District India`)}&limit=1`);
                if (geoRes.ok) {
-                 const geoData = await geoRes.json();
-                 if (geoData && geoData.length > 0) {
+                 const geoJson = await geoRes.json();
+                 const first = geoJson?.hits?.[0];
+                 if (first && typeof first.lat === "number" && typeof first.lng === "number") {
                     if (map.setCenter) {
-                        map.setCenter({ lat: parseFloat(geoData[0].lat), lng: parseFloat(geoData[0].lon) });
+                        map.setCenter({ lat: first.lat, lng: first.lng });
                         if (map.setZoom) map.setZoom(9);
                     }
                  }

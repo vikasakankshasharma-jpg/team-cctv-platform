@@ -37,8 +37,9 @@ export async function GET(req: NextRequest) {
     > = {};
 
     if (pincode.length === 6) {
-      // Single PIN lookup (customer map modal or admin isolate)
-      const localPoly = KNOWN_PINCODE_POLYGONS[pincode] || OFFICIAL_PINCODE_POLYGONS[pincode];
+      // Single PIN lookup (customer map modal or admin isolate) — Official India Post / data.gov.in first
+      const officialPoly = OFFICIAL_PINCODE_POLYGONS[pincode];
+      const localPoly = officialPoly || KNOWN_PINCODE_POLYGONS[pincode];
       if (localPoly && localPoly.length >= 3) {
         const ring = localPoly.map((p) => [p.lat, p.lng] as [number, number]);
         const lat = ring.reduce((s, p) => s + p[0], 0) / ring.length;
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest) {
           lat: +lat.toFixed(5),
           lng: +lng.toFixed(5),
           rings: [ring],
-          source: OFFICIAL_PINCODE_POLYGONS[pincode] ? "official_static" : "known_static",
+          source: officialPoly ? "official_static" : "known_static",
         };
       } else {
         const shard = await fetchPincodePolygonFromShards(pincode, req.nextUrl.origin);

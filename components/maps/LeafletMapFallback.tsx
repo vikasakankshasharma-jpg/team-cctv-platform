@@ -117,6 +117,7 @@ interface LeafletMapFallbackProps {
   markers: MarkerProps[];
   polylines?: PolylineProps[];
   polygons?: PolygonOverlayProps[];
+  basemap?: "street" | "satellite" | "osm";
   onClick?: (lat: number, lng: number) => void;
 }
 
@@ -184,7 +185,30 @@ const LeafletDraggableMarker = ({ marker }: { marker: MarkerProps }) => {
   );
 };
 
-export default function LeafletMapFallback({ center, zoom, markers, polylines, polygons, onClick }: LeafletMapFallbackProps) {
+export default function LeafletMapFallback({ center, zoom, markers, polylines, polygons, basemap = "street", onClick }: LeafletMapFallbackProps) {
+  const tileConfig =
+    basemap === "satellite"
+      ? {
+          url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+          attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
+          subdomains: ["a", "b", "c"],
+          maxZoom: 19,
+        }
+      : basemap === "osm"
+      ? {
+          url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
+          subdomains: ["a", "b", "c"],
+          maxZoom: 19,
+        }
+      : {
+          // Clean, ToS-safe, ₹0 CartoDB Voyager street basemap (eliminates mt{s}.google.com scraping)
+          url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OSM</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>',
+          subdomains: ["a", "b", "c", "d"],
+          maxZoom: 20,
+        };
+
   return (
     <>
       <style jsx global>{`
@@ -209,14 +233,11 @@ export default function LeafletMapFallback({ center, zoom, markers, polylines, p
       >
       <MapUpdater center={center} zoom={zoom} />
       <TileLayer
-        attribution='&copy; <a href="https://maps.google.com" target="_blank" rel="noreferrer">Google Maps</a>'
-        url={
-          (process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "").trim()
-            ? `https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&key=${encodeURIComponent((process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "").trim())}`
-            : "https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}"
-        }
-        subdomains={["0", "1", "2", "3"]}
-        maxZoom={20}
+        key={basemap}
+        attribution={tileConfig.attribution}
+        url={tileConfig.url}
+        subdomains={tileConfig.subdomains}
+        maxZoom={tileConfig.maxZoom}
       />
       <MapClickHandler onClick={onClick} />
       {polygons && polygons.map((poly) => (

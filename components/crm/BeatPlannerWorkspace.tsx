@@ -23,8 +23,10 @@ import {
   RefreshCw,
   Locate
 } from "lucide-react";
-import { GoogleMap, MarkerF, PolylineF, InfoWindowF, useJsApiLoader } from "@react-google-maps/api";
+import dynamic from "next/dynamic";
 import { toast } from "sonner";
+
+const UnifiedMap = dynamic(() => import("@/components/maps/UnifiedMap"), { ssr: false });
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -87,16 +89,12 @@ export function BeatPlannerWorkspace({ isAdmin = false }: BeatPlannerWorkspacePr
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [isSmartFilling, setIsSmartFilling] = useState(false);
   const [technicianLocation, setTechnicianLocation] = useState<LatLng | null>(null);
-  const [mapInstance, setMapInstance] = useState<google.maps.Map | null>(null);
+  const [fitVersion, setFitVersion] = useState(0);
 
   // Check-In Modal State
   const [checkInStop, setCheckInStop] = useState<BeatStop | null>(null);
   const [checkInNotes, setCheckInNotes] = useState("");
   const [isSubmittingCheckIn, setIsSubmittingCheckIn] = useState(false);
-
-  const { isLoaded: isMapLoaded } = useJsApiLoader({
-    googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
-  });
 
   const fetchBeatPlan = useCallback(async (date: string) => {
     setLoading(true);
@@ -399,45 +397,10 @@ export function BeatPlannerWorkspace({ isAdmin = false }: BeatPlannerWorkspacePr
     return { lat: 26.8550, lng: 75.7650 }; // Default Mansarovar Jaipur
   }, [scheduledStops, technicianLocation]);
 
-  // Dynamic Map Bounds Fitting
+  // Dynamic Map Bounds Fitting (UnifiedMap auto-fits when fitBoundsPoints updates)
   const fitMapToBounds = useCallback(() => {
-    if (!mapInstance || typeof window === "undefined" || !window.google?.maps) return;
-    const bounds = new window.google.maps.LatLngBounds();
-    let count = 0;
-
-    scheduledStops.forEach((s) => {
-      if (s.coordinates?.lat && s.coordinates?.lng) {
-        bounds.extend(s.coordinates);
-        count++;
-      }
-    });
-
-    nearbyB2BPartners.forEach((p) => {
-      if (p.coordinates?.lat && p.coordinates?.lng) {
-        bounds.extend(p.coordinates);
-        count++;
-      }
-    });
-
-    if (technicianLocation?.lat && technicianLocation?.lng) {
-      bounds.extend(technicianLocation);
-      count++;
-    }
-
-    if (count > 1) {
-      mapInstance.fitBounds(bounds, { top: 60, right: 60, bottom: 60, left: 60 });
-    } else if (count === 1) {
-      const center = bounds.getCenter();
-      mapInstance.setCenter(center);
-      mapInstance.setZoom(13);
-    }
-  }, [mapInstance, scheduledStops, nearbyB2BPartners, technicianLocation]);
-
-  useEffect(() => {
-    if (activeTab === "map" && mapInstance) {
-      fitMapToBounds();
-    }
-  }, [activeTab, mapInstance, fitMapToBounds]);
+    setFitVersion((v) => v + 1);
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -921,150 +884,100 @@ export function BeatPlannerWorkspace({ isAdmin = false }: BeatPlannerWorkspacePr
             </CardHeader>
 
             <CardContent className="p-0">
-              {isMapLoaded ? (
-                <GoogleMap
-                  mapContainerStyle={mapContainerStyle}
+              <div className="h-[550px] w-full">
+                <UnifiedMap
+                  key={`beat-map-${fitVersion}`}
                   center={mapCenter}
                   zoom={12}
-                  onLoad={(map) => setMapInstance(map)}
-                  onUnmount={() => setMapInstance(null)}
-                  options={{
-                    disableDefaultUI: false,
-                    zoomControl: true,
-                    mapTypeControl: false,
-                    streetViewControl: false,
-                  }}
-                >
-                  {/* Technician Starting GPS Location */}
-                  {technicianLocation?.lat && technicianLocation?.lng && (
-                    <MarkerF
-                      position={technicianLocation}
-                      title={t("beat_tt_origin", "Route Origin (Technician Location)")}
-                      label={{
-                        text: t("beat_start_pin", "📍 START"),
-                        color: "#0369a1",
-                        fontWeight: "bold",
-                        fontSize: "11px",
-                      }}
-                      icon={{
-                        path: google.maps.SymbolPath.CIRCLE,
-                        fillColor: "#0284c7",
-                        fillOpacity: 1,
-                        strokeWeight: 2,
-                        strokeColor: "#ffffff",
-                        scale: 9,
-                      }}
-                    />
-                  )}
-
-                  {/* Scheduled Stops (Numbered) */}
-                  {scheduledStops.map((stop) => {
-                    if (!stop.coordinates?.lat || !stop.coordinates?.lng) return null;
-                    const isB2B = stop.entity_type === "b2b_partner";
-
-                    return (
-                      <MarkerF
-                        key={stop.id}
-                        position={stop.coordinates}
-                        label={{
-                          text: String(stop.route_order || ""),
-                          color: "#ffffff",
-                          fontWeight: "bold",
-                        }}
-                        icon={{
-                          path: google.maps.SymbolPath.CIRCLE,
-                          fillColor: isB2B ? "#f59e0b" : "#2563eb",
-                          fillOpacity: 1,
-                          strokeWeight: 2,
-                          strokeColor: "#ffffff",
-                          scale: 14,
-                        }}
-                        onClick={() => setSelectedMarker(stop)}
-                      />
-                    );
-                  })}
-
-                  {/* Nearby B2B Partners (Prominent Amber Diamonds) */}
-                  {nearbyB2BPartners.map((partner) => {
-                    if (!partner.coordinates?.lat || !partner.coordinates?.lng) return null;
-
-                    return (
-                      <MarkerF
-                        key={`nearby-${partner.id}`}
-                        position={partner.coordinates}
-                        title={`${t("beat_b2b_short", "B2B Partner")}: ${partner.title}`}
-                        label={{
-                          text: "🏢",
-                          fontSize: "12px",
-                        }}
-                        icon={{
-                          path: "M 0,-14 L 14,0 L 0,14 L -14,0 Z", // High-visibility diamond
-                          fillColor: "#f59e0b",
-                          fillOpacity: 0.95,
-                          strokeWeight: 2,
-                          strokeColor: "#ffffff",
-                          scale: 1.1,
-                        }}
-                        onClick={() => setSelectedMarker(partner)}
-                      />
-                    );
-                  })}
-
-                  {/* Route Polyline connecting scheduled stops */}
-                  {scheduledStops.length > 1 && (
-                    <PolylineF
-                      path={scheduledStops
-                        .filter((s) => s.coordinates?.lat && s.coordinates?.lng)
-                        .map((s) => s.coordinates as LatLng)}
-                      options={{
-                        strokeColor: "#2563eb",
-                        strokeOpacity: 0.8,
-                        strokeWeight: 4,
-                      }}
-                    />
-                  )}
-
-                  {/* Marker InfoWindow */}
-                  {selectedMarker && selectedMarker.coordinates && (
-                    <InfoWindowF
-                      position={selectedMarker.coordinates}
-                      onCloseClick={() => setSelectedMarker(null)}
+                  height="550px"
+                  showBasemapToggle
+                  fitBoundsPoints={[
+                    ...(technicianLocation ? [technicianLocation] : []),
+                    ...scheduledStops.filter((s) => s.coordinates?.lat && s.coordinates?.lng).map((s) => s.coordinates as LatLng),
+                    ...nearbyB2BPartners.filter((p) => p.coordinates?.lat && p.coordinates?.lng).map((p) => p.coordinates as LatLng),
+                  ]}
+                  markers={[
+                    ...(technicianLocation?.lat && technicianLocation?.lng
+                      ? [
+                          {
+                            id: "tech-start",
+                            lat: technicianLocation.lat,
+                            lng: technicianLocation.lng,
+                            color: "#0F172A",
+                            badgeText: "START",
+                            label: t("beat_tt_origin", "Route Origin (Technician Location)"),
+                          },
+                        ]
+                      : []),
+                    ...scheduledStops
+                      .filter((s) => s.coordinates?.lat && s.coordinates?.lng)
+                      .map((stop) => ({
+                        id: stop.id,
+                        lat: stop.coordinates!.lat,
+                        lng: stop.coordinates!.lng,
+                        color: stop.entity_type === "b2b_partner" ? "#B45309" : "#0057D9",
+                        badgeText: String(stop.route_order || "•"),
+                        title: stop.title,
+                        subtitle: `${stop.entity_type === "b2b_partner" ? t("beat_b2b_short", "B2B Partner") : t("beat_lead_short", "Lead")} · ${stop.address?.full_address || ""}`,
+                        onClick: () => setSelectedMarker(stop),
+                      })),
+                    ...nearbyB2BPartners
+                      .filter((p) => p.coordinates?.lat && p.coordinates?.lng)
+                      .map((partner) => ({
+                        id: `nearby-${partner.id}`,
+                        lat: partner.coordinates!.lat,
+                        lng: partner.coordinates!.lng,
+                        color: "#B45309",
+                        badgeText: "B2B",
+                        title: partner.title,
+                        subtitle: partner.business_name || partner.address?.full_address || "Channel Partner",
+                        onClick: () => setSelectedMarker(partner),
+                      })),
+                  ]}
+                  polylines={
+                    scheduledStops.length > 1
+                      ? [
+                          {
+                            id: "beat-route-line",
+                            path: scheduledStops
+                              .filter((s) => s.coordinates?.lat && s.coordinates?.lng)
+                              .map((s) => s.coordinates as LatLng),
+                            color: "#0057D9",
+                            weight: 3.5,
+                            opacity: 0.85,
+                          },
+                        ]
+                      : []
+                  }
+                />
+              </div>
+              {selectedMarker && (
+                <div className="p-3 border-t border-border flex flex-wrap items-center justify-between gap-2 text-xs bg-muted/30">
+                  <div>
+                    <span className="font-bold text-foreground">{selectedMarker.title}</span>
+                    {selectedMarker.address?.full_address && (
+                      <span className="text-muted-foreground ml-2">{selectedMarker.address.full_address}</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleScheduleFromBacklog(selectedMarker, "afternoon")}
+                      className="font-bold text-[#0057D9] hover:underline"
                     >
-                      <div className="p-2 max-w-xs text-zinc-900">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-sm">{selectedMarker.title}</span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 font-semibold">
-                            {selectedMarker.entity_type === "b2b_partner" ? t("beat_b2b_short", "B2B Partner") : t("beat_lead_short", "Lead")}
-                          </span>
-                        </div>
-                        {selectedMarker.business_name && (
-                          <p className="text-xs font-semibold text-zinc-600">{selectedMarker.business_name}</p>
-                        )}
-                        <p className="text-xs text-zinc-500 mt-1">{selectedMarker.address?.full_address}</p>
-
-                        <div className="flex items-center gap-2 mt-2 pt-2 border-t">
-                          <button
-                            onClick={() => handleScheduleFromBacklog(selectedMarker, "afternoon")}
-                            className="text-[11px] font-bold text-blue-600 hover:underline"
-                          >
-                            {t("beat_add_to_beat", "+ Add to Beat")}
-                          </button>
-                          <a
-                            href={`https://wa.me/91${(selectedMarker.mobile_number || "").replace(/\D/g, "")}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[11px] font-bold text-emerald-600 hover:underline"
-                          >
-                            {t("beat_wa_btn", "WhatsApp")}
-                          </a>
-                        </div>
-                      </div>
-                    </InfoWindowF>
-                  )}
-                </GoogleMap>
-              ) : (
-                <div className="h-[550px] flex items-center justify-center text-sm text-muted-foreground">
-                  {t("del_loading_gmaps", "Loading Google Maps...")}
+                      {t("beat_add_to_beat", "+ Add to Beat")}
+                    </button>
+                    {selectedMarker.mobile_number && (
+                      <a
+                        href={`https://wa.me/91${selectedMarker.mobile_number.replace(/\D/g, "")}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-[#0F7B4D] hover:underline"
+                      >
+                        {t("beat_wa_btn", "WhatsApp")}
+                      </a>
+                    )}
+                  </div>
                 </div>
               )}
             </CardContent>

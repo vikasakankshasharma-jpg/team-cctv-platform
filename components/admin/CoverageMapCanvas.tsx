@@ -488,7 +488,7 @@ export default function CoverageMapCanvas({
   onUpdatePolygonPoint,
   quadrantMarkers,
   onToggleQuadrantMarker,
-  showHalos = true,
+  showHalos = false,
   basemap = "google_roads",
   cityBoundary = null,
   pincodeBoundaries = [],
@@ -498,7 +498,6 @@ export default function CoverageMapCanvas({
   showHubMarkers = "auto",
 }: CoverageMapCanvasProps) {
   const [liveZoom, setLiveZoom] = useState<number>(zoom);
-  const googleApiKey = (process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "").trim();
 
   useEffect(() => {
     setLiveZoom(zoom);
@@ -506,18 +505,17 @@ export default function CoverageMapCanvas({
 
   const shouldRenderHubs =
     showHubMarkers === true ||
-    (showHubMarkers === "auto" && (pincodeBoundaries.length === 0 || liveZoom >= 13));
+    (showHubMarkers === "auto" && (pincodeBoundaries.length === 0 || liveZoom >= 14));
 
   const tileConfig = useMemo(() => {
-    const keyParam = googleApiKey ? `&key=${encodeURIComponent(googleApiKey)}` : "";
     switch (basemap) {
       case "google_satellite":
         return {
-          key: "google_satellite",
-          url: `https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}${keyParam}`,
-          subdomains: ["0", "1", "2", "3"],
-          attribution: '&copy; <a href="https://maps.google.com" target="_blank" rel="noreferrer">Google Maps</a>',
-          maxZoom: 20
+          key: "esri_satellite",
+          url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+          subdomains: ["a", "b", "c"],
+          attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
+          maxZoom: 19,
         };
       case "osm":
         return {
@@ -525,19 +523,19 @@ export default function CoverageMapCanvas({
           url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
           subdomains: ["a", "b", "c"],
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
-          maxZoom: 19
+          maxZoom: 19,
         };
       case "google_roads":
       default:
         return {
-          key: "google_roads",
-          url: `https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}${keyParam}`,
-          subdomains: ["0", "1", "2", "3"],
-          attribution: '&copy; <a href="https://maps.google.com" target="_blank" rel="noreferrer">Google Maps</a>',
-          maxZoom: 20
+          key: "voyager_street",
+          url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+          subdomains: ["a", "b", "c", "d"],
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OSM</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>',
+          maxZoom: 20,
         };
     }
-  }, [basemap, googleApiKey]);
+  }, [basemap]);
 
   return (
     <MapContainer

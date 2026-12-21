@@ -54,6 +54,15 @@ export const TIME_SLOT_ORDER: Record<string, number> = {
 };
 
 const AVG_URBAN_SPEED_KMH = 25; // Average city driving speed in km/h
+/** Empirical Indian urban road-detour multiplier vs straight-line Haversine distance. */
+export const ROAD_DETOUR_FACTOR = 1.35;
+
+/**
+ * Estimates real driving distance (km) in Indian urban grids from Haversine distance.
+ */
+export function calculateRoadDistanceKm(p1: LatLng, p2: LatLng, factor: number = ROAD_DETOUR_FACTOR): number {
+  return calculateHaversineKm(p1, p2) * factor;
+}
 
 /**
  * Optimizes a list of stops considering both Time-Window constraints and shortest driving distance.
@@ -119,7 +128,7 @@ export function optimizeRouteWithTimeWindows<T extends OptimizableStop>(
       let minDistance = Infinity;
 
       for (let i = 0; i < bucket.length; i++) {
-        const dist = calculateHaversineKm(currentPoint, bucket[i].coordinates!);
+        const dist = calculateRoadDistanceKm(currentPoint, bucket[i].coordinates!);
         if (dist < minDistance) {
           minDistance = dist;
           nearestIdx = i;

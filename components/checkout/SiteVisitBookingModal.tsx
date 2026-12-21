@@ -96,10 +96,9 @@ export function SiteVisitBookingModal({
     setMarkerPos({ lat, lng });
     setIsGeocoding(true);
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=${encodeURIComponent(locale || "en")}`);
+      const res = await fetch(`/api/geo/reverse?lat=${lat}&lng=${lng}`);
       const data = await res.json();
       if (data && data.display_name) {
-        // Strip out the pincode from nominatim if we already have it, or just use their full string
         setAddress(data.display_name);
       }
     } catch (error) {

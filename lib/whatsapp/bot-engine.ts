@@ -71,6 +71,7 @@ import {
   resolveDispatchTech
 } from "./quote-dispatch";
 import { resolvePincodeHierarchy } from "../geo/pincode-resolver";
+import { resolvePincodeFromCoordinates } from "../geo-utils";
 
 async function resolvePincodeInput(
   incomingType: WhatsAppIncomingType,
@@ -81,12 +82,22 @@ async function resolvePincodeInput(
   let autoDetectedName = "";
 
   if (incomingType === "location" && locationCoords?.latitude && locationCoords?.longitude) {
+    // 1. Authoritative boundary polygon match first (prevents Jhotwara 302012 flipping to 302001)
+    const polygonPin = resolvePincodeFromCoordinates({
+      lat: Number(locationCoords.latitude),
+      lng: Number(locationCoords.longitude),
+    });
+    if (polygonPin && /^\d{6}$/.test(polygonPin)) {
+      return { pincode: polygonPin, autoDetectedName };
+    }
+
+    // 2. Fallback to reverse-geocoding only when outside local official boundaries
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 3000);
       const geoRes = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(locationCoords.latitude))}&lon=${encodeURIComponent(String(locationCoords.longitude))}`,
-        { headers: { "User-Agent": "TEAM-CCTV-WhatsAppBot/1.0" }, signal: controller.signal }
+        { headers: { "User-Agent": "CctvQuotationApp/1.0 (https://cctvquotation.com)" }, signal: controller.signal }
       );
       clearTimeout(timer);
       if (geoRes.ok) {
@@ -113,16 +124,9 @@ async function resolvePincodeInput(
       if (words.length >= 1 && words.join(" ").length >= 3) {
         autoDetectedName = words.map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
       }
-    } else {
-      const lower = text.toLowerCase();
-      if (lower.includes("jaipur")) pincode = "302012";
-      else if (lower.includes("chirawa")) pincode = "333026";
-      else if (lower.includes("jhunjhunu")) pincode = "333001";
-      else if (lower.includes("sikar")) pincode = "332001";
-      else if (lower.includes("delhi")) pincode = "110001";
-      else if (lower.includes("gurgaon") || lower.includes("gurugram")) pincode = "122001";
-      else if (lower.includes("noida")) pincode = "201301";
     }
+    // City names alone intentionally do NOT guess a hardcoded PIN (e.g., Jaipur -> 302012)
+    // so customers receive accurate local hub routing and polygon boundaries.
   }
   return { pincode, autoDetectedName };
 }
@@ -1621,14 +1625,24 @@ async function processIncomingMessageInternal(
             session.wizard_answers.location_coords = context.locationCoords;
           }
           const geo = resolvePincodeHierarchy(pincode);
-          if (geo.isRecognized && leadId) {
-            await adminDb.collection(COLLECTIONS.LEADS).doc(leadId).update({
+          if ((geo.isRecognized || context?.locationCoords) && leadId) {
+            const leadGeoUpdate: Record<string, any> = {
               "address.pincode": pincode,
-              "address.city": geo.city,
-              "address.district": geo.district,
-              "address.state": geo.state,
               updated_at: new Date(),
-            }).catch(console.error);
+            };
+            if (geo.isRecognized) {
+              leadGeoUpdate["address.city"] = geo.city;
+              leadGeoUpdate["address.district"] = geo.district;
+              leadGeoUpdate["address.state"] = geo.state;
+            }
+            if (context?.locationCoords?.latitude && context?.locationCoords?.longitude) {
+              const lat = Number(context.locationCoords.latitude);
+              const lng = Number(context.locationCoords.longitude);
+              leadGeoUpdate["address.coordinates"] = { lat, lng };
+              leadGeoUpdate["address.map_url"] = `https://maps.google.com/?q=${lat},${lng}`;
+              leadGeoUpdate["address.coord_source"] = "whatsapp_pin";
+            }
+            await adminDb.collection(COLLECTIONS.LEADS).doc(leadId).update(leadGeoUpdate).catch(console.error);
           }
           if (autoDetectedName) {
             session.customer_name = autoDetectedName;
@@ -3164,14 +3178,24 @@ async function processIncomingMessageInternal(
             session.wizard_answers.location_coords = context.locationCoords;
           }
           const geo = resolvePincodeHierarchy(pincode);
-          if (geo.isRecognized && leadId) {
-            await adminDb.collection(COLLECTIONS.LEADS).doc(leadId).update({
+          if ((geo.isRecognized || context?.locationCoords) && leadId) {
+            const leadGeoUpdate: Record<string, any> = {
               "address.pincode": pincode,
-              "address.city": geo.city,
-              "address.district": geo.district,
-              "address.state": geo.state,
               updated_at: new Date(),
-            }).catch(console.error);
+            };
+            if (geo.isRecognized) {
+              leadGeoUpdate["address.city"] = geo.city;
+              leadGeoUpdate["address.district"] = geo.district;
+              leadGeoUpdate["address.state"] = geo.state;
+            }
+            if (context?.locationCoords?.latitude && context?.locationCoords?.longitude) {
+              const lat = Number(context.locationCoords.latitude);
+              const lng = Number(context.locationCoords.longitude);
+              leadGeoUpdate["address.coordinates"] = { lat, lng };
+              leadGeoUpdate["address.map_url"] = `https://maps.google.com/?q=${lat},${lng}`;
+              leadGeoUpdate["address.coord_source"] = "whatsapp_pin";
+            }
+            await adminDb.collection(COLLECTIONS.LEADS).doc(leadId).update(leadGeoUpdate).catch(console.error);
           }
         }
 
@@ -3294,7 +3318,7 @@ async function processIncomingMessageInternal(
           }).catch(console.error);
         }
 
-        const pin = session.wizard_answers?.lead_pincode || session.wizard_answers?.pincode || "302012";
+        const pin = session.wizard_answers?.lead_pincode || session.wizard_answers?.pincode || "your area";
         nextState = "GENERATING";
         replies.push(MessageBuilder.text(
           from,

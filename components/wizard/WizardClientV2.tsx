@@ -17,7 +17,6 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { LocaleCode, getStateLanguage } from "@/lib/i18n/mapping";
 import { useI18nStore } from "@/lib/i18n/store";
 import { PlacesAutocomplete } from "@/components/shared/PlacesAutocomplete";
-import { useJsApiLoader, GoogleMap, Marker } from "@react-google-maps/api";
 import { buildMixedCameraRequirements } from "@/lib/camera-requirements";
 import { SmartAddressInput } from "@/components/shared/SmartAddressInput";
 import { WhatsAppOtpNotice } from "@/components/shared/WhatsAppOtpNotice";
@@ -32,10 +31,6 @@ import { trackEvent } from "@/components/shared/TrackingProvider";
 import { SUPPORT_WHATSAPP_NUMBER, getWhatsAppUniversalUrl } from "@/lib/whatsapp";
 import { ContinueOnWhatsAppSheet } from "@/components/omnichannel/ContinueOnWhatsAppSheet";
 import { MessageCircle } from "lucide-react";
-
-const GOOGLE_MAPS_LIBRARIES: any = ["places"];
-
-
 
 interface WizardClientV2Props {
   searchParams?: Record<string, string | string[] | undefined>;
@@ -95,12 +90,6 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
   const [localities, setLocalities] = useState<string[]>([]);
   const [selectedLocality, setSelectedLocality] = useState<string>("");
   const [isLoadingLocalities, setIsLoadingLocalities] = useState(false);
-  
-  const { isLoaded } = useJsApiLoader({
-    id: 'google-map-script',
-    googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
-    libraries: GOOGLE_MAPS_LIBRARIES
-  });
 
   useEffect(() => {
     setIsMounted(true);

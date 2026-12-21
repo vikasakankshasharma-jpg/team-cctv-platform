@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import dynamic from "next/dynamic";
+import { useState, useEffect, useRef } from "react";
 import { X, MapPin, Navigation, CheckCircle2, Lock, ArrowRight, Loader2, ShieldAlert } from "lucide-react";
 import type { Address } from "@/types";
-import { useJsApiLoader, GoogleMap, MarkerF } from "@react-google-maps/api";
+
+const UnifiedMap = dynamic(() => import("@/components/maps/UnifiedMap"), { ssr: false });
 
 interface SiteDetailsModalProps {
   onConfirm: (address: Address) => void;
@@ -24,31 +26,6 @@ export function SiteDetailsModal({ onConfirm, onClose, initialPincode = "" }: Si
   const [selectedPostOffice, setSelectedPostOffice] = useState("");
   const [areaInfo, setAreaInfo] = useState("");
   const [isFetchingPincode, setIsFetchingPincode] = useState(false);
-
-  const googleMapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
-  const hasValidMapKey = googleMapsApiKey && !googleMapsApiKey.includes("undefined") && googleMapsApiKey.startsWith("AIza");
-
-  const { isLoaded, loadError } = useJsApiLoader({
-    id: 'google-map-script',
-    googleMapsApiKey: googleMapsApiKey
-  });
-
-  useEffect(() => {
-    if (loadError) {
-      console.error("🌐 Google Maps Load Fault:", loadError);
-    }
-  }, [loadError]);
-
-  const [map, setMap] = useState<unknown>(null);
-
-  const onLoad = useCallback(function callback(map: unknown) {
-    setMap(map);
-  }, []);
-
-  const onUnmount = useCallback(function callback(map: unknown) {
-    setMap(null);
-  }, []);
-
   const lastFetchedPincode = useRef<string>("");
 
   useEffect(() => {
@@ -306,54 +283,23 @@ export function SiteDetailsModal({ onConfirm, onClose, initialPincode = "" }: Si
 
               {isMapReady ? (
                 <div className="w-full h-[220px] sm:h-full relative">
-                  {(isLoaded && !loadError) ? (
-                    <GoogleMap
-                      mapContainerStyle={{ width: '100%', height: '100%' }}
-                      center={coords}
-                      zoom={15}
-                      options={{
-                        disableDefaultUI: true,
-                        zoomControl: true,
-                        mapTypeControl: false,
-                        streetViewControl: false,
-                        fullscreenControl: true,
-                        styles: [
-                          {
-                            featureType: "poi",
-                            elementType: "labels",
-                            stylers: [{ visibility: "off" }]
-                          }
-                        ]
-                      }}
-                      onLoad={onLoad}
-                      onUnmount={onUnmount}
-                      onClick={(e) => {
-                        if (e.latLng) {
-                          setCoords({ lat: e.latLng.lat(), lng: e.latLng.lng() });
-                        }
-                      }}
-                    >
-                      <MarkerF 
-                        position={coords}
-                        draggable={true}
-                        onDragEnd={(e) => {
-                          if (e.latLng) {
-                            setCoords({ lat: e.latLng.lat(), lng: e.latLng.lng() });
-                          }
-                        }}
-                      />
-                    </GoogleMap>
-                  ) : loadError ? (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center bg-zinc-50">
-                       <ShieldAlert className="w-6 h-6 text-red-500/50" />
-                       <p className="text-[10px] font-black text-red-600 uppercase tracking-widest">{t('map_error', 'Map Configuration Error')}</p>
-                       <p className="text-[10px] text-zinc-400 font-medium">{t('map_error_desc', 'Your pinpoint is still saved via GPS coords, but the visual map is currently unavailable.')}</p>
-                    </div>
-                  ) : (
-                    <div className="absolute inset-0 flex items-center justify-center bg-zinc-50">
-                      <Loader2 className="w-6 h-6 text-blue-500 animate-spin" />
-                    </div>
-                  )}
+                  <UnifiedMap
+                    center={coords}
+                    zoom={15}
+                    height="100%"
+                    showBasemapToggle
+                    onMapClick={(lat, lng) => setCoords({ lat, lng })}
+                    markers={[
+                      {
+                        id: "site-pin",
+                        lat: coords.lat,
+                        lng: coords.lng,
+                        color: "#0057D9",
+                        draggable: true,
+                        onDragEnd: (lat, lng) => setCoords({ lat, lng }),
+                      },
+                    ]}
+                  />
 
                   {/* Coords badge overlay */}
                   <div className="absolute bottom-3 left-3 right-3 z-10 pointer-events-none">

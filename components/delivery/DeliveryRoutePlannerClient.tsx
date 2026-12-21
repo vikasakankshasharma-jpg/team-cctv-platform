@@ -22,7 +22,7 @@ import {
   ShieldCheck,
   X
 } from "lucide-react";
-import { GoogleMap, MarkerF, PolylineF, InfoWindowF, useJsApiLoader } from "@react-google-maps/api";
+import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { 
   optimizeRouteWithTimeWindows, 
@@ -31,6 +31,8 @@ import {
 } from "@/lib/routing/optimizer";
 import { useTranslation } from "@/hooks/useTranslation";
 import { getTodayIST } from "@/lib/date-utils";
+
+const UnifiedMap = dynamic(() => import("@/components/maps/UnifiedMap"), { ssr: false });
 
 interface DeliveryStop {
   id: string;
@@ -87,10 +89,6 @@ export function DeliveryRoutePlannerClient() {
   const [otpInput, setOtpInput] = useState("");
   const [cashConfirmed, setCashConfirmed] = useState(false);
   const [submittingOtp, setSubmittingOtp] = useState(false);
-
-  const { isLoaded: isMapLoaded } = useJsApiLoader({
-    googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
-  });
 
 
 
@@ -530,82 +528,64 @@ export function DeliveryRoutePlannerClient() {
           <p className="text-xs font-semibold">{t("del_loading_drops", "Loading delivery drops...")}</p>
         </div>
       ) : activeTab === "map" ? (
-        /* MAP VIEW */
+        /* MAP VIEW — Unified ₹0 Map Engine */
         <div className="h-[520px] w-full rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 shadow-sm relative">
-          {isMapLoaded ? (
-            <GoogleMap
-              mapContainerStyle={mapContainerStyle}
-              center={defaultCenter}
-              zoom={12}
-              options={{ disableDefaultUI: false, zoomControl: true, mapTypeControl: false }}
-            >
-              {technicianLocation && (
-                <MarkerF
-                  position={technicianLocation}
-                  icon={{
-                    path: google.maps.SymbolPath.CIRCLE,
-                    scale: 9,
-                    fillColor: "#059669",
-                    fillOpacity: 1,
-                    strokeColor: "#ffffff",
-                    strokeWeight: 3,
-                  }}
-                  title={t("del_van_you", "Delivery Van / You")}
-                />
-              )}
-
-              {scheduledStops.map((stop, idx) => {
-                if (!stop.coordinates?.lat || !stop.coordinates?.lng) return null;
-                const isDone = stop.delivery_status === "DELIVERED";
-                return (
-                  <MarkerF
-                    key={stop.id}
-                    position={stop.coordinates}
-                    label={{
-                      text: `${idx + 1}`,
-                      color: "#ffffff",
-                      fontWeight: "bold",
-                    }}
-                    onClick={() => setSelectedMarker(stop)}
-                  />
-                );
-              })}
-
-              <PolylineF
-                path={[
+          <UnifiedMap
+            center={defaultCenter}
+            zoom={12}
+            height="100%"
+            showBasemapToggle
+            fitBoundsPoints={[
+              ...(technicianLocation ? [technicianLocation] : []),
+              ...scheduledStops
+                .filter((s) => s.coordinates?.lat && s.coordinates?.lng)
+                .map((s) => s.coordinates!),
+            ]}
+            markers={[
+              ...(technicianLocation
+                ? [
+                    {
+                      id: "van-you",
+                      lat: technicianLocation.lat,
+                      lng: technicianLocation.lng,
+                      color: "#0F172A",
+                      badgeText: "YOU",
+                      label: t("del_van_you", "Delivery Van / You"),
+                    },
+                  ]
+                : []),
+              ...scheduledStops
+                .map((stop, idx) =>
+                  stop.coordinates?.lat && stop.coordinates?.lng
+                    ? {
+                        id: stop.id,
+                        lat: stop.coordinates.lat,
+                        lng: stop.coordinates.lng,
+                        color: stop.delivery_status === "DELIVERED" ? "#0F7B4D" : "#0057D9",
+                        badgeText: `${idx + 1}`,
+                        title: stop.customer_name || `Drop #${idx + 1}`,
+                        subtitle: `${t("del_map_collect_cod", "Online Payment Due: ₹{amount} (Zero Cash)", { amount: stop.balance_due.toLocaleString("en-IN") })} · ${stop.items_summary || ""}`,
+                        onClick: () => setSelectedMarker(stop),
+                      }
+                    : null
+                )
+                .filter((m): m is NonNullable<typeof m> => Boolean(m)),
+            ]}
+            polylines={[
+              {
+                id: "delivery-route-line",
+                path: [
                   ...(technicianLocation ? [technicianLocation] : []),
                   ...scheduledStops
                     .filter((s) => s.coordinates?.lat && s.coordinates?.lng)
                     .map((s) => s.coordinates!),
-                ]}
-                options={{ strokeColor: "#059669", strokeOpacity: 0.8, strokeWeight: 4 }}
-              />
-
-              {selectedMarker && selectedMarker.coordinates && (
-                <InfoWindowF
-                  position={selectedMarker.coordinates}
-                  onCloseClick={() => setSelectedMarker(null)}
-                >
-                  <div className="p-2 text-zinc-900 max-w-[220px]">
-                    <p className="font-bold text-xs text-emerald-600">
-                      {t("del_drop_hash", "Drop #{num}", { num: String(scheduledStops.findIndex((s) => s.id === selectedMarker.id) + 1) })}
-                    </p>
-                    <p className="font-bold text-sm mt-0.5">{selectedMarker.customer_name}</p>
-                    <p className="text-[11px] font-bold text-amber-700 mt-1">
-                      {t("del_map_collect_cod", "Online Payment Due: ₹{amount} (Zero Cash)", { amount: selectedMarker.balance_due.toLocaleString("en-IN") })}
-                    </p>
-                    <p className="text-[11px] text-zinc-600 mt-0.5 line-clamp-2">
-                      {selectedMarker.items_summary}
-                    </p>
-                  </div>
-                </InfoWindowF>
-              )}
-            </GoogleMap>
-          ) : (
-            <div className="w-full h-full flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 text-xs text-zinc-500">
-              {t("del_loading_gmaps", "Loading Google Maps...")}
-            </div>
-          )}
+                ],
+                color: "#0F7B4D",
+                weight: 3.5,
+                opacity: 0.85,
+              },
+            ]}
+          />
         </div>
       ) : (
         /* TIMELINE VIEW */

@@ -54,16 +54,12 @@ export function PlacesAutocomplete({
     }
     setIsLoading(true);
     try {
-      // Nominatim free API with country lock to India
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&countrycodes=in&format=json&addressdetails=1&limit=5&accept-language=${encodeURIComponent(locale || 'en')}`, {
-        headers: {
-          'Accept-Language': locale || 'en',
-          'User-Agent': 'CCTVQuotationApp/1.0'
-        }
-      });
+      // Server-side cached & rate-limited geocoding proxy (no direct browser Nominatim User-Agent)
+      const res = await fetch(`/api/geo/search?q=${encodeURIComponent(query)}&limit=5`);
       if (res.ok) {
         const data = await res.json();
-        setResults(data);
+        const hits = Array.isArray(data?.hits) ? data.hits : [];
+        setResults(hits);
         setShowDropdown(true);
       }
     } catch (e) {
@@ -87,21 +83,21 @@ export function PlacesAutocomplete({
   const handleSelect = (item: any) => {
     setInputValue(item.display_name);
     setShowDropdown(false);
-    
+
     const addr = item.address || {};
-    const city = addr.city || addr.town || addr.village || addr.county || "";
-    const state = addr.state || "";
-    const pincode = addr.postcode || "";
+    const city = item.city || addr.city || addr.town || addr.village || addr.county || "";
+    const state = item.state || addr.state || "";
+    const pincode = item.pincode || addr.postcode || "";
     const street = addr.road || addr.suburb || addr.neighbourhood || addr.residential || "";
 
     onPlaceSelected({
       full_address: item.display_name,
-      street: street || item.display_name.split(",")[0],
+      street: street || String(item.display_name || "").split(",")[0],
       city,
       state,
       pincode,
-      lat: parseFloat(item.lat),
-      lng: parseFloat(item.lon)
+      lat: typeof item.lat === "number" ? item.lat : parseFloat(item.lat),
+      lng: typeof item.lng === "number" ? item.lng : parseFloat(item.lon),
     });
   };
 

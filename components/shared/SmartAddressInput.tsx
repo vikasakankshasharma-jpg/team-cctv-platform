@@ -211,18 +211,16 @@ export function SmartAddressInput({
           onCoordinatesChange({ lat: latitude, lng: longitude });
         }
         try {
-          // Reverse geocode via OpenStreetMap Nominatim localized in user's active language
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&accept-language=${encodeURIComponent(locale || "en")}`
-          );
+          // Reverse geocode via server-side polygon-first proxy (prevents 302012 -> 302001 flip)
+          const res = await fetch(`/api/geo/reverse?lat=${latitude}&lng=${longitude}`);
           if (res.ok) {
             const data = await res.json();
-            const foundPin = data.address?.postcode?.replace(/\D/g, "");
-            if (foundPin && foundPin.length === 6) {
+            const foundPin = String(data.pincode || "").replace(/\D/g, "");
+            if (foundPin.length === 6) {
               onPincodeChange(foundPin);
             }
             if (onStreetAddressChange && !streetAddress) {
-              const road = data.address?.road || data.address?.suburb || "";
+              const road = data.locality || "";
               if (road) onStreetAddressChange(road);
             }
           }

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import type { Hub } from "@/types";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -9,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { PlusCircle, Search, X, Loader2, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { emitAdminSync } from "@/lib/admin/sync-bus";
+
+const UnifiedMap = dynamic(() => import("@/components/maps/UnifiedMap"), { ssr: false });
 
 interface HubFormState {
   id?: string;
@@ -355,6 +358,46 @@ export function HubsClient({ data }: { data: Hub[] }) {
                     placeholder="302001, 302002, 302012, 302015"
                     className="w-full rounded-lg border border-[var(--border2)] bg-[var(--bg)] p-2.5 font-mono text-xs outline-none focus:border-[#0057D9]"
                   />
+                </div>
+                <div className="sm:col-span-2">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-semibold text-[var(--text)]">Hub Pin Location (click or drag pin)</label>
+                    <span className="font-mono text-[10px] text-[var(--muted)]">
+                      {(Number(form.latitude) || 26.9124).toFixed(5)}°N, {(Number(form.longitude) || 75.7873).toFixed(5)}°E
+                    </span>
+                  </div>
+                  <div className="h-[190px] w-full rounded-xl overflow-hidden border border-[var(--border2)]">
+                    <UnifiedMap
+                      center={{
+                        lat: Number(form.latitude) || 26.9124,
+                        lng: Number(form.longitude) || 75.7873,
+                      }}
+                      zoom={13}
+                      height="190px"
+                      onMapClick={(lat, lng) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          latitude: lat.toFixed(6),
+                          longitude: lng.toFixed(6),
+                        }))
+                      }
+                      markers={[
+                        {
+                          id: "hub-pin",
+                          lat: Number(form.latitude) || 26.9124,
+                          lng: Number(form.longitude) || 75.7873,
+                          color: "#0057D9",
+                          draggable: true,
+                          onDragEnd: (lat, lng) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              latitude: lat.toFixed(6),
+                              longitude: lng.toFixed(6),
+                            })),
+                        },
+                      ]}
+                    />
+                  </div>
                 </div>
                 <div>
                   <label className="block font-semibold text-[var(--text)] mb-1">Latitude</label>

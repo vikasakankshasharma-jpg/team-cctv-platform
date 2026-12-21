@@ -274,19 +274,18 @@ export default function SalespersonsClient() {
           const tag = `${p.pincode}:${zoneName}`;
           const isQuadSelected = isParentSelected || selectedSet.has(tag);
 
-          let dLat = 0;
-          let dLng = 0;
-          const zLower = (q.compassZone || zoneName).toLowerCase();
-          if (zLower.includes("north")) dLat += 0.012;
-          if (zLower.includes("south")) dLat -= 0.012;
-          if (zLower.includes("east")) dLng += 0.012;
-          if (zLower.includes("west")) dLng -= 0.012;
+          const hasSeededCoords = typeof q.lat === "number" && typeof q.lng === "number" && !Number.isNaN(q.lat) && !Number.isNaN(q.lng);
+          let lat = baseCoords.lat;
+          let lng = baseCoords.lng;
 
-          // If no compass match, distribute radially around centroid so markers never overlap
-          if (dLat === 0 && dLng === 0 && count > 1) {
+          if (hasSeededCoords) {
+            lat = q.lat;
+            lng = q.lng;
+          } else if (count > 1) {
+            // Subtle <=250m micro-ring around official PIN centroid only when unseeded
             const angle = (2 * Math.PI * idx) / count;
-            dLat = 0.013 * Math.cos(angle);
-            dLng = 0.013 * Math.sin(angle);
+            lat = baseCoords.lat + 0.0022 * Math.cos(angle);
+            lng = baseCoords.lng + 0.0022 * Math.sin(angle);
           }
 
           markers.push({
@@ -294,8 +293,8 @@ export default function SalespersonsClient() {
             pincode: p.pincode,
             quadrantName: zoneName,
             areaName: q.anchor || q.coverage || (p.areas && p.areas[0]) || p.pincode,
-            lat: baseCoords.lat + dLat,
-            lng: baseCoords.lng + dLng,
+            lat,
+            lng,
             isSelected: isQuadSelected
           });
         });
@@ -311,8 +310,8 @@ export default function SalespersonsClient() {
           const tag = `${p.pincode}:${areaName}`;
           const isQuadSelected = isParentSelected || selectedSet.has(tag);
           const angle = count > 1 ? (2 * Math.PI * idx) / count : 0;
-          const dLat = count > 1 ? 0.013 * Math.cos(angle) : 0;
-          const dLng = count > 1 ? 0.013 * Math.sin(angle) : 0;
+          const dLat = count > 1 ? 0.0025 * Math.cos(angle) : 0;
+          const dLng = count > 1 ? 0.0025 * Math.sin(angle) : 0;
 
           markers.push({
             id: tag,

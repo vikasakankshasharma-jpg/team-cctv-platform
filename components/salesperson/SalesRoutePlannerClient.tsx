@@ -22,10 +22,12 @@ import {
   Building,
   Car
 } from "lucide-react";
-import { GoogleMap, MarkerF, PolylineF, InfoWindowF, useJsApiLoader } from "@react-google-maps/api";
+import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { useTranslation } from "@/hooks/useTranslation";
 import { getTodayIST } from "@/lib/date-utils";
+
+const UnifiedMap = dynamic(() => import("@/components/maps/UnifiedMap"), { ssr: false });
 
 import { 
   optimizeRouteWithTimeWindows, 
@@ -78,10 +80,6 @@ export function SalesRoutePlannerClient() {
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [technicianLocation, setTechnicianLocation] = useState<LatLng | null>(null);
   const [locatingUser, setLocatingUser] = useState(false);
-
-  const { isLoaded: isMapLoaded } = useJsApiLoader({
-    googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
-  });
 
   const fetchRoute = useCallback(async (date: string) => {
     setLoading(true);
@@ -494,78 +492,64 @@ export function SalesRoutePlannerClient() {
           <p className="text-xs font-semibold">{t("sls_r_loading", "Loading client visits...")}</p>
         </div>
       ) : activeTab === "map" ? (
-        /* MAP VIEW */
+        /* MAP VIEW — Unified ₹0 Map Engine */
         <div className="h-[520px] w-full rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 shadow-sm relative">
-          {isMapLoaded ? (
-            <GoogleMap
-              mapContainerStyle={mapContainerStyle}
-              center={defaultCenter}
-              zoom={12}
-              options={{ disableDefaultUI: false, zoomControl: true, mapTypeControl: false }}
-            >
-              {technicianLocation && (
-                <MarkerF
-                  position={technicianLocation}
-                  icon={{
-                    path: google.maps.SymbolPath.CIRCLE,
-                    scale: 9,
-                    fillColor: "#2563EB",
-                    fillOpacity: 1,
-                    strokeColor: "#ffffff",
-                    strokeWeight: 3,
-                  }}
-                  title={t("sls_r_exec_you", "Sales Executive / You")}
-                />
-              )}
-
-              {scheduledStops.map((stop, idx) => {
-                if (!stop.coordinates?.lat || !stop.coordinates?.lng) return null;
-                return (
-                  <MarkerF
-                    key={stop.id}
-                    position={stop.coordinates}
-                    label={{
-                      text: `${idx + 1}`,
-                      color: "#ffffff",
-                      fontWeight: "bold",
-                    }}
-                    onClick={() => setSelectedMarker(stop)}
-                  />
-                );
-              })}
-
-              <PolylineF
-                path={[
+          <UnifiedMap
+            center={defaultCenter}
+            zoom={12}
+            height="100%"
+            showBasemapToggle
+            fitBoundsPoints={[
+              ...(technicianLocation ? [technicianLocation] : []),
+              ...scheduledStops
+                .filter((s) => s.coordinates?.lat && s.coordinates?.lng)
+                .map((s) => s.coordinates!),
+            ]}
+            markers={[
+              ...(technicianLocation
+                ? [
+                    {
+                      id: "exec-you",
+                      lat: technicianLocation.lat,
+                      lng: technicianLocation.lng,
+                      color: "#0F172A",
+                      badgeText: "YOU",
+                      label: t("sls_r_exec_you", "Sales Executive / You"),
+                    },
+                  ]
+                : []),
+              ...scheduledStops
+                .map((stop, idx) =>
+                  stop.coordinates?.lat && stop.coordinates?.lng
+                    ? {
+                        id: stop.id,
+                        lat: stop.coordinates.lat,
+                        lng: stop.coordinates.lng,
+                        color: "#0057D9",
+                        badgeText: `${idx + 1}`,
+                        title: stop.customer_name || `Visit #${idx + 1}`,
+                        subtitle: `${stop.property_type || "Lead"} · ${stop.camera_count || 0} Cameras`,
+                        onClick: () => setSelectedMarker(stop),
+                      }
+                    : null
+                )
+                .filter((m): m is NonNullable<typeof m> => Boolean(m)),
+            ]}
+            polylines={[
+              {
+                id: "sales-route-line",
+                path: [
                   ...(technicianLocation ? [technicianLocation] : []),
                   ...scheduledStops
                     .filter((s) => s.coordinates?.lat && s.coordinates?.lng)
                     .map((s) => s.coordinates!),
-                ]}
-                options={{ strokeColor: "#2563EB", strokeOpacity: 0.8, strokeWeight: 4 }}
-              />
-
-              {selectedMarker && selectedMarker.coordinates && (
-                <InfoWindowF
-                  position={selectedMarker.coordinates}
-                  onCloseClick={() => setSelectedMarker(null)}
-                >
-                  <div className="p-2 text-zinc-900 max-w-[220px]">
-                    <p className="font-bold text-xs text-blue-600">
-                      {t("sls_r_visit_num", "Visit #{num}", { num: String(scheduledStops.findIndex((s) => s.id === selectedMarker.id) + 1) })}
-                    </p>
-                    <p className="font-bold text-sm mt-0.5">{selectedMarker.customer_name}</p>
-                    <p className="text-[11px] text-zinc-600 mt-1">
-                      {selectedMarker.property_type} • {t("sls_r_cams_lbl", "{count} Cameras", { count: String(selectedMarker.camera_count || 0) })}
-                    </p>
-                  </div>
-                </InfoWindowF>
-              )}
-            </GoogleMap>
-          ) : (
-            <div className="w-full h-full flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 text-xs text-zinc-500">
-              {t("del_loading_gmaps", "Loading Google Maps...")}
-            </div>
-          )}
+                ],
+                color: "#0057D9",
+                weight: 3.5,
+                opacity: 0.85,
+              },
+            ]}
+          />
         </div>
       ) : (
         /* TIMELINE VIEW */

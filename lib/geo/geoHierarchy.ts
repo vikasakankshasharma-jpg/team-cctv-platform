@@ -71,26 +71,26 @@ export interface HierarchySummary {
  * These are guaranteed active by default for immediate 24-48h site installation.
  */
 export const CORE_ACTIVE_PINCODES = new Set<string>([
-  "302001", // Jaipur GPO / M.I. Road / C-Scheme / Pink City Central
-  "302002", // Tripolia Bazar / Johari Bazar / Chandpole / Walled City
-  "302003", // Shastri Nagar / Subhash Nagar / Pani Pech
-  "302004", // Raja Park / Adarsh Nagar / Tilak Nagar / Jawahar Nagar
-  "302005", // Bapu Nagar / Gandhi Nagar / Tonk Phatak
-  "302006", // Bani Park / Station Road / Sindhi Camp
-  "302012", // Khatipura / Hanuman Nagar / Jhotwara Road
-  "302015", // Gopalpura Bypass / Mahesh Nagar / Tonk Road
-  "302016", // Pratap Nagar / Haldi Ghati Marg
-  "302017", // Malviya Nagar / Jawahar Circle / Apex Circle
-  "302018", // Civil Lines / Sodala / Ram Nagar
-  "302019", // Mansarovar / VT Road / Madhyam Marg / Shipra Path
-  "302020", // Vaishali Nagar / Chitrakoot / Amrapali Circle
-  "302021", // Nirman Nagar / Shyam Nagar / Kings Road
+  "302001", // Jaipur G.P.O. / M.I. Road / Pink City West
+  "302002", // Tripolia Bazar / Kishanpole / Walled City
+  "302003", // Jaipur City / Ramganj / Ghat Gate / Transport Nagar
+  "302004", // Jawahar Nagar H.O. / Raja Park / Adarsh Nagar / Tilak Nagar
+  "302005", // Rajasthan Secretariat / Vidhan Sabha / Lal Kothi
+  "302006", // Jaipur R.S. / Civil Lines / Hasanpura
+  "302012", // Jhotwara / Niwaru Road / Khatipura / Kalwar Road
+  "302015", // Gandhi Nagar / Bajaj Nagar / Tonk Phatak
+  "302016", // Shastri Nagar H.O. / Bani Park / Collectorate
+  "302017", // Malviya Nagar / WTP / Jawahar Circle
+  "302018", // Durgapura / Gopalpura Bypass / Triveni Nagar
+  "302019", // Shyam Nagar / Sodala / Ram Nagar
+  "302020", // Mansarovar / VT Road / Madhyam Marg / Shipra Path
+  "302021", // Vaishali Nagar / Chitrakoot / Amrapali Circle
   "302028", // Amer Town (Urban gateway)
-  "302029", // Sanganer Town / Airport Area
-  "302032", // Kalwar Road / Jhotwara Industrial
-  "302034", // Mansarovar Extension / Dholai / Patrakar Colony
-  "302039", // V.K.I. Area / Vishwakarma Industrial Area / Murlipura
-  "302041", // Sirsi Road / Bindayaka / Kanakpura
+  "302029", // Sanganer Bazar / Airport Area
+  "302032", // C-Scheme / Statue Circle / Ashok Nagar
+  "302034", // Panchyawala / Sirsi Road
+  "302039", // Murlipura / Vidhyadhar Nagar / Ambabari
+  "302041", // Bindayaka / Dhankya / Mundia Rampura
 ]);
 
 /**
@@ -128,30 +128,32 @@ export const BASELINE_GEO_HIERARCHY: SeedStateDefinition[] = [
           {
             name: "Jaipur Urban",
             pincodes: [
-              { pincode: "302001", name: "Jaipur G.P.O. / M.I. Road / C-Scheme", defaultStatus: "active" },
-              { pincode: "302002", name: "Tripolia / Johari Bazar / Walled City", defaultStatus: "active" },
-              { pincode: "302003", name: "Shastri Nagar / Subhash Nagar", defaultStatus: "active" },
-              { pincode: "302004", name: "Raja Park / Adarsh Nagar / Jawahar Nagar", defaultStatus: "active" },
-              { pincode: "302005", name: "Bapu Nagar / Gandhi Nagar / Tonk Phatak", defaultStatus: "active" },
-              { pincode: "302006", name: "Bani Park / Station Road / Sindhi Camp", defaultStatus: "active" },
-              { pincode: "302012", name: "Khatipura / Hanuman Nagar", defaultStatus: "active" },
-              { pincode: "302015", name: "Gopalpura Bypass / Mahesh Nagar", defaultStatus: "active" },
-              { pincode: "302016", name: "Pratap Nagar / Haldi Ghati Marg", defaultStatus: "active" },
-              { pincode: "302017", name: "Malviya Nagar / Jawahar Circle", defaultStatus: "active" },
-              { pincode: "302018", name: "Civil Lines / Sodala / Ram Nagar", defaultStatus: "active" },
-              { pincode: "302019", name: "Mansarovar / VT Road / Madhyam Marg", defaultStatus: "active" },
-              { pincode: "302020", name: "Vaishali Nagar / Chitrakoot", defaultStatus: "active" },
-              { pincode: "302021", name: "Nirman Nagar / Shyam Nagar / Kings Road", defaultStatus: "active" },
-              { pincode: "302034", name: "Mansarovar Ext / Patrakar Colony", defaultStatus: "active" },
-              { pincode: "302039", name: "V.K.I. Area / Vishwakarma Industrial", defaultStatus: "active" },
-              { pincode: "302041", name: "Sirsi Road / Bindayaka / Kanakpura", defaultStatus: "active" },
+              { pincode: "302001", name: "Jaipur G.P.O. / M.I. Road / Ajmeri Gate", defaultStatus: "active" },
+              { pincode: "302002", name: "Tripolia Bazar / Kishanpole / Chaura Rasta", defaultStatus: "active" },
+              { pincode: "302003", name: "Jaipur City / Ramganj / Ghat Gate", defaultStatus: "active" },
+              { pincode: "302004", name: "Jawahar Nagar / Raja Park / Tilak Nagar", defaultStatus: "active" },
+              { pincode: "302005", name: "Rajasthan Secretariat / Lal Kothi / Vidhan Sabha", defaultStatus: "active" },
+              { pincode: "302006", name: "Jaipur R.S. / Civil Lines / Hasanpura", defaultStatus: "active" },
+              { pincode: "302012", name: "Jhotwara / Niwaru Road / Khatipura", defaultStatus: "active" },
+              { pincode: "302015", name: "Gandhi Nagar / Bajaj Nagar / Tonk Phatak", defaultStatus: "active" },
+              { pincode: "302016", name: "Shastri Nagar / Bani Park / Collectorate", defaultStatus: "active" },
+              { pincode: "302017", name: "Malviya Nagar / WTP / Jawahar Circle", defaultStatus: "active" },
+              { pincode: "302018", name: "Durgapura / Gopalpura Bypass / Triveni Nagar", defaultStatus: "active" },
+              { pincode: "302019", name: "Shyam Nagar / Sodala / Ram Nagar", defaultStatus: "active" },
+              { pincode: "302020", name: "Mansarovar / VT Road / Shipra Path", defaultStatus: "active" },
+              { pincode: "302021", name: "Vaishali Nagar / Chitrakoot / Amrapali Circle", defaultStatus: "active" },
+              { pincode: "302032", name: "C-Scheme / Statue Circle / Ashok Nagar", defaultStatus: "active" },
+              { pincode: "302034", name: "Panchyawala / Sirsi Road", defaultStatus: "active" },
+              { pincode: "302039", name: "Murlipura / Vidhyadhar Nagar / Ambabari", defaultStatus: "active" },
+              { pincode: "302041", name: "Bindayaka / Dhankya / Sirsi West", defaultStatus: "active" },
             ],
           },
           {
             name: "Sanganer",
             pincodes: [
-              { pincode: "302029", name: "Sanganer Town / Airport Area", defaultStatus: "active" },
-              { pincode: "302033", name: "Sitapura Industrial Area / RIICO", defaultStatus: "inactive" },
+              { pincode: "302029", name: "Sanganer Bazar / Airport Area", defaultStatus: "active" },
+              { pincode: "302022", name: "Sitapura Industrial Area / RIICO", defaultStatus: "inactive" },
+              { pincode: "302033", name: "Pratap Nagar Sector 11 / Haldi Ghati Marg", defaultStatus: "inactive" },
               { pincode: "303902", name: "Sanganer Rural / Vatika Road", defaultStatus: "inactive" },
               { pincode: "303904", name: "Shivdaspura / Tonk Road", defaultStatus: "inactive" },
             ],
@@ -159,16 +161,17 @@ export const BASELINE_GEO_HIERARCHY: SeedStateDefinition[] = [
           {
             name: "Amer",
             pincodes: [
-              { pincode: "302028", name: "Amer Town / Maota Lake Perimeter", defaultStatus: "active" },
+              { pincode: "302028", name: "Amer S.O. / Amber Fort Perimeter", defaultStatus: "active" },
+              { pincode: "302038", name: "Kukas / RIICO Industrial Area", defaultStatus: "inactive" },
               { pincode: "303101", name: "Achrol / Delhi Highway", defaultStatus: "inactive" },
-              { pincode: "303104", name: "Kukas / RIICO Industrial Area", defaultStatus: "inactive" },
             ],
           },
           {
             name: "Jhotwara",
             pincodes: [
-              { pincode: "302032", name: "Kalwar Road / Jhotwara Industrial", defaultStatus: "active" },
-              { pincode: "302013", name: "Peepla Bharatsingh / Hathoj", defaultStatus: "inactive" },
+              { pincode: "302013", name: "Vishwakarma Industrial Area (VKIA) / Harmada", defaultStatus: "inactive" },
+              { pincode: "302044", name: "Govindpura / Kalwar Road / Hathoj", defaultStatus: "inactive" },
+              { pincode: "302048", name: "Sun City / Sikar Road", defaultStatus: "inactive" },
             ],
           },
           {

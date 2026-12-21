@@ -112,7 +112,7 @@ export function CoverageAreaMapEditor({
   const [localityText, setLocalityText] = useState<string>("");
   const [isReverseGeocoding, setIsReverseGeocoding] = useState(false);
   const [isLocatingGPS, setIsLocatingGPS] = useState(false);
-  const [showHalos, setShowHalos] = useState(true);
+  const [showHalos, setShowHalos] = useState(false);
   const [showCityBoundary, setShowCityBoundary] = useState(true);
   const [showPincodePolygons, setShowPincodePolygons] = useState(true);
   const [showHubMarkers, setShowHubMarkers] = useState<boolean | "auto">("auto");
@@ -172,29 +172,19 @@ export function CoverageAreaMapEditor({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isFullscreen]);
 
-  // Reverse geocode center coordinates
+  // Reverse geocode center coordinates via server-side cached proxy
   useEffect(() => {
     if (!center?.lat || !center?.lng) return;
     setIsReverseGeocoding(true);
     const timer = setTimeout(() => {
-      fetch(
-        `https://nominatim.openstreetmap.org/reverse?lat=${center.lat}&lon=${center.lng}&format=json&addressdetails=1`
-      )
+      fetch(`/api/geo/reverse?lat=${center.lat}&lng=${center.lng}`)
         .then((r) => r.json())
         .then((data) => {
-          if (data && data.address) {
-            const loc =
-              data.address.suburb ||
-              data.address.neighbourhood ||
-              data.address.city_district ||
-              data.address.city ||
-              data.address.town ||
-              "";
-            const city = data.address.city || data.address.state_district || "";
-            const state = data.address.state || "";
-            const pin = data.address.postcode || "";
-            const summary = [loc, city, state, pin].filter(Boolean).join(", ");
-            setLocalityText(summary || data.display_name?.split(", ").slice(0, 3).join(", ") || "");
+          if (data && !data.error) {
+            const summary = [data.locality, data.city || data.district, data.state, data.pincode]
+              .filter(Boolean)
+              .join(", ");
+            setLocalityText(summary || String(data.display_name || "").split(", ").slice(0, 3).join(", ") || "");
           }
         })
         .catch(() => {})
@@ -204,7 +194,7 @@ export function CoverageAreaMapEditor({
     return () => clearTimeout(timer);
   }, [center.lat, center.lng]);
 
-  // Debounced forward search
+  // Debounced forward search via server-side cached proxy
   useEffect(() => {
     if (!searchQuery || searchQuery.trim().length < 3) {
       setSearchResults([]);
@@ -214,17 +204,12 @@ export function CoverageAreaMapEditor({
 
     setIsSearching(true);
     const timer = setTimeout(() => {
-      fetch(
-        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
-          searchQuery.trim()
-        )}&countrycodes=in&format=json&addressdetails=1&limit=5`
-      )
+      fetch(`/api/geo/search?q=${encodeURIComponent(searchQuery.trim())}&limit=5`)
         .then((r) => r.json())
         .then((data) => {
-          if (Array.isArray(data)) {
-            setSearchResults(data);
-            setShowResultsDropdown(data.length > 0);
-          }
+          const hits = Array.isArray(data?.hits) ? data.hits : [];
+          setSearchResults(hits);
+          setShowResultsDropdown(hits.length > 0);
         })
         .catch(() => {})
         .finally(() => setIsSearching(false));
@@ -234,8 +219,8 @@ export function CoverageAreaMapEditor({
   }, [searchQuery]);
 
   const handleSelectSearchResult = (item: any) => {
-    const lat = parseFloat(item.lat);
-    const lng = parseFloat(item.lon);
+    const lat = typeof item.lat === "number" ? item.lat : parseFloat(item.lat);
+    const lng = typeof item.lng === "number" ? item.lng : parseFloat(item.lon);
     if (!isNaN(lat) && !isNaN(lng)) {
       const newPt = { lat, lng };
       onCenterChange(newPt, item.display_name);
@@ -647,28 +632,20 @@ export function CoverageAreaMapEditor({
           showHubMarkers={showHubMarkers}
         />
 
-        {/* On-Map Floating Hint Box */}
-        <div className="absolute top-3 left-3 z-[400] max-w-xs bg-card/95 backdrop-blur-md rounded-xl p-2.5 shadow-lg border border-border text-xs pointer-events-auto">
+        {/* Compact 1-line Mode Hint Pill (unobstructed map canvas) */}
+        <div className="absolute top-3 left-3 z-[400] bg-card/95 backdrop-blur-md rounded-full px-3 py-1 shadow-md border border-border text-[11px] font-semibold flex items-center gap-1.5 pointer-events-auto">
           {mode === "radius" ? (
-            <div className="flex items-start gap-2">
-              <span className="p-1 rounded-md bg-blue-500/10 text-blue-600 font-bold shrink-0">🎯</span>
-              <div>
-                <p className="font-semibold text-foreground">Circular Radius Mode</p>
-                <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-                  Click on the map or drag the bullseye marker to reposition the center. Use the slider below to adjust radius.
-                </p>
-              </div>
-            </div>
+            <>
+              <span className="w-2 h-2 rounded-full bg-[#0057D9]" />
+              <span className="text-foreground">Radius Mode</span>
+              <span className="text-muted-foreground hidden sm:inline font-normal">· Click or drag center</span>
+            </>
           ) : (
-            <div className="flex items-start gap-2">
-              <span className="p-1 rounded-md bg-purple-500/10 text-purple-600 font-bold shrink-0">🔷</span>
-              <div>
-                <p className="font-semibold text-foreground">Polygon Drawing Mode</p>
-                <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-                  Click on the map to add boundary points. Add at least 3 points to create a closed polygon territory.
-                </p>
-              </div>
-            </div>
+            <>
+              <span className="w-2 h-2 rounded-full bg-purple-600" />
+              <span className="text-foreground">Polygon Mode</span>
+              <span className="text-muted-foreground hidden sm:inline font-normal">· Click ≥3 pts</span>
+            </>
           )}
         </div>
 
@@ -724,22 +701,22 @@ export function CoverageAreaMapEditor({
               onClick={() => setBasemap("google_roads")}
               className={`px-2 py-0.5 rounded-md transition-all ${
                 basemap === "google_roads"
-                  ? "bg-blue-600 text-white font-bold shadow-xs"
+                  ? "bg-[#0057D9] text-white font-bold shadow-xs"
                   : "text-muted-foreground hover:bg-muted"
               }`}
-              title="Google Maps Standard Road Map"
+              title="CartoDB Voyager Street Map (Free, ToS-safe)"
             >
-              Google Roads
+              Street
             </button>
             <button
               type="button"
               onClick={() => setBasemap("google_satellite")}
               className={`px-2 py-0.5 rounded-md transition-all ${
                 basemap === "google_satellite"
-                  ? "bg-blue-600 text-white font-bold shadow-xs"
+                  ? "bg-[#0057D9] text-white font-bold shadow-xs"
                   : "text-muted-foreground hover:bg-muted"
               }`}
-              title="Google Maps Satellite Hybrid Imagery"
+              title="Esri World Imagery Satellite Layer"
             >
               Satellite
             </button>

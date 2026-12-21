@@ -105,12 +105,11 @@ export function BillingOverviewModal({
   const [coords, setCoords] = useState<{ lat: number; lng: number } | undefined>(initialData?.coordinates);
   useEffect(() => {
     if (coords && !addressLine1.trim()) {
-      fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${coords.lat}&lon=${coords.lng}&zoom=18&addressdetails=1&accept-language=${encodeURIComponent(locale || "en")}`)
+      fetch(`/api/geo/reverse?lat=${coords.lat}&lng=${coords.lng}`)
         .then(res => res.json())
         .then(data => {
           if (data && data.display_name) {
-             // Simplify address slightly
-             const parts = data.display_name.split(", ");
+             const parts = String(data.display_name).split(", ");
              const shortAddress = parts.slice(0, Math.min(4, parts.length)).join(", ");
              setAddressLine1(shortAddress);
           }

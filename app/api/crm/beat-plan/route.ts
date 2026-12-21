@@ -1,11 +1,30 @@
 import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
-import { verifySession } from "@/lib/auth-server";
+import { requireRoleApi } from "@/lib/auth-server";
+import { findSalespersonByUid } from "@/lib/salesperson-utils";
 import { getPincodeCoordinates } from "@/lib/geo-utils";
 import { calculateInactivityAging, getLatestTouchpointDate } from "@/lib/inactivity-tracker";
 import { optimizeRouteWithTimeWindows, buildGoogleMapsMultiStopUrl, LatLng } from "@/lib/routing/optimizer";
 import { isPastDateIST } from "@/lib/date-utils";
 import type { BeatStop } from "@/types";
+
+const ALLOWED_BEAT_ROLES = [
+  "super_admin",
+  "admin",
+  "sales_manager",
+  "sales_staff",
+  "salesperson",
+  "operations_manager",
+  "dispatch_coordinator",
+];
+
+const PRIVILEGED_BEAT_ROLES = new Set([
+  "super_admin",
+  "admin",
+  "sales_manager",
+  "operations_manager",
+  "dispatch_coordinator",
+]);
 
 function getISTDateString(date: Date = new Date()): string {
   try {
@@ -17,19 +36,34 @@ function getISTDateString(date: Date = new Date()): string {
 
 export async function GET(req: Request) {
   try {
-    const session = await verifySession();
-    if (!session.isAuthenticated) {
+    let session;
+    try {
+      session = await requireRoleApi(ALLOWED_BEAT_ROLES);
+    } catch {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
 
+    const userRole = String(session.role || "").toLowerCase();
+    const isPrivileged = PRIVILEGED_BEAT_ROLES.has(userRole);
     const { searchParams } = new URL(req.url);
     const selectedDate = searchParams.get("date") || getISTDateString();
-    const salespersonId = searchParams.get("salesperson_id") || (session.role === "sales_staff" ? session.uid : null);
+    const requestedSpId = searchParams.get("salesperson_id");
+
+    const filterSpIds = new Set<string>();
+    if (!isPrivileged) {
+      if (session.uid) {
+        filterSpIds.add(session.uid);
+        const sp = await findSalespersonByUid(session.uid);
+        if (sp?.id) filterSpIds.add(sp.id);
+      }
+    } else if (requestedSpId) {
+      filterSpIds.add(requestedSpId);
+    }
 
     // Fetch Leads and Promoters concurrently
     const [leadsSnap, promotersSnap] = await Promise.all([
-      adminDb.collection("leads").limit(100).get(),
-      adminDb.collection("promoters").limit(100).get(),
+      adminDb.collection("leads").limit(200).get(),
+      adminDb.collection("promoters").limit(200).get(),
     ]);
 
     const allStops: BeatStop[] = [];
@@ -38,6 +72,10 @@ export async function GET(req: Request) {
     leadsSnap.docs.forEach((doc) => {
       const data = doc.data();
       if (data.is_test || data.is_deleted) return;
+      if (filterSpIds.size > 0) {
+        const assignedIds = [data.assigned_to_salesperson_id, data.assigned_salesperson_id].filter(Boolean).map(String);
+        if (!assignedIds.some((id) => filterSpIds.has(id))) return;
+      }
 
       const pincode = String(data.detected_pincode || data.address?.pincode || data.billing_details?.pincode || "");
       const coords = data.address?.coordinates || data.billing_details?.coordinates || (pincode ? getPincodeCoordinates(pincode) : null);
@@ -91,6 +129,10 @@ export async function GET(req: Request) {
     promotersSnap.docs.forEach((doc) => {
       const data = doc.data();
       if (data.is_active === false) return;
+      if (filterSpIds.size > 0) {
+        const assignedIds = [data.assigned_to_salesperson_id, data.assigned_salesperson_id].filter(Boolean).map(String);
+        if (assignedIds.length > 0 && !assignedIds.some((id) => filterSpIds.has(id))) return;
+      }
 
       const pincode = String(data.address?.pincode || "");
       const coords = data.coordinates || (pincode ? getPincodeCoordinates(pincode) : null);
@@ -178,10 +220,31 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const session = await verifySession();
-    if (!session.isAuthenticated) {
+    let session;
+    try {
+      session = await requireRoleApi(ALLOWED_BEAT_ROLES);
+    } catch {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
+
+    const userRole = String(session.role || "").toLowerCase();
+    const isPrivileged = PRIVILEGED_BEAT_ROLES.has(userRole);
+    const ownSpIds = new Set<string>();
+    if (!isPrivileged && session.uid) {
+      ownSpIds.add(session.uid);
+      const sp = await findSalespersonByUid(session.uid);
+      if (sp?.id) ownSpIds.add(sp.id);
+    }
+
+    const assertEntityAccess = async (collectionName: string, id: string) => {
+      if (isPrivileged) return true;
+      const snap = await adminDb.collection(collectionName).doc(id).get();
+      if (!snap.exists) return false;
+      const d = snap.data() || {};
+      const assigned = [d.assigned_to_salesperson_id, d.assigned_salesperson_id].filter(Boolean).map(String);
+      if (collectionName === "promoters" && assigned.length === 0) return true;
+      return assigned.some((x) => ownSpIds.has(x));
+    };
 
     const body = await req.json();
     const { action } = body;
@@ -197,10 +260,15 @@ export async function POST(req: Request) {
       }
 
       const collectionName = entity_type === "b2b_partner" || entity_type === "promoter" ? "promoters" : "leads";
+      if (!(await assertEntityAccess(collectionName, entity_id))) {
+        return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+      }
       const docRef = adminDb.collection(collectionName).doc(entity_id);
 
       await docRef.update({
+        scheduled_date: scheduled_date,
         scheduled_visit_date: scheduled_date,
+        time_slot: time_slot || "morning",
         scheduled_visit_slot: time_slot || "morning",
         route_order: Number(route_order) || 1,
         updated_at: serverTimestamp(),
@@ -213,8 +281,13 @@ export async function POST(req: Request) {
     if (action === "unschedule") {
       const { entity_type, entity_id } = body;
       const collectionName = entity_type === "b2b_partner" || entity_type === "promoter" ? "promoters" : "leads";
+      if (!(await assertEntityAccess(collectionName, entity_id))) {
+        return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+      }
       await adminDb.collection(collectionName).doc(entity_id).update({
+        scheduled_date: null,
         scheduled_visit_date: null,
+        time_slot: null,
         scheduled_visit_slot: null,
         route_order: 999,
         updated_at: serverTimestamp(),
@@ -228,6 +301,16 @@ export async function POST(req: Request) {
       if (!Array.isArray(reorderedStops)) {
         return NextResponse.json({ success: false, error: "reorderedStops array required" }, { status: 400 });
       }
+      if (!isPrivileged) {
+        const checks = await Promise.all(
+          reorderedStops.map((s: BeatStop) =>
+            assertEntityAccess(s.entity_type === "b2b_partner" ? "promoters" : "leads", s.id)
+          )
+        );
+        if (checks.some((ok) => !ok)) {
+          return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+        }
+      }
 
       const batch = adminDb.batch();
       reorderedStops.forEach((stop: BeatStop, idx: number) => {
@@ -235,6 +318,7 @@ export async function POST(req: Request) {
         const ref = adminDb.collection(col).doc(stop.id);
         batch.update(ref, {
           route_order: idx + 1,
+          time_slot: stop.time_slot || "morning",
           scheduled_visit_slot: stop.time_slot || "morning",
           updated_at: serverTimestamp(),
         });
@@ -248,6 +332,16 @@ export async function POST(req: Request) {
       const { stops, origin } = body;
       if (!Array.isArray(stops)) {
         return NextResponse.json({ success: false, error: "stops array required" }, { status: 400 });
+      }
+      if (!isPrivileged) {
+        const checks = await Promise.all(
+          stops.map((s: BeatStop) =>
+            assertEntityAccess(s.entity_type === "b2b_partner" ? "promoters" : "leads", s.id)
+          )
+        );
+        if (checks.some((ok) => !ok)) {
+          return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+        }
       }
 
       const result = optimizeRouteWithTimeWindows(stops, origin);
@@ -279,13 +373,25 @@ export async function POST(req: Request) {
       if (isPastDateIST(scheduled_date)) {
         return NextResponse.json({ success: false, error: "Cannot schedule stops on past dates. Please select today or a future date." }, { status: 400 });
       }
+      if (!isPrivileged) {
+        const checks = await Promise.all(
+          stops.map((item: { entity_type: string; id: string }) =>
+            assertEntityAccess(item.entity_type === "b2b_partner" || item.entity_type === "promoter" ? "promoters" : "leads", item.id)
+          )
+        );
+        if (checks.some((ok) => !ok)) {
+          return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+        }
+      }
 
       const batch = adminDb.batch();
       stops.forEach((item: { entity_type: string; id: string; time_slot?: string; route_order?: number }, idx: number) => {
         const col = item.entity_type === "b2b_partner" || item.entity_type === "promoter" ? "promoters" : "leads";
         const ref = adminDb.collection(col).doc(item.id);
         batch.update(ref, {
+          scheduled_date: scheduled_date,
           scheduled_visit_date: scheduled_date,
+          time_slot: item.time_slot || "morning",
           scheduled_visit_slot: item.time_slot || "morning",
           route_order: Number(item.route_order) || idx + 1,
           updated_at: serverTimestamp(),

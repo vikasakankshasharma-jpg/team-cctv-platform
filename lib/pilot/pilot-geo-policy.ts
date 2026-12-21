@@ -17,29 +17,29 @@ export const PILOT_GEO_POLICY_V1 = Object.freeze({
  * Avoids fragile mathematical numeric ranges.
  */
 export const JAIPUR_PILOT_PINCODES: readonly string[] = Object.freeze([
-  "302001", // M.I. Road, C-Scheme, Pink City
-  "302002", // Tripolia Bazar
-  "302003", // Ramganj Bazar
-  "302004", // Adarsh Nagar, Tilak Nagar
-  "302005", // Bapu Nagar, University
-  "302006", // Station Road, Sindhi Camp
-  "302012", // Khatipura, Jhotwara Road
-  "302013", // Vidhyadhar Nagar
-  "302015", // Tonk Phatak, Bajaj Nagar
-  "302016", // Malviya Nagar Sector 1-6
-  "302017", // Malviya Nagar Industrial Area
-  "302018", // Civil Lines, Sodala
-  "302019", // Shyam Nagar, Janpath
+  "302001", // Jaipur G.P.O., M.I. Road, Ajmeri Gate
+  "302002", // Tripolia Bazar, Kishanpole
+  "302003", // Jaipur City, Ramganj, Ghat Gate
+  "302004", // Jawahar Nagar, Raja Park, Tilak Nagar
+  "302005", // Rajasthan Secretariat, Lal Kothi
+  "302006", // Jaipur R.S., Civil Lines, Hasanpura
+  "302012", // Jhotwara, Niwaru Road, Khatipura
+  "302013", // Vishwakarma Industrial Area (VKIA), Harmada
+  "302015", // Gandhi Nagar, Bajaj Nagar, Tonk Phatak
+  "302016", // Shastri Nagar, Bani Park
+  "302017", // Malviya Nagar, WTP, Jawahar Circle
+  "302018", // Durgapura, Gopalpura Bypass
+  "302019", // Shyam Nagar, Sodala
   "302020", // Mansarovar Sector 1-12
   "302021", // Vaishali Nagar, Chitrakoot
   "302022", // Sitapura Industrial Area
-  "302026", // Jagatpura, Model Town
-  "302028", // Pratap Nagar Sector 1-14
-  "302029", // Sanganer Town
-  "302031", // Durgapura
-  "302033", // Muhana Road
-  "302034", // Gopalpura Bypass, Mahesh Nagar
-  "302039", // VKI Industrial Area
+  "302026", // Bhankrota, Ajmer Expressway
+  "302028", // Amer S.O.
+  "302029", // Sanganer Bazar, Airport
+  "302031", // Jamdoli, Agra Road
+  "302033", // Pratap Nagar Sector 11
+  "302034", // Panchyawala, Sirsi Road
+  "302039", // Murlipura, Vidhyadhar Nagar
 ]);
 
 export interface ServiceAreaEligibilityResult {

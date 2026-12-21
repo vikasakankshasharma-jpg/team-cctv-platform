@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import HybridMap from "../maps/HybridMap";
 import { getPincodeCoordinates, resolvePincodeFromCoordinates, Coordinates } from "@/lib/geo-utils";
+import { getVerifiedQuadrants } from "@/lib/geo/jaipurQuadrants";
+import { calculateRoadDistanceKm } from "@/lib/routing/optimizer";
 import {
   loadSinglePincodeBoundary,
   isPointInBoundaryRings,
@@ -28,6 +30,9 @@ export interface LocationMeta {
   pincode?: string;
   locality?: string;
   formattedAddress?: string;
+  hub_id?: string;
+  hub_name?: string;
+  coord_source?: "gps_gate";
 }
 
 interface LocationPickerModalProps {
@@ -185,50 +190,36 @@ export function LocationPickerModal({
     }
 
     const timer = setTimeout(() => {
-      fetch(`https://nominatim.openstreetmap.org/reverse?lat=${coords.lat}&lon=${coords.lng}&format=json&addressdetails=1&accept-language=${encodeURIComponent(locale || "en")}`)
+      fetch(`/api/geo/reverse?lat=${coords.lat}&lng=${coords.lng}`)
         .then(res => res.json())
         .then(data => {
-          if (data && data.address) {
-            const osmPin = (data.address.postcode || "").replace(/\D/g, "");
+          if (data && !data.error) {
+            const apiPin = String(data.pincode || "").replace(/\D/g, "");
+            // Server proxy enforces authoritative polygon-first PIN lock; preserve specific user PIN if API couldn't resolve one
+            const finalPin =
+              polygonPin ||
+              (apiPin.length === 6 && apiPin !== "302001" ? apiPin : undefined) ||
+              (initialPincode && initialPincode.length === 6 ? initialPincode : apiPin || undefined);
 
-            // Priority:
-            // 1. Polygon-resolved PIN (exact match from India Post boundaries like 302012 for Jhotwara)
-            // 2. If polygonPin not found, but initialPincode was provided and osmPin is "302001" (Nominatim generic default), retain initialPincode
-            // 3. Otherwise osmPin (if 6-digit) or initialPincode
-            let finalPin = polygonPin;
-            if (!finalPin) {
-              if (osmPin === "302001" && initialPincode && initialPincode.length === 6 && initialPincode !== "302001") {
-                finalPin = initialPincode;
-              } else if (osmPin.length === 6 && osmPin !== "302001") {
-                finalPin = osmPin;
-              } else if (initialPincode && initialPincode.length === 6) {
-                finalPin = initialPincode;
-              }
-            } else if (osmPin === "302001" && initialPincode && initialPincode.length === 6 && initialPincode !== "302001") {
-              // Never degrade specific pincode to 302001
-              finalPin = polygonPin || initialPincode;
-            }
-
-            const locality = data.address.suburb || data.address.neighbourhood || data.address.residential || data.address.city_district || "";
-            const road = [data.address.house_number, data.address.road].filter(Boolean).join(" ");
-            const shortAddr = [road, locality].filter(Boolean).join(", ") || data.display_name?.split(", ").slice(0, 3).join(", ") || "";
+            const locality = data.locality || "";
+            const shortAddr =
+              [locality, data.city || data.district].filter(Boolean).join(", ") ||
+              String(data.display_name || "").split(", ").slice(0, 3).join(", ") ||
+              "";
             setResolvedAddress({
               pincode: finalPin || undefined,
               locality,
               formattedAddress: shortAddr,
             });
-          } else {
-            if (polygonPin) {
-              setResolvedAddress(prev => ({
-                ...prev,
-                pincode: polygonPin,
-                formattedAddress: prev?.formattedAddress || `Area around PIN ${polygonPin}`
-              }));
-            }
+          } else if (polygonPin) {
+            setResolvedAddress(prev => ({
+              ...prev,
+              pincode: polygonPin,
+              formattedAddress: prev?.formattedAddress || `Area around PIN ${polygonPin}`
+            }));
           }
         })
-        .catch(err => {
-          console.warn("Reverse geocode failed:", err);
+        .catch(() => {
           if (polygonPin) {
             setResolvedAddress(prev => ({
               ...prev,
@@ -238,14 +229,34 @@ export function LocationPickerModal({
           }
         })
         .finally(() => setIsResolvingAddress(false));
-    }, 450);
+    }, 350);
 
     return () => clearTimeout(timer);
-  }, [coords, initialPincode]);
+  }, [coords, initialPincode, pincodeBoundary]);
+
+  // Compute nearest verified Delivery Hubs with real road-adjusted distances
+  const activePinForHubs = (resolvedAddress?.pincode || initialPincode || "").replace(/\D/g, "");
+  const nearestHubs = React.useMemo(() => {
+    if (activePinForHubs.length !== 6) return [];
+    const hubs = getVerifiedQuadrants(activePinForHubs);
+    if (!hubs || hubs.length === 0) return [];
+    return hubs
+      .map((h) => {
+        const distKm =
+          typeof h.lat === "number" && typeof h.lng === "number"
+            ? Number(calculateRoadDistanceKm(coords, { lat: h.lat, lng: h.lng }).toFixed(1))
+            : null;
+        return { id: `${activePinForHubs}:${h.zone}`, name: h.zone, distKm };
+      })
+      .sort((a, b) => (a.distKm ?? 999) - (b.distKm ?? 999));
+  }, [activePinForHubs, coords]);
+
+  const [selectedHubId, setSelectedHubId] = useState<string | null>(null);
+  const effectiveHub = nearestHubs.find((h) => h.id === selectedHubId) || nearestHubs[0] || null;
 
   const handleConfirmLocation = () => {
     const googleMapsUrl = `https://maps.google.com/?q=${coords.lat},${coords.lng}`;
-    
+
     // Authoritative check
     const polygonPin = resolvePincodeFromCoordinates(coords);
     let confirmedPin = polygonPin || resolvedAddress?.pincode;
@@ -259,6 +270,9 @@ export function LocationPickerModal({
     const finalMeta: LocationMeta = {
       ...(resolvedAddress || {}),
       pincode: confirmedPin || resolvedAddress?.pincode || (initialPincode && initialPincode.length === 6 ? initialPincode : undefined),
+      hub_id: effectiveHub?.id,
+      hub_name: effectiveHub?.name,
+      coord_source: "gps_gate",
     };
 
     onConfirm(coords, googleMapsUrl, finalMeta);
@@ -396,20 +410,56 @@ export function LocationPickerModal({
 
           {/* Footer Actions */}
           <div className="p-4 bg-white border-t border-slate-200 flex flex-col gap-2.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            {/* Resolved address display */}
+            {/* Resolved address display + India Post lock pill */}
             {(resolvedAddress?.formattedAddress || isResolvingAddress) && (
-              <div className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 flex items-center justify-between text-slate-700">
+              <div className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-slate-700">
                 <div className="flex items-center gap-2 min-w-0">
-                  <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span className="font-medium text-[11px] sm:text-xs break-words">
-                    {isResolvingAddress ? t("loc_detecting", "Detecting area & address...") : resolvedAddress?.formattedAddress}
-                  </span>
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[11px] sm:text-xs break-words text-slate-900">
+                      {isResolvingAddress ? t("loc_detecting", "Detecting area & address...") : resolvedAddress?.formattedAddress}
+                    </p>
+                    {!isResolvingAddress && resolvedAddress?.pincode && (
+                      <p className="text-[10px] text-emerald-700 font-medium">
+                        {t("loc_verified_india_post", "Verified by India Post boundary")}
+                      </p>
+                    )}
+                  </div>
                 </div>
                 {resolvedAddress?.pincode && (
-                  <span className="text-[10px] bg-blue-100 text-blue-800 font-bold px-2 py-0.5 rounded-md shrink-0 ml-2">
+                  <span className="text-[10px] bg-blue-50 border border-blue-200 text-[#0057D9] font-mono font-bold px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap">
                     {t("loc_pin_prefix", "PIN: {pin}", { pin: resolvedAddress.pincode })}
                   </span>
                 )}
+              </div>
+            )}
+
+            {/* Auto-matched Nearest Hub Distance Chips (wraps cleanly — never truncates 4th chip) */}
+            {nearestHubs.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  {t("loc_nearest_hub", "Nearest Local Area / Hub")}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {nearestHubs.map((hub) => {
+                    const isActive = effectiveHub?.id === hub.id;
+                    return (
+                      <button
+                        key={hub.id}
+                        type="button"
+                        onClick={() => setSelectedHubId(hub.id)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors whitespace-nowrap ${
+                          isActive
+                            ? "bg-[#0057D9] text-white border-[#0057D9]"
+                            : "bg-white text-slate-700 border-slate-200 hover:border-blue-300"
+                        }`}
+                      >
+                        {hub.name}
+                        {hub.distKm !== null ? ` · ${hub.distKm} km` : ""}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 

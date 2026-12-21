@@ -8,12 +8,22 @@
  * with prominent commercial anchors and authentic residential colonies.
  */
 
+import jaipurHubCoords from "@/data/jaipur-hub-coords.json";
+
 export interface DeliveryHubDefinition {
   zone: string;
   anchor: string;
   coverage: string;
   compassZone?: "North-West" | "North-East" | "South-West" | "South-East";
+  lat?: number;
+  lng?: number;
+  coord_source?: "osm_landmark" | "verified_manual" | "official_centroid";
 }
+
+const HUB_COORDS_MAP = jaipurHubCoords as Record<
+  string,
+  { lat: number; lng: number; source?: "osm_landmark" | "verified_manual" | "official_centroid" }
+>;
 
 // Retain QuadrantDefinition alias for backwards compatibility
 export type QuadrantDefinition = DeliveryHubDefinition;
@@ -325,9 +335,34 @@ export const JAIPUR_VERIFIED_QUADRANTS: Record<string, QuadrantDefinition[]> = {
 };
 
 /**
- * Helper to fetch verified quadrants for a given PIN code.
+ * Helper to fetch verified hubs/quadrants for a given PIN code, enriched with real
+ * landmark coordinates from `data/jaipur-hub-coords.json` when seeded.
  */
 export const getVerifiedHubs = getVerifiedQuadrants;
 export function getVerifiedQuadrants(pincode: string): QuadrantDefinition[] | null {
-  return JAIPUR_VERIFIED_QUADRANTS[pincode.trim()] || null;
+  const cleanPin = pincode.trim().split(":")[0];
+  const raw = JAIPUR_VERIFIED_QUADRANTS[cleanPin];
+  if (!raw) return null;
+  return raw.map((hub) => {
+    const seeded = HUB_COORDS_MAP[`${cleanPin}:${hub.zone}`];
+    if (seeded && typeof seeded.lat === "number" && typeof seeded.lng === "number") {
+      return {
+        ...hub,
+        lat: seeded.lat,
+        lng: seeded.lng,
+        coord_source: seeded.source || "osm_landmark",
+      };
+    }
+    return hub;
+  });
+}
+
+export function getHubWithCoords(
+  pincode: string,
+  zoneName: string
+): { lat: number; lng: number; source: string } | null {
+  const key = `${pincode.trim().split(":")[0]}:${zoneName.trim()}`;
+  const seeded = HUB_COORDS_MAP[key];
+  if (!seeded || typeof seeded.lat !== "number" || typeof seeded.lng !== "number") return null;
+  return { lat: seeded.lat, lng: seeded.lng, source: seeded.source || "osm_landmark" };
 }

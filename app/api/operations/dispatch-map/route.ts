@@ -21,63 +21,106 @@ export async function GET(req: Request) {
 
     const todayStr = getTodayIST();
 
-    // Fetch active active jobs for today (from leads and quotes)
-    // To keep it simple for the dispatch map, we pull all leads that are scheduled for today, en route, or on site.
-    const leadsSnap = await adminDb.collection("leads")
-      .where("scheduled_date", "==", todayStr)
-      .get();
-
-    const quotesSnap = await adminDb.collection("quotes")
-      .where("delivery_scheduled_date", "==", todayStr)
-      .get();
+    // Fetch active jobs for today across unified + legacy schedule fields
+    const [leadsSnap, leadsVisitSnap, quotesDelivSnap, quotesSchedDelivSnap, quotesSchedDateSnap, agentLocsSnap] = await Promise.all([
+      adminDb.collection("leads").where("scheduled_date", "==", todayStr).get(),
+      adminDb.collection("leads").where("scheduled_visit_date", "==", todayStr).get(),
+      adminDb.collection("quotes").where("delivery_scheduled_date", "==", todayStr).get(),
+      adminDb.collection("quotes").where("scheduled_delivery_date", "==", todayStr).get(),
+      adminDb.collection("quotes").where("scheduled_date", "==", todayStr).get(),
+      adminDb.collection("agent_locations").get().catch(() => ({ docs: [] as any[] })),
+    ]);
 
     const dispatchMarkers: any[] = [];
+    const seenLeads = new Set<string>();
+    const seenQuotes = new Set<string>();
 
     // Parse leads (Installations / Surveys)
-    leadsSnap.docs.forEach((doc) => {
+    [...leadsSnap.docs, ...leadsVisitSnap.docs].forEach((doc) => {
+      if (seenLeads.has(doc.id)) return;
+      seenLeads.add(doc.id);
       const data = doc.data();
-      const pincode = data.address?.pincode || data.billing_details?.pincode || "";
+      const pincode = data.location?.pincode || data.address?.pincode || data.billing_details?.pincode || "";
       const defaultCoords = pincode ? getPincodeCoordinates(pincode) : null;
-      const coords = data.address?.coordinates || defaultCoords;
+      const coords =
+        data.location?.lat && data.location?.lng
+          ? { lat: data.location.lat, lng: data.location.lng }
+          : data.address?.coordinates || data.billing_details?.coordinates || defaultCoords;
 
       if (coords) {
+        const isSurvey = data.status === "site_visit" || data.status === "survey_scheduled";
         dispatchMarkers.push({
           id: doc.id,
-          type: "service",
+          type: isSurvey ? "survey" : "service",
           status: data.status || "scheduled",
           title: data.customer_name || "Customer",
-          agent_id: data.assigned_installer_id || data.assigned_salesperson_id || "Unassigned",
-          time_slot: data.time_slot || "morning",
+          pincode,
+          hub_name: data.location?.sub_office || data.selected_hub || data.address?.locality || "",
+          agent_id: data.assigned_to_installer_id || data.assigned_installer_id || data.assigned_to_salesperson_id || data.assigned_salesperson_id || "Unassigned",
+          time_slot: data.time_slot || data.scheduled_visit_slot || "morning",
+          route_order: Number(data.route_order) || 999,
           coordinates: coords,
+          mobile_number: data.mobile_number || data.phone || "",
         });
       }
     });
 
-    // Parse quotes (Deliveries)
-    quotesSnap.docs.forEach((doc) => {
+    // Parse quotes (Deliveries) — reads unified + legacy address & schedule fields
+    [...quotesDelivSnap.docs, ...quotesSchedDelivSnap.docs, ...quotesSchedDateSnap.docs].forEach((doc) => {
+      if (seenQuotes.has(doc.id)) return;
+      seenQuotes.add(doc.id);
       const data = doc.data();
-      const coords = data.shipping_address?.coordinates;
+      const pincode = data.location?.pincode || data.shipping_address?.pincode || data.address?.pincode || data.billing_details?.pincode || "";
+      const defaultCoords = pincode ? getPincodeCoordinates(pincode) : null;
+      const coords =
+        data.location?.lat && data.location?.lng
+          ? { lat: data.location.lat, lng: data.location.lng }
+          : data.shipping_address?.coordinates || data.address?.coordinates || data.billing_details?.coordinates || defaultCoords;
 
       if (coords) {
+        const totalPayable = Number(data.pricingSnapshot?.total_payable || data.total_payable || 0);
+        const amountPaid = Number(data.amount_paid || data.booking_amount || 0);
+        const balanceDue = Math.max(0, totalPayable - amountPaid);
         dispatchMarkers.push({
           id: doc.id,
           type: "delivery",
           status: data.delivery_status || "scheduled",
-          title: data.customer_name || "Delivery",
+          title: data.customer_name || data.billing_details?.customer_name || "Delivery",
+          pincode,
+          hub_name: data.location?.sub_office || data.address?.locality || "",
           agent_id: data.assigned_delivery_agent || "Unassigned",
-          time_slot: data.delivery_time_slot || "morning",
+          time_slot: data.delivery_time_slot || data.time_slot || "morning",
+          route_order: Number(data.delivery_route_order || data.route_order) || 999,
+          payment_locked: balanceDue > 0 && data.payment_status !== "PAID",
+          balance_due: balanceDue,
           coordinates: coords,
+          mobile_number: data.customer_mobile || data.billing_details?.phone || "",
         });
       }
     });
 
-    // Fetch agents (mock live locations based on their assigned stops)
-    // Normally we'd track live lat/lng in a `agent_locations` collection.
-    // For now we just return the markers.
+    // Live agent locations (written by active shifts in Phase 3 heartbeat)
+    const agents = agentLocsSnap.docs
+      .map((doc: any) => {
+        const d = doc.data();
+        if (!d?.lat || !d?.lng) return null;
+        return {
+          id: doc.id,
+          name: d.name || "Technician",
+          role: d.role || "installer",
+          status: d.status || "online",
+          lat: Number(d.lat),
+          lng: Number(d.lng),
+          updated_at: d.updated_at?.toDate?.()?.toISOString?.() || d.updated_at || null,
+        };
+      })
+      .filter(Boolean);
 
     return NextResponse.json({
       success: true,
+      date: todayStr,
       markers: dispatchMarkers,
+      agents,
     });
   } catch (error: any) {
     console.error("Dispatch map fetch error:", error);

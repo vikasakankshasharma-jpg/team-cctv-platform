@@ -1,14 +1,22 @@
 import { NextResponse } from "next/server";
+import { requireAdminApi } from "@/lib/auth-server";
 
 /**
  * Server-side Mappls OAuth 2.0 token generation.
  * Exchanges client_id + client_secret for a temporary access_token.
  * The token is valid for ~24 hours, so we cache it in-memory.
+ * Restricted to authenticated internal staff via requireAdminApi().
  */
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
 
 export async function GET() {
+  try {
+    await requireAdminApi();
+  } catch {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const clientId = process.env.MAPPLS_CLIENT_ID?.trim();
   const clientSecret = process.env.MAPPLS_CLIENT_SECRET?.trim();
 

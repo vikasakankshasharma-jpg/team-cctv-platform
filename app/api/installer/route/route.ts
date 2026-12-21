@@ -15,25 +15,37 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const selectedDate = searchParams.get("date") || getTodayIST();
 
-    // Fetch leads assigned to this installer
-    const leadsSnap = await adminDb
-      .collection(COLLECTIONS.LEADS)
-      .where("assigned_to_installer_id", "==", session.installerId)
-      .limit(150)
-      .get();
+    // Fetch leads assigned to this installer (dual-pointer safe: assigned_to_installer_id + assigned_installer_id)
+    const [primarySnap, fallbackSnap] = await Promise.all([
+      adminDb
+        .collection(COLLECTIONS.LEADS)
+        .where("assigned_to_installer_id", "==", session.installerId)
+        .limit(150)
+        .get(),
+      adminDb
+        .collection(COLLECTIONS.LEADS)
+        .where("assigned_installer_id", "==", session.installerId)
+        .limit(150)
+        .get(),
+    ]);
+    const leadsById = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+    primarySnap.docs.forEach((d) => leadsById.set(d.id, d));
+    fallbackSnap.docs.forEach((d) => leadsById.set(d.id, d));
 
     const allLeads: any[] = [];
-    leadsSnap.docs.forEach((doc) => {
+    leadsById.forEach((doc) => {
       const data = doc.data();
-      const pincode = data.address?.pincode || data.billing_details?.pincode || "";
+      const pincode = data.location?.pincode || data.address?.pincode || data.billing_details?.pincode || "";
       const defaultCoords = pincode ? getPincodeCoordinates(pincode) : null;
-      const coords = data.address?.coordinates || data.billing_details?.coordinates || defaultCoords;
+      const coords = data.location?.lat && data.location?.lng
+        ? { lat: data.location.lat, lng: data.location.lng }
+        : data.address?.coordinates || data.billing_details?.coordinates || defaultCoords;
 
       allLeads.push({
         id: doc.id,
         ...data,
         coordinates: coords,
-        map_url: data.address?.map_url || (coords ? `https://maps.google.com/?q=${coords.lat},${coords.lng}` : null),
+        map_url: data.location?.map_url || data.address?.map_url || (coords ? `https://maps.google.com/?q=${coords.lat},${coords.lng}` : null),
       });
     });
 
@@ -68,9 +80,25 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { action, leadId, scheduledDate, timeSlot, routeOrder, reorderedStops } = body;
 
+    const assertInstallerOwnsLead = async (id: string) => {
+      const snap = await adminDb.collection(COLLECTIONS.LEADS).doc(id).get();
+      if (!snap.exists) return false;
+      const d = snap.data() || {};
+      return (
+        d.assigned_to_installer_id === session.installerId ||
+        d.assigned_installer_id === session.installerId
+      );
+    };
+
     const batch = adminDb.batch();
 
     if (action === "reorder" && Array.isArray(reorderedStops)) {
+      const checks = await Promise.all(
+        reorderedStops.map((stop: { id: string }) => assertInstallerOwnsLead(String(stop?.id || "")))
+      );
+      if (checks.some((ok) => !ok)) {
+        return NextResponse.json({ success: false, error: "Forbidden: one or more jobs are not assigned to you" }, { status: 403 });
+      }
       // Batch update the route sequence
       reorderedStops.forEach((stop: { id: string; route_order: number; time_slot?: string }) => {
         const leadRef = adminDb.collection(COLLECTIONS.LEADS).doc(stop.id);
@@ -86,6 +114,9 @@ export async function POST(req: Request) {
     }
 
     if (action === "schedule" && leadId && scheduledDate) {
+      if (!(await assertInstallerOwnsLead(leadId))) {
+        return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+      }
       const leadRef = adminDb.collection(COLLECTIONS.LEADS).doc(leadId);
       await leadRef.update({
         scheduled_date: scheduledDate,
@@ -98,6 +129,9 @@ export async function POST(req: Request) {
     }
 
     if (action === "unschedule" && leadId) {
+      if (!(await assertInstallerOwnsLead(leadId))) {
+        return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+      }
       const leadRef = adminDb.collection(COLLECTIONS.LEADS).doc(leadId);
       await leadRef.update({
         scheduled_date: null,
@@ -109,6 +143,9 @@ export async function POST(req: Request) {
     }
 
     if (action === "update_status" && leadId && body.status) {
+      if (!(await assertInstallerOwnsLead(leadId))) {
+        return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+      }
       const leadRef = adminDb.collection(COLLECTIONS.LEADS).doc(leadId);
       const updatePayload: any = {
         status: body.status,
