@@ -668,19 +668,26 @@ export function CoverageAreaMapEditor({
         )}
 
         {/* Compact 1-line Mode Hint Pill (unobstructed map canvas) */}
-        <div className="absolute top-3 left-3 z-[400] bg-card/95 backdrop-blur-md rounded-full px-3 py-1 shadow-md border border-border text-[11px] font-semibold flex items-center gap-1.5 pointer-events-auto">
-          {mode === "radius" ? (
-            <>
-              <span className="w-2 h-2 rounded-full bg-[#0057D9]" />
-              <span className="text-foreground">Radius Mode</span>
-              <span className="text-muted-foreground hidden sm:inline font-normal">· Click or drag center</span>
-            </>
-          ) : (
-            <>
-              <span className="w-2 h-2 rounded-full bg-purple-600" />
-              <span className="text-foreground">Polygon Mode</span>
-              <span className="text-muted-foreground hidden sm:inline font-normal">· Click ≥3 pts</span>
-            </>
+        <div className="absolute top-3 left-3 z-[400] flex flex-col items-start gap-1.5 pointer-events-none">
+          <div className="bg-card/95 backdrop-blur-md rounded-full px-3 py-1 shadow-md border border-border text-[11px] font-semibold flex items-center gap-1.5 pointer-events-auto">
+            {mode === "radius" ? (
+              <>
+                <span className="w-2 h-2 rounded-full bg-[#0057D9]" />
+                <span className="text-foreground">Radius Mode</span>
+                <span className="text-muted-foreground hidden sm:inline font-normal">· Click or drag center</span>
+              </>
+            ) : (
+              <>
+                <span className="w-2 h-2 rounded-full bg-purple-600" />
+                <span className="text-foreground">Polygon Mode</span>
+                <span className="text-muted-foreground hidden sm:inline font-normal">· Click ≥3 pts</span>
+              </>
+            )}
+          </div>
+          {!googleAvailable && basemap !== "osm" && (
+            <div className="bg-amber-50/95 dark:bg-amber-950/90 text-amber-800 dark:text-amber-200 border border-amber-300/70 rounded-full px-2.5 py-0.5 text-[10px] font-medium shadow-xs pointer-events-auto">
+              Showing free Street map (enable Maps JS API + Billing on Google Cloud for Google view)
+            </div>
           )}
         </div>
 

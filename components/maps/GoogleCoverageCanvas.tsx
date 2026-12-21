@@ -1,7 +1,12 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { loadGoogleMapsSdk, recordDynamicMapLoadOncePerWidget } from "@/lib/maps/google-maps-loader";
+import {
+  loadGoogleMapsSdk,
+  observeGoogleMapErrorOverlay,
+  recordDynamicMapLoadOncePerWidget,
+  subscribeGoogleMapsAuthFailure,
+} from "@/lib/maps/google-maps-loader";
 import type {
   BasemapType,
   CityBoundaryOverlay,
@@ -30,6 +35,14 @@ interface GoogleCoverageCanvasProps {
   showPincodePolygons?: boolean;
   showHubMarkers?: boolean | "auto";
   onUnavailable: (reason?: string) => void;
+}
+
+function makeCenterBullseyeUrl(): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="12" fill="#0057D9" fill-opacity="0.22" stroke="#0057D9" stroke-width="2"/>
+    <circle cx="16" cy="16" r="7" fill="#0057D9" stroke="#ffffff" stroke-width="2.5"/>
+  </svg>`;
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
 }
 
 function makeShortCode(marker: QuadrantMapMarker): string {
@@ -106,6 +119,13 @@ export default function GoogleCoverageCanvas({
 
   useEffect(() => {
     let cancelled = false;
+    const unsubAuth = subscribeGoogleMapsAuthFailure((reason) => {
+      if (!cancelled) onUnavailableRef.current(reason);
+    });
+    const stopErrObserver = observeGoogleMapErrorOverlay(containerRef.current, (reason) => {
+      if (!cancelled) onUnavailableRef.current(reason);
+    });
+
     loadGoogleMapsSdk().then((res) => {
       if (cancelled) return;
       const gm = (window as any).google?.maps;
@@ -150,6 +170,8 @@ export default function GoogleCoverageCanvas({
 
     return () => {
       cancelled = true;
+      unsubAuth();
+      stopErrObserver();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -265,8 +287,10 @@ export default function GoogleCoverageCanvas({
 
         const badge = new gm.Marker({
           position: { lat: pb.lat, lng: pb.lng },
+          optimized: false,
           icon: {
             url: makePinBadgeUrl(pb.pincode, pb.status),
+            scaledSize: new gm.Size(54, 20),
             anchor: new gm.Point(27, 10),
           },
           map,
@@ -281,14 +305,12 @@ export default function GoogleCoverageCanvas({
       const centerPin = new gm.Marker({
         position: { lat: center.lat, lng: center.lng },
         draggable: true,
+        optimized: false,
         title: "Drag to reposition coverage center",
         icon: {
-          path: gm.SymbolPath.CIRCLE,
-          fillColor: "#0057D9",
-          fillOpacity: 1,
-          strokeColor: "#ffffff",
-          strokeWeight: 3,
-          scale: 9,
+          url: makeCenterBullseyeUrl(),
+          scaledSize: new gm.Size(32, 32),
+          anchor: new gm.Point(16, 16),
         },
         map,
       });
@@ -380,9 +402,11 @@ export default function GoogleCoverageCanvas({
 
         const hubMarker = new gm.Marker({
           position: { lat: m.lat, lng: m.lng },
+          optimized: false,
           title: `${m.quadrantName || m.areaName} (${m.pincode})`,
           icon: {
             url: makeHubBadgeUrl(makeShortCode(m), m.isSelected),
+            scaledSize: new gm.Size(38, 22),
             anchor: new gm.Point(19, 11),
           },
           map,

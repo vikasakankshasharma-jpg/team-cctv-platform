@@ -1,7 +1,12 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { loadGoogleMapsSdk, recordDynamicMapLoadOncePerWidget } from "@/lib/maps/google-maps-loader";
+import {
+  loadGoogleMapsSdk,
+  observeGoogleMapErrorOverlay,
+  recordDynamicMapLoadOncePerWidget,
+  subscribeGoogleMapsAuthFailure,
+} from "@/lib/maps/google-maps-loader";
 import type {
   UnifiedBasemap,
   UnifiedMapMarker,
@@ -74,6 +79,13 @@ export default function GoogleUnifiedMap({
   // 1. Lazy-load Google Maps JS SDK and initialize map once
   useEffect(() => {
     let cancelled = false;
+    const unsubAuth = subscribeGoogleMapsAuthFailure((reason) => {
+      if (!cancelled) onUnavailableRef.current(reason);
+    });
+    const stopErrObserver = observeGoogleMapErrorOverlay(containerRef.current, (reason) => {
+      if (!cancelled) onUnavailableRef.current(reason);
+    });
+
     loadGoogleMapsSdk().then((res) => {
       if (cancelled) return;
       const gm = (window as any).google?.maps;
@@ -108,6 +120,8 @@ export default function GoogleUnifiedMap({
 
     return () => {
       cancelled = true;
+      unsubAuth();
+      stopErrObserver();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -258,15 +272,19 @@ export default function GoogleUnifiedMap({
     // Markers
     markers.forEach((marker) => {
       const color = marker.color || "#0057D9";
+      const safeText = String(marker.badgeText || "").replace(/[<>&"]/g, "");
+      const badgeWidth = Math.max(28, safeText.length * 7 + 14);
       const iconUrl = marker.badgeText ? makeBadgeSvgDataUrl(marker.badgeText, color) : makePinSvgDataUrl(color);
       const gMarker = new gm.Marker({
         position: { lat: marker.lat, lng: marker.lng },
         map,
         draggable: Boolean(marker.draggable),
+        optimized: false,
         title: marker.label || marker.title || "",
         icon: {
           url: iconUrl,
-          anchor: marker.badgeText ? new gm.Point(14, 14) : new gm.Point(18, 45),
+          scaledSize: marker.badgeText ? new gm.Size(badgeWidth, 28) : new gm.Size(36, 46),
+          anchor: marker.badgeText ? new gm.Point(badgeWidth / 2, 14) : new gm.Point(18, 45),
         },
       });
 

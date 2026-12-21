@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cctvquotation-v23';
+const CACHE_NAME = 'cctvquotation-v24';
 const OFFLINE_URL = '/offline';
 const URLS_TO_CACHE = [
   OFFLINE_URL,
@@ -92,6 +92,12 @@ self.addEventListener('fetch', (event) => {
         });
       })
     );
+    return;
+  }
+
+  // Bypass ALL cross-origin third-party requests (Google Maps, OSM, CartoDB, Esri tiles, etc.)
+  // 100% compliant with Google Maps ToS (zero SW caching of external map tiles) and prevents broken cached responses.
+  if (url.origin !== self.location.origin) {
     return;
   }
 
