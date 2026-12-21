@@ -254,7 +254,7 @@ export function CoverageZoneModal(props: CoverageZoneModalProps) {
                       onRadiusKmChange={(r) => {
                         setNewZone((prev: any) => ({ ...prev, radius_km: r }));
                         if (liveAutoSync && newZone.center_coordinates) {
-                          syncPincodesFromMap(newZone.center_coordinates, undefined, "radius");
+                          syncPincodesFromMap(newZone.center_coordinates, r, undefined, "radius");
                         }
                       }}
                       polygonPoints={newZone.polygon_coordinates || []}

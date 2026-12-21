@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   MapContainer,
   TileLayer,
@@ -15,6 +16,8 @@ import {
 } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+
+const GoogleUnifiedMap = dynamic(() => import("./GoogleUnifiedMap"), { ssr: false });
 
 // Strip broken default Leaflet icon URLs so bundlers never render broken "Mark" images
 if (typeof window !== "undefined" && L?.Icon?.Default) {
@@ -75,6 +78,8 @@ export interface UnifiedMapProps {
   onMapClick?: (lat: number, lng: number) => void;
   className?: string;
   height?: string;
+  widgetKey?: string;
+  preferGoogle?: boolean;
 }
 
 function createPinIcon(marker: UnifiedMapMarker) {
@@ -211,9 +216,12 @@ const DraggableMarkerItem = ({ marker }: { marker: UnifiedMapMarker }) => {
 };
 
 /**
- * Single Canonical Map Engine (`<UnifiedMap />`) — Quiet Hardware Precision.
- * - ₹0 ongoing cost, ToS-safe CartoDB Voyager Street / Esri Satellite / OSM tiles.
- * - Zero `@react-google-maps/api` dependency and zero `mt{s}.google.com` scraping.
+ * Single Canonical Hybrid Map Engine (`<UnifiedMap />`).
+ * - Primary: Official Google Dynamic Maps JS API (full Indian roads, streets, shops, temples,
+ *   schools, famous places & Hybrid Satellite; ₹0 up to 70,000 loads/mo India free tier,
+ *   lazy-loaded only when mounted, ZERO tile scraping or storage).
+ * - Automatic Fallback: Free ToS-safe OSM / CartoDB Voyager / Esri Satellite if over the
+ *   80% free-tier safety cap (56,000/mo), missing key, auth failure, or offline.
  */
 export default function UnifiedMap({
   center,
@@ -227,12 +235,17 @@ export default function UnifiedMap({
   onMapClick,
   className = "",
   height = "100%",
+  widgetKey = "unified-map",
+  preferGoogle = true,
 }: UnifiedMapProps) {
   const [basemap, setBasemap] = useState<UnifiedBasemap>(initialBasemap);
+  const [googleAvailable, setGoogleAvailable] = useState<boolean>(preferGoogle);
 
   useEffect(() => {
     setBasemap(initialBasemap);
   }, [initialBasemap]);
+
+  const useGoogle = googleAvailable && preferGoogle && basemap !== "osm";
 
   const tile = useMemo(() => {
     if (basemap === "satellite") {
@@ -272,87 +285,103 @@ export default function UnifiedMap({
           box-shadow: none !important;
         }
       `}</style>
-      <MapContainer
-        center={[center.lat, center.lng]}
-        zoom={zoom}
-        style={{ width: "100%", height: "100%", zIndex: 0 }}
-        scrollWheelZoom
-      >
-        <TileLayer
-          key={tile.key}
-          url={tile.url}
-          subdomains={tile.subdomains}
-          attribution={tile.attribution}
-          maxZoom={tile.maxZoom}
+
+      {useGoogle ? (
+        <GoogleUnifiedMap
+          center={center}
+          zoom={zoom}
+          markers={markers}
+          polylines={polylines}
+          polygons={polygons}
+          basemap={basemap}
+          fitBoundsPoints={fitBoundsPoints}
+          onMapClick={onMapClick}
+          widgetKey={widgetKey}
+          onUnavailable={() => setGoogleAvailable(false)}
         />
-        <ResizeAndViewportSync center={center} zoom={zoom} fitBoundsPoints={fitBoundsPoints} />
-        <ClickBridge onClick={onMapClick} />
-
-        {polygons.map((poly) => (
-          <Polygon
-            key={poly.id}
-            positions={poly.rings as any}
-            interactive={Boolean(poly.onClick || poly.tooltip)}
-            eventHandlers={poly.onClick ? { click: poly.onClick } : undefined}
-            pathOptions={{
-              color: poly.color || "#B91C1C",
-              fillColor: poly.fillColor || poly.color || "#B91C1C",
-              fillOpacity: poly.fillOpacity ?? 0.06,
-              weight: poly.weight ?? 2.2,
-              dashArray: poly.dashArray,
-            }}
-          >
-            {poly.tooltip && <Tooltip sticky>{poly.tooltip}</Tooltip>}
-          </Polygon>
-        ))}
-
-        {polylines.map((line) => (
-          <Polyline
-            key={line.id}
-            positions={line.path.map((p) => [p.lat, p.lng] as [number, number])}
-            pathOptions={{
-              color: line.color || "#0057D9",
-              weight: line.weight ?? 3,
-              opacity: line.opacity ?? 0.85,
-              dashArray: line.dashArray,
-            }}
+      ) : (
+        <MapContainer
+          center={[center.lat, center.lng]}
+          zoom={zoom}
+          style={{ width: "100%", height: "100%", zIndex: 0 }}
+          scrollWheelZoom
+        >
+          <TileLayer
+            key={tile.key}
+            url={tile.url}
+            subdomains={tile.subdomains}
+            attribution={tile.attribution}
+            maxZoom={tile.maxZoom}
           />
-        ))}
+          <ResizeAndViewportSync center={center} zoom={zoom} fitBoundsPoints={fitBoundsPoints} />
+          <ClickBridge onClick={onMapClick} />
 
-        {markers.map((marker) =>
-          marker.badgeText || marker.draggable || marker.title || marker.subtitle || marker.label ? (
-            <DraggableMarkerItem key={marker.id} marker={marker} />
-          ) : (
-            <CircleMarker
-              key={marker.id}
-              center={[marker.lat, marker.lng]}
-              radius={7}
+          {polygons.map((poly) => (
+            <Polygon
+              key={poly.id}
+              positions={poly.rings as any}
+              interactive={Boolean(poly.onClick || poly.tooltip)}
+              eventHandlers={poly.onClick ? { click: poly.onClick } : undefined}
               pathOptions={{
-                color: "#FFFFFF",
-                weight: 2,
-                fillColor: marker.color || "#0057D9",
-                fillOpacity: 1,
+                color: poly.color || "#B91C1C",
+                fillColor: poly.fillColor || poly.color || "#B91C1C",
+                fillOpacity: poly.fillOpacity ?? 0.06,
+                weight: poly.weight ?? 2.2,
+                dashArray: poly.dashArray,
               }}
-              eventHandlers={marker.onClick ? { click: marker.onClick } : undefined}
+            >
+              {poly.tooltip && <Tooltip sticky>{poly.tooltip}</Tooltip>}
+            </Polygon>
+          ))}
+
+          {polylines.map((line) => (
+            <Polyline
+              key={line.id}
+              positions={line.path.map((p) => [p.lat, p.lng] as [number, number])}
+              pathOptions={{
+                color: line.color || "#0057D9",
+                weight: line.weight ?? 3,
+                opacity: line.opacity ?? 0.85,
+                dashArray: line.dashArray,
+              }}
             />
-          )
-        )}
-      </MapContainer>
+          ))}
+
+          {markers.map((marker) =>
+            marker.badgeText || marker.draggable || marker.title || marker.subtitle || marker.label ? (
+              <DraggableMarkerItem key={marker.id} marker={marker} />
+            ) : (
+              <CircleMarker
+                key={marker.id}
+                center={[marker.lat, marker.lng]}
+                radius={7}
+                pathOptions={{
+                  color: "#FFFFFF",
+                  weight: 2,
+                  fillColor: marker.color || "#0057D9",
+                  fillOpacity: 1,
+                }}
+                eventHandlers={marker.onClick ? { click: marker.onClick } : undefined}
+              />
+            )
+          )}
+        </MapContainer>
+      )}
 
       {showBasemapToggle && (
-        <div className="absolute bottom-3 left-3 z-[400] inline-flex rounded-lg bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 p-0.5 shadow-sm text-[11px] font-semibold">
+        <div className="absolute top-3 left-3 z-[400] inline-flex rounded-lg bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 p-0.5 shadow-sm text-[11px] font-semibold">
           {(["street", "satellite", "osm"] as UnifiedBasemap[]).map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => setBasemap(m)}
-              className={`px-2.5 py-1 rounded-md capitalize transition-colors ${
+              className={`px-2.5 py-1 rounded-md transition-colors ${
                 basemap === m
                   ? "bg-[#0057D9] text-white"
                   : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
               }`}
             >
-              {m}
+              {m === "street" ? (googleAvailable && preferGoogle ? "Google Map" : "Street") : m === "satellite" ? "Satellite" : "OSM"}
             </button>
           ))}
         </div>

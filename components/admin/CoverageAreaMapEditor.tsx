@@ -33,7 +33,17 @@ import type {
   PincodeBoundaryOverlay,
 } from "./CoverageMapCanvas";
 
-// Client-only dynamic import of Leaflet Canvas
+// Client-only dynamic imports: Official Google Dynamic Maps primary + free Leaflet fallback
+const GoogleCoverageCanvas = dynamic(() => import("../maps/GoogleCoverageCanvas"), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-full min-h-[360px] bg-muted/40 rounded-xl flex flex-col items-center justify-center gap-2 text-muted-foreground">
+      <Loader2 className="w-6 h-6 animate-spin text-primary" />
+      <span className="text-xs font-medium">Loading Google Maps View...</span>
+    </div>
+  )
+});
+
 const CoverageMapCanvas = dynamic(() => import("./CoverageMapCanvas"), {
   ssr: false,
   loading: () => (
@@ -117,6 +127,7 @@ export function CoverageAreaMapEditor({
   const [showPincodePolygons, setShowPincodePolygons] = useState(true);
   const [showHubMarkers, setShowHubMarkers] = useState<boolean | "auto">("auto");
   const [basemap, setBasemap] = useState<"google_roads" | "google_satellite" | "osm">("google_roads");
+  const [googleAvailable, setGoogleAvailable] = useState<boolean>(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [internalHubStatusFilter, setInternalHubStatusFilter] = useState<"all" | "covered" | "uncovered">("all");
   const hubStatusFilter = externalHubStatusFilter !== undefined ? externalHubStatusFilter : internalHubStatusFilter;
@@ -611,26 +622,50 @@ export function CoverageAreaMapEditor({
         className="relative rounded-xl overflow-hidden border border-border/80 shadow-inner transition-all duration-200"
         style={{ height: isFullscreen ? "calc(100vh - 250px)" : height }}
       >
-        <CoverageMapCanvas
-          center={center}
-          zoom={zoom}
-          mode={mode}
-          radiusKm={radiusKm}
-          polygonPoints={polygonPoints}
-          showHalos={showHalos}
-          basemap={basemap}
-          onCenterChange={(newCenter) => onCenterChange(newCenter)}
-          onAddPolygonPoint={handleAddPolygonPoint}
-          onUpdatePolygonPoint={handleUpdatePolygonPoint}
-          quadrantMarkers={filteredQuadrantMarkers}
-          onToggleQuadrantMarker={onToggleQuadrantMarker}
-          cityBoundary={cityBoundary}
-          pincodeBoundaries={pincodeBoundaries}
-          onTogglePincodePolygon={onTogglePincodePolygon}
-          showCityBoundary={showCityBoundary}
-          showPincodePolygons={showPincodePolygons}
-          showHubMarkers={showHubMarkers}
-        />
+        {googleAvailable && basemap !== "osm" ? (
+          <GoogleCoverageCanvas
+            center={center}
+            zoom={zoom}
+            mode={mode}
+            radiusKm={radiusKm}
+            polygonPoints={polygonPoints}
+            showHalos={showHalos}
+            basemap={basemap}
+            onCenterChange={(newCenter) => onCenterChange(newCenter)}
+            onAddPolygonPoint={handleAddPolygonPoint}
+            onUpdatePolygonPoint={handleUpdatePolygonPoint}
+            quadrantMarkers={filteredQuadrantMarkers}
+            onToggleQuadrantMarker={onToggleQuadrantMarker}
+            cityBoundary={cityBoundary}
+            pincodeBoundaries={pincodeBoundaries}
+            onTogglePincodePolygon={onTogglePincodePolygon}
+            showCityBoundary={showCityBoundary}
+            showPincodePolygons={showPincodePolygons}
+            showHubMarkers={showHubMarkers}
+            onUnavailable={() => setGoogleAvailable(false)}
+          />
+        ) : (
+          <CoverageMapCanvas
+            center={center}
+            zoom={zoom}
+            mode={mode}
+            radiusKm={radiusKm}
+            polygonPoints={polygonPoints}
+            showHalos={showHalos}
+            basemap={basemap}
+            onCenterChange={(newCenter) => onCenterChange(newCenter)}
+            onAddPolygonPoint={handleAddPolygonPoint}
+            onUpdatePolygonPoint={handleUpdatePolygonPoint}
+            quadrantMarkers={filteredQuadrantMarkers}
+            onToggleQuadrantMarker={onToggleQuadrantMarker}
+            cityBoundary={cityBoundary}
+            pincodeBoundaries={pincodeBoundaries}
+            onTogglePincodePolygon={onTogglePincodePolygon}
+            showCityBoundary={showCityBoundary}
+            showPincodePolygons={showPincodePolygons}
+            showHubMarkers={showHubMarkers}
+          />
+        )}
 
         {/* Compact 1-line Mode Hint Pill (unobstructed map canvas) */}
         <div className="absolute top-3 left-3 z-[400] bg-card/95 backdrop-blur-md rounded-full px-3 py-1 shadow-md border border-border text-[11px] font-semibold flex items-center gap-1.5 pointer-events-auto">
@@ -704,9 +739,9 @@ export function CoverageAreaMapEditor({
                   ? "bg-[#0057D9] text-white font-bold shadow-xs"
                   : "text-muted-foreground hover:bg-muted"
               }`}
-              title="CartoDB Voyager Street Map (Free, ToS-safe)"
+              title={googleAvailable ? "Official Google Maps Roads & Famous Places" : "OpenStreetMap / Voyager Fallback"}
             >
-              Street
+              {googleAvailable ? "Google Roads" : "Street"}
             </button>
             <button
               type="button"
@@ -716,7 +751,7 @@ export function CoverageAreaMapEditor({
                   ? "bg-[#0057D9] text-white font-bold shadow-xs"
                   : "text-muted-foreground hover:bg-muted"
               }`}
-              title="Esri World Imagery Satellite Layer"
+              title={googleAvailable ? "Google Maps Satellite Hybrid (with labels)" : "Esri World Imagery Satellite Layer"}
             >
               Satellite
             </button>

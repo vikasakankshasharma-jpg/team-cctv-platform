@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import dynamic from "next/dynamic";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   MapPin, 
@@ -14,8 +15,9 @@ import {
   ShieldCheck,
   AlertCircle
 } from "lucide-react";
-import HybridMap from "../maps/HybridMap";
 import { getPincodeCoordinates, resolvePincodeFromCoordinates, Coordinates } from "@/lib/geo-utils";
+
+const UnifiedMap = dynamic(() => import("../maps/UnifiedMap"), { ssr: false });
 import { getVerifiedQuadrants } from "@/lib/geo/jaipurQuadrants";
 import { calculateRoadDistanceKm } from "@/lib/routing/optimizer";
 import {
@@ -354,12 +356,15 @@ export function LocationPickerModal({
             </button>
           </div>
 
-          {/* Interactive Map Canvas */}
+          {/* Interactive Map Canvas — Official Google Dynamic Maps (with automatic OSM fallback) */}
           <div className="relative w-full h-[320px] sm:h-[380px] bg-slate-100">
-            <HybridMap
+            <UnifiedMap
               center={coords}
-              zoom={15}
-              onClick={(lat, lng) => setCoords({ lat, lng })}
+              zoom={16}
+              height="100%"
+              showBasemapToggle
+              widgetKey="customer-pin-gate"
+              onMapClick={(lat, lng) => setCoords({ lat, lng })}
               polygons={
                 pincodeBoundary && pincodeBoundary.rings.length > 0
                   ? [
@@ -371,6 +376,7 @@ export function LocationPickerModal({
                         fillOpacity: 0.04,
                         weight: 2.2,
                         dashArray: "4, 6",
+                        tooltip: `PIN ${pincodeBoundary.pincode} Official Boundary`,
                       },
                     ]
                   : []
@@ -380,6 +386,7 @@ export function LocationPickerModal({
                   id: "user-location",
                   lat: coords.lat,
                   lng: coords.lng,
+                  color: "#0057D9",
                   draggable: true,
                   onDragEnd: (lat, lng) => setCoords({ lat, lng }),
                 }
