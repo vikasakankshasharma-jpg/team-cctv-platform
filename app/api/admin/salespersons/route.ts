@@ -34,6 +34,7 @@ export async function POST(req: NextRequest) {
         : null;
     const ref = await adminDb.collection("salespeople").add({
       ...body,
+      ownership_type: "in_house", // Salespersons are strictly in-house staff
       email: normalizedEmail,
       is_active: body.is_active ?? true,
       created_at: FieldValue.serverTimestamp(),

@@ -84,11 +84,34 @@ async function dispatchWhatsAppText(toPhone: string, message: string, enforceBud
 export async function sendAdminNotification(message: string) {
   try {
     const slackWebhookUrl = cleanEnvVar(process.env.SLACK_WEBHOOK_URL);
-    const adminPhone = cleanPhoneEnvVar(process.env.ADMIN_WHATSAPP_NUMBER, "919772699395");
+    const rawAdminPhones = [
+      cleanEnvVar(process.env.ADMIN_WHATSAPP_NUMBER),
+      cleanEnvVar(process.env.BACKEND_WHATSAPP_NUMBER),
+    ]
+      .filter(Boolean)
+      .join(",");
 
-    // 1. WhatsApp Priority (MSG91 or Meta)
-    const sentWa = await dispatchWhatsAppText(adminPhone, message, false);
-    if (sentWa) return;
+    const targetPhones = Array.from(
+      new Set(
+        rawAdminPhones
+          .split(/[,\s;]+/)
+          .map((p) => cleanPhoneEnvVar(p))
+          .filter((p) => p.length >= 10)
+      )
+    );
+    if (targetPhones.length === 0) {
+      targetPhones.push("919772699395");
+    }
+
+    // 1. WhatsApp Priority (sends to Admin + optional Backend team numbers)
+    let anySent = false;
+    await Promise.all(
+      targetPhones.map(async (phone) => {
+        const ok = await dispatchWhatsAppText(phone, message, false);
+        if (ok) anySent = true;
+      })
+    );
+    if (anySent) return;
 
     // 2. Slack Fallback
     if (slackWebhookUrl) {
@@ -102,7 +125,7 @@ export async function sendAdminNotification(message: string) {
     }
 
     // 3. Graceful Simulation
-    console.warn("⚠️ [Notification Simulated] API Keys missing. Message:", message);
+    console.warn("⚠️ [Notification Simulated] API Keys missing. Targets:", targetPhones.join(", "), "Message:", message);
 
   } catch (error) {
     console.error("🔥 Notification Dispatch Error:", error);

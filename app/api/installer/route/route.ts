@@ -158,6 +158,107 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, message: `Status updated to ${body.status}` });
     }
 
+    if (action === "respond_assignment" && leadId && (body.decision === "accept" || body.decision === "decline")) {
+      if (!(await assertInstallerOwnsLead(leadId))) {
+        return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+      }
+      const leadRef = adminDb.collection(COLLECTIONS.LEADS).doc(leadId);
+      const leadSnap = await leadRef.get();
+      const leadData = leadSnap.data() || {};
+      const accepted = body.decision === "accept";
+      const declineReason = body.reason ? String(body.reason).slice(0, 200) : "Unavailable";
+      const nowIso = new Date().toISOString();
+
+      const updateFields: Record<string, any> = {
+        acceptance_status: accepted ? "accepted" : "declined",
+        acceptance_escalated: !accepted,
+        ...(accepted ? { accepted_at: serverTimestamp(), decline_reason: null } : { declined_at: serverTimestamp(), decline_reason: declineReason }),
+        updated_at: serverTimestamp(),
+      };
+      await leadRef.update(updateFields);
+
+      // Sync linked Job(s) assigned to this installer
+      const jobsSnap = await adminDb
+        .collection("jobs")
+        .where("lead_id", "==", leadId)
+        .get()
+        .catch(() => ({ docs: [] as any[] }));
+
+      await Promise.all(
+        jobsSnap.docs.map(async (jDoc: any) => {
+          const jData = jDoc.data() || {};
+          if (jData.installer_id && jData.installer_id !== session.installerId) return;
+          const attempts = Array.isArray(jData.assignment_attempts) ? jData.assignment_attempts : [];
+          await jDoc.ref.update({
+            ...updateFields,
+            assignment_attempts: [
+              ...attempts,
+              {
+                installer_id: session.installerId,
+                name: leadData.assigned_installer_name || session.installerId,
+                status: accepted ? "accepted" : "declined",
+                at: nowIso,
+                ...(accepted ? {} : { reason: declineReason }),
+              },
+            ].slice(-20),
+          });
+        })
+      );
+
+      if (!accepted) {
+        const { sendAdminNotification } = await import("@/lib/notification-service");
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://cctvquotation.com";
+        const custName = leadData.customer_name || "Customer";
+        const pin = leadData.address?.pincode || leadData.detected_pincode || "N/A";
+        await sendAdminNotification(
+          `🚨 *HIGH ALERT — Assigned Tech Declined Job*\n` +
+            `Customer: ${custName} (PIN ${pin})\n` +
+            `Tech: ${leadData.assigned_installer_name || session.installerId}\n` +
+            `Reason: ${declineReason}\n` +
+            `Open Dispatch immediately to reassign to the nearest backup team:\n${appUrl}/admin/dispatch?tab=jobs`
+        ).catch(() => {});
+      }
+
+      return NextResponse.json({
+        success: true,
+        acceptance_status: accepted ? "accepted" : "declined",
+        message: accepted
+          ? "Job accepted! Customer & Admin confirmed."
+          : "Job declined — Admin alerted immediately to reassign to backup team.",
+      });
+    }
+
+    if (action === "respond_overtime" && leadId && (body.decision === "accept_today" || body.decision === "keep_tomorrow")) {
+      if (!(await assertInstallerOwnsLead(leadId))) {
+        return NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 });
+      }
+      const leadRef = adminDb.collection(COLLECTIONS.LEADS).doc(leadId);
+      const leadSnap = await leadRef.get();
+      const leadData = leadSnap.data() || {};
+      const accepted = body.decision === "accept_today";
+      const targetDate = accepted ? getTodayIST() : (leadData.suggested_service_date || getTodayIST());
+
+      await leadRef.update({
+        overtime_status: accepted ? "accepted" : "declined",
+        overtime_consent_needed: false,
+        overtime_responded_at: serverTimestamp(),
+        scheduling_recommendation: accepted ? "same_day" : "next_day",
+        scheduled_date: targetDate,
+        scheduled_visit_date: targetDate,
+        time_slot: accepted ? "evening" : "morning",
+        updated_at: serverTimestamp(),
+      });
+
+      return NextResponse.json({
+        success: true,
+        decision: body.decision,
+        scheduled_date: targetDate,
+        message: accepted
+          ? "After-hours job accepted for today."
+          : `Kept safely scheduled for ${targetDate} morning.`,
+      });
+    }
+
     return NextResponse.json({ success: false, error: "Invalid action or parameters" }, { status: 400 });
   } catch (error: any) {
     console.error("[Installer Route POST Error]:", error);

@@ -44,7 +44,7 @@ export async function createLeadAction(payload: {
     const leadData = validation.data;
 
     // Territory routing
-    const { findEligiblePartners } = await import("@/lib/territory");
+    const { rankEligiblePartners } = await import("@/lib/territory");
     const { sendCustomerWhatsApp, sendAdminNotification } = await import("@/lib/notification-service");
 
     const wizardAnswers = (leadData.wizard_answers || {}) as Record<string, unknown>;
@@ -90,11 +90,26 @@ export async function createLeadAction(payload: {
 
     const { getAllActiveSalespersons } = await import("@/lib/salesperson-utils");
     const allSalespersons = await getAllActiveSalespersons();
-    const eligibleSalespersons = await findEligiblePartners(mockAddress, allSalespersons);
+    const rankedSalespersons = await rankEligiblePartners(mockAddress, allSalespersons, { jobType: "survey" });
+    const eligibleSalespersons = rankedSalespersons.map((r) => r.partnerId);
 
     const installersSnap = await adminDb.collection("installers").where("is_active", "==", true).get();
     const allInstallers = installersSnap.docs.map(d => ({ id: d.id, ...d.data() } as any));
-    const eligibleInstallers = await findEligiblePartners(mockAddress, allInstallers);
+    const rankedInstallers = await rankEligiblePartners(mockAddress, allInstallers, {
+      jobType: "install",
+      cameraCount: Number(payload.camera_count || wizardAnswers?.camera_count || wizardAnswers?.q_cam_count || 4),
+    });
+    const eligibleInstallers = rankedInstallers.map((r) => r.partnerId);
+    const topInstaller = rankedInstallers[0] || null;
+    const schedulingRecommendation = !topInstaller
+      ? "unmapped"
+      : topInstaller.shiftStatus === "fits_today"
+      ? "same_day"
+      : "next_day";
+    const suggestedServiceDate = topInstaller?.suggestedDate || null;
+    const overtimeConsentNeeded = Boolean(
+      topInstaller && topInstaller.shiftStatus === "needs_overtime_consent"
+    );
 
     let assigned_salesperson_id: string | null = null;
     let assigned_salesperson_name: string | null = null;
@@ -239,6 +254,12 @@ export async function createLeadAction(payload: {
       assigned_to_salesperson_name: assigned_salesperson_name,
       assigned_installer_id,
       assigned_to_installer_id: assigned_installer_id,
+      recommended_installer_id: topInstaller?.partnerId || null,
+      scheduling_recommendation: schedulingRecommendation,
+      suggested_service_date: suggestedServiceDate,
+      suggested_service_slot: schedulingRecommendation === "next_day" ? "morning" : null,
+      overtime_consent_needed: overtimeConsentNeeded,
+      overtime_status: "none",
       broadcasted_to_salesperson_ids,
       broadcasted_to_installer_ids,
       address: mockAddress,

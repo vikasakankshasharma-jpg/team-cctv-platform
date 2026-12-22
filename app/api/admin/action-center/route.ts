@@ -23,7 +23,9 @@ export async function GET() {
       staleLeadsSnap,
       escalatedLeadsSnap,
       pendingDeliveriesSnap,
-      pendingCashSnap
+      pendingCashSnap,
+      expiredAcceptJobsSnap,
+      declinedAcceptJobsSnap
     ] = await Promise.all([
       // 1. Finance: Offline Verifications
       adminDb.collection("offline_verifications").where("status", "==", "pending").limit(20).get().catch(() => ({ docs: [] })),
@@ -63,7 +65,11 @@ export async function GET() {
         .catch(() => ({ docs: [] })),
 
       // 9. Finance: Pending Cash Settlements (staff collected cash, not yet deposited)
-      adminDb.collection("pending_cash_settlements").where("status", "==", "pending").limit(20).get().catch(() => ({ docs: [] }))
+      adminDb.collection("pending_cash_settlements").where("status", "==", "pending").limit(20).get().catch(() => ({ docs: [] })),
+
+      // 10. Operations HIGH PRIORITY: Jobs where assigned service person timed out or declined
+      adminDb.collection("jobs").where("acceptance_status", "==", "expired").limit(20).get().catch(() => ({ docs: [] })),
+      adminDb.collection("jobs").where("acceptance_status", "==", "declined").limit(20).get().catch(() => ({ docs: [] }))
     ]);
 
     // Helper to safely serialize Firestore data
@@ -107,6 +113,17 @@ export async function GET() {
     const pendingDeliveries = pendingDeliveriesSnap.docs.map(serializeDoc);
     const pendingCash = pendingCashSnap.docs.map(serializeDoc);
 
+    // High-priority unassigned / unresponsive acceptance jobs
+    const seenUnack = new Set<string>();
+    const unacknowledgedJobs = [...expiredAcceptJobsSnap.docs, ...declinedAcceptJobsSnap.docs]
+      .filter((d: any) => {
+        if (seenUnack.has(d.id)) return false;
+        seenUnack.add(d.id);
+        return true;
+      })
+      .map(serializeDoc)
+      .filter((j: any) => !["completed", "audited", "cancelled"].includes(String(j.status || "")));
+
     return NextResponse.json({
       success: true,
       finance: {
@@ -118,6 +135,7 @@ export async function GET() {
         lowStock,
         stalledDispatches,
         pendingDeliveries,
+        unacknowledgedJobs,
       },
       sales: {
         priceMatches,

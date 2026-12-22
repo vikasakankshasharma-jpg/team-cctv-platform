@@ -81,6 +81,25 @@ export interface Job {
   completed_at?: unknown;
   created_at: unknown;
   updated_at?: unknown;
+
+  // Mandatory Acceptance Handshake, Backup Bench & Escalation
+  acceptance_status?: "pending" | "accepted" | "declined" | "expired";
+  acceptance_deadline_at?: unknown;
+  accepted_at?: unknown;
+  declined_at?: unknown;
+  decline_reason?: string | null;
+  acceptance_escalated?: boolean;
+  acceptance_expired_at?: unknown;
+  backup_installer_ids?: string[];
+  assignment_attempts?: Array<{
+    installer_id: string;
+    name?: string;
+    status: "assigned" | "accepted" | "declined" | "expired" | "reassigned";
+    at: string;
+    reason?: string;
+  }>;
+  estimated_effort_minutes?: number;
+  recommended_crew?: number;
 }
 
 export interface LeadActivity {
@@ -1111,6 +1130,32 @@ export interface CoverageZone {
 // Can only see/edit leads within their assigned geographic coverage.
 // Admin creates accounts \u2014 cannot self-register.
 
+export type InstallerTeamType = "owned" | "alliance" | "freelancer";
+
+export interface FieldWorkingHours {
+  start_time: string;                  // "09:30" (24h IST)
+  end_time: string;                    // "18:30" (24h IST daytime cutoff)
+  weekly_off_days?: number[];          // 0=Sun..6=Sat
+  slot_buffer_minutes?: number;        // Travel/buffer mins between jobs (default 30)
+  accepts_after_hours?: boolean;       // Opt-in to receive after-hours consent requests
+  overtime_consent_required?: boolean; // Never auto-assign past end_time without consent
+}
+
+export interface FieldTerritoryConfig {
+  allowed_pincodes?: string[];
+  allowed_cities?: string[];
+  allowed_states?: string[];
+  operating_radius_km?: number;        // Backward-compat outer radius
+  free_radius_km?: number;             // Inner ring: ₹0 extra travel from base pin
+  max_radius_km?: number;              // Outer ring: max coverage (extended paid travel)
+  travel_rate_per_km?: number;         // Round-trip ₹/km beyond free ring (default ₹10)
+  base_coordinates?: { lat: number; lng: number };
+  base_address_text?: string;
+  base_pincode?: string;
+  polygon_coordinates?: { lat: number; lng: number }[];
+  coverage_type?: "pincodes" | "radius" | "polygon" | "hybrid";
+}
+
 export interface Salesperson {
   id?: string;
   name: string;
@@ -1118,21 +1163,17 @@ export interface Salesperson {
   email?: string | null;
   firebase_uid?: string;                 // Set after first OTP / Google login
   is_active: boolean;
+  // Salespersons are ALWAYS in-house company staff
+  ownership_type?: "in_house";
+  daily_capacity?: number;
+  availability_status?: "available" | "busy" | "on_leave";
+  working_hours?: FieldWorkingHours;
   // Geographic coverage
-  assigned_zone_ids?: string[];          // Legacy/Zone IDs from coverage_zones collection
+  assigned_zone_ids?: string[];          // Optional reusable zone presets
   assigned_pincodes?: string[];          // Legacy direct pincode overrides
   assigned_cities?: string[];
   assigned_states?: string[];
-  territory?: {
-    allowed_pincodes?: string[];
-    allowed_cities?: string[];
-    allowed_states?: string[];
-    operating_radius_km?: number;
-    base_coordinates?: { lat: number; lng: number };
-    base_address_text?: string;
-    polygon_coordinates?: { lat: number; lng: number }[];
-    coverage_type?: "pincodes" | "radius" | "polygon" | "hybrid";
-  };
+  territory?: FieldTerritoryConfig;
   max_discount_approval_percent?: number;  // Admin-configured: max discount % this salesperson can approve
   
   // Commission settings (similar to Promoter)
@@ -1191,19 +1232,20 @@ export interface Installer {
   is_active: boolean;
   is_trusted_payment_collector?: boolean;
 
+  // 3-Tier Service Team Taxonomy & Shift Governance
+  team_type?: InstallerTeamType;         // "owned" | "alliance" (dealer tie-up) | "freelancer"
+  alliance_partner_name?: string;        // Dealer / tie-up firm name when team_type === "alliance"
+  team_size?: number;                    // Number of concurrent technicians in crew (default 1)
+  daily_capacity?: number | null;        // OPTIONAL hard job cap; when unset, dynamic effort (scope + distance + crew) governs
+  acceptance_sla_minutes?: number;       // Minutes to accept assigned job before high-priority escalation (default 30)
+  availability_status?: "available" | "busy" | "on_leave";
+  working_hours?: FieldWorkingHours;
+  assigned_zone_ids?: string[];          // Optional reusable zone presets
+
   // SLA & Dispatch Routing
   serviceable_pincodes?: string[];        // Standard coverage
   serviceable_geohashes?: string[];      // For proximity fallback
-  territory?: {
-    allowed_pincodes?: string[];
-    allowed_cities?: string[];
-    allowed_states?: string[];
-    operating_radius_km?: number;
-    base_coordinates?: { lat: number; lng: number };
-    base_address_text?: string;
-    polygon_coordinates?: { lat: number; lng: number }[];
-    coverage_type?: "pincodes" | "radius" | "polygon" | "hybrid";
-  };
+  territory?: FieldTerritoryConfig;
   skills: string[];                      // e.g., ['ip_camera', 'analog']
   
   // Performance & Financials

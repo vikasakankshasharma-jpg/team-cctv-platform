@@ -4,13 +4,22 @@ import { adminDb } from "@/lib/firebase-admin";
 import { requireAdmin, verifySession } from "@/lib/auth-server";
 import { revalidatePath } from "next/cache";
 import { sendAdminNotification, sendCustomerWhatsApp } from "@/lib/notification-service";
+import { getAcceptanceSlaMinutes } from "@/lib/geo/field-dispatch";
+import { getTodayIST } from "@/lib/date-utils";
 
 /**
  * Assigns a Job to a Hub or Installer
  */
 export async function assignJob(
   jobId: string, 
-  payload: { hub_id?: string; installer_id?: string }
+  payload: {
+    hub_id?: string;
+    installer_id?: string;
+    backup_installer_ids?: string[];
+    reassign_reason?: string;
+    acceptance_sla_minutes?: number;
+    is_urgent?: boolean;
+  }
 ) {
   try {
     await requireAdmin();
@@ -22,28 +31,68 @@ export async function assignJob(
       return { success: false, error: "Job not found" };
     }
 
-    const updates: any = {};
+    const existingJob = jobDoc.data() || {};
+    const updates: any = { updated_at: new Date() };
     if (payload.hub_id !== undefined) updates.hub_id = payload.hub_id;
-    
-    // If we're assigning an installer, explicitly update the status to dispatched
-    if (payload.installer_id !== undefined) {
+    if (Array.isArray(payload.backup_installer_ids)) {
+      updates.backup_installer_ids = payload.backup_installer_ids.filter(Boolean).slice(0, 10);
+    }
+
+    let acceptanceDeadline: Date | null = null;
+    let acceptanceSlaMinutes = 30;
+    let assignedInstallerName = "Installer";
+
+    // If we're assigning (or reassigning to a backup) an installer, reset acceptance handshake & SLA timer
+    if (payload.installer_id !== undefined && payload.installer_id) {
+      const installerSnap = await adminDb.collection("installers").doc(payload.installer_id).get();
+      const instData = installerSnap.data() || {};
+      assignedInstallerName = instData.name || "Installer";
+
+      const todayStr = getTodayIST();
+      const schedRaw = String(existingJob.scheduled_at || existingJob.scheduled_date || "");
+      const isSameDay = !schedRaw || schedRaw.slice(0, 10) <= todayStr;
+      acceptanceSlaMinutes = getAcceptanceSlaMinutes({
+        isSameDay,
+        isUrgent: Boolean(payload.is_urgent),
+        memberOverrideMinutes: payload.acceptance_sla_minutes ?? instData.acceptance_sla_minutes,
+      });
+      acceptanceDeadline = new Date(Date.now() + acceptanceSlaMinutes * 60 * 1000);
+
+      const priorAttempts = Array.isArray(existingJob.assignment_attempts) ? existingJob.assignment_attempts : [];
+      const nextAttempts = [
+        ...priorAttempts,
+        {
+          installer_id: payload.installer_id,
+          name: assignedInstallerName,
+          status: payload.reassign_reason ? "reassigned" : "assigned",
+          at: new Date().toISOString(),
+          ...(payload.reassign_reason ? { reason: payload.reassign_reason } : {}),
+        },
+      ].slice(-20);
+
       updates.installer_id = payload.installer_id;
       updates.status = "dispatched";
       updates.dispatched_at = new Date();
       updates.sla_breach_at = new Date(Date.now() + 48 * 60 * 60 * 1000);
       updates.is_escalated = false;
+      updates.acceptance_status = "pending";
+      updates.acceptance_deadline_at = acceptanceDeadline;
+      updates.acceptance_escalated = false;
+      updates.decline_reason = null;
+      updates.assignment_attempts = nextAttempts;
+    } else if (payload.installer_id !== undefined) {
+      updates.installer_id = payload.installer_id;
     }
 
     await jobRef.update(updates);
 
-    // If an installer was assigned, we can notify them and sync the lead.
+    // If an installer was assigned, notify them (including acceptance deadline) and sync the lead.
     if (payload.installer_id) {
       const installerDoc = await adminDb.collection("installers").doc(payload.installer_id).get();
       if (installerDoc.exists) {
-        const installerName = installerDoc.data()?.name || "Installer";
+        const installerName = installerDoc.data()?.name || assignedInstallerName;
         
         // Sync to Lead
-        // Sync to Lead and generate OTP if it doesn't exist
         const jobData = jobDoc.data();
         if (jobData?.lead_id) {
           const leadRef = adminDb.collection("leads").doc(jobData.lead_id);
@@ -59,6 +108,10 @@ export async function assignJob(
             assigned_to_installer_id: payload.installer_id,
             assigned_installer_id: payload.installer_id,
             assigned_installer_name: installerName,
+            acceptance_status: "pending",
+            acceptance_deadline_at: acceptanceDeadline,
+            acceptance_escalated: false,
+            ...(Array.isArray(payload.backup_installer_ids) ? { backup_installer_ids: payload.backup_installer_ids.slice(0, 10) } : {}),
             completion_pin: pin,
             updated_at: new Date()
           });
@@ -77,6 +130,9 @@ export async function assignJob(
         }
 
         const mobile = installerDoc.data()?.mobile_number;
+        const deadlineLabel = acceptanceDeadline
+          ? acceptanceDeadline.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: true }) + " IST"
+          : `within ${acceptanceSlaMinutes} mins`;
         
         if (mobile) {
           const { msg91 } = await import("@/lib/whatsapp/msg91-provider");
@@ -113,8 +169,17 @@ export async function assignJob(
             customerAddress: address,
             scheduledDate: scheduledDate
           });
+
+          // Explicit acceptance handshake request with SLA deadline
+          const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://cctvquotation.com";
+          await sendCustomerWhatsApp(
+            String(mobile),
+            `⏳ *Action Required — Confirm Job Acceptance*\nJob: #${jobId.substring(0, 8).toUpperCase()} (${jobTypeLabel})\nCustomer: ${customerName}\nPlease tap *Accept* or *Decline* by *${deadlineLabel}* so we can confirm on-time service or pass to backup:\n${appUrl}/installer/dashboard`
+          ).catch(() => {});
         }
-        await sendAdminNotification(`📦 Job ${jobId.substring(0,8).toUpperCase()} dispatched to ${installerName}.`);
+        await sendAdminNotification(
+          `📦 Job ${jobId.substring(0,8).toUpperCase()} ${payload.reassign_reason ? "reassigned" : "dispatched"} to ${installerName}. Acceptance due by ${deadlineLabel}.`
+        );
       }
     }
 

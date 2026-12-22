@@ -25,7 +25,7 @@ export default function ActionCenterWidget({ compact = false }: { compact?: bool
   const [pendingCash, setPendingCash] = useState<any[]>([]);
   const [data, setData] = useState<any>({
     finance: { offline: [], commissions: [], pendingCash: [] },
-    operations: { lowStock: [], stalledDispatches: [], pendingDeliveries: [] },
+    operations: { lowStock: [], stalledDispatches: [], pendingDeliveries: [], unacknowledgedJobs: [] },
     sales: { priceMatches: [], staleLeads: [], escalatedLeads: [] },
   });
 
@@ -109,7 +109,9 @@ export default function ActionCenterWidget({ compact = false }: { compact?: bool
     pendingCash.length +
     (data.finance?.offline?.length || 0) +
     (data.finance?.commissions?.length || 0);
+  const unackCount = data.operations?.unacknowledgedJobs?.length || 0;
   const opsCount =
+    unackCount +
     (data.operations?.lowStock?.length || 0) +
     (data.operations?.stalledDispatches?.length || 0) +
     (data.operations?.pendingDeliveries?.length || 0);
@@ -259,6 +261,38 @@ export default function ActionCenterWidget({ compact = false }: { compact?: bool
             {/* OPERATIONS TAB */}
             {activeTab === "operations" && (
               <>
+                {(data.operations?.unacknowledgedJobs || []).length > 0 && (
+                  <div className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50/90 dark:bg-red-950/40 p-2.5 space-y-2">
+                    <p className="text-[11px] font-bold text-red-800 dark:text-red-200 flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 animate-pulse" />
+                      <span>High Priority: {(data.operations.unacknowledgedJobs).length} Job(s) Declined / Timed Out — Reassign to Backup!</span>
+                    </p>
+                    {(data.operations.unacknowledgedJobs).map((job: any) => (
+                      <div
+                        key={job.id}
+                        className="rounded-md bg-white dark:bg-zinc-900 border border-red-200 dark:border-red-900/60 p-2.5 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[var(--text)] truncate">
+                            #{String(job.id).slice(0, 8).toUpperCase()} · {job.customer?.name || "Customer"}
+                          </p>
+                          <p className="text-[11px] text-red-700 dark:text-red-300 mt-0.5 truncate">
+                            {job.acceptance_status === "declined"
+                              ? `Declined${job.decline_reason ? `: ${job.decline_reason}` : ""}`
+                              : "Acceptance SLA expired (no response)"}
+                          </p>
+                        </div>
+                        <Link
+                          href="/admin/dispatch?tab=jobs"
+                          className="min-h-[32px] px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold inline-flex items-center shrink-0"
+                        >
+                          Reassign
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {data.operations.stalledDispatches.map((q: any) => (
                   <div key={q.id} className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/50 p-3 flex items-center justify-between gap-2">
                     <div className="min-w-0">

@@ -23,6 +23,16 @@ export async function createInstaller(data: CreateInstallerInput): Promise<{ suc
 
     const rawInstallerData = {
       ...validated,
+      serviceable_pincodes: validated.serviceable_pincodes || [],
+      team_type: validated.team_type || (validated.entity_type === "firm" ? "alliance" : "freelancer"),
+      alliance_partner_name: validated.alliance_partner_name || null,
+      team_size: validated.team_size ?? 1,
+      daily_capacity: validated.daily_capacity ?? null,
+      acceptance_sla_minutes: validated.acceptance_sla_minutes ?? null,
+      availability_status: validated.availability_status || "available",
+      working_hours: validated.working_hours || null,
+      territory: validated.territory || null,
+      assigned_zone_ids: validated.assigned_zone_ids || [],
       pan_number: validated.pan_number || null,
       gst_number: validated.gst_number || null,
       email: validated.email || null,

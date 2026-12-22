@@ -101,11 +101,20 @@ export default async function DispatchPage({
     console.warn("Failed to load dispatch data from Firestore:", err);
   }
 
-  const surveyInstallers = installers.map((i: any) => ({
-    id: i.id,
-    name: i.name || i.full_name || "Technician",
-    phone: i.mobile_number || i.phone || "",
-  }));
+  const surveyInstallers = installers.map((i: any) => {
+    const tt =
+      i.team_type === "owned"
+        ? "Owned"
+        : i.team_type === "alliance" || i.entity_type === "firm"
+        ? "Alliance"
+        : "Freelancer";
+    return {
+      id: i.id,
+      name: i.name || i.full_name || "Technician",
+      phone: i.mobile_number || i.phone || "",
+      team_label: tt,
+    };
+  });
 
   return (
     <div className="space-y-4 pb-8">

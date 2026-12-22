@@ -51,8 +51,67 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    if (escalatedCount === 0) {
-      return NextResponse.json({ success: true, message: "No leads to escalate", escalatedCount: 0 });
+    // 2. Check assigned JOBS awaiting installer acceptance past their deadline (single-field query -> no composite index needed)
+    let acceptanceEscalatedCount = 0;
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://cctvquotation.com";
+    const pendingJobsSnap = await adminDb
+      .collection("jobs")
+      .where("acceptance_status", "==", "pending")
+      .get()
+      .catch(() => ({ docs: [] as any[] }));
+
+    pendingJobsSnap.docs.forEach((doc: any) => {
+      const job = doc.data() || {};
+      if (job.acceptance_escalated === true) return;
+      if (["completed", "audited", "cancelled"].includes(String(job.status || ""))) return;
+      const deadlineAt = parseDateSafe(job.acceptance_deadline_at);
+      if (!deadlineAt || deadlineAt.getTime() > now.getTime()) return;
+
+      const attempts = Array.isArray(job.assignment_attempts) ? job.assignment_attempts : [];
+      batch.update(doc.ref, {
+        acceptance_status: "expired",
+        acceptance_escalated: true,
+        acceptance_expired_at: now.toISOString(),
+        assignment_attempts: [
+          ...attempts,
+          {
+            installer_id: job.installer_id || "unknown",
+            status: "expired",
+            at: now.toISOString(),
+            reason: "No response before acceptance deadline",
+          },
+        ].slice(-20),
+        updated_at: now,
+      });
+
+      if (job.lead_id) {
+        batch.update(adminDb.collection(COLLECTIONS.LEADS).doc(String(job.lead_id)), {
+          acceptance_status: "expired",
+          acceptance_escalated: true,
+          acceptance_expired_at: now.toISOString(),
+          updated_at: now,
+        });
+      }
+
+      acceptanceEscalatedCount++;
+      const custName = job.customer?.name || "Customer";
+      const pin = job.address?.pincode || "N/A";
+      const alertMsg =
+        `🚨 *HIGH PRIORITY — Tech Did Not Respond!*\n` +
+        `Job: #${doc.id.slice(0, 8).toUpperCase()}\n` +
+        `Customer: ${custName} (PIN ${pin})\n` +
+        `Status: Acceptance SLA Expired\n` +
+        `Immediately reassign to the nearest backup team or in-house crew:\n${appUrl}/admin/dispatch?tab=jobs`;
+      notificationPromises.push(sendAdminNotification(alertMsg).catch(() => {}));
+    });
+
+    if (escalatedCount === 0 && acceptanceEscalatedCount === 0) {
+      return NextResponse.json({
+        success: true,
+        message: "No leads or job acceptances to escalate",
+        escalatedCount: 0,
+        acceptanceEscalatedCount: 0,
+      });
     }
 
     // Commit DB updates
@@ -63,8 +122,9 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ 
       success: true, 
-      message: `Escalated ${escalatedCount} leads.`,
-      escalatedCount 
+      message: `Escalated ${escalatedCount} leads and ${acceptanceEscalatedCount} unresponsive job assignments.`,
+      escalatedCount,
+      acceptanceEscalatedCount,
     });
 
   } catch (error: any) {

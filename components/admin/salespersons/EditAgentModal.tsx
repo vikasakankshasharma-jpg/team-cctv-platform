@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   Users, MapPin, Plus, Trash2, Save, ShieldCheck, UserPlus, Globe, Search,
   Loader2, CheckCircle2, AlertCircle, ChevronDown, ChevronUp, Check, Pencil,
@@ -7,10 +8,8 @@ import {
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { CoverageAreaMapEditor } from "@/components/admin/CoverageAreaMapEditor";
-import { SearchableDropdown } from "@/components/admin/salespersons/SearchableDropdown";
-import { getVerifiedQuadrants } from "@/lib/geo/jaipurQuadrants";
-import { calculateDistance, isPointInPolygon, getPincodeCoordinates } from "@/lib/geo-utils";
+import { FieldTerritoryEditor } from "@/components/admin/team/FieldTerritoryEditor";
+import { DEFAULT_WORKING_HOURS } from "@/lib/geo/field-dispatch";
 
 export interface EditAgentModalProps {
   handleUpdateSalesperson: any;
@@ -22,16 +21,24 @@ export interface EditAgentModalProps {
 
 export function EditAgentModal(props: EditAgentModalProps) {
   const { zones, isSaving, editingSalesperson, setEditingSalesperson, handleUpdateSalesperson } = props;
+  const [showTerritoryEditor, setShowTerritoryEditor] = useState(false);
   return (
     <>
       {editingSalesperson && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={() => setEditingSalesperson(null)} />
-          <div className="relative bg-card w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl p-6 shadow-2xl border border-border animate-in fade-in zoom-in-95 duration-200">
-            <h2 className="text-xl font-semibold text-foreground tracking-tight mb-1">Edit Agent Information</h2>
-            <p className="text-xs text-muted-foreground mb-5">
-              Update salesperson credentials, authorization thresholds, and assigned territories.
-            </p>
+          <div className="relative bg-card w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl p-6 shadow-2xl border border-border animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h2 className="text-xl font-semibold text-foreground tracking-tight">Edit Agent Information</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Update salesperson credentials, base pin, working hours, and discount limits.
+                </p>
+              </div>
+              <Badge className="bg-[#0F7B4D]/10 text-[#0F7B4D] border border-[#0F7B4D]/30 text-[10px] font-bold">
+                <ShieldCheck className="w-3 h-3 mr-1" /> In-House Staff Only
+              </Badge>
+            </div>
             
             <div className="space-y-4">
               <div>
@@ -107,16 +114,16 @@ export function EditAgentModal(props: EditAgentModalProps) {
 
               <div>
                 <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 block">
-                  Zone Assignments <span className="text-[11px] font-normal text-muted-foreground lowercase">(optional)</span>
+                  Optional Reusable Zone Presets <span className="text-[11px] font-normal text-muted-foreground lowercase">(optional)</span>
                 </label>
                 {zones.length === 0 ? (
                   <div className="p-3 bg-muted/40 rounded-xl border border-dashed border-border text-xs text-muted-foreground mt-2">
-                    No coverage zones defined yet. This agent currently has <strong>unrestricted access</strong> across all areas.
+                    No zone presets saved yet. Leave blank for unrestricted city-wide access, or pin a personal base location below.
                   </div>
                 ) : (
                   <>
                     <p className="text-[11px] text-muted-foreground mt-1 mb-2">
-                      Select zones to restrict this agent, or leave unselected for unrestricted access across all territories.
+                      Select presets to restrict this agent, or leave unselected for unrestricted access across all territories.
                     </p>
                     <div className="flex flex-wrap gap-2 mt-2">
                       {zones.map((z: any) => {
@@ -141,6 +148,54 @@ export function EditAgentModal(props: EditAgentModalProps) {
                       })}
                     </div>
                   </>
+                )}
+              </div>
+
+              {/* Optional Personal Base Pin, 2-Ring Radius & Working Hours */}
+              <div className="border-t border-border pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowTerritoryEditor((v) => !v)}
+                  className="w-full flex items-center justify-between text-xs font-semibold text-foreground hover:text-primary cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#0057D9]" />
+                    Personal Base Pin, Radius &amp; Daytime Working Hours
+                    {editingSalesperson.territory?.base_coordinates?.lat && (
+                      <Badge variant="outline" className="text-[9px] ml-1 border-emerald-500/40 text-emerald-700 dark:text-emerald-300">
+                        Pinned
+                      </Badge>
+                    )}
+                  </span>
+                  {showTerritoryEditor ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </button>
+                {showTerritoryEditor && (
+                  <div className="mt-3">
+                    <FieldTerritoryEditor
+                      mode="salesperson"
+                      pinColor="#6D28D9"
+                      territory={editingSalesperson.territory || {}}
+                      onTerritoryChange={(t) =>
+                        setEditingSalesperson((prev: any) => (prev ? { ...prev, territory: t } : null))
+                      }
+                      workingHours={editingSalesperson.working_hours || DEFAULT_WORKING_HOURS}
+                      onWorkingHoursChange={(wh) =>
+                        setEditingSalesperson((prev: any) => (prev ? { ...prev, working_hours: wh } : null))
+                      }
+                      dailyCapacity={editingSalesperson.daily_capacity ?? null}
+                      onDailyCapacityChange={(c) =>
+                        setEditingSalesperson((prev: any) => (prev ? { ...prev, daily_capacity: c } : null))
+                      }
+                      availabilityStatus={editingSalesperson.availability_status || "available"}
+                      onAvailabilityStatusChange={(st) =>
+                        setEditingSalesperson((prev: any) => (prev ? { ...prev, availability_status: st } : null))
+                      }
+                      selectedPincodes={editingSalesperson.assigned_pincodes || []}
+                      onSelectedPincodesChange={(pins) =>
+                        setEditingSalesperson((prev: any) => (prev ? { ...prev, assigned_pincodes: pins } : null))
+                      }
+                    />
+                  </div>
                 )}
               </div>
 

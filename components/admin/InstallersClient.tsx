@@ -1,7 +1,13 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import type { Installer, InstallerApplication } from "@/types";
+import type {
+  FieldTerritoryConfig,
+  FieldWorkingHours,
+  Installer,
+  InstallerApplication,
+  InstallerTeamType,
+} from "@/types";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,7 +48,15 @@ import {
   approveInstallerApplication, 
   rejectInstallerApplication 
 } from "@/app/actions/installers";
-import { TerritoryPincodeSelector } from "@/components/admin/TerritoryPincodeSelector";
+import { FieldTerritoryEditor } from "@/components/admin/team/FieldTerritoryEditor";
+import {
+  DEFAULT_WORKING_HOURS,
+  DEFAULT_FREE_RADIUS_KM,
+  DEFAULT_MAX_RADIUS_KM,
+  DEFAULT_TRAVEL_RATE_PER_KM,
+  TEAM_TYPE_SHORT_LABEL,
+  normalizeInstallerTeamType,
+} from "@/lib/geo/field-dispatch";
 
 interface InstallersClientProps {
   initialInstallers?: Installer[];
@@ -72,6 +86,7 @@ export function InstallersClient({
   // Search & Filter State
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive" | "pending_kyc" | "unverified_bank">("all");
+  const [teamFilter, setTeamFilter] = useState<"all" | InstallerTeamType>("all");
   const [copiedLink, setCopiedLink] = useState(false);
 
   // Bank Verification State
@@ -95,6 +110,19 @@ export function InstallersClient({
     name: "",
     mobile_number: "",
     email: "",
+    team_type: "owned" as InstallerTeamType,
+    alliance_partner_name: "",
+    team_size: 1,
+    daily_capacity: null as number | null,
+    acceptance_sla_minutes: null as number | null,
+    availability_status: "available" as "available" | "busy" | "on_leave",
+    working_hours: { ...DEFAULT_WORKING_HOURS } as FieldWorkingHours,
+    territory: {
+      free_radius_km: DEFAULT_FREE_RADIUS_KM,
+      max_radius_km: DEFAULT_MAX_RADIUS_KM,
+      operating_radius_km: DEFAULT_MAX_RADIUS_KM,
+      travel_rate_per_km: DEFAULT_TRAVEL_RATE_PER_KM,
+    } as FieldTerritoryConfig,
     entity_type: "individual" as "individual" | "firm",
     company_name: "",
     years_experience: "",
@@ -114,6 +142,14 @@ export function InstallersClient({
   // Edit Installer State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingInstaller, setEditingInstaller] = useState<Installer | null>(null);
+  const [editTeamType, setEditTeamType] = useState<InstallerTeamType>("freelancer");
+  const [editAllianceName, setEditAllianceName] = useState("");
+  const [editTeamSize, setEditTeamSize] = useState(1);
+  const [editDailyCapacity, setEditDailyCapacity] = useState<number | null>(null);
+  const [editAcceptanceSla, setEditAcceptanceSla] = useState<number | null>(null);
+  const [editAvailability, setEditAvailability] = useState<"available" | "busy" | "on_leave">("available");
+  const [editWorkingHours, setEditWorkingHours] = useState<FieldWorkingHours>({ ...DEFAULT_WORKING_HOURS });
+  const [editTerritory, setEditTerritory] = useState<FieldTerritoryConfig>({});
   const [editPincodesRaw, setEditPincodesRaw] = useState("");
   const [editSkills, setEditSkills] = useState<string[]>([]);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -128,6 +164,17 @@ export function InstallersClient({
   const unverifiedBankCount = useMemo(() => installers.filter(i => !i.bank_account_verified).length, [installers]);
   const pendingApplicationsCount = useMemo(() => applications.filter(a => a.status === "pending").length, [applications]);
   const totalWalletHold = useMemo(() => installers.reduce((sum, i) => sum + (i.wallet_balance || 0), 0), [installers]);
+  const teamCounts = useMemo(() => {
+    const counts = { owned: 0, alliance: 0, freelancer: 0 };
+    installers.forEach((i) => {
+      counts[normalizeInstallerTeamType(i)] += 1;
+    });
+    return counts;
+  }, [installers]);
+  const totalPinnedCount = useMemo(
+    () => installers.filter((i) => Boolean(i.territory?.base_coordinates?.lat)).length,
+    [installers]
+  );
   const totalUniquePincodes = useMemo(() => {
     const pins = new Set<string>();
     installers.forEach(i => {
@@ -144,10 +191,12 @@ export function InstallersClient({
       const matchesSearch = !q || 
         i.name.toLowerCase().includes(q) || 
         i.mobile_number.includes(q) ||
+        (i.alliance_partner_name || "").toLowerCase().includes(q) ||
         (i.serviceable_pincodes || []).some(pin => pin.includes(q)) ||
         (i.territory?.allowed_pincodes || []).some(pin => pin.includes(q));
 
       if (!matchesSearch) return false;
+      if (teamFilter !== "all" && normalizeInstallerTeamType(i) !== teamFilter) return false;
 
       if (statusFilter === "active") return i.is_active;
       if (statusFilter === "inactive") return !i.is_active;
@@ -155,7 +204,7 @@ export function InstallersClient({
       if (statusFilter === "unverified_bank") return !i.bank_account_verified;
       return true;
     });
-  }, [installers, search, statusFilter]);
+  }, [installers, search, statusFilter, teamFilter]);
 
   // Copy registration link
   const handleCopyInviteLink = () => {
@@ -172,6 +221,29 @@ export function InstallersClient({
   const handleOpenEdit = (installer: Installer) => {
     setEditingInstaller(installer);
     const pins = installer.territory?.allowed_pincodes || installer.serviceable_pincodes || [];
+    const tt = normalizeInstallerTeamType(installer);
+    setEditTeamType(tt);
+    setEditAllianceName(installer.alliance_partner_name || installer.company_name || "");
+    setEditTeamSize(Math.max(1, Number(installer.team_size || 1)));
+    setEditDailyCapacity(
+      installer.daily_capacity && Number(installer.daily_capacity) > 0
+        ? Math.round(Number(installer.daily_capacity))
+        : null
+    );
+    setEditAcceptanceSla(
+      installer.acceptance_sla_minutes && Number(installer.acceptance_sla_minutes) >= 5
+        ? Math.round(Number(installer.acceptance_sla_minutes))
+        : null
+    );
+    setEditAvailability(installer.availability_status || "available");
+    setEditWorkingHours({ ...DEFAULT_WORKING_HOURS, ...(installer.working_hours || {}) });
+    setEditTerritory({
+      free_radius_km: DEFAULT_FREE_RADIUS_KM,
+      max_radius_km: DEFAULT_MAX_RADIUS_KM,
+      operating_radius_km: DEFAULT_MAX_RADIUS_KM,
+      travel_rate_per_km: DEFAULT_TRAVEL_RATE_PER_KM,
+      ...(installer.territory || {}),
+    });
     setEditPincodesRaw(pins.join(", "));
     setEditSkills(installer.skills || ["cctv_installation"]);
     setIsEditModalOpen(true);
@@ -187,13 +259,28 @@ export function InstallersClient({
         .map(p => p.trim())
         .filter(p => p.length === 6);
 
-      if (pins.length === 0) {
-        toast.error("Please enter at least one valid 6-digit pincode.");
+      const hasPin = Boolean(editTerritory.base_coordinates?.lat);
+      if (pins.length === 0 && !hasPin) {
+        toast.error("Pin a base location on the map OR enter at least one valid 6-digit pincode.");
         setIsUpdating(false);
         return;
       }
 
+      const nextTerritory: FieldTerritoryConfig = {
+        ...editTerritory,
+        allowed_pincodes: pins,
+        coverage_type: hasPin && pins.length > 0 ? "hybrid" : hasPin ? "radius" : "pincodes",
+      };
+
       const res = await updateInstaller(editingInstaller.id, {
+        team_type: editTeamType,
+        alliance_partner_name: editTeamType === "alliance" ? editAllianceName.trim() || null : null,
+        team_size: editTeamSize,
+        daily_capacity: editDailyCapacity,
+        acceptance_sla_minutes: editAcceptanceSla,
+        availability_status: editAvailability,
+        working_hours: editWorkingHours as any,
+        territory: nextTerritory as any,
         serviceable_pincodes: pins,
         skills: editSkills,
       });
@@ -207,6 +294,14 @@ export function InstallersClient({
         if (i.id === editingInstaller.id) {
           return {
             ...i,
+            team_type: editTeamType,
+            alliance_partner_name: editTeamType === "alliance" ? editAllianceName.trim() || undefined : undefined,
+            team_size: editTeamSize,
+            daily_capacity: editDailyCapacity,
+            acceptance_sla_minutes: editAcceptanceSla ?? undefined,
+            availability_status: editAvailability,
+            working_hours: editWorkingHours,
+            territory: nextTerritory,
             serviceable_pincodes: pins,
             skills: editSkills,
           };
@@ -214,7 +309,7 @@ export function InstallersClient({
         return i;
       }));
 
-      toast.success("Installer profile updated successfully!");
+      toast.success("Service team profile updated successfully!");
       setIsEditModalOpen(false);
     } catch (err: any) {
       toast.error(err.message || "Failed to update installer");
@@ -276,10 +371,17 @@ export function InstallersClient({
         .filter(p => /^\d{6}$/.test(p))
     ));
 
-    if (pins.length === 0) {
-      toast.error("Please enter at least one valid 6-digit serviceable pincode.");
+    const hasPin = Boolean(newInstallerForm.territory.base_coordinates?.lat);
+    if (pins.length === 0 && !hasPin) {
+      toast.error("Pin a base location on the map OR enter at least one valid 6-digit pincode.");
       return;
     }
+
+    const finalTerritory: FieldTerritoryConfig = {
+      ...newInstallerForm.territory,
+      allowed_pincodes: pins,
+      coverage_type: hasPin && pins.length > 0 ? "hybrid" : hasPin ? "radius" : "pincodes",
+    };
 
     setIsCreating(true);
     try {
@@ -287,6 +389,14 @@ export function InstallersClient({
         name: newInstallerForm.name.trim(),
         mobile_number: newInstallerForm.mobile_number.trim(),
         email: newInstallerForm.email.trim() || null,
+        team_type: newInstallerForm.team_type,
+        alliance_partner_name: newInstallerForm.team_type === "alliance" ? newInstallerForm.alliance_partner_name.trim() || null : null,
+        team_size: newInstallerForm.team_size,
+        daily_capacity: newInstallerForm.daily_capacity,
+        acceptance_sla_minutes: newInstallerForm.acceptance_sla_minutes,
+        availability_status: newInstallerForm.availability_status,
+        working_hours: newInstallerForm.working_hours as any,
+        territory: finalTerritory as any,
         entity_type: newInstallerForm.entity_type,
         company_name: newInstallerForm.company_name.trim() || null,
         years_experience: newInstallerForm.years_experience ? Number(newInstallerForm.years_experience) : null,
@@ -308,13 +418,21 @@ export function InstallersClient({
         return;
       }
 
-      toast.success("Installer successfully added to network!");
+      toast.success("Service team member successfully added!");
       const hasBank = Boolean(newInstallerForm.bank_account && newInstallerForm.bank_ifsc);
       const newInst: Installer = {
         id: res.id || Math.random().toString(36).substring(7),
         name: newInstallerForm.name.trim(),
         mobile_number: newInstallerForm.mobile_number.trim(),
         email: newInstallerForm.email.trim() || undefined,
+        team_type: newInstallerForm.team_type,
+        alliance_partner_name: newInstallerForm.team_type === "alliance" ? newInstallerForm.alliance_partner_name.trim() || undefined : undefined,
+        team_size: newInstallerForm.team_size,
+        daily_capacity: newInstallerForm.daily_capacity,
+        acceptance_sla_minutes: newInstallerForm.acceptance_sla_minutes ?? undefined,
+        availability_status: newInstallerForm.availability_status,
+        working_hours: newInstallerForm.working_hours,
+        territory: finalTerritory,
         entity_type: newInstallerForm.entity_type,
         company_name: newInstallerForm.company_name.trim() || undefined,
         years_experience: newInstallerForm.years_experience ? Number(newInstallerForm.years_experience) : undefined,
@@ -342,6 +460,19 @@ export function InstallersClient({
         name: "",
         mobile_number: "",
         email: "",
+        team_type: "owned",
+        alliance_partner_name: "",
+        team_size: 1,
+        daily_capacity: null,
+        acceptance_sla_minutes: null,
+        availability_status: "available",
+        working_hours: { ...DEFAULT_WORKING_HOURS },
+        territory: {
+          free_radius_km: DEFAULT_FREE_RADIUS_KM,
+          max_radius_km: DEFAULT_MAX_RADIUS_KM,
+          operating_radius_km: DEFAULT_MAX_RADIUS_KM,
+          travel_rate_per_km: DEFAULT_TRAVEL_RATE_PER_KM,
+        },
         entity_type: "individual",
         company_name: "",
         years_experience: "",
@@ -524,8 +655,8 @@ export function InstallersClient({
       {/* Page Header with Integrated Actions */}
       <PageHeader
         icon={ShieldCheck}
-        title="Verified Installer Network"
-        description="Manage the pincode-mapped independent technicians who execute surveys, installations, and AMCs."
+        title="Service & Installer Network"
+        description="Manage 3-tier field teams (Our Owned, Tied-up / Alliance Dealers, and Freelancers) with pinned base locations, 2-ring travel zones, and daytime working hours."
         badge={`${activeCount} Active`}
         action={
           <div className="flex flex-wrap items-center gap-3">
@@ -571,7 +702,9 @@ export function InstallersClient({
           </div>
           <div className="text-2xl font-bold text-foreground">{installers.length}</div>
           <div className="text-[11px] text-muted-foreground">
-            <span className="text-emerald-500 font-semibold">{activeCount} active</span> • {inactiveCount} inactive
+            <span className="text-emerald-600 font-semibold">{teamCounts.owned} Own</span> •{" "}
+            <span className="text-blue-600 font-semibold">{teamCounts.alliance} Alliance</span> •{" "}
+            <span className="text-amber-600 font-semibold">{teamCounts.freelancer} Free</span>
           </div>
         </div>
 
@@ -581,8 +714,8 @@ export function InstallersClient({
             <span className="text-xs font-semibold uppercase tracking-wider">Coverage</span>
             <MapPin className="w-4 h-4 text-emerald-500" />
           </div>
-          <div className="text-2xl font-bold text-foreground">{totalUniquePincodes}</div>
-          <div className="text-[11px] text-muted-foreground">Pincodes mapped to network</div>
+          <div className="text-2xl font-bold text-foreground">{totalPinnedCount} Pinned</div>
+          <div className="text-[11px] text-muted-foreground">+ {totalUniquePincodes} explicit PINs</div>
         </div>
 
         {/* Pending Verifications */}
@@ -672,7 +805,28 @@ export function InstallersClient({
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-lg bg-muted p-0.5 border border-border text-[11px] font-semibold">
+                {([
+                  { id: "all", label: `All (${installers.length})` },
+                  { id: "owned", label: `Owned (${teamCounts.owned})` },
+                  { id: "alliance", label: `Alliance (${teamCounts.alliance})` },
+                  { id: "freelancer", label: `Freelance (${teamCounts.freelancer})` },
+                ] as const).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setTeamFilter(tab.id)}
+                    className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                      teamFilter === tab.id
+                        ? "bg-card text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
               <SlidersHorizontal className="w-4 h-4 text-muted-foreground" />
               <select
                 value={statusFilter}
@@ -756,6 +910,18 @@ export function InstallersClient({
                 ) : (
                   filteredInstallers.map((installer) => {
                     const pincodes = installer.territory?.allowed_pincodes || installer.serviceable_pincodes || [];
+                    const teamType = normalizeInstallerTeamType(installer);
+                    const teamBadgeClass =
+                      teamType === "owned"
+                        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                        : teamType === "alliance"
+                        ? "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30"
+                        : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30";
+                    const hasBasePin = Boolean(installer.territory?.base_coordinates?.lat);
+                    const freeR = installer.territory?.free_radius_km ?? DEFAULT_FREE_RADIUS_KM;
+                    const maxR = installer.territory?.max_radius_km ?? installer.territory?.operating_radius_km ?? DEFAULT_MAX_RADIUS_KM;
+                    const whStart = installer.working_hours?.start_time || DEFAULT_WORKING_HOURS.start_time;
+                    const whEnd = installer.working_hours?.end_time || DEFAULT_WORKING_HOURS.end_time;
                     return (
                       <TableRow key={installer.id} className="border-border hover:bg-muted/40 transition-colors">
                         {/* Installer Info */}
@@ -765,14 +931,18 @@ export function InstallersClient({
                               {installer.name.slice(0, 2)}
                             </div>
                             <div>
-                              <div className="font-semibold text-sm text-foreground flex items-center gap-2">
+                              <div className="font-semibold text-sm text-foreground flex flex-wrap items-center gap-1.5">
                                 {installer.name}
-                                {installer.entity_type === "firm" && (
-                                  <span className="text-[10px] bg-secondary text-secondary-foreground px-1.5 py-0.5 rounded font-normal">
-                                    Firm
-                                  </span>
-                                )}
+                                <Badge variant="outline" className={`text-[10px] py-0 font-bold ${teamBadgeClass}`}>
+                                  {TEAM_TYPE_SHORT_LABEL[teamType]}
+                                  {teamType === "alliance" && (installer.team_size || 1) > 1 ? ` ×${installer.team_size}` : ""}
+                                </Badge>
                               </div>
+                              {teamType === "alliance" && installer.alliance_partner_name && (
+                                <div className="text-[11px] font-medium text-blue-600 dark:text-blue-400">
+                                  Partner: {installer.alliance_partner_name}
+                                </div>
+                              )}
                               <div className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
                                 <Phone className="w-3 h-3" />
                                 {installer.mobile_number}
@@ -787,6 +957,11 @@ export function InstallersClient({
                         {/* Coverage */}
                         <TableCell>
                           <div className="space-y-1">
+                            {hasBasePin && (
+                              <Badge variant="outline" className="text-[10px] font-mono border-emerald-500/30 text-emerald-700 dark:text-emerald-300 bg-emerald-500/10">
+                                📍 {freeR}/{maxR} km ring
+                              </Badge>
+                            )}
                             <div className="flex flex-wrap gap-1 max-w-[220px]">
                               {pincodes.slice(0, 3).map((pin: string) => (
                                 <Badge key={pin} variant="secondary" className="text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20 font-mono">
@@ -798,12 +973,15 @@ export function InstallersClient({
                                   +{pincodes.length - 3} more
                                 </Badge>
                               )}
-                              {pincodes.length === 0 && (
-                                <span className="text-xs text-amber-500 italic">No pincodes mapped</span>
+                              {!hasBasePin && pincodes.length === 0 && (
+                                <span className="text-xs text-amber-500 italic">No pin or PINs set</span>
                               )}
                             </div>
-                            <div className="text-[10px] text-muted-foreground">
-                              {installer.skills?.slice(0, 2).join(", ") || "General CCTV"}
+                            <div className="text-[10px] text-muted-foreground font-mono">
+                              {whStart}–{whEnd} IST{installer.working_hours?.accepts_after_hours ? " · OT opt-in" : ""}
+                              {" · "}
+                              {installer.daily_capacity ? `Cap ${installer.daily_capacity}` : "Auto cap"}
+                              {installer.acceptance_sla_minutes ? ` · SLA ${installer.acceptance_sla_minutes}m` : ""}
                             </div>
                           </div>
                         </TableCell>
@@ -1115,17 +1293,79 @@ export function InstallersClient({
                 </div>
               </div>
 
-              {/* Entity Type & Conditional Firm Name */}
+              {/* 3-Tier Service Team Type */}
+              <div className="space-y-2.5 p-3 rounded-xl border border-border bg-muted/25">
+                <label className="text-xs font-bold text-foreground block">Service Team Type *</label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {([
+                    { id: "owned", title: "1. Our Owned Team", sub: "In-house staff · Priority #1", active: "border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200" },
+                    { id: "alliance", title: "2. Tied-up / Alliance", sub: "Dealer w/ crew · Priority #2", active: "border-blue-500 bg-blue-500/10 text-blue-800 dark:text-blue-200" },
+                    { id: "freelancer", title: "3. Freelancer", sub: "Independent tech · Overflow", active: "border-amber-500 bg-amber-500/10 text-amber-800 dark:text-amber-200" },
+                  ] as const).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setNewInstallerForm((prev) => ({
+                          ...prev,
+                          team_type: opt.id,
+                          entity_type: opt.id === "alliance" ? "firm" : prev.entity_type,
+                        }))
+                      }
+                      className={`text-left p-2.5 rounded-lg border transition-all cursor-pointer ${
+                        newInstallerForm.team_type === opt.id
+                          ? `${opt.active} ring-1 ring-current`
+                          : "bg-background border-border hover:border-primary/40"
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{opt.title}</div>
+                      <div className="text-[10px] opacity-80 mt-0.5">{opt.sub}</div>
+                    </button>
+                  ))}
+                </div>
+
+                {newInstallerForm.team_type === "alliance" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                    <div className="sm:col-span-2">
+                      <label className="text-[11px] font-semibold text-foreground mb-1 block">
+                        Alliance Dealer / Partner Firm Name
+                      </label>
+                      <Input
+                        placeholder="e.g. Shree Balaji CCTV Dealers"
+                        value={newInstallerForm.alliance_partner_name}
+                        onChange={(e) => setNewInstallerForm((prev) => ({ ...prev, alliance_partner_name: e.target.value }))}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-semibold text-foreground mb-1 block">
+                        Installer Crew Size
+                      </label>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={newInstallerForm.team_size}
+                        onChange={(e) => {
+                          const sz = Math.max(1, Number(e.target.value) || 1);
+                          setNewInstallerForm((prev) => ({ ...prev, team_size: sz }));
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Entity Type (Tax TDS) & Conditional Firm Name */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-foreground mb-1 block">Entity Type</label>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Tax Entity (Sec 194C TDS)</label>
                   <select
                     value={newInstallerForm.entity_type}
                     onChange={(e) => setNewInstallerForm(prev => ({ ...prev, entity_type: e.target.value as any }))}
                     className="w-full text-xs bg-background border border-border rounded-lg px-3 py-2 text-foreground font-medium focus:outline-none focus:ring-1 focus:ring-primary h-9"
                   >
-                    <option value="individual">Individual Technician</option>
-                    <option value="firm">Registered Firm / Agency</option>
+                    <option value="individual">Individual (1% TDS w/ PAN)</option>
+                    <option value="firm">Registered Firm / Agency (2% TDS)</option>
                   </select>
                 </div>
 
@@ -1188,25 +1428,39 @@ export function InstallersClient({
                 </div>
               </div>
 
-              {/* Serviceable Pincodes via 4-Tier Geographic Cascader */}
-              <TerritoryPincodeSelector
-                selectedPincodes={
-                  Array.from(new Set(
-                    newInstallerForm.serviceable_pincodes_raw
-                      .split(/[\s,]+/)
-                      .map(p => p.trim())
-                      .filter(p => /^\d{6}$/.test(p))
-                  ))
+              {/* Unified Base Pin + 2-Ring Radius + Daytime Hours + Optional PINs */}
+              <FieldTerritoryEditor
+                mode="installer"
+                pinColor={
+                  newInstallerForm.team_type === "owned"
+                    ? "#0F7B4D"
+                    : newInstallerForm.team_type === "alliance"
+                    ? "#0057D9"
+                    : "#B45309"
                 }
-                onChange={(pincodes) => {
-                  setNewInstallerForm(prev => ({
-                    ...prev,
-                    serviceable_pincodes_raw: pincodes.join(", ")
-                  }));
-                }}
-                required
-                label="Serviceable Pincodes & Coverage Territory"
-                helperText="Select State, District, and Tehsil to choose PINCODEs, or toggle manual paste."
+                territory={newInstallerForm.territory}
+                onTerritoryChange={(t) => setNewInstallerForm((prev) => ({ ...prev, territory: t }))}
+                workingHours={newInstallerForm.working_hours}
+                onWorkingHoursChange={(wh) => setNewInstallerForm((prev) => ({ ...prev, working_hours: wh }))}
+                dailyCapacity={newInstallerForm.daily_capacity}
+                onDailyCapacityChange={(c) => setNewInstallerForm((prev) => ({ ...prev, daily_capacity: c }))}
+                acceptanceSlaMinutes={newInstallerForm.acceptance_sla_minutes}
+                onAcceptanceSlaMinutesChange={(m) => setNewInstallerForm((prev) => ({ ...prev, acceptance_sla_minutes: m }))}
+                availabilityStatus={newInstallerForm.availability_status}
+                onAvailabilityStatusChange={(st) => setNewInstallerForm((prev) => ({ ...prev, availability_status: st }))}
+                selectedPincodes={
+                  Array.from(
+                    new Set(
+                      newInstallerForm.serviceable_pincodes_raw
+                        .split(/[\s,]+/)
+                        .map((p) => p.trim())
+                        .filter((p) => /^\d{6}$/.test(p))
+                    )
+                  )
+                }
+                onSelectedPincodesChange={(pincodes) =>
+                  setNewInstallerForm((prev) => ({ ...prev, serviceable_pincodes_raw: pincodes.join(", ") }))
+                }
               />
 
               {/* KYC & Identity Numbers */}
@@ -1375,22 +1629,79 @@ export function InstallersClient({
             </div>
 
             <div className="space-y-4">
-              {/* Serviceable Pincodes via 4-Tier Geographic Cascader */}
-              <TerritoryPincodeSelector
+              {/* 3-Tier Team Type */}
+              <div className="space-y-2 p-3 rounded-xl border border-border bg-muted/25">
+                <label className="text-xs font-bold text-foreground block">Service Team Type</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    { id: "owned", label: "Our Owned" },
+                    { id: "alliance", label: "Alliance / Dealer" },
+                    { id: "freelancer", label: "Freelancer" },
+                  ] as const).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setEditTeamType(opt.id)}
+                      className={`py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                        editTeamType === opt.id
+                          ? opt.id === "owned"
+                            ? "bg-emerald-600 text-white border-emerald-600"
+                            : opt.id === "alliance"
+                            ? "bg-[#0057D9] text-white border-[#0057D9]"
+                            : "bg-amber-600 text-white border-amber-600"
+                          : "bg-background border-border text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                {editTeamType === "alliance" && (
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    <Input
+                      className="col-span-2 h-8 text-xs bg-background"
+                      placeholder="Dealer / Alliance Firm Name"
+                      value={editAllianceName}
+                      onChange={(e) => setEditAllianceName(e.target.value)}
+                    />
+                    <Input
+                      type="number"
+                      min={1}
+                      max={50}
+                      className="h-8 text-xs font-mono bg-background"
+                      placeholder="Crew"
+                      value={editTeamSize}
+                      onChange={(e) => setEditTeamSize(Math.max(1, Number(e.target.value) || 1))}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Unified Base Pin + 2-Ring Radius + Daytime Hours + Optional PINs */}
+              <FieldTerritoryEditor
+                mode="installer"
+                pinColor={editTeamType === "owned" ? "#0F7B4D" : editTeamType === "alliance" ? "#0057D9" : "#B45309"}
+                territory={editTerritory}
+                onTerritoryChange={setEditTerritory}
+                workingHours={editWorkingHours}
+                onWorkingHoursChange={setEditWorkingHours}
+                dailyCapacity={editDailyCapacity}
+                onDailyCapacityChange={setEditDailyCapacity}
+                acceptanceSlaMinutes={editAcceptanceSla}
+                onAcceptanceSlaMinutesChange={setEditAcceptanceSla}
+                availabilityStatus={editAvailability}
+                onAvailabilityStatusChange={setEditAvailability}
                 selectedPincodes={
-                  Array.from(new Set(
-                    editPincodesRaw
-                      .split(/[\s,]+/)
-                      .map(p => p.trim())
-                      .filter(p => /^\d{6}$/.test(p))
-                  ))
+                  Array.from(
+                    new Set(
+                      editPincodesRaw
+                        .split(/[\s,]+/)
+                        .map((p) => p.trim())
+                        .filter((p) => /^\d{6}$/.test(p))
+                    )
+                  )
                 }
-                onChange={(pincodes) => {
-                  setEditPincodesRaw(pincodes.join(", "));
-                }}
-                required
-                label="Serviceable Pincodes & Coverage Zone"
-                helperText="Select State, District, and Tehsil to update assigned PINCODEs, or toggle manual paste."
+                onSelectedPincodesChange={(pincodes) => setEditPincodesRaw(pincodes.join(", "))}
               />
 
               <div>

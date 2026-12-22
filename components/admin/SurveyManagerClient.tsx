@@ -149,16 +149,18 @@ export function SurveyManagerClient({ initialSurveys, availableInstallers }: { i
                       
                       <div className="flex gap-1.5 p-1 bg-muted rounded-lg border border-border">
                         <button 
+                          type="button"
                           onClick={() => setIsThirdParty(false)}
                           className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all ${!isThirdParty ? 'bg-card shadow-xs text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                         >
-                          Internal Staff
+                          Network (Owned / Alliance / Freelancer)
                         </button>
                         <button 
+                          type="button"
                           onClick={() => setIsThirdParty(true)}
                           className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all ${isThirdParty ? 'bg-card shadow-xs text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                         >
-                          3rd Party / Freelancer
+                          Ad-hoc External
                         </button>
                       </div>
 
@@ -169,17 +171,20 @@ export function SurveyManagerClient({ initialSurveys, availableInstallers }: { i
                             onChange={e => setAssigneeId(e.target.value)}
                             className="w-full h-10 text-sm px-3 border border-border rounded-lg outline-none focus:ring-2 focus:ring-primary/20 font-medium bg-background text-foreground"
                           >
-                            <option value="">Select Internal Engineer...</option>
+                            <option value="">Select Network Team Member...</option>
                             {availableInstallers.map(inst => (
-                              <option key={inst.id} value={inst.id}>{inst.name} ({inst.phone})</option>
+                              <option key={inst.id} value={inst.id}>
+                                {inst.name} {inst.team_label ? `[${inst.team_label}]` : ""} ({inst.phone})
+                              </option>
                             ))}
                           </select>
                           <button 
+                            type="button"
                             disabled={!assigneeId || isUpdating}
                             onClick={() => handleUpdate(selectedSurvey.id, "assigned", assigneeId)}
                             className="w-full bg-primary text-primary-foreground font-semibold py-2.5 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50 text-sm"
                           >
-                            Dispatch Internal Engineer
+                            Dispatch Selected Team
                           </button>
                         </div>
                       ) : (

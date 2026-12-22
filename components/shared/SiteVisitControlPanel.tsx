@@ -66,6 +66,71 @@ export function SiteVisitControlPanel({
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [lastWhatsappUrl, setLastWhatsappUrl] = useState<string | null>(null);
   const [lastPaymentUrl, setLastPaymentUrl] = useState<string | null>(lead?.visit_payment_link || null);
+  const [recommending, setRecommending] = useState(false);
+  const [recommendData, setRecommendData] = useState<any | null>(null);
+  const [showAllBackups, setShowAllBackups] = useState(false);
+  const [requestingOvertimeFor, setRequestingOvertimeFor] = useState<string | null>(null);
+
+  const handleAutoFindNearest = async () => {
+    setRecommending(true);
+    try {
+      const pincode = lead?.location?.pincode || lead?.address?.pincode || lead?.detected_pincode || lead?.pincode || "";
+      const res = await fetch("/api/admin/dispatch/recommend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          leadId,
+          pincode,
+          jobType: "survey",
+          cameraCount: Number(lead?.camera_count || 4),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to calculate nearest team");
+      }
+      setRecommendData(data);
+      if (data.summary_line) {
+        setNearestTech(data.summary_line);
+      }
+      if (data.recommended_member?.travel_fee) {
+        const tf = data.recommended_member.travel_fee;
+        if (!tf.in_free_ring && tf.customer_travel_surcharge > 0) {
+          setRemoteSurcharge(tf.customer_travel_surcharge);
+          setRemoteInstallerPayout(tf.installer_travel_payout);
+        }
+      }
+      toast.success("Nearest 3-tier team & shift availability updated!");
+    } catch (err: any) {
+      toast.error(err?.message || "Could not auto-find team");
+    } finally {
+      setRecommending(false);
+    }
+  };
+
+  const handleRequestOvertime = async (installerId: string, suggestedDate?: string) => {
+    setRequestingOvertimeFor(installerId);
+    try {
+      const res = await fetch("/api/admin/dispatch/overtime-consent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          leadId,
+          installerId,
+          suggestedDate,
+          note: "Customer requested nearby visit past daytime shift end.",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Request failed");
+      toast.success(`After-hours consent request sent to ${data.installer_name}. Default stays ${data.suggested_date} morning.`);
+      if (onUpdated) onUpdated();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to send overtime request");
+    } finally {
+      setRequestingOvertimeFor(null);
+    }
+  };
 
   const effectiveTotal = Number(quoteTotalPayable || lead?.total_payable || 0);
   const paidVisitAmt = Number(lead?.visit_amount_paid || 0);
@@ -316,12 +381,23 @@ export function SiteVisitControlPanel({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] font-bold uppercase text-muted-foreground block mb-1">
-                  Nearest Technician / Hub Consult Summary
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-[10px] font-bold uppercase text-muted-foreground">
+                    Nearest Technician / Hub Consult Summary
+                  </label>
+                  <button
+                    type="button"
+                    disabled={recommending}
+                    onClick={handleAutoFindNearest}
+                    className="text-[10px] font-bold text-[#0057D9] hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    {recommending ? <Loader2 className="w-3 h-3 animate-spin" /> : "⚡"}
+                    Auto-Find Nearest
+                  </button>
+                </div>
                 <input
                   type="text"
-                  placeholder="e.g. Tech Suresh (Dausa Hub, 24 km) available tomorrow 11 AM"
+                  placeholder="Click Auto-Find Nearest or enter summary..."
                   value={nearestTech}
                   onChange={(e) => setNearestTech(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-border bg-background"
@@ -340,6 +416,96 @@ export function SiteVisitControlPanel({
                 />
               </div>
             </div>
+
+            {recommendData && (
+              <div className="p-3 rounded-xl border border-blue-200 dark:border-blue-900/50 bg-blue-50/50 dark:bg-blue-950/20 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-foreground">
+                    Smart 3-Tier Team Match (Owned &gt; Alliance &gt; Freelancer)
+                  </span>
+                  <Badge
+                    className={
+                      recommendData.scheduling_recommendation === "same_day"
+                        ? "bg-emerald-600 text-white text-[10px]"
+                        : recommendData.scheduling_recommendation === "next_day"
+                        ? "bg-amber-600 text-white text-[10px]"
+                        : "bg-rose-600 text-white text-[10px]"
+                    }
+                  >
+                    {recommendData.scheduling_recommendation === "same_day"
+                      ? `Same-Day Fits (${recommendData.suggested_date})`
+                      : recommendData.scheduling_recommendation === "next_day"
+                      ? `Next-Day Default (${recommendData.suggested_date} AM)`
+                      : "Unmapped Location"}
+                  </Badge>
+                </div>
+
+                <div className="space-y-1.5">
+                  {(() => {
+                    const allRanked: any[] = Array.isArray(recommendData.backup_bench) && recommendData.backup_bench.length > 0
+                      ? recommendData.backup_bench
+                      : [
+                          ...(recommendData.same_day_matches || []),
+                          ...(recommendData.overtime_consent_matches || []),
+                          ...(recommendData.next_day_matches || []),
+                        ];
+                    const visible = showAllBackups ? allRanked : allRanked.slice(0, 3);
+                    return (
+                      <>
+                        {visible.map((m: any) => (
+                          <div
+                            key={m.id}
+                            className="flex flex-wrap items-center justify-between gap-2 bg-background border border-border rounded-lg px-2.5 py-2 text-[11px]"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-bold text-foreground">{m.name}</span>
+                              <Badge variant="outline" className="ml-1.5 text-[9px] py-0">
+                                {m.team_label}{m.team_size > 1 ? ` ×${m.team_size}` : ""}
+                              </Badge>
+                              <span className="ml-1.5 text-muted-foreground font-mono">
+                                {m.road_distance_km !== null ? `${m.road_distance_km} km` : "PIN"}
+                                {" · "}
+                                {m.travel_fee?.in_free_ring ? "₹0 travel" : `+₹${m.travel_fee?.customer_travel_surcharge}`}
+                                {" · "}
+                                {m.effort?.scope_label ? `${m.effort.scope_label} · ` : ""}
+                                {m.shift?.remaining_crew_minutes !== undefined
+                                  ? `${m.shift.remaining_crew_minutes}m free`
+                                  : `${m.open_jobs_today} open`}
+                              </span>
+                              <div className="text-[10px] text-muted-foreground mt-0.5">{m.shift?.reason}</div>
+                            </div>
+                            {m.shift?.status === "needs_overtime_consent" && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={requestingOvertimeFor === m.id}
+                                onClick={() => handleRequestOvertime(m.id, m.shift?.suggested_date)}
+                                className="h-7 text-[10px] font-bold border-amber-400 text-amber-700"
+                              >
+                                {requestingOvertimeFor === m.id ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+                                Ask After-Hours Opt-In
+                              </Button>
+                            )}
+                          </div>
+                        ))}
+                        {allRanked.length > 3 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllBackups((v) => !v)}
+                            className="text-[10px] font-bold text-[#0057D9] hover:underline cursor-pointer"
+                          >
+                            {showAllBackups
+                              ? "Show top 3 only"
+                              : `Show all ${allRanked.length} distance-ranked backup teams →`}
+                          </button>
+                        )}
+                      </>
+                    );
+                  })()}
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-2 pt-1">
               <Button

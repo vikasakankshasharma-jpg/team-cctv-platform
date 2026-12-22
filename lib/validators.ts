@@ -308,11 +308,49 @@ export const CreateHubSchema = z.object({
 
 export type CreateHubInput = z.infer<typeof CreateHubSchema>;
 
+export const FieldWorkingHoursSchema = z.object({
+  start_time: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/).default("09:30"),
+  end_time: z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/).default("18:30"),
+  weekly_off_days: z.array(z.number().int().min(0).max(6)).optional().default([]),
+  slot_buffer_minutes: z.coerce.number().min(0).max(180).optional().default(30),
+  accepts_after_hours: z.boolean().optional().default(false),
+  overtime_consent_required: z.boolean().optional().default(true),
+});
+
+export const FieldTerritorySchema = z.object({
+  allowed_pincodes: z.array(z.string()).optional(),
+  allowed_cities: z.array(z.string()).optional(),
+  allowed_states: z.array(z.string()).optional(),
+  operating_radius_km: z.coerce.number().min(1).max(200).optional(),
+  free_radius_km: z.coerce.number().min(0).max(100).optional(),
+  max_radius_km: z.coerce.number().min(1).max(200).optional(),
+  travel_rate_per_km: z.coerce.number().min(0).max(100).optional(),
+  base_coordinates: z
+    .object({
+      lat: z.number().min(6).max(38),
+      lng: z.number().min(68).max(98),
+    })
+    .optional(),
+  base_address_text: z.string().max(300).optional().nullable(),
+  base_pincode: z.string().max(10).optional().nullable(),
+  polygon_coordinates: z.array(z.object({ lat: z.number(), lng: z.number() })).optional(),
+  coverage_type: z.enum(["pincodes", "radius", "polygon", "hybrid"]).optional(),
+});
+
 export const CreateInstallerSchema = z.object({
     name: z.string().min(2, "Name is required").max(100),
     mobile_number: MobileSchema,
     email: z.string().email("Invalid email format").optional().nullable().or(z.literal("")),
-    serviceable_pincodes: z.array(z.string()).min(1, "At least one pincode is required"),
+    serviceable_pincodes: z.array(z.string()).default([]),
+    team_type: z.enum(["owned", "alliance", "freelancer"]).default("freelancer").optional(),
+    alliance_partner_name: z.string().max(120).optional().nullable(),
+    team_size: z.coerce.number().int().min(1).max(50).optional().default(1),
+    daily_capacity: z.coerce.number().int().min(1).max(30).optional().nullable(),
+    acceptance_sla_minutes: z.coerce.number().int().min(5).max(240).optional().nullable(),
+    availability_status: z.enum(["available", "busy", "on_leave"]).default("available").optional(),
+    working_hours: FieldWorkingHoursSchema.optional(),
+    territory: FieldTerritorySchema.optional(),
+    assigned_zone_ids: z.array(z.string()).optional(),
     skills: z.array(z.string()).default([]),
     pan_number: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, "Invalid PAN format").optional().nullable().or(z.literal("")),
     gst_number: z.string().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, "Invalid GST format").optional().nullable().or(z.literal("")),

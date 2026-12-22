@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import MapplsBoundaryMap from "@/components/MapplsBoundaryMap";
+import { TeamCoverageOverviewMap } from "@/components/admin/team/TeamCoverageOverviewMap";
 import regionalHubs from "@/data/pincodes.json";
 import { toast } from "sonner";
 import { getKnownCentroid } from "@/lib/geo/pincodePolygons";
@@ -604,7 +605,9 @@ export function TerritoryMatrix({ zones, salespersons, isLoaded, onRefresh }: Pr
 
   return (
     <div className="space-y-6 mt-6 animate-in fade-in duration-500">
-      
+      {/* Live Team-Derived 2-Ring Coverage Overview (Google Maps + OSM Fallback) */}
+      <TeamCoverageOverviewMap salespersons={salespersons} />
+
       {/* Sleek Territory Command Bar (State, District & Tehsil) */}
       <div className="bg-card border border-border rounded-xl p-4 shadow-sm">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">

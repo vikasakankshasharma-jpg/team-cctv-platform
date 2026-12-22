@@ -14,7 +14,7 @@ interface DispatchHubClientProps {
   installers: Installer[];
   bookings: any[];
   surveys: any[];
-  surveyInstallers: { id: string; name: string; phone: string }[];
+  surveyInstallers: { id: string; name: string; phone: string; team_label?: string }[];
   defaultTab?: string;
 }
 

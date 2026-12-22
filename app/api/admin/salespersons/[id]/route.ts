@@ -22,6 +22,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     };
     await adminDb.collection("salespeople").doc(paramId).update({
       ...normalizedPatch,
+      ownership_type: "in_house", // Salespersons are strictly in-house staff
       updated_at: FieldValue.serverTimestamp(),
     });
     return NextResponse.json({ ok: true });

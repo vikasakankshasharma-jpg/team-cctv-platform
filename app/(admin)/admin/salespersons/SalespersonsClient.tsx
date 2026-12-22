@@ -1172,9 +1172,21 @@ export default function SalespersonsClient() {
             title="Click to view full Territory Matrix"
           >
             <div>
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Covered PINCODEs</p>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Active Coverage</p>
               <h4 className="text-2xl font-bold text-foreground tracking-tight">
-                {new Set(zones.flatMap(z => z.pincodes || [])).size}
+                {(() => {
+                  const uniquePins = new Set([
+                    ...zones.flatMap(z => z.pincodes || []),
+                    ...salespersons.flatMap(s => [...(s.assigned_pincodes || []), ...(s.territory?.allowed_pincodes || [])]),
+                  ]).size;
+                  const radiusCount =
+                    zones.filter(z => (z.radius_km || 0) > 0 && z.center_coordinates?.lat).length +
+                    salespersons.filter(s => s.territory?.base_coordinates?.lat).length;
+                  if (uniquePins > 0 && radiusCount > 0) return `${uniquePins} PINs + ${radiusCount} Radius`;
+                  if (uniquePins > 0) return `${uniquePins} PINs`;
+                  if (radiusCount > 0) return `${radiusCount} Radius Zone${radiusCount > 1 ? "s" : ""}`;
+                  return "0";
+                })()}
               </h4>
             </div>
             <div className="w-10 h-10 rounded-full bg-success/10 flex items-center justify-center text-success">
@@ -1188,7 +1200,7 @@ export default function SalespersonsClient() {
             title="Click to view full Territory Matrix"
           >
             <div>
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Serviceable Zones</p>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Zone Presets</p>
               <h4 className="text-2xl font-bold text-foreground tracking-tight">{zones.length}</h4>
             </div>
             <div className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center text-secondary-foreground">
@@ -1279,6 +1291,19 @@ export default function SalespersonsClient() {
 
                 <div className="space-y-4">
                    <div className="flex flex-wrap gap-1.5">
+                     <Badge className="text-[10px] bg-[#0F7B4D]/10 text-[#0F7B4D] border border-[#0F7B4D]/25 font-semibold">
+                       In-House
+                     </Badge>
+                     {s.territory?.base_coordinates?.lat && (
+                       <Badge variant="outline" className="text-[10px] font-mono border-[#0057D9]/30 text-[#0057D9]">
+                         Pin {s.territory.free_radius_km ?? 10}/{s.territory.max_radius_km ?? s.territory.operating_radius_km ?? 25} km
+                       </Badge>
+                     )}
+                     {s.working_hours?.start_time && (
+                       <Badge variant="outline" className="text-[10px] font-mono text-muted-foreground">
+                         {s.working_hours.start_time}–{s.working_hours.end_time} IST
+                       </Badge>
+                     )}
                      {s.assigned_zone_ids && s.assigned_zone_ids.length > 0 ? (
                        s.assigned_zone_ids.map(zid => {
                          const zone = zones.find(z => z.id === zid);
@@ -1312,7 +1337,7 @@ export default function SalespersonsClient() {
         {/* Zones Column */}
         <div className="space-y-6">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold text-foreground tracking-tight">Coverage Zones</h3>
+            <h3 className="text-lg font-semibold text-foreground tracking-tight">Zone Presets <span className="text-xs font-normal text-muted-foreground">(Optional)</span></h3>
             <button 
               onClick={() => { 
                 setNewZone({ 

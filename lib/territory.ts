@@ -1,6 +1,16 @@
-import { Address, Installer, Salesperson, CoverageZone } from "@/types";
+import { Address, Installer, InstallerTeamType, Salesperson, CoverageZone } from "@/types";
 import { adminDb } from "@/lib/firebase-admin";
 import { isPointInPolygon } from "./geo-utils";
+import {
+  TEAM_TYPE_PRIORITY,
+  calculateTravelSurcharge,
+  estimateJobDurationMinutes,
+  evaluateShiftFeasibility,
+  getOptionalDailyJobCap,
+  normalizeInstallerTeamType,
+  type DispatchJobType,
+  type ShiftFeasibilityStatus,
+} from "./geo/field-dispatch";
 export { isPointInPolygon };
 
 // Haversine formula to calculate distance between two coordinates in kilometers
@@ -132,6 +142,19 @@ export interface RankedPartnerMatch {
   roadDistanceKm: number | null;
   matchReason: string;
   priorityScore: number; // Higher is better
+  teamType?: InstallerTeamType | "in_house_sales";
+  inFreeRing?: boolean;
+  travelSurcharge?: number;
+  shiftStatus?: ShiftFeasibilityStatus;
+  suggestedDate?: string;
+  requiresOvertimeConsent?: boolean;
+}
+
+export interface RankPartnersOptions {
+  jobType?: DispatchJobType;
+  cameraCount?: number;
+  targetDateStr?: string;
+  now?: Date;
 }
 
 const MATCH_PRIORITY: Record<string, number> = {
@@ -157,7 +180,8 @@ function priorityForReason(reason: string): number {
  */
 export async function rankEligiblePartners(
   leadAddress: Address,
-  partners: PartnerWithTerritory[]
+  partners: PartnerWithTerritory[],
+  options?: RankPartnersOptions
 ): Promise<RankedPartnerMatch[]> {
   if (!leadAddress || !partners || partners.length === 0) return [];
 
@@ -228,9 +252,9 @@ export async function rankEligiblePartners(
       }
     }
 
-    // 2. Assigned Coverage Zones (with strict sub-office precedence — works for BOTH legacy AND territory partners!)
-    if (legacySp.assigned_zone_ids && legacySp.assigned_zone_ids.length > 0) {
-      for (const zoneId of legacySp.assigned_zone_ids) {
+    // 2. Assigned Coverage Zones (optional reusable presets — works for BOTH Salesperson AND Installer!)
+    if (partner.assigned_zone_ids && partner.assigned_zone_ids.length > 0) {
+      for (const zoneId of partner.assigned_zone_ids) {
         const zone = allZones.find((z) => z.id === zoneId);
         if (!zone) continue;
         const result = evaluateZoneMatch(zone, leadPincode, leadAddress);
@@ -240,7 +264,7 @@ export async function rankEligiblePartners(
       }
     }
 
-    // 3. Partner-level territory rules
+    // 3. Partner-level territory rules (Member Base Pin + 2-Ring Radius + Polygon + City)
     if (territory) {
       if (territory.polygon_coordinates && territory.polygon_coordinates.length >= 3 && leadAddress.coordinates?.lat && leadAddress.coordinates?.lng) {
         if (isPointInPolygon(leadAddress.coordinates, territory.polygon_coordinates)) {
@@ -248,14 +272,15 @@ export async function rankEligiblePartners(
         }
       }
 
-      if (territory.operating_radius_km && territory.base_coordinates && leadAddress.coordinates?.lat && leadAddress.coordinates?.lng) {
+      const effectiveMaxRadius = Number(territory.max_radius_km || territory.operating_radius_km || 0);
+      if (effectiveMaxRadius > 0 && territory.base_coordinates && leadAddress.coordinates?.lat && leadAddress.coordinates?.lng) {
         const dist = calculateDistanceKm(
           leadAddress.coordinates.lat,
           leadAddress.coordinates.lng,
           territory.base_coordinates.lat,
           territory.base_coordinates.lng
         );
-        if (dist <= territory.operating_radius_km) {
+        if (dist <= effectiveMaxRadius) {
           consider("partner_radius");
         }
       }
@@ -286,14 +311,41 @@ export async function rankEligiblePartners(
               ).toFixed(2)
             )
           : null;
+      const roadKm = distKm !== null ? Number((distKm * 1.35).toFixed(2)) : null;
+
+      const isInstaller = "serviceable_pincodes" in partner || "team_type" in partner || "kyc_status" in partner;
+      const teamType: InstallerTeamType | "in_house_sales" = isInstaller
+        ? normalizeInstallerTeamType(partner as Partial<Installer>)
+        : "in_house_sales";
+      const travelEstimate = calculateTravelSurcharge(roadKm, territory);
+      const shift = evaluateShiftFeasibility({
+        workingHours: partner.working_hours,
+        availabilityStatus: partner.availability_status,
+        dailyCapacity: getOptionalDailyJobCap(partner),
+        teamSize: Math.max(1, Math.round(Number((partner as Installer).team_size || 1))),
+        travelMinutes: roadKm !== null ? Math.round((roadKm / 25) * 60) : 25,
+        jobDurationMinutes: estimateJobDurationMinutes(options?.jobType || (isInstaller ? "install" : "survey"), options?.cameraCount || 4),
+        targetDateStr: options?.targetDateStr,
+        now: options?.now,
+      });
+
+      const teamBonus = isInstaller ? TEAM_TYPE_PRIORITY[teamType as InstallerTeamType] : 30;
+      const ringBonus = travelEstimate.in_free_ring ? 15 : 0;
+      const shiftBonus = shift.status === "fits_today" ? 100 : shift.status === "needs_overtime_consent" ? 20 : 0;
 
       matches.push({
         partnerId: partner.id,
         name: partner.name || partner.id,
         distanceKm: distKm,
-        roadDistanceKm: distKm !== null ? Number((distKm * 1.35).toFixed(2)) : null,
+        roadDistanceKm: roadKm,
         matchReason: bestReason,
-        priorityScore: bestPriority,
+        priorityScore: bestPriority + teamBonus + ringBonus + shiftBonus,
+        teamType,
+        inFreeRing: travelEstimate.in_free_ring,
+        travelSurcharge: travelEstimate.customer_travel_surcharge,
+        shiftStatus: shift.status,
+        suggestedDate: shift.suggested_date,
+        requiresOvertimeConsent: shift.requires_overtime_consent,
       });
     }
   }
