@@ -208,12 +208,12 @@ export function computeQuotePriceDrift(params: {
       newUnitCost = resolved.newUnitCost;
       newUnitSell = resolved.newUnitSell;
       sourceNote = resolved.sourceNote;
-    } else if (pid === "travel_fee") {
+    } else if (pid === "travel_fee" || pid === "small_order_surcharge") {
       const liveVisit = Number(settings.visit_charge ?? oldUnitSell);
       const payoutPct = Number(settings.travel_fee_payout_percent ?? 85);
       newUnitSell = liveVisit;
       newUnitCost = Math.round(liveVisit * (payoutPct / 100));
-      sourceNote = "Live Settings (Site Visit)";
+      sourceNote = pid === "small_order_surcharge" ? "Live Settings (Small-Order Surcharge)" : "Live Settings (Site Visit)";
     } else if (pid === "labor_visit_charge") {
       const liveVisit = Number(settings.labor_no_cabling_visit_charge ?? settings.visit_charge ?? oldUnitSell);
       const liveVisitCost = Number(settings.cost_labor_visit_charge ?? oldUnitCost);
@@ -457,7 +457,7 @@ export function calculateLockInExposure(params: {
         let effNewSell = oldSell;
         let matchedService = false;
 
-        if (pid === "travel_fee" && (serviceUpdates.visit_charge !== undefined || serviceUpdates.travel_fee_payout_percent !== undefined)) {
+        if ((pid === "travel_fee" || pid === "small_order_surcharge") && (serviceUpdates.visit_charge !== undefined || serviceUpdates.travel_fee_payout_percent !== undefined)) {
           effNewSell = Number(settings.visit_charge ?? oldSell);
           effNewCost = Math.round(effNewSell * (Number(settings.travel_fee_payout_percent ?? 85) / 100));
           matchedService = true;

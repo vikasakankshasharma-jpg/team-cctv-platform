@@ -398,13 +398,9 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
     pricingCache.addon_rules, selection, cablingDone, propertyType, requirements
   ), [pricingCache.addon_rules, selection, cablingDone, propertyType, requirements]);
 
-  const effectiveSettings = useMemo(
-    () =>
-      selection.include_site_visit
-        ? pricingCache.settings
-        : { ...pricingCache.settings, visit_charge: 0 },
-    [selection.include_site_visit, pricingCache.settings]
-  );
+  // Always use raw server settings so client-displayed totals match POST /api/quotes to ₹0.00
+  // (small-order surcharge below ₹15,000 is computed deterministically in calculatePricing).
+  const effectiveSettings = pricingCache.settings;
 
   useEffect(() => {
     if (!pricingCache.settings) return;

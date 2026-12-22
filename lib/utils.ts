@@ -147,3 +147,41 @@ export function formatAddressSafe(value: unknown, fallback = ""): string {
   }
   return fallback;
 }
+
+/**
+ * Deduplicates repeated comma-separated address segments (case-insensitive)
+ * such as "Niwaru Road, Niwaru Road, Jaipur, Rajasthan, 302012, Jaipur"
+ * -> "Niwaru Road, Jaipur, Rajasthan, 302012".
+ */
+export function dedupeAddressParts(raw?: string | null): string {
+  if (!raw) return "";
+  const cleanedRaw = String(raw).trim();
+  if (!cleanedRaw || cleanedRaw === "[object Object]") return "";
+
+  const seenExact = new Set<string>();
+  const out: string[] = [];
+
+  for (const part of cleanedRaw.split(",")) {
+    let trimmed = part.trim().replace(/\s+/g, " ");
+    if (!trimmed) continue;
+    const lower = trimmed.toLowerCase();
+    if (["unknown", "null", "undefined", "[object object]"].includes(lower)) continue;
+
+    // Strip a redundant leading city token when formatted like "Jaipur - 302012" or "Jaipur 302012"
+    // only if that exact city token already appeared earlier as a standalone segment.
+    const cityPinMatch = trimmed.match(/^(.+?)\s*[-–]?\s*(\d{6})$/);
+    if (cityPinMatch) {
+      const leadToken = cityPinMatch[1].trim().toLowerCase();
+      if (leadToken && seenExact.has(leadToken)) {
+        trimmed = cityPinMatch[2];
+      }
+    }
+
+    const finalKey = trimmed.toLowerCase();
+    if (seenExact.has(finalKey)) continue;
+    seenExact.add(finalKey);
+    out.push(trimmed);
+  }
+
+  return out.join(", ");
+}

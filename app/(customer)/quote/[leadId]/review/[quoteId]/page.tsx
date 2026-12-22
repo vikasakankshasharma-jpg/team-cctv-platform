@@ -7,6 +7,7 @@ import { getCachedAdminSettings } from "@/lib/cached-settings";
 import { getServerLocale, getServerTranslations } from "@/lib/i18n/server-locale";
 import { getQuoteValidityNote } from "@/lib/pdf/pdf-i18n";
 import { buildQuotePageMetadata } from "@/lib/i18n/seo-metadata";
+import { dedupeAddressParts } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -185,11 +186,12 @@ export default async function QuoteReviewPage({
         });
       }
 
-      // Address resolution
-      const rawInstall = quote?.billing_details?.address_line1 
+      // Address resolution (deduplicated so repeated tokens like "Niwaru Road, Niwaru Road, Jaipur, ..., Jaipur" never render)
+      const rawInstall = quote?.billing_details?.address_line1
         ? `${quote.billing_details.address_line1}, ${quote.billing_details.city || ''} ${quote.billing_details.pincode || ''}`
         : (lead?.address?.street ? `${lead.address.building_no || ''} ${lead.address.street || ''}, ${lead.address.area || ''}, ${lead.address.city || ''} - ${lead.address.pincode || ''}` : (quote?.installationAddress || ""));
-      const cleanInstallAddress = (rawInstall.toLowerCase().includes("address pending") || rawInstall.toLowerCase() === "pending") ? "" : rawInstall;
+      const dedupedInstall = dedupeAddressParts(rawInstall);
+      const cleanInstallAddress = (dedupedInstall.toLowerCase().includes("address pending") || dedupedInstall.toLowerCase() === "pending") ? "" : dedupedInstall;
 
       const rawLine1 = quote?.billing_details?.address_line1 || lead?.address?.street || lead?.address?.full_address || "";
       const cleanLine1 = (rawLine1.toLowerCase().includes("address pending") || rawLine1.toLowerCase() === "pending") ? "" : rawLine1;

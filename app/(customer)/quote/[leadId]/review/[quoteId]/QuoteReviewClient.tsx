@@ -11,7 +11,7 @@ import { RevisionBanner } from "@/components/quote/RevisionBanner";
 import { BillingOverviewModal, BillingFormData } from "@/components/checkout/BillingOverviewModal";
 import { SiteVisitBookingModal } from "@/components/checkout/SiteVisitBookingModal";
 import { EmiBreakdownModal } from "@/components/quotation/EmiBreakdownModal";
-import { extractErrorMessage } from "@/lib/utils";
+import { dedupeAddressParts, extractErrorMessage } from "@/lib/utils";
 import { calculateVisitFeeAdjustment } from "@/lib/geo/site-visit-policy";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -164,6 +164,7 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
     s = s.replace(/Wireless Camera Wall Mounting, Power Concealment & App Setup/g, t("iqr_prod_wireless_mount", "Wireless Camera Wall Mounting, Power Concealment & App Setup"));
     s = s.replace(/Camera Installation & Setup/g, t("iqr_prod_install_setup", "Camera Installation & Setup"));
     s = s.replace(/Technician Site Visit & Mobilization Fee/g, t("iqr_prod_mobilization", "Technician Site Visit & Mobilization Fee"));
+    s = s.replace(/Small-Order Visit & Dispatch Surcharge/g, t("iqr_prod_small_order_surcharge", "Small-Order Visit & Dispatch Surcharge"));
     s = s.replace(/Site Visit & Travel Fee/g, t("iqr_prod_site_visit", "Site Visit & Travel Fee"));
     s = s.replace(/Small Job Flat Rate:/g, t("iqr_prod_small_job", "Small Job Flat Rate:"));
     s = s.replace(/Surveillance SD Card/g, t("iqr_prod_sd_card", "Surveillance SD Card"));
@@ -656,6 +657,47 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                     )}
                     <span className="text-xs text-emerald-400 font-semibold">{t("qrc_incl_gst")}</span>
                   </div>
+                  {(() => {
+                    const smallOrderLine = quote.lineItems.find((li) => li.id === "small_order_surcharge");
+                    const travelFeeLine = quote.lineItems.find((li) => li.id === "travel_fee");
+                    const smallOrderAmt = smallOrderLine ? Number(smallOrderLine.quantity * smallOrderLine.unitPrice) : 0;
+                    const travelFeeAmt = travelFeeLine ? Number(travelFeeLine.quantity * travelFeeLine.unitPrice) : 0;
+                    const minFree = quote.min_amount_for_free_survey ?? 15000;
+                    const baseWithoutFees = Math.max(0, total - smallOrderAmt - travelFeeAmt);
+                    const shortfall = Math.max(0, minFree - baseWithoutFees);
+
+                    if (smallOrderAmt > 0) {
+                      return (
+                        <div className="mt-2 px-3 py-2 rounded-xl text-[11px] font-medium border bg-amber-500/15 border-amber-400/40 text-amber-100 leading-snug">
+                          <span className="font-extrabold">
+                            {t("qrc_small_order_title", "Incl. ₹{fee} Small-Order Visit & Dispatch Surcharge (orders below ₹{min})", {
+                              fee: smallOrderAmt.toLocaleString("en-IN"),
+                              min: minFree.toLocaleString("en-IN"),
+                            })}
+                          </span>
+                          {shortfall > 0 && (
+                            <span className="block text-amber-100/90 mt-0.5 text-[10px]">
+                              {t("qrc_small_order_hint", "Already included in this total — no hidden fee. Add ₹{shortfall} more to reach ₹{min} & waive this ₹{fee} FREE.", {
+                                shortfall: shortfall.toLocaleString("en-IN"),
+                                min: minFree.toLocaleString("en-IN"),
+                                fee: smallOrderAmt.toLocaleString("en-IN"),
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    }
+                    if (travelFeeAmt > 0) {
+                      return (
+                        <div className="mt-2 px-3 py-1.5 rounded-xl text-[11px] font-semibold border bg-amber-500/15 border-amber-400/40 text-amber-100 leading-snug">
+                          {t("qrc_travel_fee_note", "Incl. ₹{fee} Site Visit & Travel Fee for your location (18% GST inclusive).", {
+                            fee: travelFeeAmt.toLocaleString("en-IN"),
+                          })}
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
                   {(quote.visit_amount_paid || 0) > 0 && visitAdjustment.reason_hi && (
                     <div className={`mt-2 px-3 py-1.5 rounded-xl text-[11px] font-semibold border ${
                       visitAdjustment.eligible_for_adjustment
@@ -714,7 +756,11 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                     {billingData.is_business && billingData.company_name ? billingData.company_name : (billingData.customer_name || quote.customer.name)}
                   </p>
                   <p className="text-slate-300 text-[11px] truncate mt-0.5">
-                    {billingData.address_line1 ? (billingData.address_line1 + ', ' + billingData.city) : quote.installationAddress}
+                    {dedupeAddressParts(
+                      billingData.address_line1
+                        ? `${billingData.address_line1}, ${billingData.city || ""}`
+                        : quote.installationAddress
+                    )}
                   </p>
                   {billingData.is_business && (
                     <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-500/20 text-blue-200 border border-blue-400/30">

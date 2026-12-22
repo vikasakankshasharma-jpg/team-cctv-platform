@@ -91,10 +91,8 @@ export function DynamicVariantGenerator({
   const [showStorageModal, setShowStorageModal] = useState(false);
   const [showSiteVisitModal, setShowSiteVisitModal] = useState(false);
   const includeSiteVisit = Boolean(selection.include_site_visit);
-  const effectiveSettings = useMemo(
-    () => (includeSiteVisit ? settings : { ...settings, visit_charge: 0 }),
-    [includeSiteVisit, settings]
-  );
+  // Keep settings identical to server POST /api/quotes so card price === review === final PDF (₹0.00 drift)
+  const effectiveSettings = settings;
   const minFreeSurveyAmount = Number((settings as any)?.min_amount_for_free_survey ?? 15000);
   const standardVisitCharge = Number((settings as any)?.visit_charge ?? 500);
   const siteVisitPolicyPreview = useMemo(
@@ -1681,40 +1679,31 @@ export function DynamicVariantGenerator({
           </div>
         )}
 
-        {/* Non-Blocking Site Visit Opt-In Banner (Free ₹15,000+ vs Optional ₹500 Paid Visit) */}
-        <div className="w-full mt-2.5 p-3 rounded-2xl bg-gradient-to-r from-blue-50/90 via-white to-emerald-50/70 dark:from-blue-950/30 dark:via-zinc-900 dark:to-emerald-950/20 border border-blue-200/80 dark:border-blue-800/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-left">
-          <label className="flex items-start gap-2.5 cursor-pointer flex-1 min-w-0">
-            <input
-              type="checkbox"
-              checked={includeSiteVisit}
-              onChange={(e) => onToggleSiteVisit?.(e.target.checked)}
-              className="mt-0.5 w-4 h-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs font-extrabold text-zinc-900 dark:text-white">
-                  {includeSiteVisit
-                    ? `🏠 इंजीनियर की साइट विज़िट शामिल है (+₹${standardVisitCharge})`
-                    : `🏠 इंजीनियर की साइट विज़िट जोड़ें (+₹${standardVisitCharge} · वैकल्पिक)`}
-                </span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                  ₹{minFreeSurveyAmount.toLocaleString("en-IN")}+ पर फ्री
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug mt-0.5">
-                {includeSiteVisit
-                  ? `₹${minFreeSurveyAmount.toLocaleString("en-IN")} से कम सेटअप में विज़िट चार्ज (+₹${standardVisitCharge}) जुड़ा है। यदि फाइनल ऑर्डर ₹${minFreeSurveyAmount.toLocaleString("en-IN")}+ होगा, तो यह ₹${standardVisitCharge} बिल में एडजस्ट हो जाएगा।`
-                  : `₹${minFreeSurveyAmount.toLocaleString("en-IN")} से कम पर WhatsApp फोटो/वीडियो सलाह बिल्कुल फ्री (₹0) है — इसलिए नीचे सबसे कम बेस रेट दिख रहा है।`}
-              </p>
+        {/* Transparent Small-Order Surcharge vs Free Site Visit Policy Banner */}
+        <div className="w-full mt-2.5 p-3 rounded-2xl bg-gradient-to-r from-amber-50/80 via-white to-emerald-50/70 dark:from-amber-950/25 dark:via-zinc-900 dark:to-emerald-950/20 border border-amber-200/80 dark:border-amber-800/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-left">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-xs font-extrabold text-zinc-900 dark:text-white">
+                {t("dvg_surcharge_banner_title", `₹${standardVisitCharge} Small-Order Visit & Dispatch Surcharge below ₹${minFreeSurveyAmount.toLocaleString("en-IN")}`)}
+              </span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                {t("dvg_surcharge_waived_pill", `₹0 Surcharge & Free Visit at ₹${minFreeSurveyAmount.toLocaleString("en-IN")}+`)}
+              </span>
             </div>
-          </label>
+            <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug mt-0.5">
+              {t(
+                "dvg_surcharge_banner_desc",
+                `Already included upfront on cards below ₹${minFreeSurveyAmount.toLocaleString("en-IN")} (zero surprise jump at checkout). Covers technician travel & site verification — waived completely once your setup reaches ₹${minFreeSurveyAmount.toLocaleString("en-IN")}+.`
+              )}
+            </p>
+          </div>
           <button
             type="button"
             onClick={() => setShowSiteVisitModal(true)}
             className="text-[11px] font-bold text-blue-700 dark:text-blue-300 bg-blue-100/80 dark:bg-blue-900/40 hover:bg-blue-200/70 px-2.5 py-1.5 rounded-xl shrink-0 flex items-center gap-1 cursor-pointer self-end sm:self-auto"
           >
             <Info className="w-3.5 h-3.5" />
-            <span>फ्री/पेड नियम देखें</span>
+            <span>{t("dvg_view_rules", "View Rules")}</span>
           </button>
         </div>
 
@@ -2412,8 +2401,13 @@ export function DynamicVariantGenerator({
                   </div>
                   {(() => {
                     const minFree = minFreeSurveyAmount;
-                    const visitFee = standardVisitCharge;
-                    const isFreeSurvey = variant.total_payable >= minFree;
+                    const smallOrderItem = variant.items?.find((i: any) => i.product_id === "small_order_surcharge");
+                    const travelFeeItem = variant.items?.find((i: any) => i.product_id === "travel_fee");
+                    const smallOrderAmt = smallOrderItem ? Number(smallOrderItem.line_total || smallOrderItem.unit_price || 0) : 0;
+                    const travelFeeAmt = travelFeeItem ? Number(travelFeeItem.line_total || travelFeeItem.unit_price || 0) : 0;
+                    const baseWithoutFees = Math.max(0, (variant.total_payable || 0) - smallOrderAmt - travelFeeAmt);
+                    const shortfall = Math.max(0, minFree - baseWithoutFees);
+                    const isFreeSurvey = smallOrderAmt === 0 && travelFeeAmt === 0 && baseWithoutFees >= minFree;
                     return (
                       <button
                         type="button"
@@ -2424,18 +2418,18 @@ export function DynamicVariantGenerator({
                         className={`mt-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-opacity hover:opacity-90 ${
                           isFreeSurvey
                             ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50"
-                            : includeSiteVisit
-                            ? "bg-blue-50 text-blue-800 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/50"
                             : "bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50"
                         }`}
                       >
-                        <span>{isFreeSurvey ? "✅" : includeSiteVisit ? "🏠" : "📱"}</span>
+                        <span>{isFreeSurvey ? "✅" : "ℹ️"}</span>
                         <span>
                           {isFreeSurvey
-                            ? `₹${minFree.toLocaleString("en-IN")}+ · फ्री साइट विज़िट योग्य`
-                            : includeSiteVisit
-                            ? `+₹${visitFee} साइट विज़िट शामिल (एडजस्ट योग्य)`
-                            : `₹${minFree.toLocaleString("en-IN")} से कम · WhatsApp सलाह फ्री (या +₹${visitFee} विज़िट)`}
+                            ? `₹${minFree.toLocaleString("en-IN")}+ · Free Site Visit & ₹0 Surcharge`
+                            : smallOrderAmt > 0
+                            ? `Incl. ₹${smallOrderAmt} surcharge (<₹${minFree.toLocaleString("en-IN")}) · Add ₹${shortfall.toLocaleString("en-IN")} to waive`
+                            : travelFeeAmt > 0
+                            ? `Incl. ₹${travelFeeAmt} location travel fee`
+                            : `Below ₹${minFree.toLocaleString("en-IN")} · See Rules`}
                         </span>
                         <Info className="w-3 h-3 shrink-0 opacity-75" />
                       </button>

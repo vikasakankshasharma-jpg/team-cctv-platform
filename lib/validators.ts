@@ -157,6 +157,7 @@ export const GenerateQuoteSchema = z.object({
   ceiling_height: z.string().nullable().optional(),
   wants_remote_viewing: z.boolean().nullable().optional(),
   wants_amc: z.boolean().nullable().optional(),
+  include_site_visit: z.boolean().optional(),
   installation_timeline: z.string().nullable().optional(),
 });
 

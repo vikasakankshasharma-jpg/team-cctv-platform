@@ -236,8 +236,8 @@ export async function POST(request: NextRequest) {
     // 3.5 ZERO-TRUST VALIDATION
     if (selection.expected_total_payable !== undefined && selection.expected_total_payable !== null) {
       const priceDiff = Math.abs(pricing.total_payable - selection.expected_total_payable);
-      // Allow up to ₹50 or 5% difference for rounding / promotional variations
-      const isTampered = priceDiff > 50 && (priceDiff / selection.expected_total_payable) > 0.05;
+      // Allow up to ₹50 or 2% difference for rounding / promotional variations (tightened so a ₹500 jump can never slip past)
+      const isTampered = priceDiff > 50 && (priceDiff / selection.expected_total_payable) > 0.02;
       if (isTampered) {
         console.error(`[Zero-Trust Validation] Price mismatch detected for lead ${lead_id}. Backend calculated: ${pricing.total_payable}, Frontend expected: ${selection.expected_total_payable}`);
         console.error("Backend Pricing Snapshot:", JSON.stringify(pricing, null, 2));

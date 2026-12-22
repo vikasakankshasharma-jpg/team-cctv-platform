@@ -161,8 +161,15 @@ export async function POST(request: Request) {
             dbProduct = { id: "acc_junction_box", display_name: "PVC Weatherproof Camera Junction Box", category: "accessory", unit_price: (settings as any).junction_box_cost || 20 };
           } else if (item.product_id === "labor_install" || item.product_id === "labor_fitting_only" || item.product_id === "labor_small_job_minimum" || item.product_id === "labor_visit_charge" || item.product_id === "labor_cabling_excess") {
             dbProduct = { id: item.product_id, display_name: item.display_name || "Installation & Labor", category: "labor", unit_price: settings.labor_ip_per_camera || 500 };
-          } else if (item.product_id === "travel_fee") {
-            dbProduct = { id: "travel_fee", display_name: "Site Visit & Travel Fee", category: "labor", unit_price: settings.visit_charge || 500 };
+          } else if (item.product_id === "travel_fee" || item.product_id === "small_order_surcharge") {
+            dbProduct = {
+              id: item.product_id,
+              display_name: item.product_id === "small_order_surcharge"
+                ? `Small-Order Visit & Dispatch Surcharge (Orders below ₹${Number((settings as any).min_amount_for_free_survey ?? 15000).toLocaleString("en-IN")})`
+                : "Site Visit & Travel Fee",
+              category: "labor",
+              unit_price: settings.visit_charge || 500
+            };
           } else if (item.product_id === "PRO_INSTALL_HD") {
             dbProduct = { id: "PRO_INSTALL_HD", display_name: "Standard Installation (HD)", category: "installation", unit_price: settings.labor_hd_per_camera || settings.labor_full_installation_rate || 400 };
           } else if (item.product_id === "PRO_INSTALL_IP") {
@@ -218,7 +225,7 @@ export async function POST(request: Request) {
             }
         } else if (cat === "labor" || cat === "installation") {
             // Strict rule: Overwrite any catalog price with the strict market rate
-            if (item.product_id === "labor_visit_charge" || item.product_id === "travel_fee") {
+            if (item.product_id === "labor_visit_charge" || item.product_id === "travel_fee" || item.product_id === "small_order_surcharge") {
               verifiedUnitPrice = Math.round(toExGst(visitCharge));
             } else if (item.product_id === "PRO_INSTALL_WIRELESS" || item.product_id === "labor_wireless_pro_fitting") {
               verifiedUnitPrice = Math.round(toExGst((settings as any).labor_wireless_pro_per_camera ?? 349));

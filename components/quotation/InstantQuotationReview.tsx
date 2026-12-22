@@ -60,6 +60,7 @@ export function InstantQuotationReview({
     localized = localized.replace("Wireless Camera Wall Mounting, Power Concealment & App Setup", t("iqr_prod_wireless_mount", "Wireless Camera Wall Mounting, Power Concealment & App Setup"));
     localized = localized.replace("Camera Installation & Setup", t("iqr_prod_install_setup", "Camera Installation & Setup"));
     localized = localized.replace("Technician Site Visit & Mobilization Fee", t("iqr_prod_mobilization", "Technician Site Visit & Mobilization Fee"));
+    localized = localized.replace("Small-Order Visit & Dispatch Surcharge", t("iqr_prod_small_order_surcharge", "Small-Order Visit & Dispatch Surcharge"));
     localized = localized.replace("Site Visit & Travel Fee", t("iqr_prod_site_visit", "Site Visit & Travel Fee"));
     localized = localized.replace("Small Job Flat Rate:", t("iqr_prod_small_job", "Small Job Flat Rate:"));
     localized = localized.replace("Surveillance SD Card", t("iqr_prod_sd_card", "Surveillance SD Card"));
@@ -427,24 +428,26 @@ export function InstantQuotationReview({
             </span>
             {(() => {
               const minFree = Number((settings as any)?.min_amount_for_free_survey ?? 15000);
-              const visitFee = Number((settings as any)?.visit_charge ?? 500);
-              const isFreeSurvey = (activePricing.total_payable || 0) >= minFree;
-              const isVisitChecked = Boolean(selection.include_site_visit);
+              const smallOrderAmt = Number(activePricing.items?.find(i => i.product_id === "small_order_surcharge")?.line_total || 0);
+              const travelFeeAmt = Number(activePricing.items?.find(i => i.product_id === "travel_fee")?.line_total || 0);
+              const baseWithoutFees = Math.max(0, (activePricing.total_payable || 0) - smallOrderAmt - travelFeeAmt);
+              const shortfall = Math.max(0, minFree - baseWithoutFees);
+              const isFreeSurvey = smallOrderAmt === 0 && travelFeeAmt === 0 && baseWithoutFees >= minFree;
               return (
                 <div className="w-full space-y-1.5">
-                  <div className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border flex items-center justify-between gap-1.5 ${
+                  <div className={`text-[10px] font-bold px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-1.5 ${
                     isFreeSurvey
                       ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-200"
-                      : isVisitChecked
-                      ? "bg-blue-500/20 border-blue-400/40 text-blue-100"
                       : "bg-amber-500/20 border-amber-400/40 text-amber-100"
                   }`}>
-                    <span>
+                    <span className="leading-snug text-left">
                       {isFreeSurvey
-                        ? t("iqr_survey_free_pill", "✅ ₹{min}+ · Free Site Visit Eligible", { min: minFree.toLocaleString("en-IN") })
-                        : isVisitChecked
-                        ? t("iqr_survey_paid_pill", "🏠 +₹{fee} Site Visit Included (Adjustable)", { fee: String(visitFee) })
-                        : t("iqr_survey_wa_pill", "📱 Below ₹{min} · Free WhatsApp Consultation", { min: minFree.toLocaleString("en-IN") })}
+                        ? t("iqr_survey_free_pill", "✅ ₹{min}+ · Free Site Visit & ₹0 Surcharge", { min: minFree.toLocaleString("en-IN") })
+                        : smallOrderAmt > 0
+                        ? t("iqr_small_order_pill", "Incl. ₹{fee} Small-Order Surcharge (<₹{min})", { fee: String(smallOrderAmt), min: minFree.toLocaleString("en-IN") })
+                        : travelFeeAmt > 0
+                        ? t("iqr_travel_fee_pill", "Incl. ₹{fee} Location Travel Fee", { fee: String(travelFeeAmt) })
+                        : t("iqr_survey_below_pill", "Below ₹{min} · Visit Rules Apply", { min: minFree.toLocaleString("en-IN") })}
                     </span>
                     <button
                       type="button"
@@ -455,16 +458,18 @@ export function InstantQuotationReview({
                       <span>{t("iqr_rules_btn", "Rules")}</span>
                     </button>
                   </div>
-                  {!isFreeSurvey && (
-                    <label className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 text-[10px] font-bold text-white cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={isVisitChecked}
-                        onChange={(e) => updateSelection({ include_site_visit: e.target.checked })}
-                        className="w-3.5 h-3.5 rounded border-white/40 text-emerald-500 focus:ring-emerald-400 cursor-pointer shrink-0"
-                      />
-                      <span>{t("iqr_add_site_visit", "Add Engineer Site Visit (+₹{fee})", { fee: String(visitFee) })}</span>
-                    </label>
+                  {smallOrderAmt > 0 && shortfall > 0 && (
+                    <div className="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/15 text-[10px] font-medium text-blue-100 leading-snug text-left">
+                      {t(
+                        "iqr_small_order_waive_hint",
+                        "Covers visit & dispatch with zero surprise charges later. Add ₹{shortfall} more to reach ₹{min} & waive this ₹{fee} FREE.",
+                        {
+                          shortfall: shortfall.toLocaleString("en-IN"),
+                          min: minFree.toLocaleString("en-IN"),
+                          fee: String(smallOrderAmt),
+                        }
+                      )}
+                    </div>
                   )}
                 </div>
               );
@@ -1047,8 +1052,14 @@ export function InstantQuotationReview({
             <div className="w-full max-w-sm ml-auto space-y-2 text-xs sm:text-sm">
               <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                 <span>{t("wz_equipment_hardware")}</span>
-                <span className="font-semibold text-zinc-900 dark:text-white">₹{Math.max(0, (activePricing.base_hardware_cost || 0) - (activePricing.items?.find(i => i.product_id === "travel_fee")?.line_total || 0)).toLocaleString("en-IN")}</span>
+                <span className="font-semibold text-zinc-900 dark:text-white">₹{Math.max(0, (activePricing.base_hardware_cost || 0) - (activePricing.items?.find(i => i.product_id === "travel_fee")?.line_total || 0) - (activePricing.items?.find(i => i.product_id === "small_order_surcharge")?.line_total || 0)).toLocaleString("en-IN")}</span>
               </div>
+              {(activePricing.items?.find(i => i.product_id === "small_order_surcharge")?.line_total || 0) > 0 && (
+                <div className="flex justify-between text-amber-700 dark:text-amber-300">
+                  <span>{t("iqr_small_order_line", "Small-Order Visit & Dispatch Surcharge (<₹15,000):")}</span>
+                  <span className="font-semibold">₹{(activePricing.items?.find(i => i.product_id === "small_order_surcharge")?.line_total || 0).toLocaleString("en-IN")}</span>
+                </div>
+              )}
               {(activePricing.items?.find(i => i.product_id === "travel_fee")?.line_total || 0) > 0 && (
                 <div className="flex justify-between text-amber-700 dark:text-amber-300">
                   <span>{t("iqr_site_visit_travel", "Site Visit & Travel Fee:")}</span>
@@ -1099,16 +1110,21 @@ export function InstantQuotationReview({
               </div>
 
               {(() => {
+                const smallOrderAmt = Number(activePricing.items?.find(i => i.product_id === "small_order_surcharge")?.line_total || 0);
+                const travelFeeAmt = Number(activePricing.items?.find(i => i.product_id === "travel_fee")?.line_total || 0);
+                const minFree = Number((lead as any)?.min_amount_for_free_survey ?? (settings as any)?.min_amount_for_free_survey ?? 15000);
+                const baseBeforeFees = Math.max(0, (activePricing.total_payable || 0) - smallOrderAmt - travelFeeAmt);
+                const shortfall = Math.max(0, minFree - baseBeforeFees);
                 const remotePreview = calculateRemoteSetupBreakdown({
                   baseQuotePayable: activePricing.total_payable || 0,
                   remoteInstallTravelSurcharge: (lead as any)?.remote_install_travel_surcharge,
                   remoteInstallInstallerPayout: (lead as any)?.remote_install_installer_payout,
                   paidVisitAmount: (lead as any)?.visit_amount_paid,
-                  minAmountForFreeSurvey: (lead as any)?.min_amount_for_free_survey ?? 15000,
+                  minAmountForFreeSurvey: minFree,
                   adjustVisitFeeOnOrder: (lead as any)?.adjust_visit_fee_on_order !== false,
                   adjustmentMode: ((lead as any)?.visit_adjustment_mode || "discount_adjustment") as any,
                 });
-                const isEligible = remotePreview.gross_with_remote_travel >= remotePreview.min_amount_for_free_survey;
+                const isEligible = smallOrderAmt === 0 && baseBeforeFees >= remotePreview.min_amount_for_free_survey;
                 return (
                   <div className="space-y-2 mt-2">
                     {remotePreview.adjusted_discount_amount > 0 && (
@@ -1122,13 +1138,23 @@ export function InstantQuotationReview({
                         ? "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-900/50"
                         : "bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-900/50"
                     }`}>
-                      <span className="shrink-0">{isEligible ? "✅" : "📱"}</span>
+                      <span className="shrink-0">{isEligible ? "✅" : "ℹ️"}</span>
                       <span>
                         {remotePreview.paid_visit_amount > 0 && remotePreview.reason_hi
                           ? remotePreview.reason_hi
                           : isEligible
-                            ? t("iqr_free_survey_ok", "₹15,000+ Setup: Free site survey eligible in active service zones (outside zones, our dispatch team confirms availability).")
-                            : t("iqr_below_min_survey", "Below ₹15,000 Setup: Share site photos/videos on phone/WhatsApp for free guidance, or book a ₹500 paid engineer visit.")}
+                            ? t("iqr_free_survey_ok", "₹15,000+ Setup: ₹0 surcharge & free site survey eligible in active service zones.")
+                            : smallOrderAmt > 0
+                              ? t(
+                                  "iqr_small_order_summary_note",
+                                  "₹{fee} Small-Order Visit & Dispatch Surcharge is already included above for orders below ₹{min} (no surprise fee later). Add ₹{shortfall} more (e.g. 1TB HDD or 5MP cameras) to reach ₹{min} and waive this ₹{fee} completely.",
+                                  {
+                                    fee: String(smallOrderAmt),
+                                    min: minFree.toLocaleString("en-IN"),
+                                    shortfall: shortfall.toLocaleString("en-IN"),
+                                  }
+                                )
+                              : t("iqr_below_min_survey", "Below ₹15,000 Setup: Standard visit & dispatch policy applies.")}
                       </span>
                     </div>
                   </div>

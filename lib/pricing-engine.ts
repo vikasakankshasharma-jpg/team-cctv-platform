@@ -144,16 +144,10 @@ export function calculatePricing(params: PricingEngineParams): PricingResult {
     }
   }
   
-  // PINCODE based travel fee logic if explicitly provided in wizard/address
-  const effectivePincode = selection.lead_pincode || locationParams?.pincode;
-  if (effectivePincode && settings.visit_charge) {
-    const affordablePincodes = settings.affordable_pincodes || ["302001", "302002", "302003", "302004", "302005", "302006", "302015", "302016"];
-    if (affordablePincodes.includes(effectivePincode)) {
-      effectiveTravelFee = 0;
-    } else {
-      effectiveTravelFee = settings.visit_charge;
-    }
-  }
+  // Explicit geoRules flat_travel_fee governs pincode/city/state travel charges.
+  // Legacy hardcoded 8-PIN fallback removed because it silently billed ₹500 on
+  // large orders in pilot pincodes like 302012 (Niwaru Road, Jaipur). Small-order
+  // dispatch & visit surcharges are handled transparently in Step 4c below.
 
   // Normalize technology to match product database (Wizard might pass "Analog", "WiFi", or "4G")
   const rawTech = (selection.technology || "HD").toLowerCase();
@@ -386,6 +380,38 @@ export function calculatePricing(params: PricingEngineParams): PricingResult {
   if (effectiveSurchargeFlags.requiresMetalSurcharge) addSurcharge("surcharge_metal", "Metal/Pole Installation Surcharge", prepCfg.metalInstallationSurcharge ?? 200);
   if (effectiveSurchargeFlags.requiresFurnishedSurcharge) addSurcharge("surcharge_furnished", "Furnished Site Care & Cleanup Premium", prepCfg.furnishedSiteSurcharge ?? 300);
   if (effectiveSurchargeFlags.requiresHeavyDrillingSurcharge) addSurcharge("surcharge_wall_drilling", "Heavy Wall/Floor Penetration Surcharge", prepCfg.heavyWallDrillingSurcharge ?? 600);
+
+  // 4c. Small-Order Visit & Dispatch Surcharge (orders below settings.min_amount_for_free_survey)
+  // Gated on min_amount_for_free_survey > 0 so frozen TEAM-CCTV-CERT-V1 snapshots remain unaffected
+  // (zero differential drift), while 100% of live quotes charge and disclose this fee consistently.
+  const minFreeThreshold = Math.round(Number((settings as any).min_amount_for_free_survey ?? 0));
+  const smallOrderFee = Math.round(Number(settings.visit_charge ?? 0));
+  const preSurchargeTotal = roundCurrency(baseHardwareCost + addonsTotal);
+  const shouldApplySmallOrderSurcharge =
+    !isIndustrial &&
+    minFreeThreshold > 0 &&
+    smallOrderFee > 0 &&
+    preSurchargeTotal > 0 &&
+    preSurchargeTotal < minFreeThreshold &&
+    !alreadyHasVisitCharge &&
+    effectiveTravelFee === 0;
+
+  if (shouldApplySmallOrderSurcharge) {
+    const travelPayoutPct = settings.travel_fee_payout_percent ?? 85;
+    const surchargeCost = Math.round(smallOrderFee * (travelPayoutPct / 100));
+    lineItems.push({
+      product_id: "small_order_surcharge",
+      display_name: `Small-Order Visit & Dispatch Surcharge (Orders below ₹${minFreeThreshold.toLocaleString("en-IN")})`,
+      brand: "",
+      category: "service",
+      qty: 1,
+      unit_price: smallOrderFee,
+      line_total: smallOrderFee,
+      base_cost_at_quote: surchargeCost,
+    });
+    baseHardwareCost += smallOrderFee;
+    totalPurchaseCost += surchargeCost;
+  }
 
   // 5. Final Financial Aggregation & Reverse-GST Decomposition (18% GST-inclusive)
   const grossSubtotal = roundCurrency(baseHardwareCost + addonsTotal);
