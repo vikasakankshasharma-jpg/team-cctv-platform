@@ -288,11 +288,16 @@ export function QuotationProfitBreakupCard({
               </div>
             </div>
 
-            {((services.amc_revenue ?? 0) > 0 || (services.referral_commission_cost ?? 0) > 0) && (
+            {((services.amc_revenue ?? 0) > 0 || (services.small_order_surcharge_revenue ?? 0) > 0 || (services.referral_commission_cost ?? 0) > 0) && (
               <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-semibold">
                 {(services.amc_revenue ?? 0) > 0 && (
                   <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
                     Paid AMC: +{formatInr(services.amc_revenue || 0)} (Net {formatInr(services.amc_profit || 0)})
+                  </span>
+                )}
+                {(services.small_order_surcharge_revenue ?? 0) > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                    Small-Order: +{formatInr(services.small_order_surcharge_revenue || 0)} (Net {formatInr((services.small_order_surcharge_revenue || 0) - (services.small_order_surcharge_cost || 0))})
                   </span>
                 )}
                 {(services.referral_commission_cost ?? 0) > 0 && (

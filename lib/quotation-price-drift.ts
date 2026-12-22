@@ -211,8 +211,12 @@ export function computeQuotePriceDrift(params: {
     } else if (pid === "travel_fee" || pid === "small_order_surcharge") {
       const liveVisit = Number(settings.visit_charge ?? oldUnitSell);
       const payoutPct = Number(settings.travel_fee_payout_percent ?? 85);
-      newUnitSell = liveVisit;
-      newUnitCost = Math.round(liveVisit * (payoutPct / 100));
+      // Preserve shortfall-capped small-order surcharges (e.g. ₹200 capped from ₹500) so they do not raise false drift alerts
+      const effectiveSell = pid === "small_order_surcharge" && oldUnitSell > 0 && oldUnitSell < liveVisit
+        ? oldUnitSell
+        : liveVisit;
+      newUnitSell = effectiveSell;
+      newUnitCost = Math.round(effectiveSell * (payoutPct / 100));
       sourceNote = pid === "small_order_surcharge" ? "Live Settings (Small-Order Surcharge)" : "Live Settings (Site Visit)";
     } else if (pid === "labor_visit_charge") {
       const liveVisit = Number(settings.labor_no_cabling_visit_charge ?? settings.visit_charge ?? oldUnitSell);
@@ -458,7 +462,8 @@ export function calculateLockInExposure(params: {
         let matchedService = false;
 
         if ((pid === "travel_fee" || pid === "small_order_surcharge") && (serviceUpdates.visit_charge !== undefined || serviceUpdates.travel_fee_payout_percent !== undefined)) {
-          effNewSell = Number(settings.visit_charge ?? oldSell);
+          const liveVisit = Number(settings.visit_charge ?? oldSell);
+          effNewSell = pid === "small_order_surcharge" && oldSell > 0 && oldSell < liveVisit ? oldSell : liveVisit;
           effNewCost = Math.round(effNewSell * (Number(settings.travel_fee_payout_percent ?? 85) / 100));
           matchedService = true;
         } else if (pid === "labor_visit_charge" && (serviceUpdates.labor_no_cabling_visit_charge !== undefined || serviceUpdates.cost_labor_visit_charge !== undefined)) {

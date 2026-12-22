@@ -84,12 +84,12 @@ export function SiteVisitPolicyModal({
               </span>
             </div>
             <p className="text-[11px] sm:text-xs text-amber-800/90 dark:text-amber-300 leading-relaxed">
-              A flat <strong>₹{visitCharge} Small-Order Visit & Dispatch Surcharge</strong> (18% GST inclusive) applies automatically to orders below ₹{minFreeAmount.toLocaleString("en-IN")}. It covers technician travel, dispatch logistics, and on-site planning — shown upfront in every price so there is never a surprise increase at final quotation.
+              Orders below ₹{minFreeAmount.toLocaleString("en-IN")} include a <strong>Small-Order Visit & Dispatch Surcharge</strong> (up to ₹{visitCharge}, 18% GST inclusive) shown upfront on every price — zero surprise increase at final quotation. If your gap to ₹{minFreeAmount.toLocaleString("en-IN")} is less than ₹{visitCharge}, the surcharge is <strong>capped at the exact gap</strong> (e.g. a ₹{(minFreeAmount - 200).toLocaleString("en-IN")} order pays only ₹200 instead of ₹{visitCharge}).
             </p>
             <div className="p-2 rounded-xl bg-white/80 dark:bg-zinc-900/70 border border-amber-200/80 dark:border-amber-800/50 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-start gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
               <span>
-                Automatic Waiver: Upgrade your setup to ₹{minFreeAmount.toLocaleString("en-IN")}+ (e.g., 1TB Surveillance HDD or higher-clarity cameras) and this ₹{visitCharge} surcharge drops to ₹0 automatically!
+                Automatic Waiver: Upgrade your setup to ₹{minFreeAmount.toLocaleString("en-IN")}+ (e.g., 1TB Surveillance HDD or higher-clarity cameras) and this surcharge drops to ₹0 automatically! Pure wireless self-install (DIY) orders with no technician visit also stay ₹0.
               </span>
             </div>
           </div>

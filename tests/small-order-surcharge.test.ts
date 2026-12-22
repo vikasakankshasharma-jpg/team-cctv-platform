@@ -213,4 +213,105 @@ describe("Small-order surcharge & address deduplication", () => {
       "Plot 12, Jaipur Road, Jaipur, 302012"
     );
   });
+
+  it("caps small_order_surcharge at exact shortfall so total never exceeds ₹15,000 due to the fee", () => {
+    const res = calculatePricing({
+      selection: {
+        camera_count: 4,
+        outdoor_camera_count: 4,
+        indoor_camera_count: 0,
+        technology: "HD",
+        plan_type: "budget",
+        recording_days: 7,
+        lead_pincode: "302012",
+      } as any,
+      products: BASE_PRODUCTS.map((p) => (p.id === "dvr-hd-4ch" ? { ...p, unit_price: 3840 } : p)),
+      addons: [],
+      settings: { ...LIVE_SETTINGS, cap_surcharge_at_shortfall: true },
+      cablingDone: false,
+      cablingMeters: 10,
+      locationParams: { pincode: "302012" },
+    });
+
+    const surcharge = res.items.find((i) => i.product_id === "small_order_surcharge");
+    assert.ok(surcharge, "Expected capped small_order_surcharge line item");
+    const preSurcharge = res.total_payable - surcharge!.line_total;
+    assert.ok(preSurcharge > 14500 && preSurcharge < 15000, `Expected preSurcharge in (14500,15000), got ${preSurcharge}`);
+    assert.equal(surcharge!.line_total, 15000 - preSurcharge);
+    assert.equal(res.total_payable, 15000);
+    assert.ok(surcharge!.display_name.toLowerCase().includes("capped"));
+    assert.equal(res.margin_breakup?.services.small_order_surcharge_revenue, surcharge!.line_total);
+  });
+
+  it("disables surcharge when admin sets small_order_surcharge_enabled = false", () => {
+    const res = calculatePricing({
+      selection: {
+        camera_count: 4,
+        outdoor_camera_count: 4,
+        indoor_camera_count: 0,
+        technology: "HD",
+        plan_type: "budget",
+        recording_days: 7,
+        lead_pincode: "302012",
+      } as any,
+      products: BASE_PRODUCTS,
+      addons: [],
+      settings: { ...LIVE_SETTINGS, small_order_surcharge_enabled: false },
+      cablingDone: false,
+      cablingMeters: 10,
+      locationParams: { pincode: "302012" },
+    });
+
+    assert.equal(res.items.find((i) => i.product_id === "small_order_surcharge"), undefined);
+  });
+
+  it("waives surcharge for pure Wireless DIY self-install orders when waive_surcharge_for_wireless_diy = true", () => {
+    const wifiProducts: Product[] = [
+      {
+        id: "cam-wifi-2mp",
+        display_name: "CP Plus 2MP Smart Wi-Fi Camera",
+        category: "cctv_camera",
+        brand: "CP Plus",
+        technology: "Wireless",
+        technologies: ["Wireless", "WiFi"],
+        has_wifi: true,
+        resolution_mp: 2,
+        placement: "indoor",
+        unit_price: 2200,
+        base_cost: 1500,
+        is_active: true,
+      } as Product,
+      {
+        id: "sd-128gb",
+        display_name: "128GB Surveillance MicroSD Card",
+        category: "storage",
+        brand: "SanDisk",
+        storage_type: "sd_card",
+        unit_price: 900,
+        base_cost: 650,
+        is_active: true,
+      } as Product,
+    ];
+    const res = calculatePricing({
+      selection: {
+        camera_count: 2,
+        indoor_camera_count: 2,
+        outdoor_camera_count: 0,
+        technology: "Wireless",
+        installation_preference: "diy",
+        plan_type: "budget",
+        recording_days: 7,
+        lead_pincode: "302012",
+      } as any,
+      products: wifiProducts,
+      addons: [],
+      settings: { ...LIVE_SETTINGS, waive_surcharge_for_wireless_diy: true },
+      cablingDone: false,
+      cablingMeters: 0,
+      locationParams: { pincode: "302012" },
+    });
+
+    assert.ok(res.total_payable < 15000);
+    assert.equal(res.items.find((i) => i.product_id === "small_order_surcharge"), undefined);
+  });
 });

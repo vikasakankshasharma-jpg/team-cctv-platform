@@ -667,13 +667,18 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                     const shortfall = Math.max(0, minFree - baseWithoutFees);
 
                     if (smallOrderAmt > 0) {
+                      const isCapped = smallOrderLine?.name?.toLowerCase().includes("capped") ?? false;
                       return (
                         <div className="mt-2 px-3 py-2 rounded-xl text-[11px] font-medium border bg-amber-500/15 border-amber-400/40 text-amber-100 leading-snug">
                           <span className="font-extrabold">
-                            {t("qrc_small_order_title", "Incl. ₹{fee} Small-Order Visit & Dispatch Surcharge (orders below ₹{min})", {
-                              fee: smallOrderAmt.toLocaleString("en-IN"),
-                              min: minFree.toLocaleString("en-IN"),
-                            })}
+                            {isCapped
+                              ? t("qrc_small_order_capped_title", "Incl. ₹{fee} Small-Order Surcharge (capped at threshold gap)", {
+                                  fee: smallOrderAmt.toLocaleString("en-IN"),
+                                })
+                              : t("qrc_small_order_title", "Incl. ₹{fee} Small-Order Visit & Dispatch Surcharge (orders below ₹{min})", {
+                                  fee: smallOrderAmt.toLocaleString("en-IN"),
+                                  min: minFree.toLocaleString("en-IN"),
+                                })}
                           </span>
                           {shortfall > 0 && (
                             <span className="block text-amber-100/90 mt-0.5 text-[10px]">

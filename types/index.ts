@@ -779,6 +779,9 @@ export interface AppSettings {
   cable_overage_per_mtr: number;
   visit_charge: number;
   min_amount_for_free_survey?: number;
+  small_order_surcharge_enabled?: boolean;
+  cap_surcharge_at_shortfall?: boolean;
+  waive_surcharge_for_wireless_diy?: boolean;
   paid_service_visit_charge?: number;
   paid_service_min_free_amount?: number;
   adjust_visit_fee_on_order?: boolean;

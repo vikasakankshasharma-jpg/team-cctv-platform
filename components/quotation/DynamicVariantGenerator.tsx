@@ -1680,32 +1680,42 @@ export function DynamicVariantGenerator({
         )}
 
         {/* Transparent Small-Order Surcharge vs Free Site Visit Policy Banner */}
-        <div className="w-full mt-2.5 p-3 rounded-2xl bg-gradient-to-r from-amber-50/80 via-white to-emerald-50/70 dark:from-amber-950/25 dark:via-zinc-900 dark:to-emerald-950/20 border border-amber-200/80 dark:border-amber-800/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-left">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs font-extrabold text-zinc-900 dark:text-white">
-                {t("dvg_surcharge_banner_title", `₹${standardVisitCharge} Small-Order Visit & Dispatch Surcharge below ₹${minFreeSurveyAmount.toLocaleString("en-IN")}`)}
-              </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                {t("dvg_surcharge_waived_pill", `₹0 Surcharge & Free Visit at ₹${minFreeSurveyAmount.toLocaleString("en-IN")}+`)}
-              </span>
+        {(() => {
+          const surchargeOn = (settings as any)?.small_order_surcharge_enabled !== false;
+          const capOn = (settings as any)?.cap_surcharge_at_shortfall !== false;
+          return (
+            <div className="w-full mt-2.5 p-3 rounded-2xl bg-gradient-to-r from-amber-50/80 via-white to-emerald-50/70 dark:from-amber-950/25 dark:via-zinc-900 dark:to-emerald-950/20 border border-amber-200/80 dark:border-amber-800/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-left">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs font-extrabold text-zinc-900 dark:text-white">
+                    {surchargeOn
+                      ? t("dvg_surcharge_banner_title", `Up to ₹${standardVisitCharge} Small-Order Visit & Dispatch Surcharge below ₹${minFreeSurveyAmount.toLocaleString("en-IN")}`)
+                      : t("dvg_surcharge_off_title", `₹0 Small-Order Surcharge · Free Visit at ₹${minFreeSurveyAmount.toLocaleString("en-IN")}+`)}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    {t("dvg_surcharge_waived_pill", `₹0 Surcharge & Free Visit at ₹${minFreeSurveyAmount.toLocaleString("en-IN")}+`)}
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug mt-0.5">
+                  {surchargeOn
+                    ? t(
+                        "dvg_surcharge_banner_desc",
+                        `Already included upfront on cards below ₹${minFreeSurveyAmount.toLocaleString("en-IN")} (zero surprise jump at checkout)${capOn ? `, capped so you never pay over ₹${minFreeSurveyAmount.toLocaleString("en-IN")} due to the fee` : ""}. Waived completely once your setup reaches ₹${minFreeSurveyAmount.toLocaleString("en-IN")}+.`
+                      )
+                    : t("dvg_surcharge_off_desc", `Site visits are free for orders of ₹${minFreeSurveyAmount.toLocaleString("en-IN")}+ inside active hub zones.`)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSiteVisitModal(true)}
+                className="text-[11px] font-bold text-blue-700 dark:text-blue-300 bg-blue-100/80 dark:bg-blue-900/40 hover:bg-blue-200/70 px-2.5 py-1.5 rounded-xl shrink-0 flex items-center gap-1 cursor-pointer self-end sm:self-auto"
+              >
+                <Info className="w-3.5 h-3.5" />
+                <span>{t("dvg_view_rules", "View Rules")}</span>
+              </button>
             </div>
-            <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-snug mt-0.5">
-              {t(
-                "dvg_surcharge_banner_desc",
-                `Already included upfront on cards below ₹${minFreeSurveyAmount.toLocaleString("en-IN")} (zero surprise jump at checkout). Covers technician travel & site verification — waived completely once your setup reaches ₹${minFreeSurveyAmount.toLocaleString("en-IN")}+.`
-              )}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowSiteVisitModal(true)}
-            className="text-[11px] font-bold text-blue-700 dark:text-blue-300 bg-blue-100/80 dark:bg-blue-900/40 hover:bg-blue-200/70 px-2.5 py-1.5 rounded-xl shrink-0 flex items-center gap-1 cursor-pointer self-end sm:self-auto"
-          >
-            <Info className="w-3.5 h-3.5" />
-            <span>{t("dvg_view_rules", "View Rules")}</span>
-          </button>
-        </div>
+          );
+        })()}
 
         {/* Existing System Recorder Sizing Strategy Selector */}
         {isExistingUpgradeNeeded && (
@@ -2426,7 +2436,9 @@ export function DynamicVariantGenerator({
                           {isFreeSurvey
                             ? `₹${minFree.toLocaleString("en-IN")}+ · Free Site Visit & ₹0 Surcharge`
                             : smallOrderAmt > 0
-                            ? `Incl. ₹${smallOrderAmt} surcharge (<₹${minFree.toLocaleString("en-IN")}) · Add ₹${shortfall.toLocaleString("en-IN")} to waive`
+                            ? smallOrderAmt < standardVisitCharge
+                              ? `Incl. ₹${smallOrderAmt} surcharge (capped from ₹${standardVisitCharge}) · Add ₹${shortfall.toLocaleString("en-IN")} to waive`
+                              : `Incl. ₹${smallOrderAmt} surcharge (<₹${minFree.toLocaleString("en-IN")}) · Add ₹${shortfall.toLocaleString("en-IN")} to waive`
                             : travelFeeAmt > 0
                             ? `Incl. ₹${travelFeeAmt} location travel fee`
                             : `Below ₹${minFree.toLocaleString("en-IN")} · See Rules`}

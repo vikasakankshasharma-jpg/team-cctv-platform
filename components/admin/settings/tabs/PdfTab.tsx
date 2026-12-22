@@ -154,18 +154,70 @@ export function PdfTab({
                   onChange={(e) => setFormData((prev: any) => ({ ...prev, adjust_visit_fee_on_order: e.target.checked }))}
                   className="w-4 h-4 rounded"
                 />
-                Adjust ₹500 Visit Fee in Final ₹15,000+ Order
+                Adjust ₹{formData.visit_charge ?? 500} Visit Fee in Final ₹{Number(formData.min_amount_for_free_survey ?? 15000).toLocaleString("en-IN")}+ Order
               </label>
             </div>
-            <div className="space-y-2 md:col-span-2 lg:col-span-3">
-              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Affordable Pincodes (Zero Travel Fee) - Comma Separated</label>
+            <div className="md:col-span-2 lg:col-span-4 rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Small-Order Surcharge Governance</h4>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    Applies identically on Catalog Cards, Instant Review, Final Quotation, PDF &amp; Razorpay checkout (₹0.00 drift).
+                  </p>
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25">
+                  Below ₹{Number(formData.min_amount_for_free_survey ?? 15000).toLocaleString("en-IN")} · Max ₹{formData.visit_charge ?? 500}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-background/80 border border-border cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.small_order_surcharge_enabled ?? true}
+                    onChange={(e) => setFormData((prev: any) => ({ ...prev, small_order_surcharge_enabled: e.target.checked }))}
+                    className="w-4 h-4 rounded mt-0.5 shrink-0"
+                  />
+                  <span className="text-xs leading-snug">
+                    <strong className="block text-foreground">Enable Small-Order Surcharge</strong>
+                    <span className="text-[11px] text-muted-foreground">Auto-charge below the minimum order threshold.</span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-background/80 border border-border cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.cap_surcharge_at_shortfall ?? true}
+                    onChange={(e) => setFormData((prev: any) => ({ ...prev, cap_surcharge_at_shortfall: e.target.checked }))}
+                    className="w-4 h-4 rounded mt-0.5 shrink-0"
+                  />
+                  <span className="text-xs leading-snug">
+                    <strong className="block text-foreground">Cap at Shortfall (Recommended)</strong>
+                    <span className="text-[11px] text-muted-foreground">E.g. ₹14,800 pays ₹200 (₹15,000), never ₹15,300.</span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-background/80 border border-border cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formData.waive_surcharge_for_wireless_diy ?? true}
+                    onChange={(e) => setFormData((prev: any) => ({ ...prev, waive_surcharge_for_wireless_diy: e.target.checked }))}
+                    className="w-4 h-4 rounded mt-0.5 shrink-0"
+                  />
+                  <span className="text-xs leading-snug">
+                    <strong className="block text-foreground">Waive for Wireless DIY</strong>
+                    <span className="text-[11px] text-muted-foreground">₹0 surcharge when no engineer visit is booked.</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+            <div className="space-y-2 md:col-span-2 lg:col-span-4">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Hub Coverage Pincodes (Free Site Survey Zone) - Comma Separated</label>
               <textarea 
                 name="affordablePincodesText" 
                 value={affordablePincodesText} 
                 onChange={(e) => setAffordablePincodesText(e.target.value)}
-                placeholder="302001, 302002, 302003"
+                placeholder="302001, 302002, 302003, 302012"
                 className="w-full h-16 bg-background border border-border text-foreground rounded-xl px-4 py-3 focus:ring-2 focus:ring-warning/20 outline-none transition-all font-medium text-sm shadow-sm font-mono" 
               />
+              <p className="text-[10px] text-muted-foreground">Governs Site Visit hub eligibility only. Use Geo-Pricing Rules for explicit pincode/city travel fees.</p>
             </div>
             <div className="space-y-2">
               <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">AMC 1 Year (%)</label>

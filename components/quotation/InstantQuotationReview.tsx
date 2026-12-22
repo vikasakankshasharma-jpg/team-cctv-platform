@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useConfiguratorStore } from "@/store/configurator";
 import type { Lead, PricingResult, Product, Addon, AppSettings } from "@/types";
 import { 
@@ -12,6 +12,7 @@ import {
 import { EmiBreakdownModal } from "./EmiBreakdownModal";
 import { SiteVisitPolicyModal } from "./SiteVisitPolicyModal";
 import { calculateRemoteSetupBreakdown } from "@/lib/geo/site-visit-policy";
+import { calculatePricing } from "@/lib/pricing-engine";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -27,6 +28,10 @@ interface InstantQuotationReviewProps {
   products: Product[];
   addons: Addon[];
   settings: AppSettings;
+  cablingDone?: boolean;
+  cablingMeters?: number;
+  geoRules?: any[];
+  locationParams?: { pincode?: string; city?: string; state?: string };
   onBack: () => void;
   onProceedToActualQuotation: () => void;
   isSaving: boolean;
@@ -40,6 +45,10 @@ export function InstantQuotationReview({
   products,
   addons,
   settings,
+  cablingDone = false,
+  cablingMeters,
+  geoRules,
+  locationParams,
   onBack,
   onProceedToActualQuotation,
   isSaving,
@@ -95,6 +104,112 @@ export function InstantQuotationReview({
 
   const { selection, toggleAddon, updateSelection } = useConfiguratorStore();
   const [showAdvancedCustomizer, setShowAdvancedCustomizer] = useState(false);
+
+  const smallOrderAmt = Number(activePricing.items?.find(i => i.product_id === "small_order_surcharge")?.line_total || 0);
+  const travelFeeAmt = Number(activePricing.items?.find(i => i.product_id === "travel_fee")?.line_total || 0);
+  const configuredVisitFee = Math.round(Number((settings as any)?.visit_charge ?? 500));
+  const minFreeThreshold = Math.round(Number((settings as any)?.min_amount_for_free_survey ?? 15000));
+  const isSurchargeCapped = smallOrderAmt > 0 && smallOrderAmt < configuredVisitFee;
+  const baseBeforeSurcharge = Math.max(0, (activePricing.total_payable || 0) - smallOrderAmt - travelFeeAmt);
+  const surchargeShortfall = Math.max(0, minFreeThreshold - baseBeforeSurcharge);
+
+  const smartWaiverUpgrades = useMemo(() => {
+    if (smallOrderAmt <= 0 || !products.length) return [];
+    const curTech = String(activePricing.technology || selection.technology || "HD").toUpperCase();
+    if (curTech === "WIRELESS" || curTech === "WIFI") return [];
+
+    const curDays = Number(selection.recording_days ?? 7);
+    const curRes = String(selection.resolution_preference || "2MP").toUpperCase();
+    const candidates: Array<{
+      id: string;
+      title: string;
+      subtitle: string;
+      patch: Record<string, any>;
+    }> = [];
+
+    if (curDays < 15) {
+      candidates.push({
+        id: "upgrade_1tb",
+        title: "1TB Genuine 24×7 HDD (~15 Days)",
+        subtitle: "3-Yr Warranty surveillance drive instead of 500GB",
+        patch: { recording_days: 15, is_economy_storage: false, target_storage_tb: 1 },
+      });
+    }
+    if (curRes !== "5MP" && curRes !== "8MP") {
+      candidates.push({
+        id: "upgrade_5mp",
+        title: "5MP Ultra HD Cameras",
+        subtitle: "Sharper plates & faces across all cameras",
+        patch: {
+          resolution_preference: "5MP",
+          selected_camera_id: undefined,
+          mixed_camera_requirements: selection.mixed_camera_requirements?.map((r) => ({ ...r, resolution: "5MP" })),
+        },
+      });
+    }
+    if (curDays < 30) {
+      candidates.push({
+        id: "upgrade_2tb",
+        title: "2TB Genuine 24×7 HDD (~30 Days)",
+        subtitle: "Full-month continuous backup with 3-Yr Warranty",
+        patch: { recording_days: 30, is_economy_storage: false, target_storage_tb: 2 },
+      });
+    }
+
+    const valid: Array<{
+      id: string;
+      title: string;
+      subtitle: string;
+      patch: Record<string, any>;
+      hardwareDelta: number;
+      savedSurcharge: number;
+      netDelta: number;
+      newSurcharge: number;
+    }> = [];
+
+    for (const c of candidates) {
+      try {
+        const testPricing = calculatePricing({
+          selection: { ...selection, ...c.patch } as any,
+          products,
+          addons,
+          settings,
+          cablingDone,
+          cablingMeters,
+          activeOffer: lead.active_offer,
+          geoRules,
+          locationParams,
+        });
+        if (testPricing.error || !testPricing.total_payable) continue;
+        const newSurcharge = Number(testPricing.items?.find(i => i.product_id === "small_order_surcharge")?.line_total || 0);
+        const savedSurcharge = Math.max(0, smallOrderAmt - newSurcharge);
+        const newBase = testPricing.total_payable - newSurcharge;
+        const hardwareDelta = newBase - (activePricing.total_payable - smallOrderAmt);
+        const netDelta = testPricing.total_payable - activePricing.total_payable;
+        if (savedSurcharge > 0 && hardwareDelta > 0) {
+          valid.push({
+            id: c.id,
+            title: c.title,
+            subtitle: c.subtitle,
+            patch: c.patch,
+            hardwareDelta,
+            savedSurcharge,
+            netDelta,
+            newSurcharge,
+          });
+        }
+      } catch {
+        // Ignore unavailable catalog combinations safely
+      }
+    }
+
+    return valid
+      .sort((a, b) => {
+        if ((a.newSurcharge === 0) !== (b.newSurcharge === 0)) return a.newSurcharge === 0 ? -1 : 1;
+        return a.netDelta - b.netDelta;
+      })
+      .slice(0, 2);
+  }, [smallOrderAmt, products, addons, settings, selection, activePricing.technology, activePricing.total_payable, cablingDone, cablingMeters, lead.active_offer, geoRules, locationParams]);
   const [showEmiModal, setShowEmiModal] = useState(false);
   const [showSiteVisitModal, setShowSiteVisitModal] = useState(false);
   const [preferredSurveyDate, setPreferredSurveyDate] = useState<string>("Tomorrow");
@@ -427,12 +542,8 @@ export function InstantQuotationReview({
               {isWireless ? t("iqr_zero_cabling_inc") : `✓ ${t("wz_includes_hardware_wiring_install")}`}
             </span>
             {(() => {
-              const minFree = Number((settings as any)?.min_amount_for_free_survey ?? 15000);
-              const smallOrderAmt = Number(activePricing.items?.find(i => i.product_id === "small_order_surcharge")?.line_total || 0);
-              const travelFeeAmt = Number(activePricing.items?.find(i => i.product_id === "travel_fee")?.line_total || 0);
-              const baseWithoutFees = Math.max(0, (activePricing.total_payable || 0) - smallOrderAmt - travelFeeAmt);
-              const shortfall = Math.max(0, minFree - baseWithoutFees);
-              const isFreeSurvey = smallOrderAmt === 0 && travelFeeAmt === 0 && baseWithoutFees >= minFree;
+              const minFree = minFreeThreshold;
+              const isFreeSurvey = smallOrderAmt === 0 && travelFeeAmt === 0 && baseBeforeSurcharge >= minFree;
               return (
                 <div className="w-full space-y-1.5">
                   <div className={`text-[10px] font-bold px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-1.5 ${
@@ -444,7 +555,9 @@ export function InstantQuotationReview({
                       {isFreeSurvey
                         ? t("iqr_survey_free_pill", "✅ ₹{min}+ · Free Site Visit & ₹0 Surcharge", { min: minFree.toLocaleString("en-IN") })
                         : smallOrderAmt > 0
-                        ? t("iqr_small_order_pill", "Incl. ₹{fee} Small-Order Surcharge (<₹{min})", { fee: String(smallOrderAmt), min: minFree.toLocaleString("en-IN") })
+                        ? isSurchargeCapped
+                          ? t("iqr_small_order_capped_pill", "Incl. ₹{fee} Surcharge (capped from ₹{max})", { fee: String(smallOrderAmt), max: String(configuredVisitFee) })
+                          : t("iqr_small_order_pill", "Incl. ₹{fee} Small-Order Surcharge (<₹{min})", { fee: String(smallOrderAmt), min: minFree.toLocaleString("en-IN") })
                         : travelFeeAmt > 0
                         ? t("iqr_travel_fee_pill", "Incl. ₹{fee} Location Travel Fee", { fee: String(travelFeeAmt) })
                         : t("iqr_survey_below_pill", "Below ₹{min} · Visit Rules Apply", { min: minFree.toLocaleString("en-IN") })}
@@ -458,13 +571,13 @@ export function InstantQuotationReview({
                       <span>{t("iqr_rules_btn", "Rules")}</span>
                     </button>
                   </div>
-                  {smallOrderAmt > 0 && shortfall > 0 && (
+                  {smallOrderAmt > 0 && surchargeShortfall > 0 && (
                     <div className="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/15 text-[10px] font-medium text-blue-100 leading-snug text-left">
                       {t(
                         "iqr_small_order_waive_hint",
                         "Covers visit & dispatch with zero surprise charges later. Add ₹{shortfall} more to reach ₹{min} & waive this ₹{fee} FREE.",
                         {
-                          shortfall: shortfall.toLocaleString("en-IN"),
+                          shortfall: surchargeShortfall.toLocaleString("en-IN"),
                           min: minFree.toLocaleString("en-IN"),
                           fee: String(smallOrderAmt),
                         }
@@ -504,6 +617,57 @@ export function InstantQuotationReview({
           </div>
         </div>
       </div>
+
+      {/* Smart 1-Click Upgrade Card to Waive Small-Order Surcharge */}
+      {smartWaiverUpgrades.length > 0 && (
+        <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-gradient-to-r from-emerald-50/90 via-white to-blue-50/60 dark:from-emerald-950/30 dark:via-zinc-900 dark:to-blue-950/20 p-3.5 sm:p-4 shadow-xs space-y-2.5">
+          <div className="flex items-start justify-between gap-2 flex-wrap">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-emerald-900 dark:text-emerald-200">
+                <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t("iqr_waive_card_title", "Upgrade hardware & waive the ₹{fee} surcharge", { fee: String(smallOrderAmt) })}</span>
+              </div>
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">
+                {t("iqr_waive_card_sub", "Get better storage or clarity instead of paying a small-order fee — net extra cost shown after waiving ₹{fee}.", { fee: String(smallOrderAmt) })}
+              </p>
+            </div>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white shrink-0">
+              {t("iqr_waive_badge", "Save ₹{fee} Fee", { fee: String(smallOrderAmt) })}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {smartWaiverUpgrades.map((up) => (
+              <button
+                key={up.id}
+                type="button"
+                onClick={() => {
+                  updateSelection(up.patch);
+                  toast.success(t("iqr_waive_toast", "Upgraded to {title} — ₹{saved} surcharge waived!", { title: up.title, saved: String(up.savedSurcharge) }));
+                }}
+                className="text-left p-3 rounded-xl bg-white dark:bg-zinc-900 border border-emerald-200/80 dark:border-emerald-800/60 hover:border-emerald-500 hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-3 group"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-zinc-900 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors">
+                    {up.title}
+                  </div>
+                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-snug">
+                    {up.subtitle}
+                  </div>
+                  <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 mt-1">
+                    {up.netDelta <= 0
+                      ? `FREE upgrade after saving ₹${up.savedSurcharge}!`
+                      : `Only +₹${up.netDelta.toLocaleString("en-IN")} net (saves ₹${up.savedSurcharge} fee)`}
+                  </div>
+                </div>
+                <span className="px-2.5 py-1.5 rounded-lg bg-emerald-600 group-hover:bg-emerald-700 text-white text-[10px] font-black shrink-0 flex items-center gap-1">
+                  <span>{up.newSurcharge === 0 ? "Waive" : "Apply"}</span>
+                  <ChevronRight className="w-3 h-3" />
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 3. COMPACT SPECIFICATIONS — 2x3 on mobile, 3x2 on tablet, 6x1 on desktop */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">

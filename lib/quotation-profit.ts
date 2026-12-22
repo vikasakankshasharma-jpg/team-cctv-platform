@@ -112,6 +112,8 @@ export interface QuotationProfitBreakup {
     amc_revenue?: number;
     amc_cost?: number;
     amc_profit?: number;
+    small_order_surcharge_revenue?: number;
+    small_order_surcharge_cost?: number;
     referral_commission_cost?: number;
     referral_commission_label?: string;
     referral_commission_source?: "actual" | "projected" | "none";
@@ -607,11 +609,17 @@ export function calculateQuotationProfitBreakup(
   let quoteOpsServiceGross = 0;
   let opsServiceCost = 0;
   let serviceCount = 0;
+  let smallOrderSurchargeRevenue = 0;
+  let smallOrderSurchargeCost = 0;
 
   for (const item of processedItems) {
     if (item.is_service) {
       if (!item.product_id.startsWith("amc_sub_") && !item.product_id.startsWith("amc_free_") && item.product_id !== "amc_subscription" && item.product_id !== "amc_complimentary") {
         quoteOpsServiceGross += item.selling_total;
+      }
+      if (item.product_id === "small_order_surcharge") {
+        smallOrderSurchargeRevenue += item.selling_total;
+        smallOrderSurchargeCost += item.cost_total;
       }
       opsServiceCost += item.cost_total;
       serviceCount += item.qty;
@@ -914,6 +922,8 @@ export function calculateQuotationProfitBreakup(
       amc_revenue: totalAmcRevenue,
       amc_cost: totalAmcCost,
       amc_profit: totalAmcRevenue - totalAmcCost,
+      small_order_surcharge_revenue: smallOrderSurchargeRevenue,
+      small_order_surcharge_cost: smallOrderSurchargeCost,
       referral_commission_cost: referralCommissionCost,
       referral_commission_label: referralCommissionLabel,
       referral_commission_source: referralCommissionSource
@@ -987,6 +997,8 @@ function createEmptyProfitBreakup(): QuotationProfitBreakup {
       amc_revenue: 0,
       amc_cost: 0,
       amc_profit: 0,
+      small_order_surcharge_revenue: 0,
+      small_order_surcharge_cost: 0,
       referral_commission_cost: 0,
       referral_commission_label: "None",
       referral_commission_source: "none"

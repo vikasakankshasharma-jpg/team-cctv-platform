@@ -292,6 +292,41 @@ export async function POST(request: Request) {
           });
         }
       }
+
+      // Reconcile small_order_surcharge against verified pre-surcharge gross subtotal (respects shortfall cap & admin toggle)
+      const surchargeIdx = verifiedItems.findIndex((i) => i.product_id === "small_order_surcharge");
+      if (surchargeIdx !== -1) {
+        const sGstRate = normalizeGstPercent(settings?.gst_rate, 18);
+        const gstMult = 1 + sGstRate / 100;
+        const surchargeEntry = verifiedItems[surchargeIdx];
+        const preSurchargeExGst = Math.max(0, subtotal - surchargeEntry.line_total);
+        const preSurchargeGross = Math.round(preSurchargeExGst * gstMult);
+        const minFree = Math.round(Number((settings as any).min_amount_for_free_survey ?? 15000));
+        const configuredFee = Math.round(Number(settings.visit_charge ?? 500));
+        const surchargeEnabled = (settings as any).small_order_surcharge_enabled !== false;
+        const capAtShortfall = (settings as any).cap_surcharge_at_shortfall !== false;
+
+        let verifiedGrossFee = 0;
+        if (surchargeEnabled && minFree > 0 && configuredFee > 0 && preSurchargeGross > 0 && preSurchargeGross < minFree) {
+          const shortfall = Math.max(0, minFree - preSurchargeGross);
+          verifiedGrossFee = capAtShortfall ? Math.min(configuredFee, shortfall) : configuredFee;
+        }
+        const verifiedFeeExGst = verifiedGrossFee > 0 ? Math.round(verifiedGrossFee / gstMult) : 0;
+        subtotal = preSurchargeExGst + verifiedFeeExGst;
+        if (verifiedFeeExGst > 0) {
+          verifiedItems[surchargeIdx] = {
+            ...surchargeEntry,
+            unit_price: verifiedFeeExGst,
+            qty: 1,
+            line_total: verifiedFeeExGst,
+            name: capAtShortfall && verifiedGrossFee < configuredFee
+              ? `Small-Order Visit & Dispatch Surcharge (Capped to ₹${minFree.toLocaleString("en-IN")} threshold)`
+              : `Small-Order Visit & Dispatch Surcharge (Orders below ₹${minFree.toLocaleString("en-IN")})`,
+          };
+        } else {
+          verifiedItems.splice(surchargeIdx, 1);
+        }
+      }
       
       const gstRate = settings.gst_rate || 18;
       const gstAmount = Math.round(subtotal * (gstRate / 100));

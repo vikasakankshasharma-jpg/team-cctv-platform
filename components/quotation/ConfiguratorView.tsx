@@ -923,6 +923,10 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
             products={currentProducts}
             addons={currentAddons}
             settings={pricingCache.settings}
+            cablingDone={cablingDone}
+            cablingMeters={cablingMeters}
+            geoRules={pricingCache.geoRules}
+            locationParams={{ pincode: (lead.address?.pincode || lead.wizard_answers?.lead_pincode || lead.wizard_answers?.pincode) as string | undefined }}
             onBack={() => {
               if (preReviewSelectionRef.current) {
                 updateSelection(preReviewSelectionRef.current);

@@ -383,34 +383,51 @@ export function calculatePricing(params: PricingEngineParams): PricingResult {
 
   // 4c. Small-Order Visit & Dispatch Surcharge (orders below settings.min_amount_for_free_survey)
   // Gated on min_amount_for_free_survey > 0 so frozen TEAM-CCTV-CERT-V1 snapshots remain unaffected
-  // (zero differential drift), while 100% of live quotes charge and disclose this fee consistently.
+  // (zero differential drift), while 100% of live quotes apply admin-controlled surcharge & cap rules.
+  const surchargeEnabled = (settings as any).small_order_surcharge_enabled !== false;
+  const capAtShortfall = (settings as any).cap_surcharge_at_shortfall !== false;
+  const waiveForWirelessDiy = (settings as any).waive_surcharge_for_wireless_diy !== false;
   const minFreeThreshold = Math.round(Number((settings as any).min_amount_for_free_survey ?? 0));
-  const smallOrderFee = Math.round(Number(settings.visit_charge ?? 0));
+  const baseSmallOrderFee = Math.round(Number(settings.visit_charge ?? 0));
   const preSurchargeTotal = roundCurrency(baseHardwareCost + addonsTotal);
+  const isPureWirelessDiy =
+    waiveForWirelessDiy &&
+    (effectiveTech.toUpperCase() === "WIRELESS" || effectiveTech.toUpperCase() === "WIFI") &&
+    ((selection as any).installation_preference === "diy" ||
+      lineItems.some((i) => i.product_id === "PRO_INSTALL_DIY"));
   const shouldApplySmallOrderSurcharge =
     !isIndustrial &&
+    surchargeEnabled &&
+    !isPureWirelessDiy &&
     minFreeThreshold > 0 &&
-    smallOrderFee > 0 &&
+    baseSmallOrderFee > 0 &&
     preSurchargeTotal > 0 &&
     preSurchargeTotal < minFreeThreshold &&
     !alreadyHasVisitCharge &&
     effectiveTravelFee === 0;
 
   if (shouldApplySmallOrderSurcharge) {
-    const travelPayoutPct = settings.travel_fee_payout_percent ?? 85;
-    const surchargeCost = Math.round(smallOrderFee * (travelPayoutPct / 100));
-    lineItems.push({
-      product_id: "small_order_surcharge",
-      display_name: `Small-Order Visit & Dispatch Surcharge (Orders below ₹${minFreeThreshold.toLocaleString("en-IN")})`,
-      brand: "",
-      category: "service",
-      qty: 1,
-      unit_price: smallOrderFee,
-      line_total: smallOrderFee,
-      base_cost_at_quote: surchargeCost,
-    });
-    baseHardwareCost += smallOrderFee;
-    totalPurchaseCost += surchargeCost;
+    const shortfall = Math.max(0, minFreeThreshold - preSurchargeTotal);
+    const smallOrderFee = capAtShortfall ? Math.min(baseSmallOrderFee, shortfall) : baseSmallOrderFee;
+    if (smallOrderFee > 0) {
+      const travelPayoutPct = settings.travel_fee_payout_percent ?? 85;
+      const surchargeCost = Math.round(smallOrderFee * (travelPayoutPct / 100));
+      const isCapped = capAtShortfall && smallOrderFee < baseSmallOrderFee;
+      lineItems.push({
+        product_id: "small_order_surcharge",
+        display_name: isCapped
+          ? `Small-Order Visit & Dispatch Surcharge (Capped to ₹${minFreeThreshold.toLocaleString("en-IN")} threshold)`
+          : `Small-Order Visit & Dispatch Surcharge (Orders below ₹${minFreeThreshold.toLocaleString("en-IN")})`,
+        brand: "",
+        category: "service",
+        qty: 1,
+        unit_price: smallOrderFee,
+        line_total: smallOrderFee,
+        base_cost_at_quote: surchargeCost,
+      });
+      baseHardwareCost += smallOrderFee;
+      totalPurchaseCost += surchargeCost;
+    }
   }
 
   // 5. Final Financial Aggregation & Reverse-GST Decomposition (18% GST-inclusive)
