@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { Search, ExternalLink, Clock, CheckCircle2, XCircle, AlertCircle, FileText } from "lucide-react";
 import type { PriceMatchRequest } from "@/types";
+import { normalizeStorageUrl } from "@/lib/storage-url";
 
 type RequestWithLead = PriceMatchRequest & { created_at?: string; reviewed_at?: string };
 
@@ -193,7 +194,7 @@ export default function PriceMatchHubClient() {
               
               {selectedReq.competitor_quote_url && (
                 <a 
-                  href={selectedReq.competitor_quote_url} 
+                  href={normalizeStorageUrl(selectedReq.competitor_quote_url)} 
                   target="_blank" 
                   rel="noreferrer"
                   className="bg-primary/10 text-primary border border-primary/20 hover:bg-primary/15 px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"

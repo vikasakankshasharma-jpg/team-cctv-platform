@@ -8,6 +8,7 @@ import { fetchSingleQuoteProfitContext } from "@/lib/profit-context";
 import { getCachedProducts, getCachedAddons } from "@/lib/cached-catalog";
 import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
 import { requireAdminApi } from "@/lib/auth-server";
+import { normalizeStorageUrl } from "@/lib/storage-url";
 
 export async function GET(
   request: Request,
@@ -401,7 +402,7 @@ export async function GET(
 
       // Price Match / Competitor Quote Info
       price_match_status: quoteData?.price_match_status || leadData?.price_match_status || null,
-      competitor_quote_url: quoteData?.competitor_quote_url || leadData?.competitor_quote_url || null,
+      competitor_quote_url: normalizeStorageUrl(quoteData?.competitor_quote_url || leadData?.competitor_quote_url) || null,
       price_match_request_id: quoteData?.price_match_request_id || leadData?.price_match_request_id || null,
       channel: quoteData?.channel || leadData?.channel || "web",
 

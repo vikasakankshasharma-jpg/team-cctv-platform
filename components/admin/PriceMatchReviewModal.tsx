@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner";
 import Image from "next/image";
 import type { PriceMatchRequest } from "@/types";
+import { normalizeStorageUrl } from "@/lib/storage-url";
 
 interface PriceMatchReviewModalProps {
   leadId: string;
@@ -42,11 +43,16 @@ export function PriceMatchReviewModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeAction, setActiveAction] = useState<ReviewAction | null>(null);
 
+  const resolvedQuoteUrl = useMemo(
+    () => normalizeStorageUrl(request.competitor_quote_url),
+    [request.competitor_quote_url]
+  );
+
   // Determine if the uploaded file is a PDF
   const isPdf = useMemo(() => {
-    const url = request.competitor_quote_url.toLowerCase();
+    const url = resolvedQuoteUrl.toLowerCase();
     return url.includes(".pdf") || url.includes("application/pdf");
-  }, [request.competitor_quote_url]);
+  }, [resolvedQuoteUrl]);
 
   // Calculate new price based on discount
   const ourOriginalTotal = request.our_original_total || 0;
@@ -147,7 +153,7 @@ export function PriceMatchReviewModal({
               </div>
             </div>
             <a
-              href={request.competitor_quote_url}
+              href={resolvedQuoteUrl}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-[10px] font-black uppercase tracking-widest text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors"
@@ -160,14 +166,14 @@ export function PriceMatchReviewModal({
           <div className="flex-1 min-h-0 p-4 overflow-auto">
             {isPdf ? (
               <iframe
-                src={request.competitor_quote_url}
+                src={resolvedQuoteUrl}
                 className="w-full h-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white"
                 title="Competitor quote PDF"
               />
             ) : (
               <div className="relative w-full h-full flex items-center justify-center">
                 <Image
-                  src={request.competitor_quote_url}
+                  src={resolvedQuoteUrl}
                   alt="Competitor quote"
                   fill
                   className="object-contain rounded-xl"

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { verifySession, requireRoleApi } from "@/lib/auth-server";
+import { normalizeStorageUrl } from "@/lib/storage-url";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,9 @@ export async function GET() {
       return {
         id: doc.id,
         ...data,
+        ...(data.competitor_quote_url
+          ? { competitor_quote_url: normalizeStorageUrl(data.competitor_quote_url) }
+          : {}),
         created_at: (data.created_at as any)?.toDate?.()?.toISOString() || data.created_at || null,
         reviewed_at: (data.reviewed_at as any)?.toDate?.()?.toISOString() || data.reviewed_at || null,
         // we capture the parent lead ID from the reference path

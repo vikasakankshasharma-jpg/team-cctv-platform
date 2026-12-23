@@ -10,6 +10,7 @@ import { CompleteQuoteModal } from "@/components/admin/leads/CompleteQuoteModal"
 import { QuotationRevisionModal } from "@/components/admin/leads/QuotationRevisionModal";
 import { DeleteQuoteModal } from "@/components/admin/leads/DeleteQuoteModal";
 import { PriceMatchReviewModal } from "@/components/admin/PriceMatchReviewModal";
+import { normalizeStorageUrl } from "@/lib/storage-url";
 import { RefundDialog } from "@/components/admin/RefundDialog";
 import { SiteVisitControlPanel } from "@/components/shared/SiteVisitControlPanel";
 import LeadIntelligencePanel from "@/components/admin/leads/LeadIntelligencePanel";
@@ -442,7 +443,7 @@ export default function LeadDetailPage() {
                       {t("adm_ld_rev_split", "Review in Split-Screen")}
                     </Button>
                     <a
-                      href={lead.competitor_quote_url}
+                      href={normalizeStorageUrl(lead.competitor_quote_url)}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-800 hover:bg-amber-100/50 text-amber-900 dark:text-amber-200 text-xs font-semibold transition-all"
@@ -924,7 +925,7 @@ export default function LeadDetailPage() {
           request={{
             id: lead.price_match_request_id || "req",
             lead_id: lead.leadId || quoteId,
-            competitor_quote_url: lead.competitor_quote_url,
+            competitor_quote_url: normalizeStorageUrl(lead.competitor_quote_url),
             competitor_name: lead.competitor_name,
             competitor_total: lead.competitor_total,
             our_original_total: Number(lead.selected_package_price || lead.total_payable || 0),

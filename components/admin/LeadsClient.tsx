@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { KanbanBoard } from "./kanban/KanbanBoard";
 import { useTranslation } from "@/hooks/useTranslation";
 import { formatAddressSafe, formatPincodeSafe } from "@/lib/utils";
+import { normalizeStorageUrl } from "@/lib/storage-url";
 
 const LOCALE_MAP: Record<string, string> = {
   en: "en-IN", hi: "hi-IN", mr: "mr-IN", gu: "gu-IN", ta: "ta-IN",
@@ -660,7 +661,7 @@ export function LeadsClient({ initialLeads, industrialLeads, nextCursor, salespe
                           </div>
                           {(lead as Lead).competitor_quote_url && (
                             <a 
-                              href={(lead as Lead).competitor_quote_url} 
+                              href={normalizeStorageUrl((lead as Lead).competitor_quote_url)} 
                               target="_blank" 
                               rel="noreferrer"
                               className="flex items-center gap-1 text-[9px] font-semibold text-[var(--gold)] hover:underline leading-snug"
