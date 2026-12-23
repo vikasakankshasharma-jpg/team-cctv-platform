@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   loadGoogleMapsSdk,
   observeGoogleMapErrorOverlay,
@@ -65,6 +65,7 @@ export default function GoogleUnifiedMap({
 }: GoogleUnifiedMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
+  const [mapReady, setMapReady] = useState(false);
   const overlaysRef = useRef<any[]>([]);
   const infoWindowRef = useRef<any>(null);
   const fittedRef = useRef(false);
@@ -114,6 +115,7 @@ export default function GoogleUnifiedMap({
 
         infoWindowRef.current = new gm.InfoWindow();
         mapRef.current = gmap;
+        setMapReady(true);
         recordDynamicMapLoadOncePerWidget(widgetKey);
       }
     });
@@ -128,45 +130,49 @@ export default function GoogleUnifiedMap({
 
   // 2. Sync basemap type (Google Roadmap vs Hybrid Satellite with street/place labels)
   useEffect(() => {
-    if (!mapRef.current) return;
+    if (!mapReady || !mapRef.current) return;
     mapRef.current.setMapTypeId(basemap === "satellite" ? "hybrid" : "roadmap");
-  }, [basemap]);
+  }, [basemap, mapReady]);
 
   // 3. Sync center / zoom smoothly
   useEffect(() => {
-    if (!mapRef.current) return;
+    if (!mapReady || !mapRef.current) return;
+    if (fitBoundsPoints && fitBoundsPoints.length >= 2 && !fittedRef.current) return;
     const current = mapRef.current.getCenter();
     if (!current || Math.abs(current.lat() - center.lat) > 0.00001 || Math.abs(current.lng() - center.lng) > 0.00001) {
       mapRef.current.panTo({ lat: center.lat, lng: center.lng });
     }
-  }, [center.lat, center.lng]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [center.lat, center.lng, mapReady]);
 
   useEffect(() => {
-    if (!mapRef.current) return;
+    if (!mapReady || !mapRef.current) return;
+    if (fitBoundsPoints && fitBoundsPoints.length >= 2 && !fittedRef.current) return;
     if (mapRef.current.getZoom() !== zoom) {
       mapRef.current.setZoom(zoom);
     }
-  }, [zoom]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoom, mapReady]);
 
-  // 4. Fit bounds once when multiple stops provided
+  // 4. Fit bounds once when multiple stops / ring points provided
   useEffect(() => {
     const gm = (window as any).google?.maps;
-    if (!mapRef.current || !gm?.LatLngBounds) return;
+    if (!mapReady || !mapRef.current || !gm?.LatLngBounds) return;
     if (fitBoundsPoints && fitBoundsPoints.length >= 2 && !fittedRef.current) {
       fittedRef.current = true;
       const bounds = new gm.LatLngBounds();
       fitBoundsPoints.forEach((p) => bounds.extend({ lat: p.lat, lng: p.lng }));
-      mapRef.current.fitBounds(bounds, 40);
+      mapRef.current.fitBounds(bounds, 24);
     } else if (!fitBoundsPoints || fitBoundsPoints.length < 2) {
       fittedRef.current = false;
     }
-  }, [fitBoundsPoints]);
+  }, [fitBoundsPoints, mapReady]);
 
   // 5. Render overlays (Polygons, Dashed Boundaries, Polylines, Markers)
   useEffect(() => {
     const map = mapRef.current;
     const gm = (window as any).google?.maps;
-    if (!map || !gm) return;
+    if (!mapReady || !map || !gm) return;
 
     // Clear previous overlays
     overlaysRef.current.forEach((ov) => {
@@ -177,7 +183,7 @@ export default function GoogleUnifiedMap({
     overlaysRef.current = [];
 
     // Polygons (including Google-Maps-style dotted red border rings)
-    polygons.forEach((poly) => {
+    polygons.forEach((poly, idx) => {
       const isDashed = Boolean(poly.dashArray);
       const paths = (poly.rings || []).map((ring) => ring.map(([lat, lng]) => ({ lat, lng })));
       const strokeColor = poly.color || "#B91C1C";
@@ -191,6 +197,7 @@ export default function GoogleUnifiedMap({
         fillColor,
         fillOpacity: poly.fillOpacity ?? 0.05,
         clickable: Boolean(poly.onClick || poly.tooltip),
+        zIndex: idx + 1,
         map,
       });
 
@@ -280,6 +287,7 @@ export default function GoogleUnifiedMap({
         map,
         draggable: Boolean(marker.draggable),
         optimized: false,
+        zIndex: 100,
         title: marker.label || marker.title || "",
         icon: {
           url: iconUrl,
@@ -319,7 +327,7 @@ export default function GoogleUnifiedMap({
       });
       overlaysRef.current = [];
     };
-  }, [markers, polylines, polygons]);
+  }, [markers, polylines, polygons, mapReady]);
 
   return <div ref={containerRef} className="w-full h-full" />;
 }

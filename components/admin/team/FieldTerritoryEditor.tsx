@@ -126,6 +126,23 @@ export function FieldTerritoryEditor({
     return list;
   }, [hasBasePin, mapCenter, freeKm, maxKm]);
 
+  const fitBoundsPoints = useMemo(() => {
+    if (!hasBasePin) return undefined;
+    const radiusKm = maxKm > 0 ? maxKm : freeKm;
+    if (radiusKm <= 0) return undefined;
+    return buildCirclePolygonRing(mapCenter, radiusKm, 16).map(([lat, lng]) => ({ lat, lng }));
+  }, [hasBasePin, mapCenter, maxKm, freeKm]);
+
+  const initialZoom = useMemo(() => {
+    const radiusKm = maxKm > 0 ? maxKm : freeKm;
+    if (!hasBasePin || radiusKm <= 0) return 11;
+    if (radiusKm >= 60) return 7;
+    if (radiusKm >= 25) return 8;
+    if (radiusKm >= 12) return 9;
+    if (radiusKm >= 5) return 10;
+    return 11;
+  }, [hasBasePin, maxKm, freeKm]);
+
   const setBaseCoords = (lat: number, lng: number, addressText?: string) => {
     const cleanLat = Number(lat.toFixed(6));
     const cleanLng = Number(lng.toFixed(6));
@@ -248,9 +265,10 @@ export function FieldTerritoryEditor({
         <div className="h-[220px] w-full rounded-xl overflow-hidden border border-border">
           <UnifiedMap
             center={mapCenter}
-            zoom={hasBasePin ? 11 : 11}
+            zoom={initialZoom}
             height="220px"
             showBasemapToggle
+            fitBoundsPoints={fitBoundsPoints}
             onMapClick={(lat, lng) => setBaseCoords(lat, lng)}
             polygons={polygons}
             markers={
