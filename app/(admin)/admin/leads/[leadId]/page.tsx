@@ -218,25 +218,26 @@ export default function LeadDetailPage() {
             <span>{t("adm_ld_src", "Source:")} <strong className="capitalize font-semibold text-foreground">{String(lead.source || "wizard").replace(/_/g, " ")}</strong></span>
             <span>•</span>
             <span className="font-mono">ID: {quoteId}</span>
-            {lead.created_at && (
+            {(lead.created_at || lead.createdAt) && (
               <>
                 <span>•</span>
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] sm:text-xs">
                   <Clock className="w-3 h-3 shrink-0 opacity-75" />
                   <span>Created:</span>
-                  <Timestamp value={lead.created_at} mode="compact" />
+                  <Timestamp value={lead.created_at || lead.createdAt} mode="compact" />
                 </span>
               </>
             )}
-            {lead.updated_at && lead.updated_at !== lead.created_at && (
-              <>
-                <span>•</span>
-                <span className="inline-flex items-center gap-1 font-mono text-[11px] sm:text-xs">
-                  <span>Updated:</span>
-                  <Timestamp value={lead.updated_at} mode="relative" />
-                </span>
-              </>
-            )}
+            {(lead.updated_at || lead.updatedAt) &&
+              (lead.updated_at || lead.updatedAt) !== (lead.created_at || lead.createdAt) && (
+                <>
+                  <span>•</span>
+                  <span className="inline-flex items-center gap-1 font-mono text-[11px] sm:text-xs">
+                    <span>Updated:</span>
+                    <Timestamp value={lead.updated_at || lead.updatedAt} mode="relative" />
+                  </span>
+                </>
+              )}
             {lead.address?.pincode && (
               <>
                 <span>•</span>

@@ -9,6 +9,7 @@ import { getCachedProducts, getCachedAddons } from "@/lib/cached-catalog";
 import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
 import { requireAdminApi } from "@/lib/auth-server";
 import { normalizeStorageUrl } from "@/lib/storage-url";
+import { normalizePhoneNumber } from "@/lib/whatsapp/deduplication";
 
 export async function GET(
   request: Request,
@@ -97,8 +98,17 @@ export async function GET(
       return dateA - dateB;
     });
 
-    // Fetch promoter/referral, Paid AMC contracts, commission records, global settings & live catalog for drift audit
-    const [{ settings: profitSettings, context: profitContext }, liveCatalogProducts, liveCatalogAddons] = await Promise.all([
+    // Fetch promoter/referral, Paid AMC contracts, commission records, global settings, live catalog & WhatsApp session
+    const canonicalWaPhone = normalizePhoneNumber(
+      quoteData?.customer_mobile || leadData?.mobile_number || leadData?.linked_whatsapp_phone || ""
+    );
+    const [
+      { settings: profitSettings, context: profitContext },
+      liveCatalogProducts,
+      liveCatalogAddons,
+      waSessionDoc,
+      waSessionByLeadSnap,
+    ] = await Promise.all([
       fetchSingleQuoteProfitContext({
         leadId,
         quoteId,
@@ -107,7 +117,20 @@ export async function GET(
       }),
       getCachedProducts().catch(() => []),
       getCachedAddons().catch(() => []),
+      canonicalWaPhone.length === 12
+        ? adminDb.collection("whatsapp_sessions").doc(canonicalWaPhone).get().catch(() => null)
+        : Promise.resolve(null),
+      adminDb
+        .collection("whatsapp_sessions")
+        .where("lead_id", "==", leadId)
+        .limit(1)
+        .get()
+        .catch(() => null),
     ]);
+    const waSession: any =
+      (waSessionDoc && waSessionDoc.exists ? waSessionDoc.data() : null) ||
+      (waSessionByLeadSnap && !waSessionByLeadSnap.empty ? waSessionByLeadSnap.docs[0].data() : null) ||
+      null;
 
     const latestQuoteId = leadData?.latest_quote_id || leadData?.last_quote_id || quoteId;
 
@@ -398,7 +421,45 @@ export async function GET(
         nextFollowUpDate: toIsoStringSafe(f.nextFollowUpDate)
       })),
       
-      createdAt: toIsoStringSafe(quoteData?.createdAt || quoteData?.created_at || leadData?.created_at) || new Date().toISOString(),
+      createdAt: toIsoStringSafe(quoteData?.createdAt || quoteData?.created_at || leadData?.created_at || leadData?.createdAt) || new Date().toISOString(),
+      created_at: toIsoStringSafe(leadData?.created_at || leadData?.createdAt || quoteData?.created_at || quoteData?.createdAt),
+      updated_at: toIsoStringSafe(quoteData?.updated_at || quoteData?.updatedAt || leadData?.updated_at || leadData?.updatedAt),
+      last_whatsapp_at: toIsoStringSafe(
+        leadData?.last_whatsapp_at ||
+          quoteData?.last_whatsapp_at ||
+          waSession?.last_inbound_at ||
+          waSession?.last_message_at ||
+          waSession?.updated_at
+      ),
+      last_called_at: toIsoStringSafe(leadData?.last_called_at || quoteData?.last_called_at),
+      last_visited_at: toIsoStringSafe(leadData?.last_visited_at || quoteData?.last_visited_at),
+      last_contacted_at: toIsoStringSafe(
+        leadData?.last_contacted_at ||
+          leadData?.last_visited_at ||
+          leadData?.last_called_at ||
+          leadData?.last_whatsapp_at ||
+          waSession?.last_inbound_at ||
+          waSession?.updated_at
+      ),
+      last_bot_state: leadData?.last_bot_state || waSession?.state || waSession?.step || null,
+      linked_whatsapp_phone: leadData?.linked_whatsapp_phone || waSession?.phone_number || null,
+      channels_used: Array.isArray(leadData?.channels_used)
+        ? leadData.channels_used
+        : Array.isArray(quoteData?.channels_used)
+          ? quoteData.channels_used
+          : [],
+      preferred_language: leadData?.preferred_language || waSession?.language || "en",
+      state_version: Number(leadData?.state_version || quoteData?.state_version || 1),
+      last_sync_code: leadData?.last_sync_code || waSession?.last_sync_code || null,
+      camera_count: Number(
+        quoteData?.selection?.camera_count ||
+          quoteData?.requirementSnapshot?.camera_count ||
+          leadData?.camera_count ||
+          leadData?.wizard_answers?.camera_count ||
+          0
+      ),
+      mobile_number: leadData?.mobile_number || quoteData?.customer_mobile || "",
+      install_status: leadData?.install_status || quoteData?.install_status || null,
 
       // Price Match / Competitor Quote Info
       price_match_status: quoteData?.price_match_status || leadData?.price_match_status || null,

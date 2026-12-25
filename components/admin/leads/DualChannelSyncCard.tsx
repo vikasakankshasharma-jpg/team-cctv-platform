@@ -250,7 +250,11 @@ export function DualChannelSyncCard({
               </span>
               <span className="text-[#64748B]">Last Web Update</span>
               <span className="font-mono text-[10px] font-semibold text-[#0F172A] dark:text-white text-right">
-                <Timestamp value={lead?.updated_at || lead?.created_at} mode="compact" fallback="—" />
+                <Timestamp
+                  value={lead?.updated_at || lead?.updatedAt || lead?.created_at || lead?.createdAt}
+                  mode="compact"
+                  fallback="—"
+                />
               </span>
             </div>
           </div>

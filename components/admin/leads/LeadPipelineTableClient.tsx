@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { safeFormatDate } from "@/lib/date-utils";
+import { Timestamp } from "@/components/shared/Timestamp";
 import { calculateInactivityAging } from "@/lib/inactivity-tracker";
 import { useTranslation } from "@/hooks/useTranslation";
 import { TranslatedText } from "@/components/shared/TranslatedText";
@@ -430,7 +431,7 @@ export function LeadPipelineTableClient({
                         <div className="flex items-center gap-2 text-[11px] text-muted-foreground font-mono mt-1">
                           <span className="truncate max-w-[120px]">{lead.id}</span>
                           <span>•</span>
-                          <span>{safeFormatDate(lead.createdAt, "dd MMM")}</span>
+                          <Timestamp value={lead.createdAt} mode="compact" />
                         </div>
                       </div>
                       <div className="text-right shrink-0">
@@ -570,7 +571,7 @@ export function LeadPipelineTableClient({
                             <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-0.5 flex-wrap">
                               <span className="font-mono truncate max-w-[95px]" title={lead.id}>{lead.id}</span>
                               <span>•</span>
-                              <span>{safeFormatDate(lead.createdAt, "dd MMM yy")}</span>
+                              <Timestamp value={lead.createdAt} mode="compact" className="font-mono" />
                               <span className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded border leading-none ${aging.badge_color}`}>
                                 {ageNode}
                               </span>
