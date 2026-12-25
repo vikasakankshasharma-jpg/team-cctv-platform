@@ -512,3 +512,31 @@
 2. **Progressive Fast-Track WhatsApp Quotation Flow (`bot-engine.ts`, `quote-dispatch.ts`, `conversational-i18n.ts`):**
    - After 11-language selection (`SELECT_LANGUAGE` / `GREETING`), the bot asks **3 fast-track inputs** (`ASK_FAST_SETUP_TYPE` → `ASK_FAST_TOTAL_CAMS` → `ASK_FAST_PINCODE`) to immediately present a multi-brand GST-paid estimate (`SHOW_FAST_BALLPARK`) with 3 actions: `[ 📄 Exact Quote ]`, `[ 🌐 View on Web ]` (OTP-preverified `/wizard?phone=...`), and `[ 📞 Free Site Visit ]`.
    - Serverless brand locking persists `selected_brand_quotes` in `whatsapp_sessions` with `lockBrandVariationByKey` fallback; Razorpay checkout links pass explicit `paymentType` (`full_discount` / `advance`) and read `payment_url || short_url`; and transactional WhatsApp alerts in `lib/notification-service.ts` route through MSG91 when `WHATSAPP_PHONE_ID`/`WHATSAPP_TOKEN` are unset.
+
+
+## 28. Instant PWA Snapshot Cache (SWR), Account Isolation & Offline Write Guard (`lib/client/snapshot-cache.ts`, `hooks/useCachedSnapshot.ts`)
+
+1. **Zero-Dependency L1 + L2 IndexedDB Snapshot Architecture (No PII in `sw.js` or `localStorage`):**
+   - Installed PWAs render cached snapshots immediately via `useCachedSnapshot()` (`lib/client/snapshot-cache.ts` + `lib/snapshot-etag.ts` + `SyncStatusPill.tsx`) backed by L1 memory (`0ms` tab switches) and L2 IndexedDB (`team_cctv_snapshots_v1`), revalidating against `ETag` / `If-None-Match` (`304 Not Modified`) endpoints with `Cache-Control: private, no-store`.
+   - `public/sw.js` MUST continue bypassing `/admin` HTML and `/api/` routes; never store authenticated PII payloads in the Service Worker cache or synchronous `localStorage`.
+2. **Strict Account Isolation & Logout Wipe Invariant:**
+   - Every snapshot is keyed `${role}:${uid}::${cacheKey}` with `schemaVersion` and TTL (`24h` admin, `72h` field). `SnapshotScopeGuard` wipes prior snapshots whenever the active user scope changes on a shared device.
+   - Every logout handler (`AdminHeader.tsx`, `components/admin/Sidebar.tsx`, `InactivityGuard.tsx`, `InstallerSidebar.tsx`, `PartnerSidebar.tsx`, `components/salesperson/Sidebar.tsx`) and any `401`/`403` response MUST call `clearAllSnapshots()`.
+   - Never store auth tokens, OTPs, PINs, PAN/bank details, or secrets inside snapshots.
+3. **Read-Only Offline Safety & No List-Render N+1 Synthesis:**
+   - High-risk financial mutations (`Settle`, `Approve`, `Reject` in `ActionCenterWidget.tsx`) must remain disabled while offline or before fresh live server confirmation (`!isOffline && hasLiveConfirmation`).
+   - List snapshot loaders (`lib/admin/leads-loader.ts`, `lib/partner/dashboard-loader.ts`) must batch document lookups via `adminDb.getAll()` and MUST NEVER invoke write/synthesis helpers like `getOrCreateLeadQuote()` inside a list render.
+
+## 29. Permanent Geo, Lead & PINCODE Integrity Guardrails (`lib/geo/geo-guards.ts`, `tests/geo-integrity.test.ts`)
+
+1. **Zero `"Unknown"` `service_areas` Writes:**
+   - Every write to `service_areas` (`app/actions/lead.ts`, `app/api/submissions/route.ts`, `app/api/pincode/[pin]/route.ts`) MUST route through `resolveSafeServiceAreaDoc()` (`lib/geo/geo-guards.ts`), which self-heals city/state from 6-digit PINs via `resolvePincodeHierarchy()` and returns `null` (skipping the write) rather than creating `service_areas/unknown` or blank `state`.
+2. **Core Launch PIN Protection (`lib/geo/auto-ingest.ts`, `lib/geo/geoHierarchy.ts`):**
+   - `CORE_ACTIVE_PINCODES` and `BASELINE_GEO_HIERARCHY` (`defaultStatus: "active"`) must stay in strict 1:1 parity.
+   - `senseAndPersistUnloadedPincode()` must NEVER create an `inactive` override for any PIN in `CORE_ACTIVE_PINCODES` and must NEVER store `"Unknown"` as district/state.
+3. **Polygon & Map-to-Billing Alignment (`lib/geo/pincodePolygons.ts`, `FieldTerritoryEditor.tsx`):**
+   - Every fallback polygon in `KNOWN_PINCODE_POLYGONS` that also exists in `OFFICIAL_PINCODE_POLYGONS` must have centroid drift `<= 1.5 km`.
+   - `FieldTerritoryEditor.tsx` draws the visual green Core Free Ring at `freeKm / 1.35` so pins inside the green ring always match `field-dispatch.ts` road-distance billing (`₹0` extra travel fee).
+   - Installer/Salesperson `serviceable_pincodes` / `assigned_pincodes` must remain deduplicated (`/^\d{6}$/`) and synced with `territory.allowed_pincodes` and `territory.coverage_type` (`"hybrid"` / `"radius"` / `"pincodes"`).
+4. **Automated Pre-Commit Gate (`npm run test:geo`):**
+   - `scripts/git-hooks/pre-commit` Step 4/4 executes `tests/geo-integrity.test.ts` on every commit alongside `TEAM-CCTV-CERT-V1` so these regressions can never re-enter the repository.

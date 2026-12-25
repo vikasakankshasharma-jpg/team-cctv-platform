@@ -3,6 +3,7 @@ import { CreateLeadSchema } from "@/lib/validators";
 import { adminDb, arrayUnion, serverTimestamp, increment } from "@/lib/firebase-admin";
 import { isPincodeActiveByDefault, resolveStaticHierarchy } from "@/lib/geo/geoHierarchy";
 import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
+import { resolveSafeServiceAreaDoc } from "@/lib/geo/geo-guards";
 import { rateLimit } from "@/lib/rate-limit";
 import { ApiResponse } from "@/lib/api-response";
 import { calculateSlaDeadline, OperatingHours } from "@/lib/sla-engine";
@@ -286,16 +287,37 @@ export async function POST(request: NextRequest) {
       console.warn("Could not auto-queue followup_task in submissions:", taskErr);
     }
 
-    // 5. Update Service Areas Waitlist Count (Async)
+    // 5. Update Service Areas Waitlist Count (Async, never writes "unknown")
     if (locationData && !locationData.served) {
-      adminDb.collection("service_areas").doc(locationData.slug)
-        .update({ waitlist_count: increment(1) })
-        .catch(err => {
-          // If doc doesn't exist, create it
-          if (err.code === 5) {
-            adminDb.collection("service_areas").doc(locationData.slug).set({ waitlist_count: 1 });
-          }
-        });
+      const safeSa = resolveSafeServiceAreaDoc({
+        slug: locationData.slug,
+        city: effectiveCity,
+        district: effectiveDistrict,
+        state: effectiveState,
+        pincode: pincode,
+      });
+      if (safeSa) {
+        adminDb.collection("service_areas").doc(safeSa.slug)
+          .update({
+            waitlist_count: increment(1),
+            city: safeSa.city,
+            ...(safeSa.state ? { state: safeSa.state } : {}),
+            updated_at: serverTimestamp(),
+          })
+          .catch(err => {
+            // If doc doesn't exist, create it with authentic city/state
+            if (err.code === 5) {
+              adminDb.collection("service_areas").doc(safeSa.slug).set({
+                city: safeSa.city,
+                state: safeSa.state,
+                waitlist_count: 1,
+                confirmed_count: 0,
+                priority_score: 0.5,
+                updated_at: serverTimestamp(),
+              });
+            }
+          });
+      }
     }
 
     // Auto-synthesize authoritative baseline quote so lead immediately has total_payable and BOM

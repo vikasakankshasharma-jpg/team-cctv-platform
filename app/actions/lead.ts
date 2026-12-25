@@ -3,6 +3,7 @@
 import { adminDb, arrayUnion, serverTimestamp, increment } from "@/lib/firebase-admin";
 import { isPincodeActiveByDefault, resolveStaticHierarchy } from "@/lib/geo/geoHierarchy";
 import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
+import { resolveSafeServiceAreaDoc } from "@/lib/geo/geo-guards";
 import { CreateLeadSchema } from "@/lib/validators";
 import { calculateSlaDeadline } from "@/lib/sla-engine";
 import { CRMEngine } from "@/lib/crm-engine";
@@ -329,13 +330,34 @@ export async function createLeadAction(payload: {
     }
 
     if (locationData && !locationData.served) {
-      adminDb.collection("service_areas").doc(locationData.slug)
-        .update({ waitlist_count: increment(1) })
-        .catch((err: any) => {
-          if (err.code === 5) {
-            adminDb.collection("service_areas").doc(locationData.slug).set({ waitlist_count: 1 });
-          }
-        });
+      const safeSa = resolveSafeServiceAreaDoc({
+        slug: locationData.slug,
+        city: effectiveCity,
+        district: effectiveDistrict,
+        state: effectiveState,
+        pincode: pincode,
+      });
+      if (safeSa) {
+        adminDb.collection("service_areas").doc(safeSa.slug)
+          .update({
+            waitlist_count: increment(1),
+            city: safeSa.city,
+            ...(safeSa.state ? { state: safeSa.state } : {}),
+            updated_at: serverTimestamp(),
+          })
+          .catch((err: any) => {
+            if (err.code === 5) {
+              adminDb.collection("service_areas").doc(safeSa.slug).set({
+                city: safeSa.city,
+                state: safeSa.state,
+                waitlist_count: 1,
+                confirmed_count: 0,
+                priority_score: 0.5,
+                updated_at: serverTimestamp(),
+              });
+            }
+          });
+      }
     }
 
     // Send MSG91 Lead Welcome

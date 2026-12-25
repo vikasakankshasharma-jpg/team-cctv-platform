@@ -5,6 +5,7 @@ export const dynamic = 'force-dynamic';
 
 import { isPincodeActiveByDefault, resolveStaticHierarchy } from "@/lib/geo/geoHierarchy";
 import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
+import { resolveSafeServiceAreaDoc } from "@/lib/geo/geo-guards";
 import { getRegionalPincodeEntry } from "@/lib/geo/regional-pincodes";
 import { recordServiceUsage, assertPaidFeatureAllowed } from "@/lib/billing/budget-tracker";
 
@@ -333,11 +334,22 @@ export async function GET(
       }, { merge: true });
 
       if (served) {
-        const serviceAreaRef = adminDb.collection("service_areas").doc(citySlug);
-        batch.set(serviceAreaRef, {
-          priority_score: increment(0.2),
-          updated_at: serverTimestamp()
-        }, { merge: true });
+        const safeSa = resolveSafeServiceAreaDoc({
+          slug: citySlug,
+          city: districtName,
+          district: firstOffice.District,
+          state: firstOffice.State,
+          pincode: pin,
+        });
+        if (safeSa) {
+          const serviceAreaRef = adminDb.collection("service_areas").doc(safeSa.slug);
+          batch.set(serviceAreaRef, {
+            city: safeSa.city,
+            ...(safeSa.state ? { state: safeSa.state } : {}),
+            priority_score: increment(0.2),
+            updated_at: serverTimestamp()
+          }, { merge: true });
+        }
       }
       
       await batch.commit();

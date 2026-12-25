@@ -34,47 +34,63 @@ export const KNOWN_PINCODE_POLYGONS: Record<string, LatLngPoint[]> = {
     { lat: 26.9380, lng: 75.8160 }, // Close polygon
   ],
 
-  // 302002 - Tripolia Bazar, Johari Bazar, Chandpole, Govind Nagar, Walled City East
+  // 302002 - Tripolia Bazar S.O (synced with officialBoundaries.ts)
   "302002": [
-    { lat: 26.9400, lng: 75.8380 }, // Govind Nagar North
-    { lat: 26.9320, lng: 75.8520 }, // Surajpole Gate / Delhi Road
-    { lat: 26.9150, lng: 75.8480 }, // Sanganeri Gate East / Ghat Gate
-    { lat: 26.9115, lng: 75.8180 }, // Ajmeri Gate / New Gate
-    { lat: 26.9240, lng: 75.8170 }, // Chandpole Bazar
-    { lat: 26.9360, lng: 75.8280 }, // Chogan Stadium / Gangauri Bazar
-    { lat: 26.9400, lng: 75.8380 }, // Close polygon
+    { lat: 26.9247, lng: 75.8187 },
+    { lat: 26.9239, lng: 75.8225 },
+    { lat: 26.9214, lng: 75.8342 },
+    { lat: 26.9207, lng: 75.8457 },
+    { lat: 26.9301, lng: 75.8557 },
+    { lat: 26.9480, lng: 75.8538 },
+    { lat: 26.9637, lng: 75.8691 },
+    { lat: 26.9746, lng: 75.8539 },
+    { lat: 26.9473, lng: 75.8093 },
+    { lat: 26.9390, lng: 75.8201 },
+    { lat: 26.9365, lng: 75.8197 },
+    { lat: 26.9341, lng: 75.8191 },
+    { lat: 26.9247, lng: 75.8187 },
   ],
 
-  // 302003 - Shastri Nagar, Subhash Nagar, Pani Pech
+  // 302003 - Jaipur City S.O (synced with officialBoundaries.ts)
   "302003": [
-    { lat: 26.9350, lng: 75.7960 },
-    { lat: 26.9480, lng: 75.7900 },
-    { lat: 26.9520, lng: 75.8050 },
-    { lat: 26.9420, lng: 75.8120 },
-    { lat: 26.9370, lng: 75.8070 },
-    { lat: 26.9350, lng: 75.7960 },
+    { lat: 26.9147, lng: 75.8166 },
+    { lat: 26.9139, lng: 75.8220 },
+    { lat: 26.9144, lng: 75.8244 },
+    { lat: 26.9151, lng: 75.8256 },
+    { lat: 26.9134, lng: 75.8327 },
+    { lat: 26.9130, lng: 75.8333 },
+    { lat: 26.8900, lng: 75.8716 },
+    { lat: 26.9172, lng: 75.8690 },
+    { lat: 26.9229, lng: 75.8392 },
+    { lat: 26.9213, lng: 75.8347 },
+    { lat: 26.9233, lng: 75.8253 },
+    { lat: 26.9243, lng: 75.8202 },
+    { lat: 26.9147, lng: 75.8166 },
   ],
 
-  // 302004 - Raja Park, Adarsh Nagar, Tilak Nagar, Jawahar Nagar, Jhalana Doongri
+  // 302004 - Jawahar Nagar H.O (synced with officialBoundaries.ts)
   "302004": [
-    { lat: 26.9115, lng: 75.8190 },
-    { lat: 26.9050, lng: 75.8350 },
-    { lat: 26.8920, lng: 75.8450 },
-    { lat: 26.8650, lng: 75.8350 }, // Jhalana Doongri Southern Edge
-    { lat: 26.8650, lng: 75.8150 }, // Jhalana Doongri West
-    { lat: 26.8900, lng: 75.8100 },
-    { lat: 26.8980, lng: 75.8080 },
-    { lat: 26.9115, lng: 75.8190 },
+    { lat: 26.8675, lng: 75.8184 },
+    { lat: 26.8674, lng: 75.8183 },
+    { lat: 26.8675, lng: 75.8183 },
+    { lat: 26.8675, lng: 75.8184 },
   ],
 
-  // 302005 - Bais Godam, Kartarpura, 22 Godam Industrial Area
+  // 302005 - Rajasthan Secretariate S.O (synced with officialBoundaries.ts)
   "302005": [
-    { lat: 26.9070, lng: 75.7870 },
-    { lat: 26.8920, lng: 75.7950 },
-    { lat: 26.8850, lng: 75.7880 },
-    { lat: 26.8900, lng: 75.7720 },
-    { lat: 26.9050, lng: 75.7760 },
-    { lat: 26.9070, lng: 75.7870 },
+    { lat: 26.8953, lng: 75.7929 },
+    { lat: 26.8945, lng: 75.7937 },
+    { lat: 26.8930, lng: 75.7981 },
+    { lat: 26.9077, lng: 75.8044 },
+    { lat: 26.9081, lng: 75.7997 },
+    { lat: 26.9066, lng: 75.7976 },
+    { lat: 26.9032, lng: 75.7970 },
+    { lat: 26.9014, lng: 75.7965 },
+    { lat: 26.8989, lng: 75.7951 },
+    { lat: 26.8971, lng: 75.7940 },
+    { lat: 26.8965, lng: 75.7936 },
+    { lat: 26.8961, lng: 75.7934 },
+    { lat: 26.8953, lng: 75.7929 },
   ],
 
   // 302006 - Civil Lines, C-Scheme Western Edge
@@ -87,66 +103,88 @@ export const KNOWN_PINCODE_POLYGONS: Record<string, LatLngPoint[]> = {
     { lat: 26.9150, lng: 75.7840 },
   ],
 
-  // 302012 - Jhotwara, Khatipura, Niwaru Road, Nangal Jaisabohara (Exact Google Maps match)
+  // 302012 - Jhotwara S.O (synced with officialBoundaries.ts)
   "302012": [
-    { lat: 26.9220, lng: 75.7500 }, // Khatipura Railway Station & South-East Border
-    { lat: 26.9280, lng: 75.7620 }, // Khatipura Road / Hasanpura Border
-    { lat: 26.9450, lng: 75.7660 }, // Jhotwara Industrial Area
-    { lat: 26.9580, lng: 75.7680 }, // Dadi Ka Phatak / Sikar Road Boundary
-    { lat: 26.9740, lng: 75.7580 }, // Nangal Jaisabohara / Murlipura Approach
-    { lat: 26.9820, lng: 75.7380 }, // Niwaru Road / Boytawala North Edge
-    { lat: 26.9720, lng: 75.7150 }, // Niwaru West / Khora Bisal Border
-    { lat: 26.9480, lng: 75.7140 }, // Kalwar Road / Govindpura Border
-    { lat: 26.9320, lng: 75.7280 }, // Sirsi Road Junction / Meenawala North
-    { lat: 26.9220, lng: 75.7500 }, // Close polygon
+    { lat: 26.9344, lng: 75.7798 },
+    { lat: 26.9486, lng: 75.7641 },
+    { lat: 27.0017, lng: 75.7395 },
+    { lat: 27.0432, lng: 75.7291 },
+    { lat: 27.0473, lng: 75.7150 },
+    { lat: 27.0545, lng: 75.5995 },
+    { lat: 26.9860, lng: 75.6486 },
+    { lat: 26.9656, lng: 75.6998 },
+    { lat: 26.9581, lng: 75.7098 },
+    { lat: 26.9399, lng: 75.7036 },
+    { lat: 26.9304, lng: 75.7114 },
+    { lat: 26.9182, lng: 75.7653 },
+    { lat: 26.9344, lng: 75.7798 },
   ],
 
-  // 302013 - Harmada S.O, Vishwakarma Industrial Area (VKIA), Akhepura B.O
+  // 302013 - Vishwakarma Industrial Area S.O (synced with officialBoundaries.ts)
   "302013": [
-    { lat: 26.9750, lng: 75.7580 }, // VKIA Road 14 Junction
-    { lat: 26.9680, lng: 75.7720 }, // Sikar Road Entry / Dadi Ka Phatak
-    { lat: 26.9650, lng: 75.7880 }, // Vidhyadhar Nagar North Border
-    { lat: 26.9850, lng: 75.8150 }, // Akhepura / Nahargarh Hills West
-    { lat: 27.0250, lng: 75.8300 }, // Kukas Approach / Delhi Road
-    { lat: 27.0420, lng: 75.8050 }, // Daulatpura By-pass Toll
-    { lat: 27.0450, lng: 75.7750 }, // Harmada North / Todi
-    { lat: 27.0200, lng: 75.7500 }, // Baori / Sikar Expressway
-    { lat: 26.9950, lng: 75.7520 }, // Machera Industrial / VKIA Road 17
-    { lat: 26.9750, lng: 75.7580 }, // Close polygon
+    { lat: 26.9796, lng: 75.8406 },
+    { lat: 27.0480, lng: 75.8339 },
+    { lat: 27.0193, lng: 75.7749 },
+    { lat: 27.0122, lng: 75.7636 },
+    { lat: 27.0047, lng: 75.7497 },
+    { lat: 27.0019, lng: 75.7395 },
+    { lat: 26.9913, lng: 75.7394 },
+    { lat: 26.9869, lng: 75.7421 },
+    { lat: 26.9870, lng: 75.7457 },
+    { lat: 26.9882, lng: 75.7635 },
+    { lat: 26.9829, lng: 75.7682 },
+    { lat: 26.9719, lng: 75.7776 },
+    { lat: 26.9796, lng: 75.8406 },
   ],
 
-  // 302015 - Malviya Nagar, Tonk Road, Gandhi Nagar, JLN Marg, Calgiri
+  // 302015 - Gandhi Nagar S.O (synced with officialBoundaries.ts)
   "302015": [
-    { lat: 26.8900, lng: 75.8020 }, // Tonk Road SO / Gandhi Nagar North
-    { lat: 26.8850, lng: 75.8150 }, // JLN Marg / Bajaj Nagar
-    { lat: 26.8680, lng: 75.8350 }, // Malviya Nagar Calgiri Marg
-    { lat: 26.8450, lng: 75.8300 }, // Malviya Industrial Area
-    { lat: 26.8400, lng: 75.8080 }, // Durgapura North / Tonk Road
-    { lat: 26.8650, lng: 75.7950 }, // Nehru Garden / Tonk Road
-    { lat: 26.8900, lng: 75.8020 }, // Close polygon
+    { lat: 26.9069, lng: 75.8050 },
+    { lat: 26.8931, lng: 75.7849 },
+    { lat: 26.8858, lng: 75.7781 },
+    { lat: 26.8773, lng: 75.7762 },
+    { lat: 26.8755, lng: 75.7717 },
+    { lat: 26.8735, lng: 75.7765 },
+    { lat: 26.8725, lng: 75.7947 },
+    { lat: 26.8747, lng: 75.7985 },
+    { lat: 26.8629, lng: 75.8028 },
+    { lat: 26.8691, lng: 75.8086 },
+    { lat: 26.8759, lng: 75.8102 },
+    { lat: 26.8991, lng: 75.8120 },
+    { lat: 26.9069, lng: 75.8050 },
   ],
 
-  // 302016 - Mansarovar, Shipra Path, New Sanganer Road
+  // 302016 - Shastri Nagar H.O (synced with officialBoundaries.ts)
   "302016": [
-    { lat: 26.8780, lng: 75.7600 },
-    { lat: 26.8750, lng: 75.7850 },
-    { lat: 26.8450, lng: 75.7780 },
-    { lat: 26.8480, lng: 75.7500 },
-    { lat: 26.8700, lng: 75.7450 },
-    { lat: 26.8780, lng: 75.7600 },
+    { lat: 26.9405, lng: 75.8165 },
+    { lat: 26.9553, lng: 75.8105 },
+    { lat: 26.9567, lng: 75.7942 },
+    { lat: 26.9477, lng: 75.7809 },
+    { lat: 26.9392, lng: 75.7825 },
+    { lat: 26.9354, lng: 75.7825 },
+    { lat: 26.9353, lng: 75.7822 },
+    { lat: 26.9291, lng: 75.7848 },
+    { lat: 26.9260, lng: 75.7922 },
+    { lat: 26.9248, lng: 75.7954 },
+    { lat: 26.9267, lng: 75.8096 },
+    { lat: 26.9355, lng: 75.8114 },
+    { lat: 26.9405, lng: 75.8165 },
   ],
 
-  // 302017 - Malviya Nagar / WTP / Jawahar Circle (synced with officialBoundaries.ts)
+  // 302017 - Malviya Nagar S.O (synced with officialBoundaries.ts)
   "302017": [
     { lat: 26.8763, lng: 75.8103 },
-    { lat: 26.8596, lng: 75.8424 },
-    { lat: 26.8516, lng: 75.8946 },
-    { lat: 26.8359, lng: 75.9211 },
-    { lat: 26.7981, lng: 75.9257 },
-    { lat: 26.7916, lng: 75.8581 },
-    { lat: 26.8279, lng: 75.8443 },
-    { lat: 26.8279, lng: 75.8106 },
-    { lat: 26.8420, lng: 75.8017 },
+    { lat: 26.8678, lng: 75.8067 },
+    { lat: 26.8380, lng: 75.8020 },
+    { lat: 26.8291, lng: 75.8378 },
+    { lat: 26.8194, lng: 75.8369 },
+    { lat: 26.8046, lng: 75.8481 },
+    { lat: 26.7985, lng: 75.8585 },
+    { lat: 26.7980, lng: 75.9257 },
+    { lat: 26.8037, lng: 75.9244 },
+    { lat: 26.8288, lng: 75.9179 },
+    { lat: 26.8387, lng: 75.9221 },
+    { lat: 26.8483, lng: 75.8919 },
     { lat: 26.8763, lng: 75.8103 },
   ],
 
@@ -164,50 +202,89 @@ export const KNOWN_PINCODE_POLYGONS: Record<string, LatLngPoint[]> = {
     { lat: 26.8762, lng: 75.7981 },
   ],
 
-  // 302019 - Jagatpura, Mahal Road
+  // 302019 - Shyam Nagar S.O (synced with officialBoundaries.ts)
   "302019": [
-    { lat: 26.8450, lng: 75.8300 },
-    { lat: 26.8400, lng: 75.8650 },
-    { lat: 26.8100, lng: 75.8600 },
-    { lat: 26.8150, lng: 75.8250 },
-    { lat: 26.8450, lng: 75.8300 },
+    { lat: 26.8985, lng: 75.7635 },
+    { lat: 26.8949, lng: 75.7493 },
+    { lat: 26.8807, lng: 75.7336 },
+    { lat: 26.8816, lng: 75.7402 },
+    { lat: 26.8793, lng: 75.7452 },
+    { lat: 26.8794, lng: 75.7501 },
+    { lat: 26.8798, lng: 75.7602 },
+    { lat: 26.8702, lng: 75.7627 },
+    { lat: 26.8756, lng: 75.7717 },
+    { lat: 26.8773, lng: 75.7764 },
+    { lat: 26.8894, lng: 75.7781 },
+    { lat: 26.8983, lng: 75.7843 },
+    { lat: 26.8985, lng: 75.7635 },
   ],
 
-  // 302020 - Pratap Nagar, Haldi Ghati Marg
+  // 302020 - Mansarovar S.O (synced with officialBoundaries.ts)
   "302020": [
-    { lat: 26.8200, lng: 75.8000 },
-    { lat: 26.8150, lng: 75.8250 },
-    { lat: 26.7850, lng: 75.8180 },
-    { lat: 26.7900, lng: 75.7950 },
-    { lat: 26.8200, lng: 75.8000 },
+    { lat: 26.8693, lng: 75.7697 },
+    { lat: 26.8758, lng: 75.7620 },
+    { lat: 26.8802, lng: 75.7592 },
+    { lat: 26.8794, lng: 75.7481 },
+    { lat: 26.8793, lng: 75.7437 },
+    { lat: 26.8833, lng: 75.7396 },
+    { lat: 26.8789, lng: 75.7329 },
+    { lat: 26.8683, lng: 75.7183 },
+    { lat: 26.8524, lng: 75.7189 },
+    { lat: 26.8442, lng: 75.7171 },
+    { lat: 26.8365, lng: 75.7841 },
+    { lat: 26.8556, lng: 75.7775 },
+    { lat: 26.8693, lng: 75.7697 },
   ],
 
-  // 302021 - Vaishali Nagar, Chitrakoot, Gandhi Path
+  // 302021 - Vaishali Nagar S.O (synced with officialBoundaries.ts)
   "302021": [
-    { lat: 26.9180, lng: 75.7550 },
-    { lat: 26.9100, lng: 75.7700 },
-    { lat: 26.8850, lng: 75.7650 },
-    { lat: 26.8900, lng: 75.7350 },
-    { lat: 26.9120, lng: 75.7380 },
-    { lat: 26.9180, lng: 75.7550 },
+    { lat: 26.9207, lng: 75.7543 },
+    { lat: 26.9201, lng: 75.7404 },
+    { lat: 26.9050, lng: 75.7242 },
+    { lat: 26.9052, lng: 75.7126 },
+    { lat: 26.9078, lng: 75.7014 },
+    { lat: 26.8846, lng: 75.6978 },
+    { lat: 26.8760, lng: 75.6987 },
+    { lat: 26.8580, lng: 75.7163 },
+    { lat: 26.8694, lng: 75.7262 },
+    { lat: 26.8807, lng: 75.7336 },
+    { lat: 26.8949, lng: 75.7493 },
+    { lat: 26.8985, lng: 75.7635 },
+    { lat: 26.9207, lng: 75.7543 },
   ],
 
-  // 302028 - Amer / Kunda
+  // 302028 - Amer S.O (synced with officialBoundaries.ts)
   "302028": [
-    { lat: 26.9700, lng: 75.8300 },
-    { lat: 27.0100, lng: 75.8600 },
-    { lat: 27.0000, lng: 75.8900 },
-    { lat: 26.9600, lng: 75.8650 },
-    { lat: 26.9700, lng: 75.8300 },
+    { lat: 26.9641, lng: 75.8693 },
+    { lat: 26.9704, lng: 75.8712 },
+    { lat: 26.9756, lng: 75.8757 },
+    { lat: 26.9759, lng: 75.8836 },
+    { lat: 26.9747, lng: 75.8974 },
+    { lat: 26.9817, lng: 75.9142 },
+    { lat: 27.0122, lng: 75.9310 },
+    { lat: 27.0291, lng: 75.9071 },
+    { lat: 27.0266, lng: 75.8961 },
+    { lat: 27.0510, lng: 75.8510 },
+    { lat: 27.0165, lng: 75.8583 },
+    { lat: 26.9696, lng: 75.8662 },
+    { lat: 26.9641, lng: 75.8693 },
   ],
 
-  // 302029 - Sanganer Rural / Airport South
+  // 302029 - Sanganer Bazar S.O (synced with officialBoundaries.ts)
   "302029": [
-    { lat: 26.8100, lng: 75.7550 },
-    { lat: 26.8050, lng: 75.7850 },
-    { lat: 26.7650, lng: 75.7750 },
-    { lat: 26.7700, lng: 75.7400 },
-    { lat: 26.8100, lng: 75.7550 },
+    { lat: 26.8380, lng: 75.8020 },
+    { lat: 26.8022, lng: 75.7052 },
+    { lat: 26.7899, lng: 75.7166 },
+    { lat: 26.7862, lng: 75.7199 },
+    { lat: 26.7603, lng: 75.7469 },
+    { lat: 26.7497, lng: 75.7642 },
+    { lat: 26.7460, lng: 75.7725 },
+    { lat: 26.7348, lng: 75.8174 },
+    { lat: 26.7335, lng: 75.8428 },
+    { lat: 26.7694, lng: 75.8212 },
+    { lat: 26.7910, lng: 75.8070 },
+    { lat: 26.8262, lng: 75.8403 },
+    { lat: 26.8380, lng: 75.8020 },
   ],
 
   // 302022 - Sitapura Industrial Area / RIICO (synced with officialBoundaries.ts)
@@ -224,117 +301,157 @@ export const KNOWN_PINCODE_POLYGONS: Record<string, LatLngPoint[]> = {
     { lat: 26.7950, lng: 75.8519 },
   ],
 
-  // 302026 - Bhankrota, Jaisinghpura Bas, Ajmer Expressway
+  // 302026 - Bhankrota S.O (synced with officialBoundaries.ts)
   "302026": [
-    { lat: 26.8750, lng: 75.7100 },
-    { lat: 26.8650, lng: 75.7400 },
-    { lat: 26.8200, lng: 75.7300 },
-    { lat: 26.8100, lng: 75.6800 },
-    { lat: 26.8550, lng: 75.6700 },
-    { lat: 26.8750, lng: 75.7100 },
+    { lat: 26.8553, lng: 75.7188 },
+    { lat: 26.8768, lng: 75.6984 },
+    { lat: 26.8964, lng: 75.6922 },
+    { lat: 26.8956, lng: 75.6884 },
+    { lat: 26.8983, lng: 75.6750 },
+    { lat: 26.8710, lng: 75.6520 },
+    { lat: 26.8715, lng: 75.6015 },
+    { lat: 26.8745, lng: 75.6086 },
+    { lat: 26.8689, lng: 75.6368 },
+    { lat: 26.8367, lng: 75.6419 },
+    { lat: 26.8189, lng: 75.6599 },
+    { lat: 26.8417, lng: 75.7184 },
+    { lat: 26.8553, lng: 75.7188 },
   ],
 
-  // 302027 - Saipura, Langariyawas, Agra Road
+  // 302027 - Crpf Campus  Lalwas S.O (synced with officialBoundaries.ts)
   "302027": [
-    { lat: 26.9880, lng: 75.9380 },
-    { lat: 26.9550, lng: 75.9800 },
-    { lat: 26.9050, lng: 75.9600 },
-    { lat: 26.9150, lng: 75.9000 },
-    { lat: 26.9650, lng: 75.8900 },
-    { lat: 26.9880, lng: 75.9380 },
+    { lat: 26.9233, lng: 75.8504 },
+    { lat: 26.9140, lng: 75.8999 },
+    { lat: 26.9409, lng: 75.9279 },
+    { lat: 26.9498, lng: 75.9915 },
+    { lat: 26.9908, lng: 76.0242 },
+    { lat: 27.0290, lng: 75.9996 },
+    { lat: 27.0021, lng: 75.9288 },
+    { lat: 26.9753, lng: 75.9039 },
+    { lat: 26.9759, lng: 75.8834 },
+    { lat: 26.9704, lng: 75.8712 },
+    { lat: 26.9531, lng: 75.8610 },
+    { lat: 26.9466, lng: 75.8548 },
+    { lat: 26.9233, lng: 75.8504 },
   ],
 
-  // 302031 - Luniawas, Jamdoli
+  // 302031 - Jamdoli S.O (synced with officialBoundaries.ts)
   "302031": [
-    { lat: 26.9120, lng: 75.8800 },
-    { lat: 26.9250, lng: 75.9200 },
-    { lat: 26.8850, lng: 75.9300 },
-    { lat: 26.8650, lng: 75.8900 },
-    { lat: 26.9120, lng: 75.8800 },
+    { lat: 26.8886, lng: 75.8688 },
+    { lat: 26.8703, lng: 75.8540 },
+    { lat: 26.8483, lng: 75.8919 },
+    { lat: 26.8464, lng: 75.9010 },
+    { lat: 26.8454, lng: 75.9075 },
+    { lat: 26.8389, lng: 75.9217 },
+    { lat: 26.8520, lng: 75.9249 },
+    { lat: 26.8841, lng: 75.9283 },
+    { lat: 26.9068, lng: 75.9343 },
+    { lat: 26.9351, lng: 75.9331 },
+    { lat: 26.9370, lng: 75.9190 },
+    { lat: 26.9164, lng: 75.8775 },
+    { lat: 26.8886, lng: 75.8688 },
   ],
 
-  // 302033 - Pratap Nagar Housing Board, Sanganer East
+  // 302033 - Pratap Nagar Sector 11 S.O (synced with officialBoundaries.ts)
   "302033": [
-    { lat: 26.7900, lng: 75.7950 },
-    { lat: 26.7850, lng: 75.8200 },
-    { lat: 26.7550, lng: 75.8150 },
-    { lat: 26.7600, lng: 75.7850 },
-    { lat: 26.7900, lng: 75.7950 },
+    { lat: 26.8237, lng: 75.8332 },
+    { lat: 26.8095, lng: 75.8041 },
+    { lat: 26.7918, lng: 75.8059 },
+    { lat: 26.7810, lng: 75.8184 },
+    { lat: 26.7841, lng: 75.8209 },
+    { lat: 26.7880, lng: 75.8210 },
+    { lat: 26.7889, lng: 75.8220 },
+    { lat: 26.7924, lng: 75.8259 },
+    { lat: 26.7952, lng: 75.8518 },
+    { lat: 26.8012, lng: 75.8475 },
+    { lat: 26.8102, lng: 75.8467 },
+    { lat: 26.8192, lng: 75.8376 },
+    { lat: 26.8237, lng: 75.8332 },
   ],
 
-  // 302034 - Panchyawala, Sirsi Road
+  // 302034 - Panchyawala S.O (synced with officialBoundaries.ts)
   "302034": [
-    { lat: 26.9200, lng: 75.7200 },
-    { lat: 26.9350, lng: 75.7400 },
-    { lat: 26.9150, lng: 75.7450 },
-    { lat: 26.8950, lng: 75.7200 },
-    { lat: 26.9050, lng: 75.6950 },
-    { lat: 26.9200, lng: 75.7200 },
+    { lat: 26.9295, lng: 75.7027 },
+    { lat: 26.9226, lng: 75.7002 },
+    { lat: 26.9213, lng: 75.7002 },
+    { lat: 26.9177, lng: 75.6974 },
+    { lat: 26.9138, lng: 75.7006 },
+    { lat: 26.9073, lng: 75.7057 },
+    { lat: 26.9056, lng: 75.7105 },
+    { lat: 26.9052, lng: 75.7126 },
+    { lat: 26.9051, lng: 75.7183 },
+    { lat: 26.9050, lng: 75.7241 },
+    { lat: 26.9132, lng: 75.7300 },
+    { lat: 26.9300, lng: 75.7310 },
+    { lat: 26.9295, lng: 75.7027 },
   ],
 
-  // 302037 - Mahindra World City (SEZ)
+  // 302037 - Mahindra World City S.O (synced with officialBoundaries.ts)
   "302037": [
-    { lat: 26.8500, lng: 75.6300 },
-    { lat: 26.8650, lng: 75.6700 },
-    { lat: 26.8200, lng: 75.6600 },
-    { lat: 26.8000, lng: 75.6150 },
-    { lat: 26.8500, lng: 75.6300 },
+    { lat: 26.8173, lng: 75.6577 },
+    { lat: 26.8106, lng: 75.6514 },
+    { lat: 26.8088, lng: 75.6348 },
+    { lat: 26.8058, lng: 75.6219 },
+    { lat: 26.7991, lng: 75.6170 },
+    { lat: 26.7925, lng: 75.5897 },
+    { lat: 26.7648, lng: 75.6134 },
+    { lat: 26.7464, lng: 75.6350 },
+    { lat: 26.7639, lng: 75.6626 },
+    { lat: 26.7790, lng: 75.6483 },
+    { lat: 26.7843, lng: 75.6447 },
+    { lat: 26.7996, lng: 75.6545 },
+    { lat: 26.8173, lng: 75.6577 },
   ],
 
-  // 302038 - Kukas, Dhand, Amer North Industrial
+  // 302038 - Kookas S.O (synced with officialBoundaries.ts)
   "302038": [
-    { lat: 27.0400, lng: 75.8900 },
-    { lat: 27.0900, lng: 75.9500 },
-    { lat: 27.0500, lng: 75.9800 },
-    { lat: 27.0100, lng: 75.9200 },
-    { lat: 27.0400, lng: 75.8900 },
+    { lat: 27.0457, lng: 75.9542 },
+    { lat: 27.0587, lng: 75.9574 },
+    { lat: 27.0744, lng: 75.9444 },
+    { lat: 27.0866, lng: 75.9435 },
+    { lat: 27.0916, lng: 75.9440 },
+    { lat: 27.0957, lng: 75.9331 },
+    { lat: 27.0721, lng: 75.8960 },
+    { lat: 27.0547, lng: 75.8667 },
+    { lat: 27.0249, lng: 75.8800 },
+    { lat: 27.0288, lng: 75.9059 },
+    { lat: 27.0320, lng: 75.9193 },
+    { lat: 27.0318, lng: 75.9464 },
+    { lat: 27.0457, lng: 75.9542 },
   ],
 
-  // 302039 - Amba Bari, Vidhyadhar Nagar
+  // 302039 - Murlipura S.O (synced with officialBoundaries.ts)
   "302039": [
-    { lat: 26.9450, lng: 75.7750 },
-    { lat: 26.9680, lng: 75.7720 },
-    { lat: 26.9650, lng: 75.7980 },
-    { lat: 26.9350, lng: 75.7960 },
-    { lat: 26.9450, lng: 75.7750 },
+    { lat: 26.9696, lng: 75.7959 },
+    { lat: 26.9728, lng: 75.7837 },
+    { lat: 26.9824, lng: 75.7726 },
+    { lat: 26.9868, lng: 75.7666 },
+    { lat: 26.9872, lng: 75.7513 },
+    { lat: 26.9870, lng: 75.7457 },
+    { lat: 26.9869, lng: 75.7420 },
+    { lat: 26.9569, lng: 75.7604 },
+    { lat: 26.9494, lng: 75.7638 },
+    { lat: 26.9478, lng: 75.7645 },
+    { lat: 26.9413, lng: 75.7708 },
+    { lat: 26.9471, lng: 75.7794 },
+    { lat: 26.9696, lng: 75.7959 },
   ],
 
-  // 302041 - Dhankya, Bindayaka, Bichpari, Raj Water Park (High-Fidelity Google Maps Match)
+  // 302041 - Bindayaka S.O. (synced with officialBoundaries.ts)
   "302041": [
-    { lat: 26.9060, lng: 75.5450 }, // North-West Origin / West of Dhankya, East of Bobas
-    { lat: 26.9110, lng: 75.5580 }, // Northern ridge
-    { lat: 26.9135, lng: 75.5700 }, // South of Deendayal Maharaj Temple
-    { lat: 26.9150, lng: 75.5860 }, // Rural corridor
-    { lat: 26.9180, lng: 75.5980 }, // South of Kanwar Ka Bas
-    { lat: 26.9205, lng: 75.6140 }, // South of Ramla Ka Bas / Kalwad Road approach
-    { lat: 26.9215, lng: 75.6260 }, // South of Kalwad entry
-    { lat: 26.9200, lng: 75.6380 }, // South of Anand Lok township
-    { lat: 26.9245, lng: 75.6520 }, // South-West of Gajadharpura
-    { lat: 26.9275, lng: 75.6620 }, // South of Gajadharpura
-    { lat: 26.9310, lng: 75.6700 }, // South of Alka Memorial Girl's College
-    { lat: 26.9315, lng: 75.6760 }, // South edge of Hathoj
-    { lat: 26.9285, lng: 75.6820 }, // North-East Apex above Bindayaka
-    { lat: 26.9240, lng: 75.6845 }, // East of Bindayaka Industrial Area (Strictly West of Sirsi)
-    { lat: 26.9160, lng: 75.6840 }, // West of Sirsi Village
-    { lat: 26.9080, lng: 75.6815 }, // West of Jaton Ki Dhani & Sirsi Road
-    { lat: 26.9010, lng: 75.6795 }, // East of Raj Water Park & Resort
-    { lat: 26.8920, lng: 75.6760 }, // South-East margin (West of Akshardham/Chitrakoot extension)
-    { lat: 26.8850, lng: 75.6710 }, // Approach to Bichpari Notch
-    { lat: 26.8780, lng: 75.6640 }, // Bichpari Step-down East Wall
-    { lat: 26.8680, lng: 75.6620 }, // Bichpari East Flank
-    { lat: 26.8600, lng: 75.6590 }, // South-East corner below Bichpari
-    { lat: 26.8580, lng: 75.6510 }, // Southern-most floor along State Highway 81
-    { lat: 26.8590, lng: 75.6430 }, // South-West corner of Bichpari
-    { lat: 26.8660, lng: 75.6410 }, // Bichpari West step-up wall
-    { lat: 26.8720, lng: 75.6380 }, // North of Thikariya & JK Lakshmipat University
-    { lat: 26.8710, lng: 75.6240 }, // North of NH-48 Expressway corridor
-    { lat: 26.8730, lng: 75.6100 }, // Ridge north of SEZ corridor
-    { lat: 26.8760, lng: 75.5940 }, // North of Manipal University Jaipur campus
-    { lat: 26.8780, lng: 75.5800 }, // North of Awaniya village
-    { lat: 26.8840, lng: 75.5680 }, // East of Gopinath Ji Temple
-    { lat: 26.8920, lng: 75.5560 }, // North-East of Soorpura village
-    { lat: 26.9000, lng: 75.5490 }, // West flank of Dhankya
-    { lat: 26.9060, lng: 75.5450 }, // Close polygon
+    { lat: 26.9345, lng: 75.6935 },
+    { lat: 26.9429, lng: 75.6615 },
+    { lat: 26.9251, lng: 75.6048 },
+    { lat: 26.9327, lng: 75.5725 },
+    { lat: 26.9189, lng: 75.5397 },
+    { lat: 26.8799, lng: 75.6143 },
+    { lat: 26.8838, lng: 75.6471 },
+    { lat: 26.8969, lng: 75.6837 },
+    { lat: 26.8959, lng: 75.6901 },
+    { lat: 26.8972, lng: 75.6967 },
+    { lat: 26.9156, lng: 75.6982 },
+    { lat: 26.9234, lng: 75.7004 },
+    { lat: 26.9345, lng: 75.6935 },
   ],
 };
 

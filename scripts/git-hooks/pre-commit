@@ -24,7 +24,7 @@ if [ $REGRESSION_EXIT -ne 0 ]; then
   exit 1
 fi
 
-echo "\n[Step 3/3] Running Certified Test Suites (105 tests: Governance, Safety, Telemetry, Release, Journey, Commercial, Operations, Pilot)..."
+echo "\n[Step 3/4] Running Certified Test Suites (Governance, Safety, Telemetry, Release, Journey, Commercial, Operations, Pilot)..."
 npm run cert:suites
 SUITES_EXIT=$?
 if [ $SUITES_EXIT -ne 0 ]; then
@@ -32,5 +32,13 @@ if [ $SUITES_EXIT -ne 0 ]; then
   exit 1
 fi
 
-echo "\n✅ All certification gates passed cleanly. Proceeding with commit.\n"
+echo "\n[Step 4/4] Running Permanent Geo, Lead & PINCODE Integrity Guard..."
+npm run test:geo
+GEO_EXIT=$?
+if [ $GEO_EXIT -ne 0 ]; then
+  echo "\n❌ COMMIT REJECTED: Geo/Lead/PINCODE integrity check failed."
+  exit 1
+fi
+
+echo "\n✅ All certification & geo integrity gates passed cleanly. Proceeding with commit.\n"
 exit 0
