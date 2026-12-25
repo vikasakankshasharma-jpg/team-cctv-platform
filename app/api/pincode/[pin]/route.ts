@@ -4,7 +4,11 @@ import { adminDb, serverTimestamp, increment } from "@/lib/firebase-admin";
 export const dynamic = 'force-dynamic';
 
 import { isPincodeActiveByDefault, resolveStaticHierarchy } from "@/lib/geo/geoHierarchy";
-import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
+import {
+  resolvePincodeHierarchy,
+  normalizeIndianState,
+  normalizeIndianDistrict,
+} from "@/lib/geo/pincode-resolver";
 import { resolveSafeServiceAreaDoc } from "@/lib/geo/geo-guards";
 import { getRegionalPincodeEntry } from "@/lib/geo/regional-pincodes";
 import { recordServiceUsage, assertPaidFeatureAllowed } from "@/lib/billing/budget-tracker";
@@ -309,26 +313,28 @@ export async function GET(
     }
 
     try {
+      const cleanDistrict = normalizeIndianDistrict(firstOffice.District) || districtName;
+      const cleanState = normalizeIndianState(firstOffice.State) || firstOffice.State;
       const batch = adminDb.batch();
-      const impressionRef = adminDb.collection("city_impressions").doc(districtName.replace(/\s+/g, '-'));
+      const impressionRef = adminDb.collection("city_impressions").doc(cleanDistrict.replace(/\s+/g, '-'));
       batch.set(impressionRef, {
-        city: firstOffice.District,
-        district: firstOffice.District,
+        city: cleanDistrict,
+        district: cleanDistrict,
         tehsil: tehsil,
-        state: firstOffice.State,
+        state: cleanState,
         pincode: pin,
         served: served,
         total_lookups: increment(1),
         last_lookup: serverTimestamp(),
       }, { merge: true });
 
-      const demandImpRef = adminDb.collection("demand_impressions").doc(`${pin}_${districtName.replace(/\s+/g, '-')}`);
+      const demandImpRef = adminDb.collection("demand_impressions").doc(`${pin}_${cleanDistrict.replace(/\s+/g, '-')}`);
       batch.set(demandImpRef, {
         pincode: pin,
-        city: firstOffice.District,
-        district: firstOffice.District,
+        city: cleanDistrict,
+        district: cleanDistrict,
         tehsil: tehsil,
-        state: firstOffice.State,
+        state: cleanState,
         total_lookups: increment(1),
         last_lookup: serverTimestamp(),
       }, { merge: true });
@@ -336,9 +342,9 @@ export async function GET(
       if (served) {
         const safeSa = resolveSafeServiceAreaDoc({
           slug: citySlug,
-          city: districtName,
-          district: firstOffice.District,
-          state: firstOffice.State,
+          city: cleanDistrict,
+          district: cleanDistrict,
+          state: cleanState,
           pincode: pin,
         });
         if (safeSa) {

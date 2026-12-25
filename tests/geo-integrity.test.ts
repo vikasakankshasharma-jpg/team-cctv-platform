@@ -8,7 +8,13 @@ import {
 } from "../lib/geo/geoHierarchy";
 import { KNOWN_PINCODE_POLYGONS } from "../lib/geo/pincodePolygons";
 import { OFFICIAL_PINCODE_POLYGONS } from "../lib/geo/officialBoundaries";
-import { resolvePincodeHierarchy } from "../lib/geo/pincode-resolver";
+import {
+  resolvePincodeHierarchy,
+  normalizeIndianState,
+  normalizeIndianDistrict,
+  formatLocationDisplay,
+  extractLeadLocation,
+} from "../lib/geo/pincode-resolver";
 import {
   isValidServiceAreaSlug,
   resolveSafeServiceAreaDoc,
@@ -160,4 +166,64 @@ test("service_areas write routes and auto-ingest protect against 'unknown' and c
     ingestSrc.includes("CORE_ACTIVE_PINCODES"),
     "lib/geo/auto-ingest.ts must check CORE_ACTIVE_PINCODES before auto-creating geo_pincodes"
   );
+  const fnSrc = fs.readFileSync(path.join(root, "functions/src/updatePriorityScore.ts"), "utf8");
+  assert.ok(
+    fnSrc.includes("INVALID_SLUGS") && fnSrc.includes("STATE_PLACEHOLDERS"),
+    "functions/src/updatePriorityScore.ts must block 'unknown' and state-placeholder service_areas"
+  );
+});
+
+test("all-India PIN resolver fixes typos, avoids state-as-city for major divisions, and rejects invalid fallbacks", () => {
+  assert.equal(normalizeIndianState("Chattisgarh"), "Chhattisgarh");
+  assert.equal(normalizeIndianState("Orissa"), "Odisha");
+  assert.equal(normalizeIndianState("Jammu and Kashmir"), "Jammu & Kashmir");
+  assert.equal(normalizeIndianState("Unknown"), "");
+  assert.equal(normalizeIndianDistrict("Ananthnag"), "Anantnag");
+  assert.equal(normalizeIndianDistrict("Yamuna Nagar"), "Yamunanagar");
+  assert.equal(normalizeIndianDistrict("Bilaspur (HP)"), "Bilaspur");
+
+  const expectedDistricts: Record<string, [string, string]> = {
+    "123401": ["Rewari", "Haryana"],
+    "135001": ["Yamunanagar", "Haryana"],
+    "171001": ["Shimla", "Himachal Pradesh"],
+    "175121": ["Mandi", "Himachal Pradesh"],
+    "180001": ["Jammu", "Jammu & Kashmir"],
+    "190001": ["Srinagar", "Jammu & Kashmir"],
+    "192101": ["Anantnag", "Jammu & Kashmir"],
+    "194101": ["Leh", "Ladakh"],
+    "360001": ["Rajkot", "Gujarat"],
+    "370001": ["Kachchh", "Gujarat"],
+    "410507": ["Pune", "Maharashtra"],
+    "493773": ["Dhamtari", "Chhattisgarh"],
+    "635109": ["Krishnagiri", "Tamil Nadu"],
+    "683105": ["Ernakulam", "Kerala"],
+  };
+  for (const [pin, [dist, state]] of Object.entries(expectedDistricts)) {
+    const res = resolvePincodeHierarchy(pin);
+    assert.equal(res.isRecognized, true, `${pin} should be recognized`);
+    assert.equal(res.district, dist, `${pin} district mismatch`);
+    assert.equal(res.state, state, `${pin} state mismatch`);
+    assert.notEqual(res.city, res.state, `${pin} must not leak state as city`);
+  }
+
+  // formatLocationDisplay must NOT leak "Jaipur, Rajasthan" on unrecognized PINs
+  assert.equal(formatLocationDisplay({ pincode: "999999" }), "999999");
+
+  // extractLeadLocation auto-heals legacy state-as-city leads
+  const healed = extractLeadLocation({
+    city: "Tamil Nadu",
+    state: "Tamil Nadu",
+    detected_pincode: "635109",
+  });
+  assert.equal(healed.city, "Hosur");
+  assert.equal(healed.state, "Tamil Nadu");
+
+  // resolveSafeServiceAreaDoc rejects state-name slugs when PIN gives real city
+  const sa = resolveSafeServiceAreaDoc({
+    slug: "tamil-nadu",
+    city: "Tamil Nadu",
+    state: "Tamil Nadu",
+    pincode: "635109",
+  });
+  assert.deepEqual(sa, { slug: "hosur", city: "Hosur", state: "Tamil Nadu" });
 });

@@ -1,4 +1,5 @@
 import { CORE_ACTIVE_PINCODES } from "./geoHierarchy";
+import { normalizeIndianState, normalizeIndianDistrict } from "./pincode-resolver";
 
 /**
  * @file lib/geo/auto-ingest.ts
@@ -526,13 +527,13 @@ export async function senseAndPersistUnloadedPincode(
       const geoPinRef = adminDb.collection("geo_pincodes").doc(cleanPin);
       const geoPinSnap = await geoPinRef.get();
       if (!geoPinSnap.exists && !CORE_ACTIVE_PINCODES.has(cleanPin)) {
-        const cleanDistrict = district && district.toLowerCase() !== "unknown" ? district : "";
-        const cleanState = state && state.toLowerCase() !== "unknown" ? state : "";
+        const cleanDistrict = normalizeIndianDistrict(district);
+        const cleanState = normalizeIndianState(state);
         if (cleanDistrict && cleanState) {
           await geoPinRef.set({
             pincode: cleanPin,
             name: postOffices[0]?.Name || cleanDistrict,
-            tehsil: tehsil || cleanDistrict || "Central",
+            tehsil: normalizeIndianDistrict(tehsil) || cleanDistrict || "Central",
             district: cleanDistrict,
             state: cleanState,
             status: "inactive",

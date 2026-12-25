@@ -151,14 +151,32 @@ const THREE_DIGIT_DISTRICT_MAP: Record<string, { district: string; state: string
   "344": { district: "Barmer", state: "Rajasthan", city: "Barmer" },
   "345": { district: "Jaisalmer", state: "Rajasthan", city: "Jaisalmer" },
 
-  // --- DELHI ---
+  // --- DELHI & CHANDIGARH ---
   "110": { district: "New Delhi", state: "Delhi", city: "New Delhi" },
+  "160": { district: "Chandigarh", state: "Chandigarh", city: "Chandigarh" },
+
+  // --- HIMACHAL PRADESH, JAMMU & KASHMIR & LADAKH (India Post verified) ---
+  "171": { district: "Shimla", state: "Himachal Pradesh", city: "Shimla" },
+  "173": { district: "Sirmaur", state: "Himachal Pradesh", city: "Nahan" },
+  "174": { district: "Bilaspur", state: "Himachal Pradesh", city: "Bilaspur" },
+  "175": { district: "Mandi", state: "Himachal Pradesh", city: "Mandi" },
+  "176": { district: "Kangra", state: "Himachal Pradesh", city: "Dharamshala" },
+  "177": { district: "Hamirpur", state: "Himachal Pradesh", city: "Hamirpur" },
+  "180": { district: "Jammu", state: "Jammu & Kashmir", city: "Jammu" },
+  "181": { district: "Jammu", state: "Jammu & Kashmir", city: "Jammu" },
+  "182": { district: "Udhampur", state: "Jammu & Kashmir", city: "Udhampur" },
+  "184": { district: "Kathua", state: "Jammu & Kashmir", city: "Kathua" },
+  "190": { district: "Srinagar", state: "Jammu & Kashmir", city: "Srinagar" },
+  "192": { district: "Anantnag", state: "Jammu & Kashmir", city: "Anantnag" },
+  "193": { district: "Baramulla", state: "Jammu & Kashmir", city: "Baramulla" },
+  "194": { district: "Leh", state: "Ladakh", city: "Leh" },
 
   // --- MAHARASHTRA & GOA ---
   "400": { district: "Mumbai", state: "Maharashtra", city: "Mumbai" },
   "401": { district: "Thane", state: "Maharashtra", city: "Thane" },
   "402": { district: "Raigad", state: "Maharashtra", city: "Alibag" },
   "403": { district: "North Goa", state: "Goa", city: "Panaji" },
+  "410": { district: "Pune", state: "Maharashtra", city: "Pune" },
   "411": { district: "Pune", state: "Maharashtra", city: "Pune" },
   "412": { district: "Pune Rural", state: "Maharashtra", city: "Pune" },
   "413": { district: "Solapur", state: "Maharashtra", city: "Solapur" },
@@ -173,6 +191,7 @@ const THREE_DIGIT_DISTRICT_MAP: Record<string, { district: string; state: string
   "431": { district: "Chhatrapati Sambhajinagar", state: "Maharashtra", city: "Aurangabad" },
   "440": { district: "Nagpur", state: "Maharashtra", city: "Nagpur" },
   "441": { district: "Nagpur Rural", state: "Maharashtra", city: "Nagpur" },
+  "442": { district: "Wardha", state: "Maharashtra", city: "Wardha" },
   "444": { district: "Amravati", state: "Maharashtra", city: "Amravati" },
 
   // --- KARNATAKA ---
@@ -209,12 +228,18 @@ const THREE_DIGIT_DISTRICT_MAP: Record<string, { district: string; state: string
   "627": { district: "Tirunelveli", state: "Tamil Nadu", city: "Tirunelveli" },
   "628": { district: "Thoothukudi", state: "Tamil Nadu", city: "Thoothukudi" },
   "629": { district: "Kanyakumari", state: "Tamil Nadu", city: "Nagercoil" },
+  "635": { district: "Krishnagiri", state: "Tamil Nadu", city: "Hosur" },
   "636": { district: "Salem", state: "Tamil Nadu", city: "Salem" },
   "638": { district: "Erode", state: "Tamil Nadu", city: "Erode" },
   "641": { district: "Coimbatore", state: "Tamil Nadu", city: "Coimbatore" },
   "642": { district: "Coimbatore Rural", state: "Tamil Nadu", city: "Pollachi" },
 
   // --- GUJARAT ---
+  "360": { district: "Rajkot", state: "Gujarat", city: "Rajkot" },
+  "361": { district: "Jamnagar", state: "Gujarat", city: "Jamnagar" },
+  "362": { district: "Junagadh", state: "Gujarat", city: "Junagadh" },
+  "364": { district: "Bhavnagar", state: "Gujarat", city: "Bhavnagar" },
+  "370": { district: "Kachchh", state: "Gujarat", city: "Bhuj" },
   "380": { district: "Ahmedabad", state: "Gujarat", city: "Ahmedabad" },
   "382": { district: "Gandhinagar", state: "Gujarat", city: "Gandhinagar" },
   "384": { district: "Mehsana", state: "Gujarat", city: "Mehsana" },
@@ -277,19 +302,27 @@ const THREE_DIGIT_DISTRICT_MAP: Record<string, { district: string; state: string
   // --- PUNJAB & HARYANA ---
   "121": { district: "Faridabad", state: "Haryana", city: "Faridabad" },
   "122": { district: "Gurugram", state: "Haryana", city: "Gurugram" },
+  "123": { district: "Rewari", state: "Haryana", city: "Rewari" },
   "124": { district: "Rohtak", state: "Haryana", city: "Rohtak" },
   "125": { district: "Hisar", state: "Haryana", city: "Hisar" },
+  "126": { district: "Jind", state: "Haryana", city: "Jind" },
   "131": { district: "Sonipat", state: "Haryana", city: "Sonipat" },
   "132": { district: "Panipat", state: "Haryana", city: "Panipat" },
+  "133": { district: "Ambala", state: "Haryana", city: "Ambala" },
   "134": { district: "Panchkula", state: "Haryana", city: "Panchkula" },
+  "135": { district: "Yamunanagar", state: "Haryana", city: "Yamunanagar" },
+  "136": { district: "Kurukshetra", state: "Haryana", city: "Kurukshetra" },
+  "140": { district: "Rupnagar", state: "Punjab", city: "Rupnagar" },
   "141": { district: "Ludhiana", state: "Punjab", city: "Ludhiana" },
   "143": { district: "Amritsar", state: "Punjab", city: "Amritsar" },
   "144": { district: "Jalandhar", state: "Punjab", city: "Jalandhar" },
   "147": { district: "Patiala", state: "Punjab", city: "Patiala" },
+  "148": { district: "Sangrur", state: "Punjab", city: "Sangrur" },
   "151": { district: "Bathinda", state: "Punjab", city: "Bathinda" },
 
   // --- KERALA ---
   "682": { district: "Ernakulam", state: "Kerala", city: "Kochi" },
+  "683": { district: "Ernakulam", state: "Kerala", city: "Aluva" },
   "686": { district: "Kottayam", state: "Kerala", city: "Kottayam" },
   "688": { district: "Alappuzha", state: "Kerala", city: "Alappuzha" },
   "691": { district: "Kollam", state: "Kerala", city: "Kollam" },
@@ -300,14 +333,21 @@ const THREE_DIGIT_DISTRICT_MAP: Record<string, { district: string; state: string
   "680": { district: "Thrissur", state: "Kerala", city: "Thrissur" },
 
   // --- MADHYA PRADESH & CHHATTISGARH ---
+  "450": { district: "East Nimar", state: "Madhya Pradesh", city: "Khandwa" },
   "452": { district: "Indore", state: "Madhya Pradesh", city: "Indore" },
   "456": { district: "Ujjain", state: "Madhya Pradesh", city: "Ujjain" },
   "462": { district: "Bhopal", state: "Madhya Pradesh", city: "Bhopal" },
   "474": { district: "Gwalior", state: "Madhya Pradesh", city: "Gwalior" },
   "482": { district: "Jabalpur", state: "Madhya Pradesh", city: "Jabalpur" },
+  "486": { district: "Rewa", state: "Madhya Pradesh", city: "Rewa" },
   "490": { district: "Durg", state: "Chhattisgarh", city: "Bhilai" },
+  "491": { district: "Durg", state: "Chhattisgarh", city: "Durg" },
   "492": { district: "Raipur", state: "Chhattisgarh", city: "Raipur" },
+  "493": { district: "Dhamtari", state: "Chhattisgarh", city: "Dhamtari" },
+  "494": { district: "Bastar", state: "Chhattisgarh", city: "Jagdalpur" },
   "495": { district: "Bilaspur", state: "Chhattisgarh", city: "Bilaspur" },
+  "496": { district: "Raigarh", state: "Chhattisgarh", city: "Raigarh" },
+  "497": { district: "Surguja", state: "Chhattisgarh", city: "Ambikapur" },
 
   // --- ODISHA ---
   "751": { district: "Khordha", state: "Odisha", city: "Bhubaneswar" },
@@ -325,6 +365,94 @@ const THREE_DIGIT_DISTRICT_MAP: Record<string, { district: string; state: string
   "797": { district: "Kohima", state: "Nagaland", city: "Kohima" },
   "799": { district: "West Tripura", state: "Tripura", city: "Agartala" },
 };
+
+const STATE_TYPO_MAP: Record<string, string> = {
+  "chattisgarh": "Chhattisgarh",
+  "chhatisgarh": "Chhattisgarh",
+  "orissa": "Odisha",
+  "pondicherry": "Puducherry",
+  "uttaranchal": "Uttarakhand",
+  "jammu and kashmir": "Jammu & Kashmir",
+  "j&k": "Jammu & Kashmir",
+  "j & k": "Jammu & Kashmir",
+  "telengana": "Telangana",
+  "tamilnadu": "Tamil Nadu",
+  "westbengal": "West Bengal",
+  "andhrapradesh": "Andhra Pradesh",
+  "madhyapradesh": "Madhya Pradesh",
+  "uttarpradesh": "Uttar Pradesh",
+  "nct of delhi": "Delhi",
+  "new delhi": "Delhi",
+};
+
+const DISTRICT_TYPO_MAP: Record<string, string> = {
+  "ananthnag": "Anantnag",
+  "yamuna nagar": "Yamunanagar",
+  "hamirpur(hp)": "Hamirpur",
+  "bilaspur (hp)": "Bilaspur",
+  "bangalore": "Bengaluru Urban",
+  "gurgaon": "Gurugram",
+  "allahabad": "Prayagraj",
+  "faizabad": "Ayodhya",
+  "aurangabad": "Chhatrapati Sambhajinagar",
+  "mysore": "Mysuru",
+  "mangalore": "Dakshina Kannada",
+  "belgaum": "Belagavi",
+  "hubli": "Dharwad",
+  "trivandrum": "Thiruvananthapuram",
+  "cochin": "Ernakulam",
+  "calicut": "Kozhikode",
+  "baroda": "Vadodara",
+  "poona": "Pune",
+  "bombay": "Mumbai",
+  "calcutta": "Kolkata",
+  "madras": "Chennai",
+};
+
+const NON_CITY_STATE_NAMES = new Set([
+  "andhra pradesh", "arunachal pradesh", "assam", "bihar", "chhattisgarh",
+  "gujarat", "haryana", "himachal pradesh", "jharkhand", "karnataka",
+  "kerala", "madhya pradesh", "maharashtra", "manipur", "meghalaya",
+  "mizoram", "nagaland", "north east", "odisha", "punjab", "rajasthan",
+  "sikkim", "tamil nadu", "telangana", "tripura", "uttar pradesh",
+  "uttarakhand", "west bengal", "jammu & kashmir", "jammu and kashmir",
+  "ladakh", "unknown",
+]);
+
+/**
+ * Normalizes official India Post & user spelling variants for Indian States/UTs.
+ */
+export function normalizeIndianState(raw?: string | null): string {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  const lower = trimmed.toLowerCase();
+  if (lower === "unknown" || lower === "null" || lower === "undefined" || lower === "n/a" || lower === "na") {
+    return "";
+  }
+  return STATE_TYPO_MAP[lower] || trimmed;
+}
+
+/**
+ * Normalizes official India Post & legacy spellings for Indian Districts.
+ */
+export function normalizeIndianDistrict(raw?: string | null): string {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  const lower = trimmed.toLowerCase();
+  if (lower === "unknown" || lower === "null" || lower === "undefined" || lower === "n/a" || lower === "na") {
+    return "";
+  }
+  const cleaned = trimmed.replace(/\s*\(?(?:hp|up|mp|rj|mh|tn|ka|kl|wb|gj|pb|hr)\)?$/i, "").trim();
+  return DISTRICT_TYPO_MAP[lower] || DISTRICT_TYPO_MAP[cleaned.toLowerCase()] || cleaned;
+}
+
+/**
+ * Returns true if a string is a generic State name rather than an actual city/district.
+ */
+export function isStateNamePlaceholder(val?: string | null): boolean {
+  const s = normalizeIndianState(val).toLowerCase();
+  return !s || NON_CITY_STATE_NAMES.has(s);
+}
 
 /**
  * Resolves geographical hierarchy from a 6-digit Indian PIN code.
@@ -400,13 +528,20 @@ export function formatLocationDisplay(options: {
   };
 
   const area = cleanVal(options.area);
-  const rawCity = cleanVal(options.city);
-  const rawDistrict = cleanVal(options.district);
-  const rawState = cleanVal(options.state);
+  const rawCity = normalizeIndianDistrict(cleanVal(options.city));
+  const rawDistrict = normalizeIndianDistrict(cleanVal(options.district));
+  const rawState = normalizeIndianState(cleanVal(options.state));
 
-  const city = rawCity || rawDistrict || fallback.city;
-  const district = rawDistrict || (city !== fallback.district ? fallback.district : "");
-  const state = rawState || fallback.state;
+  const fbCity = fallback.isRecognized ? fallback.city : "";
+  const fbDistrict = fallback.isRecognized ? fallback.district : "";
+  const fbState = fallback.isRecognized ? fallback.state : "";
+
+  const nonStateCity = rawCity && !isStateNamePlaceholder(rawCity) ? rawCity : "";
+  const nonStateDistrict = rawDistrict && !isStateNamePlaceholder(rawDistrict) ? rawDistrict : "";
+
+  const city = nonStateCity || nonStateDistrict || fbCity || rawCity || rawDistrict;
+  const district = nonStateDistrict || (city && city !== fbDistrict ? fbDistrict : "") || rawDistrict;
+  const state = rawState || fbState;
 
   const parts: string[] = [];
   if (area && area !== city && area !== district) {
@@ -422,7 +557,8 @@ export function formatLocationDisplay(options: {
     parts.push(state);
   }
 
-  const locationText = parts.length > 0 ? parts.join(", ") : fallback.district + ", " + fallback.state;
+  const locationText = parts.join(", ");
+  if (!locationText) return pin || "";
   return pin ? `${locationText} (${pin})` : locationText;
 }
 
@@ -442,6 +578,7 @@ const STATE_ABBREVIATIONS: Record<string, string> = {
   "Jharkhand": "JH",
   "Karnataka": "KA",
   "Kerala": "KL",
+  "Ladakh": "LA",
   "Madhya Pradesh": "MP",
   "Maharashtra": "MH",
   "Manipur": "MN",
@@ -462,7 +599,7 @@ const STATE_ABBREVIATIONS: Record<string, string> = {
 };
 
 export function getStateAbbreviation(state?: string | null): string {
-  const s = String(state || "").trim();
+  const s = normalizeIndianState(state);
   if (!s) return "";
   return STATE_ABBREVIATIONS[s] || s;
 }
@@ -551,14 +688,18 @@ export function extractLeadLocation(
   const staticMeta = pincode ? resolveStaticHierarchy(pincode) : null;
   const resolved = pincode ? resolvePincodeHierarchy(pincode) : null;
 
+  const cleanExplicitCity = normalizeIndianDistrict(explicitCity);
+  const resolvedCity = resolved?.isRecognized ? resolved.city : "";
   const city =
-    explicitCity ||
+    (cleanExplicitCity && !isStateNamePlaceholder(cleanExplicitCity) ? cleanExplicitCity : "") ||
     staticMeta?.district ||
-    (resolved?.isRecognized ? resolved.city : "") ||
+    (resolvedCity && !isStateNamePlaceholder(resolvedCity) ? resolvedCity : "") ||
+    resolvedCity ||
+    cleanExplicitCity ||
     "";
 
   const state =
-    explicitState ||
+    normalizeIndianState(explicitState) ||
     staticMeta?.state ||
     (resolved?.isRecognized ? resolved.state : "") ||
     "";

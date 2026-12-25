@@ -3,6 +3,37 @@ import * as admin from "firebase-admin";
 
 const db = admin.firestore();
 
+const INVALID_SLUGS = new Set([
+  "",
+  "unknown",
+  "na",
+  "n-a",
+  "none",
+  "null",
+  "undefined",
+  "other",
+]);
+
+const STATE_PLACEHOLDERS = new Set([
+  "andhra pradesh", "arunachal pradesh", "assam", "bihar", "chhattisgarh",
+  "chattisgarh", "gujarat", "haryana", "himachal pradesh", "jharkhand",
+  "karnataka", "kerala", "madhya pradesh", "maharashtra", "manipur",
+  "meghalaya", "mizoram", "nagaland", "north east", "odisha", "punjab",
+  "rajasthan", "sikkim", "tamil nadu", "telangana", "tripura",
+  "uttar pradesh", "uttarakhand", "west bengal", "jammu & kashmir",
+  "jammu and kashmir", "ladakh",
+]);
+
+const normalizeState = (val?: string | null): string => {
+  const s = String(val || "").trim();
+  const l = s.toLowerCase();
+  if (!s || INVALID_SLUGS.has(l)) return "";
+  if (l === "chattisgarh" || l === "chhatisgarh") return "Chhattisgarh";
+  if (l === "orissa") return "Odisha";
+  if (l === "jammu and kashmir") return "Jammu & Kashmir";
+  return s;
+};
+
 /**
  * Cloud Function: updatePriorityScore
  * Trigger: onDocumentWritten for "leads/{leadId}"
@@ -15,26 +46,40 @@ export const updatePriorityScore = functions.firestore
     const beforeData = change.before.exists ? change.before.data() : null;
     const afterData = change.after.exists ? change.after.data() : null;
 
-    // We only care about leads that have a detected_city
-    const cityData = afterData?.detected_city || beforeData?.detected_city;
+    // Prefer authentic specific city/district fields; never fall back to "Unknown" or state placeholders
+    const candidates = [
+      afterData?.city,
+      afterData?.address?.city,
+      afterData?.detected_district,
+      afterData?.detected_city,
+      beforeData?.city,
+      beforeData?.detected_city,
+    ]
+      .map((v) => String(v || "").trim())
+      .filter((v) => v && !INVALID_SLUGS.has(v.toLowerCase()));
+
+    const cityData =
+      candidates.find((v) => !STATE_PLACEHOLDERS.has(v.toLowerCase())) || "";
     if (!cityData) return;
 
-    const citySlug = cityData.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    if (!citySlug) return;
+    const citySlug = cityData.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+    if (!citySlug || INVALID_SLUGS.has(citySlug) || STATE_PLACEHOLDERS.has(cityData.toLowerCase())) {
+      return;
+    }
 
-    // Recalculate leads for this city (aggregate query for accuracy)
-    // In a massive scale app, use increments, but for <10k leads per city, aggregate is fine and self-healing.
-    const cityLeadsSnapshot = await db.collection("leads")
-      .where("detected_city", "==", cityData)
-      .get();
+    // Recalculate leads for this city across detected_city and city fields
+    const [detectedSnap, citySnap] = await Promise.all([
+      db.collection("leads").where("detected_city", "==", cityData).get(),
+      db.collection("leads").where("city", "==", cityData).get(),
+    ]);
+    const uniqueDocs = new Map<string, admin.firestore.DocumentData>();
+    detectedSnap.docs.forEach((doc) => uniqueDocs.set(doc.id, doc.data()));
+    citySnap.docs.forEach((doc) => uniqueDocs.set(doc.id, doc.data()));
 
     let waitlistCount = 0;
     let confirmedCount = 0;
 
-    cityLeadsSnapshot.docs.forEach((doc) => {
-      const data = doc.data();
-      // Only count leads that are NOT marked as 'won' or 'lost' maybe?
-      // Or just count all leads that came through the wizard.
+    uniqueDocs.forEach((data) => {
       if (data.status !== "won" && data.status !== "lost") {
         waitlistCount++;
         if (data.waitlist_confirmed === true) {
@@ -52,9 +97,10 @@ export const updatePriorityScore = functions.firestore
     const priorityScore = (looks * 0.2) + (waitlistCount * 0.5) + (confirmedCount * 0.3);
 
     // Update the service_areas document
+    const resolvedState = normalizeState(afterData?.state || afterData?.detected_state || beforeData?.state);
     await db.collection("service_areas").doc(citySlug).set({
       city: cityData,
-      state: afterData?.state || beforeData?.state || "",
+      ...(resolvedState ? { state: resolvedState } : {}),
       waitlist_count: waitlistCount,
       confirmed_count: confirmedCount,
       priority_score: parseFloat(priorityScore.toFixed(2)),

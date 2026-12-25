@@ -1,4 +1,9 @@
-import { resolvePincodeHierarchy } from "./pincode-resolver";
+import {
+  resolvePincodeHierarchy,
+  normalizeIndianState,
+  normalizeIndianDistrict,
+  isStateNamePlaceholder,
+} from "./pincode-resolver";
 
 const INVALID_AREA_SLUGS = new Set([
   "",
@@ -47,26 +52,32 @@ export function resolveSafeServiceAreaDoc(input: {
   const cleanPin = String(input.pincode || "").replace(/\D/g, "").slice(0, 6);
   const resolved = cleanPin.length === 6 ? resolvePincodeHierarchy(cleanPin) : null;
 
-  const rawCity = String(input.city || input.district || "").trim();
-  const isRawCityValid =
-    rawCity.length > 0 && !INVALID_AREA_SLUGS.has(rawCity.toLowerCase());
-  const city = isRawCityValid
+  const rawCity = normalizeIndianDistrict(input.city || input.district);
+  const isRawCitySpecific = rawCity.length > 0 && !isStateNamePlaceholder(rawCity);
+  const resolvedCity =
+    resolved && resolved.isRecognized && !INVALID_AREA_SLUGS.has(resolved.city.toLowerCase())
+      ? resolved.city
+      : "";
+  const city = isRawCitySpecific
     ? rawCity
-    : resolved && resolved.isRecognized && !INVALID_AREA_SLUGS.has(resolved.city.toLowerCase())
-    ? resolved.city
+    : resolvedCity && !isStateNamePlaceholder(resolvedCity)
+    ? resolvedCity
     : "";
 
-  const rawState = String(input.state || "").trim();
+  const rawState = normalizeIndianState(input.state);
   const isRawStateValid =
     rawState.length > 0 && !INVALID_AREA_SLUGS.has(rawState.toLowerCase());
   const state = isRawStateValid
     ? rawState
     : resolved && resolved.isRecognized && !INVALID_AREA_SLUGS.has(resolved.state.toLowerCase())
-    ? resolved.state
+    ? normalizeIndianState(resolved.state)
     : "";
 
-  const candidateSlug = isValidServiceAreaSlug(input.slug)
-    ? String(input.slug).trim().toLowerCase()
+  const rawSlug = String(input.slug || "").trim().toLowerCase();
+  const isSlugSpecificCity =
+    isValidServiceAreaSlug(rawSlug) && !isStateNamePlaceholder(rawSlug.replace(/-/g, " "));
+  const candidateSlug = isSlugSpecificCity
+    ? rawSlug
     : toServiceAreaSlug(city);
 
   if (!isValidServiceAreaSlug(candidateSlug)) return null;
