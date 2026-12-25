@@ -170,7 +170,7 @@ export function PartnerLeadsClient({ initialLeads }: PartnerLeadsClientProps) {
                 filteredLeads.map((lead) => (
                   <tr key={lead.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/20 transition-all group/row">
                     <td className="px-4 md:px-8 py-6 text-zinc-500 dark:text-zinc-400 font-bold text-[11px] tracking-widest uppercase whitespace-nowrap">
-                      {new Date(lead.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                      {new Date(lead.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric" })}
                     </td>
                     <td className="px-4 md:px-8 py-6">
                       <span className="font-black text-zinc-900 dark:text-white text-base tracking-tight uppercase">

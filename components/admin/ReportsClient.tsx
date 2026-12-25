@@ -6,6 +6,7 @@ import type { Lead, PricingResult, Product } from "@/types";
 import { PageHeader } from "./PageHeader";
 import { AnalyticsChart } from "./AnalyticsChart";
 import Papa from "papaparse";
+import { getTodayIST, getOffsetDateIST, formatDateIST, formatDateTimeIST } from "@/lib/date-utils";
 
 interface ReportEntry {
   lead: Lead;
@@ -23,12 +24,9 @@ type ReportType = "sales" | "leads" | "products" | "promoters";
 export function ReportsClient({ data: allData, products, promoters }: ReportsClientProps) {
   const [reportType, setReportType] = useState<ReportType>("sales");
   
-  // Default date range: Last 30 days
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-  
-  const [startDate, setStartDate] = useState(thirtyDaysAgo.toISOString().split("T")[0]);
-  const [endDate, setEndDate] = useState(new Date().toISOString().split("T")[0]);
+  // Default date range: Last 30 days (IST)
+  const [startDate, setStartDate] = useState(getOffsetDateIST(-30));
+  const [endDate, setEndDate] = useState(getTodayIST());
 
   // Apply Date Filter
   const filteredData = useMemo(() => {
@@ -68,7 +66,8 @@ export function ReportsClient({ data: allData, products, promoters }: ReportsCli
 
     const revenueTrend: Record<string, number> = {};
     wonData.forEach(e => {
-      const dateStr = new Date((e.lead.created_at as any)?.seconds ? (e.lead.created_at as any).seconds * 1000 : e.lead.created_at as string).toISOString().split('T')[0];
+      const created = new Date((e.lead.created_at as any)?.seconds ? (e.lead.created_at as any).seconds * 1000 : e.lead.created_at as string);
+      const dateStr = isNaN(created.getTime()) ? getTodayIST() : formatDateIST(created);
       revenueTrend[dateStr] = (revenueTrend[dateStr] || 0) + e.quote!.total_payable;
     });
 
@@ -130,7 +129,7 @@ export function ReportsClient({ data: allData, products, promoters }: ReportsCli
         "Net Taxable (Rs)": quote!.net_taxable_amount,
         "Total Payable (Rs)": quote!.total_payable,
         "Plan": quote!.plan_type,
-        "Date": new Date(((lead.created_at as any)?.seconds ? (lead.created_at as any).seconds * 1000 : lead.created_at) as string).toLocaleDateString()
+        "Date": formatDateTimeIST(lead.created_at, { mode: "full" })
       }));
     } else if (reportType === "leads") {
       filename = `Leads_Pipeline_Report_${startDate}_to_${endDate}.csv`;
@@ -141,10 +140,10 @@ export function ReportsClient({ data: allData, products, promoters }: ReportsCli
         "Property Type": lead.property_type,
         "Tech Choice": lead.technology_choice,
         "Source": (lead as any).promoter_name || "ORGANIC",
-        "Date Created": new Date(((lead.created_at as any)?.seconds ? (lead.created_at as any).seconds * 1000 : lead.created_at) as string).toLocaleDateString()
+        "Date Created": formatDateTimeIST(lead.created_at, { mode: "full" })
       }));
     } else if (reportType === "products") {
-      filename = `Product_Intelligence_Report_${new Date().toISOString().split('T')[0]}.csv`;
+      filename = `Product_Intelligence_Report_${getTodayIST()}.csv`;
       exportData = products.map(p => ({
         "Display Name": p.display_name,
         "SKU": p.technical_name,

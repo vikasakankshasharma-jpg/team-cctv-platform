@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { verifySession } from "@/lib/auth-server";
 import { TranslatedText } from "@/components/shared/TranslatedText";
 import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
+import { LiveZoneClock } from "@/components/shared/LiveZoneClock";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await verifySession();
@@ -22,6 +23,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <TranslatedText tKey="sys_admin_console" defaultText="System Admin Console" />
           </h1>
           <div className="flex gap-3 items-center">
+            <LiveZoneClock variant="full" className="hidden sm:inline-flex" />
             <LanguageSwitcher compact />
             <span className="text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 px-3 py-1 rounded-full uppercase tracking-wider">
               {session.role}

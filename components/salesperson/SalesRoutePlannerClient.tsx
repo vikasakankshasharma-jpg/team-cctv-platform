@@ -25,7 +25,7 @@ import {
 import dynamic from "next/dynamic";
 import { toast } from "sonner";
 import { useTranslation } from "@/hooks/useTranslation";
-import { getTodayIST } from "@/lib/date-utils";
+import { getTodayIST, getTomorrowIST } from "@/lib/date-utils";
 
 const UnifiedMap = dynamic(() => import("@/components/maps/UnifiedMap"), { ssr: false });
 
@@ -365,11 +365,10 @@ export function SalesRoutePlannerClient() {
           </button>
           <button
             onClick={() => {
-              const tmr = new Date(Date.now() + 86400000).toISOString().split("T")[0];
-              setSelectedDate(tmr);
+              setSelectedDate(getTomorrowIST());
             }}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              selectedDate !== todayStr && selectedDate === new Date(Date.now() + 86400000).toISOString().split("T")[0]
+              selectedDate !== todayStr && selectedDate === getTomorrowIST()
                 ? "bg-blue-600 text-white shadow-xs"
                 : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200"
             }`}

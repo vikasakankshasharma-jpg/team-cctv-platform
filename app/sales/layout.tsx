@@ -3,6 +3,7 @@ import Link from "next/link";
 import { MapPin } from "lucide-react";
 import { verifySession } from "@/lib/auth-server";
 import { TranslatedText } from "@/components/shared/TranslatedText";
+import { LiveZoneClock } from "@/components/shared/LiveZoneClock";
 
 export default async function SalesLayout({ children }: { children: React.ReactNode }) {
   const session = await verifySession();
@@ -26,6 +27,7 @@ export default async function SalesLayout({ children }: { children: React.ReactN
             </Link>
           </div>
           <div className="flex flex-wrap gap-3 items-center">
+            <LiveZoneClock variant="full" className="hidden sm:inline-flex" />
             <Link
               href="/salesperson/route"
               className="text-xs font-bold text-zinc-700 hover:text-blue-600 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-blue-50 transition-colors"

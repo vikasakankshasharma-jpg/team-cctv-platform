@@ -329,11 +329,15 @@ export function CustomerDashboardClient({ user, quotes }: CustomerDashboardProps
                       <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-500 dark:text-zinc-400">
                         <span className="flex items-center gap-1.5">
                           <Calendar className="w-4 h-4 text-zinc-400" />
-                          {new Date(q.createdAt).toLocaleDateString(dateLocale, {
+                          {new Date(q.createdAt).toLocaleString(dateLocale, {
+                            timeZone: "Asia/Kolkata",
                             day: "numeric",
                             month: "short",
                             year: "numeric",
-                          })}
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: true,
+                          })} IST
                         </span>
                         <span>•</span>
                         <span className="flex flex-col items-end">
@@ -509,11 +513,15 @@ export function CustomerDashboardClient({ user, quotes }: CustomerDashboardProps
                       <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-500 dark:text-zinc-400">
                         <span className="flex items-center gap-1.5">
                           <Calendar className="w-4 h-4 text-zinc-400" />
-                          {new Date(q.createdAt).toLocaleDateString(dateLocale, {
+                          {new Date(q.createdAt).toLocaleString(dateLocale, {
+                            timeZone: "Asia/Kolkata",
                             day: "numeric",
                             month: "short",
                             year: "numeric",
-                          })}
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: true,
+                          })} IST
                         </span>
                         <span>•</span>
                         <span className="flex flex-col items-end">
@@ -670,7 +678,7 @@ export function CustomerDashboardClient({ user, quotes }: CustomerDashboardProps
                           <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-500 dark:text-zinc-400">
                             <span className="flex items-center gap-1">
                               <Calendar className="w-3.5 h-3.5" />
-                              {new Date(q.createdAt).toLocaleDateString(dateLocale, { day: "numeric", month: "short", year: "numeric" })}
+                              {new Date(q.createdAt).toLocaleString(dateLocale, { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true })} IST
                             </span>
                             <span className="flex items-center gap-1 font-bold text-zinc-700 dark:text-zinc-300">
                               <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />

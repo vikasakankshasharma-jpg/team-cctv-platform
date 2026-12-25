@@ -28,6 +28,7 @@ import { ADMIN_ROUTE_TITLE_MAP } from "@/lib/admin/admin-nav-config";
 import { emitAdminSync } from "@/lib/admin/sync-bus";
 import { useAdminBadges } from "@/lib/admin/use-admin-badges";
 import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
+import { LiveZoneClock } from "@/components/shared/LiveZoneClock";
 
 interface AdminHeaderProps {
   userEmail: string;
@@ -50,43 +51,11 @@ const SEGMENT_TITLE_MAP: Record<string, [string, string]> = {
 };
 
 function LiveDate() {
-  const { locale } = useTranslation();
-  const [dateStr, setDateStr] = useState("");
-
-  useEffect(() => {
-    const tick = () => {
-      const now = new Date();
-      try {
-        setDateStr(
-          now.toLocaleDateString(`${locale || "en"}-IN`, {
-            timeZone: "Asia/Kolkata",
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          })
-        );
-      } catch {
-        setDateStr(
-          now.toLocaleDateString("en-IN", {
-            timeZone: "Asia/Kolkata",
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          })
-        );
-      }
-    };
-    tick();
-    const id = setInterval(tick, 1000 * 60 * 5);
-    return () => clearInterval(id);
-  }, [locale]);
-
-  if (!dateStr) return null;
-
   return (
-    <span className="hidden lg:inline-flex items-center px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--surface2)] text-[11px] font-medium text-[var(--muted)] font-mono tabular-nums whitespace-nowrap">
-      {dateStr} IST
-    </span>
+    <>
+      <LiveZoneClock variant="full" className="hidden xl:inline-flex" />
+      <LiveZoneClock variant="time" className="hidden md:inline-flex xl:hidden" />
+    </>
   );
 }
 

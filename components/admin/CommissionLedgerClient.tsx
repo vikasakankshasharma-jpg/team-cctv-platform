@@ -7,6 +7,7 @@ import { PageHeader } from "./PageHeader";
 import { markCommissionPaid } from "@/app/actions/commissions";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { getTodayIST, formatDateTimeIST } from "@/lib/date-utils";
 
 interface CommissionLedgerClientProps {
   initialRecords: CommissionRecord[];
@@ -58,7 +59,7 @@ export function CommissionLedgerClient({ initialRecords, nameMap, stats }: Commi
     pendingRecords.forEach(r => {
       const userId = r.user_id || r.promoter_id;
       const nameData = (userId ? nameMap[userId] : undefined) || { name: "Unknown", role: r.user_type || "Promoter" };
-      const date = new Date(r.created_at as any).toLocaleDateString();
+      const date = formatDateTimeIST(r.created_at, { mode: "date" });
       
       const row = [
         `REF-${r.id!.slice(-8).toUpperCase()}`,
@@ -78,7 +79,7 @@ export function CommissionLedgerClient({ initialRecords, nameMap, stats }: Commi
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `pending_payouts_${new Date().toISOString().split("T")[0]}.csv`;
+    link.download = `pending_payouts_${getTodayIST()}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };

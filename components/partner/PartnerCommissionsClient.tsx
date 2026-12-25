@@ -216,7 +216,7 @@ export function PartnerCommissionsClient({ records, summary }: PartnerCommission
                 filteredRecords.map(record => (
                   <tr key={record.id} className="hover:bg-gray-50/50 transition-colors">
                     <td className="px-6 py-4 font-medium text-gray-900 whitespace-nowrap">
-                      {new Date(record.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      {new Date(record.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })}
                     </td>
                     <td className="px-6 py-4 font-bold text-gray-700">{record.customer_name}</td>
                     <td className="px-6 py-4 font-medium text-gray-600">₹{record.ex_tax_amount.toLocaleString()}</td>

@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { KanbanBoard } from "./kanban/KanbanBoard";
 import { useTranslation } from "@/hooks/useTranslation";
 import { formatAddressSafe, formatPincodeSafe } from "@/lib/utils";
+import { getTodayIST, formatDateTimeIST } from "@/lib/date-utils";
 import { normalizeStorageUrl } from "@/lib/storage-url";
 
 const LOCALE_MAP: Record<string, string> = {
@@ -322,7 +323,7 @@ export function LeadsClient({ initialLeads, industrialLeads, nextCursor, salespe
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);
     link.setAttribute("href", url);
-    link.setAttribute("download", `Leads_Export_${activeTab}_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute("download", `Leads_Export_${activeTab}_${getTodayIST()}.csv`);
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
     link.click();
@@ -502,7 +503,7 @@ export function LeadsClient({ initialLeads, industrialLeads, nextCursor, salespe
                           {(lead as Lead).wizard_answers?.q_timeline === 'asap' && (
                             <span className="status-pill sp-lost leading-snug">{t("adm_lc_urgent", "Urgent")}</span>
                           )}
-                          {(lead as Lead).next_followup_date === new Date().toISOString().split("T")[0] && (
+                          {(lead as Lead).next_followup_date === getTodayIST() && (
                             <span className="status-pill sp-new leading-snug">{t("adm_lc_fu_today", "Follow-up Today")}</span>
                           )}
                         </div>
@@ -574,7 +575,7 @@ export function LeadsClient({ initialLeads, industrialLeads, nextCursor, salespe
                         )
                       ) : (
                         <span className="text-[11px] font-medium text-[var(--muted)]">
-                          {new Date(lead.created_at).toLocaleDateString(LOCALE_MAP[locale] || 'en-IN', { day: '2-digit', month: 'short' })}
+                          {formatDateTimeIST(lead.created_at, { mode: "date", locale })}
                         </span>
                       )}
                     </td>

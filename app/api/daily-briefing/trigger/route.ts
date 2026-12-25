@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { requireAdminApi } from "@/lib/auth-server";
 import { cleanEnvVar } from "@/lib/env-utils";
+import { getTodayIST } from "@/lib/date-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
         .catch(() => ({ docs: [], size: 0 })),
       adminDb
         .collection("jobs")
-        .where("scheduled_date", ">=", startOfToday.toISOString().slice(0, 10))
+        .where("scheduled_date", ">=", getTodayIST())
         .get()
         .catch(() => ({ docs: [], size: 0 })),
       adminDb

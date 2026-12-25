@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { soundAlerts } from "@/lib/sound-alerts";
+import { getTodayIST, getCurrentHourIST } from "@/lib/date-utils";
 
 export type DailyRole = "admin" | "salesperson" | "installer" | "partner" | "delivery";
 
@@ -103,16 +104,13 @@ export function DailyBriefingCard({
 
   useEffect(() => {
     // 1. Detect current hour in IST
-    const now = new Date();
-    // Offset for IST (+5:30)
-    const istTime = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
-    const currentHour = istTime.getHours();
+    const currentHour = getCurrentHourIST();
 
     const isMorning = currentHour >= 4 && currentHour < 14;
     setMode(isMorning ? "morning" : "evening");
 
-    // 2. Load stored personal goal / notes for today
-    const dateKey = istTime.toISOString().slice(0, 10);
+    // 2. Load stored personal goal / notes for today (IST)
+    const dateKey = getTodayIST();
     const storageKey = `team_daily_briefing_${role}_${dateKey}`;
     const saved = localStorage.getItem(storageKey);
 
@@ -137,8 +135,7 @@ export function DailyBriefingCard({
   }, [role, initialChecklist, roleConfig.defaultTasks]);
 
   const saveToStorage = (updatedGoal: string, updatedTasks: BriefingChecklistItem[], feedback?: string | null) => {
-    const istTime = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
-    const dateKey = istTime.toISOString().slice(0, 10);
+    const dateKey = getTodayIST();
     const storageKey = `team_daily_briefing_${role}_${dateKey}`;
     localStorage.setItem(
       storageKey,

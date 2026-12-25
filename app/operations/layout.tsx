@@ -4,6 +4,7 @@ import { MapPin } from "lucide-react";
 import { verifySession } from "@/lib/auth-server";
 import { TranslatedText } from "@/components/shared/TranslatedText";
 import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
+import { LiveZoneClock } from "@/components/shared/LiveZoneClock";
 
 export default async function OperationsLayout({ children }: { children: React.ReactNode }) {
   const session = await verifySession();
@@ -41,6 +42,7 @@ export default async function OperationsLayout({ children }: { children: React.R
               <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
               <span><TranslatedText tKey="ops_my_daily_route" defaultText="My Daily Route" /></span>
             </Link>
+            <LiveZoneClock variant="full" className="hidden sm:inline-flex" />
             <RoleHelpDrawer userRole={session.role} helpRole="operations" showFirstVisitChip />
             <span className="text-xs font-bold bg-zinc-100 text-zinc-700 border border-zinc-200 px-3 py-1 rounded-full">
               <TranslatedText tKey="ops_id_prefix" defaultText="ID:" /> {session.user?.uid?.substring(0,6)}

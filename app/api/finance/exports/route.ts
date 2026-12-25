@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { verifySession } from "@/lib/auth-server";
+import { getTodayIST } from "@/lib/date-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
 
         const row = {
           invoice_number: doc.id,
-          date: d.issueDate || d.created_at || new Date().toISOString().split("T")[0],
+          date: d.issueDate || d.created_at || getTodayIST(),
           customer_name: d.customerName || d.billing_details?.company_name || "Customer",
           gstin: gstin || "UNREGISTERED",
           place_of_supply: d.state_code || "08-Rajasthan",
@@ -83,7 +84,7 @@ export async function GET(request: Request) {
 
         const row = {
           invoice_number: `INV-${doc.id.slice(0, 8).toUpperCase()}`,
-          date: q.paid_at || q.created_at || new Date().toISOString().split("T")[0],
+          date: q.paid_at || q.created_at || getTodayIST(),
           customer_name: q.customer_name || q.billing_details?.company_name || "Customer",
           gstin: gstin || "UNREGISTERED",
           place_of_supply: "08-Rajasthan",
@@ -156,7 +157,7 @@ export async function GET(request: Request) {
           tds_rate_percent: tdsRate * 100,
           tds_deducted: tdsAmount,
           net_disbursed: netPaid,
-          date: d.created_at || new Date().toISOString().split("T")[0]
+          date: d.created_at || getTodayIST()
         });
       }
 
@@ -183,7 +184,7 @@ export async function GET(request: Request) {
           tds_rate_percent: tdsRate * 100,
           tds_deducted: tdsAmount,
           net_disbursed: grossJobsPayout - tdsAmount,
-          date: inst.updated_at || new Date().toISOString().split("T")[0]
+          date: inst.updated_at || getTodayIST()
         });
       }
 

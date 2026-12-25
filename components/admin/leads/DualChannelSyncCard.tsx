@@ -17,6 +17,7 @@ import {
   normalizeIndianPhoneClient,
 } from "@/lib/omnichannel/step-map";
 import { extractErrorMessage, formatPincodeSafe } from "@/lib/utils";
+import { Timestamp } from "@/components/shared/Timestamp";
 
 interface DualChannelSyncCardProps {
   lead: Record<string, any>;
@@ -247,6 +248,10 @@ export function DualChannelSyncCard({
               <span className="font-mono font-semibold text-[#0F172A] dark:text-white text-right">
                 {pin || "—"}
               </span>
+              <span className="text-[#64748B]">Last Web Update</span>
+              <span className="font-mono text-[10px] font-semibold text-[#0F172A] dark:text-white text-right">
+                <Timestamp value={lead?.updated_at || lead?.created_at} mode="compact" fallback="—" />
+              </span>
             </div>
           </div>
 
@@ -270,8 +275,12 @@ export function DualChannelSyncCard({
                 {waState || "—"}
               </span>
               <span className="text-[#64748B]">Last WA Touch</span>
-              <span className="font-semibold text-[#0F172A] dark:text-white text-right">
-                {lead?.last_whatsapp_at ? "Active" : "None yet"}
+              <span className="font-mono text-[10px] font-semibold text-[#0F172A] dark:text-white text-right">
+                {lead?.last_whatsapp_at ? (
+                  <Timestamp value={lead.last_whatsapp_at} mode="compact" fallback="Active" />
+                ) : (
+                  "None yet"
+                )}
               </span>
               <span className="text-[#64748B]">Auto-Sync</span>
               <span className="font-semibold text-[#0F7B4D] dark:text-emerald-400 text-right">

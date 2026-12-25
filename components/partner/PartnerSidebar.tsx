@@ -7,6 +7,7 @@ import { auth } from "@/lib/firebase-client";
 import { toast } from "sonner";
 import { useTranslation } from "@/hooks/useTranslation";
 import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
+import { LiveZoneClock } from "@/components/shared/LiveZoneClock";
 import {
   Image as ImageIcon,
   LayoutDashboard,
@@ -92,6 +93,7 @@ export function PartnerSidebar({ partnerName }: { partnerName: string }) {
       </nav>
 
       <div className="p-2.5 border-t border-[#E2E6ED] dark:border-slate-800 shrink-0 space-y-1.5">
+        <LiveZoneClock variant="date" className="w-full justify-center !py-1" />
         <RoleHelpDrawer
           helpRole="promoter"
           showFirstVisitChip

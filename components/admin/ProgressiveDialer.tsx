@@ -30,7 +30,7 @@ export function ProgressiveDialer({ leads, currentUser, isOpen, onClose }: Progr
       // Build Queue: 
       // 1. Follow-ups for today or earlier
       // 2. Leads in "new" status
-      const todayStr = new Date().toISOString().split("T")[0];
+      const todayStr = getTodayIST();
       
       const followUps = leads.filter(l => l.next_followup_date && l.next_followup_date <= todayStr);
       const newLeads = leads.filter(l => l.status === "new" && (!l.next_followup_date || l.next_followup_date > todayStr));
@@ -116,7 +116,7 @@ export function ProgressiveDialer({ leads, currentUser, isOpen, onClose }: Progr
     );
   }
 
-  const isFollowUp = currentLead.next_followup_date && currentLead.next_followup_date <= new Date().toISOString().split("T")[0];
+  const isFollowUp = currentLead.next_followup_date && currentLead.next_followup_date <= getTodayIST();
 
   return (
     <div className="fixed inset-0 bg-background z-[100] flex flex-col animate-in fade-in slide-in-from-bottom-8 duration-300 overflow-hidden">

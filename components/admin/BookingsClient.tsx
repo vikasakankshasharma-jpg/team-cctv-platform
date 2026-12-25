@@ -141,13 +141,13 @@ export function BookingsClient({ initialBookings }: BookingsClientProps) {
                           </div>
                           <div className="flex flex-col">
                             <span className="text-sm font-bold text-foreground">
-                              {visitDate ? new Date(visitDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "Date TBD"}
+                              {visitDate ? new Date(visitDate).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric" }) : "Date TBD"}
                             </span>
                             <span className="text-xs font-semibold text-purple-700 dark:text-purple-400 mt-0.5">
                               ⏰ {timeSlot}
                             </span>
                             <span className="text-[10px] text-muted-foreground mt-0.5">
-                              Booked: {new Date(booking.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
+                              Booked: {new Date(booking.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true })} IST
                             </span>
                           </div>
                         </div>

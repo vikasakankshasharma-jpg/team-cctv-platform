@@ -53,7 +53,7 @@ export function AuditLogClient({ initialLogs }: AuditLogClientProps) {
                   <div className="min-w-0">
                     <div className="font-semibold text-sm text-foreground truncate">{log.product_display_name}</div>
                     <div className="text-[11px] text-muted-foreground mt-0.5">
-                      {log.changed_by} • {new Date(log.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      {log.changed_by} • {new Date(log.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })}
                     </div>
                   </div>
                   <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold tabular-nums shrink-0 ${
@@ -111,7 +111,7 @@ export function AuditLogClient({ initialLogs }: AuditLogClientProps) {
                           <div className="min-w-0">
                             <div className="font-semibold text-foreground">{log.product_display_name}</div>
                             <div className="text-[11px] text-muted-foreground mt-0.5">
-                              {new Date(log.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                              {new Date(log.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })} IST
                             </div>
                           </div>
                         </div>

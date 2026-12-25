@@ -40,9 +40,94 @@ export function toIsoStringSafe(val: any): string | null {
   return d ? d.toISOString() : null;
 }
 
+export const DEFAULT_TIME_ZONE = "Asia/Kolkata";
+
+/**
+ * Shifts a Date by N calendar days in IST and returns YYYY-MM-DD.
+ * IST (UTC+5:30) has no daylight saving time, so adding N * 86400000 ms is exact.
+ */
+export function getOffsetDateIST(daysOffset: number = 0, baseDate: Date = new Date()): string {
+  const shifted = new Date(baseDate.getTime() + daysOffset * 86400000);
+  return formatDateIST(shifted);
+}
+
+/**
+ * Safely formats any date value as an IST string (Asia/Kolkata).
+ * Never throws and never silently falls back to the browser/server OS timezone.
+ */
+export function formatDateTimeIST(
+  val: any,
+  options: {
+    mode?: "full" | "date" | "time" | "compact";
+    locale?: string;
+    includeZone?: boolean;
+    fallback?: string;
+  } = {}
+): string {
+  const { mode = "full", locale = "en", includeZone = true, fallback = "—" } = options;
+  const d = parseDateSafe(val);
+  if (!d) return fallback;
+
+  const intlLocale = locale ? `${locale.replace(/-IN$/i, "")}-IN` : "en-IN";
+  const fmtOptions: Intl.DateTimeFormatOptions =
+    mode === "date"
+      ? { timeZone: DEFAULT_TIME_ZONE, day: "2-digit", month: "short", year: "numeric" }
+      : mode === "time"
+        ? { timeZone: DEFAULT_TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: true }
+        : mode === "compact"
+          ? { timeZone: DEFAULT_TIME_ZONE, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: true }
+          : { timeZone: DEFAULT_TIME_ZONE, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true };
+
+  let formatted = "";
+  try {
+    formatted = new Intl.DateTimeFormat(intlLocale, fmtOptions).format(d);
+  } catch {
+    try {
+      formatted = new Intl.DateTimeFormat("en-IN", fmtOptions).format(d);
+    } catch {
+      return fallback;
+    }
+  }
+  return includeZone && mode !== "date" ? `${formatted} IST` : formatted;
+}
+
+/**
+ * Safely formats any date value with a relative label ("Just now", "5m ago", "2h ago", "3d ago")
+ * plus an exact IST string for tooltips.
+ */
+export function formatRelativeIST(
+  val: any,
+  now: Date = new Date()
+): { relative: string; exactIST: string; timestampMs: number } {
+  const d = parseDateSafe(val);
+  if (!d) return { relative: "—", exactIST: "Not recorded", timestampMs: 0 };
+
+  const diffMs = now.getTime() - d.getTime();
+  const absMs = Math.abs(diffMs);
+  const mins = Math.floor(absMs / 60000);
+  const hours = Math.floor(absMs / 3600000);
+  const days = Math.floor(absMs / 86400000);
+
+  let relative: string;
+  if (mins < 1) {
+    relative = "Just now";
+  } else if (diffMs < 0) {
+    relative = mins < 60 ? `in ${mins}m` : hours < 24 ? `in ${hours}h` : `in ${days}d`;
+  } else {
+    relative = mins < 60 ? `${mins}m ago` : hours < 24 ? `${hours}h ago` : `${days}d ago`;
+  }
+
+  return {
+    relative,
+    exactIST: formatDateTimeIST(d, { mode: "full", includeZone: true }),
+    timestampMs: d.getTime(),
+  };
+}
+
 /**
  * Safely formats any date value with date-fns format.
  * Returns the fallback string if the date is null or invalid. Never throws RangeError: Invalid time value.
+ * Note: for UI displays that must stay locked to Indian Standard Time, prefer formatDateTimeIST().
  */
 export function safeFormatDate(val: any, fmt: string = "dd MMM yyyy, hh:mm a", fallback: string = "—"): string {
   const d = parseDateSafe(val);

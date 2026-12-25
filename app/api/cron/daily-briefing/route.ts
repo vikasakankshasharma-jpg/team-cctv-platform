@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebase-admin";
 import { sendAdminNotification } from "@/lib/notification-service";
 import { verifyCronRequest } from "@/lib/automation/cron-auth";
 import { assertPaidFeatureAllowed } from "@/lib/billing/budget-tracker";
+import { getTodayIST } from "@/lib/date-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ async function handleDailyBriefingCron(request: Request) {
     const [leadsSnap, wonLeadsSnap, jobsSnap, quotesSnap] = await Promise.all([
       adminDb.collection("leads").where("created_at", ">=", startOfToday.toISOString()).get().catch(() => ({ docs: [], size: 0 })),
       adminDb.collection("leads").where("status", "==", "won").where("updated_at", ">=", startOfToday.toISOString()).get().catch(() => ({ docs: [], size: 0 })),
-      adminDb.collection("jobs").where("scheduled_date", ">=", startOfToday.toISOString().slice(0, 10)).get().catch(() => ({ docs: [], size: 0 })),
+      adminDb.collection("jobs").where("scheduled_date", ">=", getTodayIST()).get().catch(() => ({ docs: [], size: 0 })),
       adminDb.collection("quotes").where("created_at", ">=", startOfToday.toISOString()).get().catch(() => ({ docs: [], size: 0 })),
     ]);
 

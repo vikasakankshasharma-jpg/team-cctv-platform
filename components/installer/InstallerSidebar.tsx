@@ -7,6 +7,7 @@ import { auth } from "@/lib/firebase-client";
 import { toast } from "sonner";
 import { useTranslation } from "@/hooks/useTranslation";
 import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
+import { LiveZoneClock } from "@/components/shared/LiveZoneClock";
 import {
   LayoutDashboard,
   ClipboardList,
@@ -94,6 +95,7 @@ export function InstallerSidebar({ installerName }: { installerName: string }) {
       </nav>
 
       <div className="p-2.5 border-t border-[#E2E6ED] dark:border-slate-800 shrink-0 space-y-1.5">
+        <LiveZoneClock variant="full" className="w-full justify-center !py-1" />
         <RoleHelpDrawer
           helpRole="installer"
           showFirstVisitChip
@@ -126,6 +128,7 @@ export function InstallerSidebar({ installerName }: { installerName: string }) {
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          <LiveZoneClock variant="time" showIcon={false} className="!text-[10px] !px-1.5" />
           <RoleHelpDrawer helpRole="installer" compact />
           <button
             aria-label={t("inst_side_open_menu", "Open menu")}
