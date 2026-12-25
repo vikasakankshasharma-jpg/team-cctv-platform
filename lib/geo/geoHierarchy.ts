@@ -85,6 +85,8 @@ export const CORE_ACTIVE_PINCODES = new Set<string>([
   "302019", // Shyam Nagar / Sodala / Ram Nagar
   "302020", // Mansarovar / VT Road / Madhyam Marg / Shipra Path
   "302021", // Vaishali Nagar / Chitrakoot / Amrapali Circle
+  "302022", // Sitapura Industrial Area / RIICO
+  "302025", // Jagatpura / Model Town / NRI Colony
   "302028", // Amer Town (Urban gateway)
   "302029", // Sanganer Bazar / Airport Area
   "302032", // C-Scheme / Statue Circle / Ashok Nagar
@@ -152,8 +154,8 @@ export const BASELINE_GEO_HIERARCHY: SeedStateDefinition[] = [
             name: "Sanganer",
             pincodes: [
               { pincode: "302029", name: "Sanganer Bazar / Airport Area", defaultStatus: "active" },
-              { pincode: "302022", name: "Sitapura Industrial Area / RIICO", defaultStatus: "inactive" },
-              { pincode: "302025", name: "Jagatpura / Model Town / NRI Colony", defaultStatus: "inactive" },
+              { pincode: "302022", name: "Sitapura Industrial Area / RIICO", defaultStatus: "active" },
+              { pincode: "302025", name: "Jagatpura / Model Town / NRI Colony", defaultStatus: "active" },
               { pincode: "302033", name: "Pratap Nagar Sector 11 / Haldi Ghati Marg", defaultStatus: "inactive" },
               { pincode: "303902", name: "Sanganer Rural / Vatika Road", defaultStatus: "inactive" },
               { pincode: "303904", name: "Shivdaspura / Tonk Road", defaultStatus: "inactive" },

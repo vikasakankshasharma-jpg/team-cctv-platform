@@ -136,22 +136,32 @@ export const KNOWN_PINCODE_POLYGONS: Record<string, LatLngPoint[]> = {
     { lat: 26.8780, lng: 75.7600 },
   ],
 
-  // 302017 - Sanganer Town & Bazar
+  // 302017 - Malviya Nagar / WTP / Jawahar Circle (synced with officialBoundaries.ts)
   "302017": [
-    { lat: 26.8350, lng: 75.7650 },
-    { lat: 26.8300, lng: 75.7900 },
-    { lat: 26.8050, lng: 75.7850 },
-    { lat: 26.8100, lng: 75.7550 },
-    { lat: 26.8350, lng: 75.7650 },
+    { lat: 26.8763, lng: 75.8103 },
+    { lat: 26.8596, lng: 75.8424 },
+    { lat: 26.8516, lng: 75.8946 },
+    { lat: 26.8359, lng: 75.9211 },
+    { lat: 26.7981, lng: 75.9257 },
+    { lat: 26.7916, lng: 75.8581 },
+    { lat: 26.8279, lng: 75.8443 },
+    { lat: 26.8279, lng: 75.8106 },
+    { lat: 26.8420, lng: 75.8017 },
+    { lat: 26.8763, lng: 75.8103 },
   ],
 
-  // 302018 - Sitapura Industrial Area, RIICO
+  // 302018 - Durgapura / Gopalpura Bypass / Triveni Nagar (synced with officialBoundaries.ts)
   "302018": [
-    { lat: 26.7950, lng: 75.8150 },
-    { lat: 26.7900, lng: 75.8450 },
-    { lat: 26.7650, lng: 75.8400 },
-    { lat: 26.7700, lng: 75.8100 },
-    { lat: 26.7950, lng: 75.8150 },
+    { lat: 26.8762, lng: 75.7981 },
+    { lat: 26.8668, lng: 75.8009 },
+    { lat: 26.8587, lng: 75.8060 },
+    { lat: 26.8386, lng: 75.8027 },
+    { lat: 26.8388, lng: 75.7899 },
+    { lat: 26.8395, lng: 75.7799 },
+    { lat: 26.8536, lng: 75.7784 },
+    { lat: 26.8677, lng: 75.7732 },
+    { lat: 26.8728, lng: 75.7773 },
+    { lat: 26.8762, lng: 75.7981 },
   ],
 
   // 302019 - Jagatpura, Mahal Road
@@ -200,14 +210,18 @@ export const KNOWN_PINCODE_POLYGONS: Record<string, LatLngPoint[]> = {
     { lat: 26.8100, lng: 75.7550 },
   ],
 
-  // 302022 - Goner, Kho Nagoriyan, Luniyawas
+  // 302022 - Sitapura Industrial Area / RIICO (synced with officialBoundaries.ts)
   "302022": [
-    { lat: 26.8860, lng: 75.8340 },
-    { lat: 26.8750, lng: 75.8850 },
-    { lat: 26.8350, lng: 75.9100 },
-    { lat: 26.8200, lng: 75.8500 },
-    { lat: 26.8650, lng: 75.8350 },
-    { lat: 26.8860, lng: 75.8340 },
+    { lat: 26.7950, lng: 75.8519 },
+    { lat: 26.7927, lng: 75.8297 },
+    { lat: 26.7694, lng: 75.8212 },
+    { lat: 26.7421, lng: 75.8324 },
+    { lat: 26.7268, lng: 75.8584 },
+    { lat: 26.7307, lng: 75.8903 },
+    { lat: 26.7575, lng: 75.9204 },
+    { lat: 26.7962, lng: 75.9263 },
+    { lat: 26.7988, lng: 75.8870 },
+    { lat: 26.7950, lng: 75.8519 },
   ],
 
   // 302026 - Bhankrota, Jaisinghpura Bas, Ajmer Expressway
