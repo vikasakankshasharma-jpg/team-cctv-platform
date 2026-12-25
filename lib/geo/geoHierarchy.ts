@@ -153,6 +153,7 @@ export const BASELINE_GEO_HIERARCHY: SeedStateDefinition[] = [
             pincodes: [
               { pincode: "302029", name: "Sanganer Bazar / Airport Area", defaultStatus: "active" },
               { pincode: "302022", name: "Sitapura Industrial Area / RIICO", defaultStatus: "inactive" },
+              { pincode: "302025", name: "Jagatpura / Model Town / NRI Colony", defaultStatus: "inactive" },
               { pincode: "302033", name: "Pratap Nagar Sector 11 / Haldi Ghati Marg", defaultStatus: "inactive" },
               { pincode: "303902", name: "Sanganer Rural / Vatika Road", defaultStatus: "inactive" },
               { pincode: "303904", name: "Shivdaspura / Tonk Road", defaultStatus: "inactive" },

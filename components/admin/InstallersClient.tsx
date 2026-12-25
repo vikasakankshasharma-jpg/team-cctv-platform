@@ -254,10 +254,14 @@ export function InstallersClient({
     if (!editingInstaller?.id) return;
     setIsUpdating(true);
     try {
-      const pins = editPincodesRaw
-        .split(",")
-        .map(p => p.trim())
-        .filter(p => p.length === 6);
+      const pins = Array.from(
+        new Set(
+          editPincodesRaw
+            .split(/[\s,]+/)
+            .map(p => p.trim())
+            .filter(p => /^\d{6}$/.test(p))
+        )
+      );
 
       const hasPin = Boolean(editTerritory.base_coordinates?.lat);
       if (pins.length === 0 && !hasPin) {
@@ -1656,23 +1660,39 @@ export function InstallersClient({
                     </button>
                   ))}
                 </div>
-                {editTeamType === "alliance" && (
-                  <div className="grid grid-cols-3 gap-2 pt-1">
-                    <Input
-                      className="col-span-2 h-8 text-xs bg-background"
-                      placeholder="Dealer / Alliance Firm Name"
-                      value={editAllianceName}
-                      onChange={(e) => setEditAllianceName(e.target.value)}
-                    />
-                    <Input
-                      type="number"
-                      min={1}
-                      max={50}
-                      className="h-8 text-xs font-mono bg-background"
-                      placeholder="Crew"
-                      value={editTeamSize}
-                      onChange={(e) => setEditTeamSize(Math.max(1, Number(e.target.value) || 1))}
-                    />
+                {(editTeamType === "alliance" || editTeamType === "owned") && (
+                  <div className="grid grid-cols-3 gap-2 pt-1 items-end">
+                    {editTeamType === "alliance" ? (
+                      <div className="col-span-2">
+                        <label className="text-[10px] font-semibold text-muted-foreground uppercase block mb-1">
+                          Alliance / Dealer Firm Name
+                        </label>
+                        <Input
+                          className="h-8 text-xs bg-background"
+                          placeholder="Dealer / Alliance Firm Name"
+                          value={editAllianceName}
+                          onChange={(e) => setEditAllianceName(e.target.value)}
+                        />
+                      </div>
+                    ) : (
+                      <div className="col-span-2 text-[11px] text-muted-foreground pb-1.5">
+                        In-house owned installation team (highest dispatch priority).
+                      </div>
+                    )}
+                    <div>
+                      <label className="text-[10px] font-semibold text-muted-foreground uppercase block mb-1">
+                        Crew Size
+                      </label>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={50}
+                        className="h-8 text-xs font-mono bg-background"
+                        placeholder="1"
+                        value={editTeamSize}
+                        onChange={(e) => setEditTeamSize(Math.max(1, Number(e.target.value) || 1))}
+                      />
+                    </div>
                   </div>
                 )}
               </div>
@@ -1680,6 +1700,7 @@ export function InstallersClient({
               {/* Unified Base Pin + 2-Ring Radius + Daytime Hours + Optional PINs */}
               <FieldTerritoryEditor
                 mode="installer"
+                teamSize={editTeamSize}
                 pinColor={editTeamType === "owned" ? "#0F7B4D" : editTeamType === "alliance" ? "#0057D9" : "#B45309"}
                 territory={editTerritory}
                 onTerritoryChange={setEditTerritory}

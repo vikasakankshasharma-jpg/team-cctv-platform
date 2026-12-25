@@ -52,6 +52,7 @@ export interface FieldTerritoryEditorProps {
   onSelectedPincodesChange: (pincodes: string[]) => void;
   mode?: "installer" | "salesperson";
   pinColor?: string;
+  teamSize?: number;
 }
 
 export function FieldTerritoryEditor({
@@ -69,6 +70,7 @@ export function FieldTerritoryEditor({
   onSelectedPincodesChange,
   mode = "installer",
   pinColor = "#0057D9",
+  teamSize = 1,
 }: FieldTerritoryEditorProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -87,6 +89,8 @@ export function FieldTerritoryEditor({
   const freeKm = Math.max(0, Number(territory.free_radius_km ?? DEFAULT_FREE_RADIUS_KM));
   const maxKm = Math.max(freeKm, Number(territory.max_radius_km ?? territory.operating_radius_km ?? DEFAULT_MAX_RADIUS_KM));
   const travelRate = Math.max(0, Number(territory.travel_rate_per_km ?? DEFAULT_TRAVEL_RATE_PER_KM));
+  // Align visual green ring with field-dispatch.ts (roadKm = airKm * 1.35 <= freeKm)
+  const freeAirKm = Number((freeKm / 1.35).toFixed(1));
 
   const wh: Required<FieldWorkingHours> = {
     start_time: workingHours.start_time || DEFAULT_WORKING_HOURS.start_time,
@@ -96,6 +100,14 @@ export function FieldTerritoryEditor({
     accepts_after_hours: Boolean(workingHours.accepts_after_hours),
     overtime_consent_required: workingHours.overtime_consent_required !== false,
   };
+
+  const shiftHoursLabel = useMemo(() => {
+    const [sh, sm] = String(wh.start_time || "09:30").split(":").map(Number);
+    const [eh, em] = String(wh.end_time || "18:30").split(":").map(Number);
+    const totalMins = Math.max(0, (eh * 60 + em) - (sh * 60 + sm));
+    const hrs = (totalMins / 60).toFixed(totalMins % 60 === 0 ? 0 : 1);
+    return `${hrs}h shift · ${Math.max(1, teamSize)} crew`;
+  }, [wh.start_time, wh.end_time, teamSize]);
 
   const polygons = useMemo(() => {
     if (!hasBasePin) return [];
@@ -109,22 +121,22 @@ export function FieldTerritoryEditor({
         fillOpacity: 0.06,
         weight: 2,
         dashArray: "6 5",
-        tooltip: `Outer Max Ring: ${maxKm} km (Paid travel beyond ${freeKm} km)`,
+        tooltip: `Outer Max Ring: ${maxKm} km map radius (Paid travel beyond ${freeKm} km road / ~${freeAirKm} km air)`,
       });
     }
-    if (freeKm > 0) {
+    if (freeAirKm > 0) {
       list.push({
         id: "inner-ring",
-        rings: [buildCirclePolygonRing(mapCenter, freeKm)],
+        rings: [buildCirclePolygonRing(mapCenter, freeAirKm)],
         color: "#0F7B4D",
         fillColor: "#0F7B4D",
-        fillOpacity: 0.12,
+        fillOpacity: 0.14,
         weight: 2,
-        tooltip: `Core Free Ring: ${freeKm} km (₹0 extra travel)`,
+        tooltip: `Core Free Ring: ${freeKm} km road (~${freeAirKm} km map radius · ₹0 extra travel)`,
       });
     }
     return list;
-  }, [hasBasePin, mapCenter, freeKm, maxKm]);
+  }, [hasBasePin, mapCenter, freeKm, freeAirKm, maxKm]);
 
   const fitBoundsPoints = useMemo(() => {
     if (!hasBasePin) return undefined;
@@ -143,19 +155,23 @@ export function FieldTerritoryEditor({
     return 11;
   }, [hasBasePin, maxKm, freeKm]);
 
-  const setBaseCoords = (lat: number, lng: number, addressText?: string) => {
+  const setBaseCoords = (lat: number, lng: number, addressText?: string, pincode?: string) => {
     const cleanLat = Number(lat.toFixed(6));
     const cleanLng = Number(lng.toFixed(6));
+    const isManualMove = addressText === undefined;
     onTerritoryChange({
       ...territory,
       base_coordinates: { lat: cleanLat, lng: cleanLng },
-      base_address_text: addressText ?? territory.base_address_text,
+      base_address_text: isManualMove
+        ? `Custom pin (${cleanLat.toFixed(4)}°N, ${cleanLng.toFixed(4)}°E)`
+        : addressText,
+      base_pincode: isManualMove ? undefined : pincode ?? territory.base_pincode,
       free_radius_km: freeKm,
       max_radius_km: maxKm,
       operating_radius_km: maxKm,
       travel_rate_per_km: travelRate,
-      coverage_type:
-        selectedPincodes.length > 0 ? "hybrid" : "radius",
+      allowed_pincodes: selectedPincodes,
+      coverage_type: selectedPincodes.length > 0 ? "hybrid" : "radius",
     });
   };
 
@@ -218,6 +234,13 @@ export function FieldTerritoryEditor({
           )}
         </div>
 
+        {hasBasePin && (territory.base_address_text || territory.base_pincode) && (
+          <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 px-0.5">
+            <span className="font-semibold text-foreground">Pinned Base:</span>
+            <span>{territory.base_address_text || `PIN ${territory.base_pincode}`}</span>
+          </p>
+        )}
+
         {/* Search bar */}
         <div className="flex gap-2">
           <div className="relative flex-1">
@@ -252,6 +275,9 @@ export function FieldTerritoryEditor({
                   ...territory,
                   base_coordinates: undefined,
                   base_address_text: undefined,
+                  base_pincode: undefined,
+                  allowed_pincodes: selectedPincodes,
+                  coverage_type: selectedPincodes.length > 0 ? "pincodes" : undefined,
                 })
               }
               className="h-8 px-2.5 rounded-md text-[11px] font-medium text-muted-foreground hover:text-destructive border border-border bg-background cursor-pointer"
@@ -312,7 +338,9 @@ export function FieldTerritoryEditor({
               }}
               className="h-8 font-mono text-xs bg-background"
             />
-            <p className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80 mt-1">₹0 extra travel fee</p>
+            <p className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80 mt-1">
+              ₹0 fee (≈{freeAirKm} km map ring)
+            </p>
           </div>
 
           <div className="rounded-lg border border-blue-200/80 dark:border-blue-900/50 bg-blue-50/50 dark:bg-blue-950/20 p-2.5">
@@ -354,7 +382,9 @@ export function FieldTerritoryEditor({
               }}
               className="h-8 font-mono text-xs"
             />
-            <p className="text-[10px] text-muted-foreground mt-1">Beyond {freeKm} km free ring</p>
+            <p className="text-[10px] text-muted-foreground mt-1">
+              ×2 = ₹{travelRate * 2}/km excess (min ₹{travelRate > 0 ? 100 : 0})
+            </p>
           </div>
         </div>
       </div>
@@ -431,7 +461,7 @@ export function FieldTerritoryEditor({
               className="h-8 text-xs font-mono bg-background"
             />
             <p className="text-[9px] text-muted-foreground mt-0.5 leading-tight">
-              Blank = Auto (scope, km &amp; crew)
+              Auto ({shiftHoursLabel})
             </p>
           </div>
           <div>

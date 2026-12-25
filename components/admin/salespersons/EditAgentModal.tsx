@@ -192,7 +192,24 @@ export function EditAgentModal(props: EditAgentModalProps) {
                       }
                       selectedPincodes={editingSalesperson.assigned_pincodes || []}
                       onSelectedPincodesChange={(pins) =>
-                        setEditingSalesperson((prev: any) => (prev ? { ...prev, assigned_pincodes: pins } : null))
+                        setEditingSalesperson((prev: any) =>
+                          prev
+                            ? {
+                                ...prev,
+                                assigned_pincodes: pins,
+                                territory: {
+                                  ...(prev.territory || {}),
+                                  allowed_pincodes: pins,
+                                  coverage_type:
+                                    prev.territory?.base_coordinates?.lat && pins.length > 0
+                                      ? "hybrid"
+                                      : prev.territory?.base_coordinates?.lat
+                                      ? "radius"
+                                      : "pincodes",
+                                },
+                              }
+                            : null
+                        )
                       }
                     />
                   </div>

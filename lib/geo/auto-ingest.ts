@@ -1,3 +1,5 @@
+import { CORE_ACTIVE_PINCODES } from "./geoHierarchy";
+
 /**
  * @file lib/geo/auto-ingest.ts
  * @description Self-Healing Permanent Geo Ingestion Engine (Zero Ongoing Cost).
@@ -520,21 +522,25 @@ export async function senseAndPersistUnloadedPincode(
 
       await cacheRef.set(updatePayload, { merge: true });
 
-      // Ensure PIN appears in Admin Geo Hierarchy (keeps existing active status intact; defaults new to inactive)
+      // Ensure PIN appears in Admin Geo Hierarchy (never downgrade CORE_ACTIVE_PINCODES or store "Unknown")
       const geoPinRef = adminDb.collection("geo_pincodes").doc(cleanPin);
       const geoPinSnap = await geoPinRef.get();
-      if (!geoPinSnap.exists) {
-        await geoPinRef.set({
-          pincode: cleanPin,
-          name: postOffices[0]?.Name || district || cleanPin,
-          tehsil: tehsil || district || "Central",
-          district: district || "Unknown",
-          state: state || "Unknown",
-          status: "inactive",
-          auto_sensed: true,
-          updated_at: serverTimestamp(),
-          updated_by: "auto-sense-engine",
-        });
+      if (!geoPinSnap.exists && !CORE_ACTIVE_PINCODES.has(cleanPin)) {
+        const cleanDistrict = district && district.toLowerCase() !== "unknown" ? district : "";
+        const cleanState = state && state.toLowerCase() !== "unknown" ? state : "";
+        if (cleanDistrict && cleanState) {
+          await geoPinRef.set({
+            pincode: cleanPin,
+            name: postOffices[0]?.Name || cleanDistrict,
+            tehsil: tehsil || cleanDistrict || "Central",
+            district: cleanDistrict,
+            state: cleanState,
+            status: "inactive",
+            auto_sensed: true,
+            updated_at: serverTimestamp(),
+            updated_by: "auto-sense-engine",
+          });
+        }
       }
     } catch (err) {
       console.warn("senseAndPersistUnloadedPincode failed for", cleanPin, err);

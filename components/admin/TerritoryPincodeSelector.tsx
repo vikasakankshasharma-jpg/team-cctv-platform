@@ -62,6 +62,7 @@ function SearchableDropdown({
   disabled = false,
   onChange,
   icon: Icon = MapPin,
+  badgeCount,
 }: {
   label: string;
   placeholder: string;
@@ -71,6 +72,7 @@ function SearchableDropdown({
   disabled?: boolean;
   onChange: (opt: DropdownOption) => void;
   icon?: any;
+  badgeCount?: number;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -107,7 +109,7 @@ function SearchableDropdown({
         </span>
         {options.length > 0 && (
           <span className="text-[10px] text-muted-foreground font-normal">
-            ({options.length})
+            ({badgeCount ?? options.length})
           </span>
         )}
       </label>
@@ -400,7 +402,7 @@ export function TerritoryPincodeSelector({
 
     const opts: DropdownOption[] = [
       {
-        label: `All ${activeOnlyMode ? "Active " : ""}Tehsils (${totalActivePinsInDistrict} PINs)`,
+        label: `All ${activeOnlyMode ? "Active " : ""}(${totalActivePinsInDistrict} PINs)`,
         value: "all",
         sublabel: `${tehList.length} tehsils in ${currentDistrictObj.name}`
       },
@@ -644,6 +646,7 @@ export function TerritoryPincodeSelector({
           placeholder={availableTehsils.length === 0 ? "No tehsils" : "All Tehsils"}
           value={selectedTehsilName}
           options={availableTehsils}
+          badgeCount={Math.max(0, availableTehsils.length - 1)}
           disabled={availableTehsils.length === 0}
           onChange={(opt) => setSelectedTehsilName(opt.value)}
           icon={Layers}
@@ -712,6 +715,28 @@ export function TerritoryPincodeSelector({
             )}
           </div>
         </div>
+
+        {/* Notice when assigned PINs are hidden by the Active Territories Only filter */}
+        {activeOnlyMode && !pinFilterSearch && (() => {
+          const visibleSet = new Set(filteredPins.map((p) => p.pincode));
+          const hiddenAssigned = selectedPincodes.filter((pin) => !visibleSet.has(pin));
+          if (hiddenAssigned.length === 0) return null;
+          return (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-amber-300/70 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 text-[11px] text-amber-900 dark:text-amber-200">
+              <span>
+                <strong>{hiddenAssigned.length}</strong> assigned PIN(s) are Expansion / outside this active filter:{" "}
+                <span className="font-mono font-semibold">{hiddenAssigned.join(", ")}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveOnlyMode(false)}
+                className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
+              >
+                Show Expansion PINs
+              </button>
+            </div>
+          );
+        })()}
 
         {/* PINCODE Chips Grid */}
         {filteredPins.length === 0 ? (
