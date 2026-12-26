@@ -20,6 +20,12 @@ import {
   resolveSafeServiceAreaDoc,
 } from "../lib/geo/geo-guards";
 import { calculateTravelSurcharge } from "../lib/geo/field-dispatch";
+import {
+  findPincodesInRadius,
+  evaluateAssignedPinsAgainstRings,
+  collectShardPrefixes,
+  type CentroidRow,
+} from "../lib/geo/radius-pincodes";
 
 function centroid(pts: { lat: number; lng: number }[]) {
   return {
@@ -226,4 +232,68 @@ test("all-India PIN resolver fixes typos, avoids state-as-city for major divisio
     pincode: "635109",
   });
   assert.deepEqual(sa, { slug: "hosur", city: "Hosur", state: "Tamil Nadu" });
+});
+
+test("all-India centroids.json & ring-to-PIN matcher work across metros, Ladakh, TN, and detect outside overrides", () => {
+  const centroidsPath = path.join(process.cwd(), "public", "data", "pincode-boundaries", "centroids.json");
+  assert.equal(fs.existsSync(centroidsPath), true, "centroids.json must exist");
+  const rows = JSON.parse(fs.readFileSync(centroidsPath, "utf8")) as CentroidRow[];
+  assert.ok(rows.length >= 19000, `Expected >= 19000 centroids, got ${rows.length}`);
+
+  for (const r of rows) {
+    assert.match(r[0], /^\d{6}$/, `Invalid PIN ${r[0]}`);
+    assert.ok(r[1] >= 6 && r[1] <= 38, `Out-of-India lat for ${r[0]}: ${r[1]}`);
+    assert.ok(r[2] >= 68 && r[2] <= 98, `Out-of-India lng for ${r[0]}: ${r[2]}`);
+  }
+
+  // Jaipur Vaishali Nagar base: 10 km road free ring, 20 km air max ring
+  const jaipurMatches = findPincodesInRadius(rows, {
+    center: { lat: 26.9154, lng: 75.7341 },
+    freeRoadKm: 10,
+    maxAirKm: 20,
+    travelRatePerKm: 10,
+  });
+  assert.ok(jaipurMatches.length >= 10, "Jaipur 20 km ring should return multiple PINs");
+  assert.ok(jaipurMatches.some((m) => m.pincode === "302021" && m.zone === "free" && m.surcharge === 0));
+  assert.ok(jaipurMatches.some((m) => m.zone === "extended" && m.surcharge > 0));
+
+  // Verify pan-India coverage (Delhi, Bengaluru, Leh, Hosur)
+  for (const [label, center] of [
+    ["Delhi", { lat: 28.6199, lng: 77.2129 }],
+    ["Bengaluru", { lat: 12.9716, lng: 77.5946 }],
+    ["Leh", { lat: 34.1526, lng: 77.5771 }],
+    ["Hosur", { lat: 12.7409, lng: 77.8253 }],
+  ] as const) {
+    const res = findPincodesInRadius(rows, { center, freeRoadKm: 10, maxAirKm: 25, travelRatePerKm: 10 });
+    assert.ok(res.length >= 1, `${label} 25 km ring should return at least 1 PIN`);
+  }
+
+  // Manual override outside Max Ring (e.g. Dausa 303303 assigned to a Jaipur 20 km tech)
+  const statuses = evaluateAssignedPinsAgainstRings(["302021", "303303"], rows, {
+    center: { lat: 26.9154, lng: 75.7341 },
+    freeRoadKm: 10,
+    maxAirKm: 20,
+    travelRatePerKm: 10,
+  });
+  assert.equal(statuses["302021"]?.zone, "free");
+  assert.equal(statuses["303303"]?.zone, "outside");
+  assert.ok((statuses["303303"]?.surcharge || 0) > 0, "Outside override must show travel surcharge");
+
+  const prefixes = collectShardPrefixes(["302021", "302012", "303303"]);
+  assert.deepEqual(prefixes, ["302", "303"]);
+});
+
+test("map components enforce escaped tooltips, ring click-through, and Overview free-ring parity", () => {
+  const gmapSrc = fs.readFileSync(
+    path.join(process.cwd(), "components", "maps", "GoogleUnifiedMap.tsx"),
+    "utf8"
+  );
+  assert.ok(gmapSrc.includes("escapeHtml(poly.tooltip"), "GoogleUnifiedMap must escape tooltip HTML");
+  assert.ok(gmapSrc.includes("onMapClickRef.current(e.latLng.lat(), e.latLng.lng())"), "GoogleUnifiedMap must let decorative rings pass clicks through");
+
+  const overviewSrc = fs.readFileSync(
+    path.join(process.cwd(), "components", "admin", "team", "TeamCoverageOverviewMap.tsx"),
+    "utf8"
+  );
+  assert.ok(overviewSrc.includes("freeKm / 1.35"), "TeamCoverageOverviewMap free ring must align with road-distance billing");
 });

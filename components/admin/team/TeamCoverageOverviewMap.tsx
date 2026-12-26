@@ -89,14 +89,16 @@ export function TeamCoverageOverviewMap({ salespersons }: TeamCoverageOverviewMa
         });
       }
       if (freeKm > 0) {
+        // Align visual green ring with field-dispatch.ts (roadKm = airKm * 1.35 <= freeKm)
+        const freeAirKm = Number((freeKm / 1.35).toFixed(1));
         p.push({
           id: `inst-free-${inst.id}`,
-          rings: [buildCirclePolygonRing(base, freeKm)],
+          rings: [buildCirclePolygonRing(base, freeAirKm)],
           color,
           fillColor: color,
           fillOpacity: 0.12,
           weight: 2,
-          tooltip: `${inst.name} (${tt}) — Core Free ${freeKm} km`,
+          tooltip: `${inst.name} (${tt}) — Core Free ${freeKm} km road (~${freeAirKm} km map ring)`,
         });
       }
 

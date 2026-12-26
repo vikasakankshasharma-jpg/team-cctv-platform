@@ -63,6 +63,7 @@ export interface UnifiedMapPolygon {
   weight?: number;
   dashArray?: string;
   tooltip?: string;
+  zIndex?: number;
   onClick?: () => void;
 }
 
@@ -321,7 +322,16 @@ export default function UnifiedMap({
               key={poly.id}
               positions={poly.rings as any}
               interactive={Boolean(poly.onClick || poly.tooltip)}
-              eventHandlers={poly.onClick ? { click: poly.onClick } : undefined}
+              eventHandlers={{
+                click: (e: any) => {
+                  if (poly.onClick) {
+                    L.DomEvent.stopPropagation(e);
+                    poly.onClick();
+                  } else if (onMapClick && e?.latlng) {
+                    onMapClick(e.latlng.lat, e.latlng.lng);
+                  }
+                },
+              }}
               pathOptions={{
                 color: poly.color || "#B91C1C",
                 fillColor: poly.fillColor || poly.color || "#B91C1C",

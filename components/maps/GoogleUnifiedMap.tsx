@@ -27,6 +27,15 @@ interface GoogleUnifiedMapProps {
   widgetKey?: string;
 }
 
+function escapeHtml(raw: string): string {
+  return String(raw || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function makeBadgeSvgDataUrl(text: string, color: string): string {
   const safeText = String(text || "•").replace(/[<>&"]/g, "");
   const width = Math.max(28, safeText.length * 7 + 14);
@@ -196,8 +205,8 @@ export default function GoogleUnifiedMap({
         strokeWeight: poly.weight ?? 2.2,
         fillColor,
         fillOpacity: poly.fillOpacity ?? 0.05,
-        clickable: Boolean(poly.onClick || poly.tooltip),
-        zIndex: idx + 1,
+        clickable: Boolean(poly.onClick || poly.tooltip || onMapClickRef.current),
+        zIndex: poly.zIndex ?? idx + 1,
         map,
       });
 
@@ -219,6 +228,7 @@ export default function GoogleUnifiedMap({
               },
             ],
             clickable: false,
+            zIndex: (poly.zIndex ?? idx + 1) + 1,
             map,
           });
           overlaysRef.current.push(line);
@@ -227,12 +237,19 @@ export default function GoogleUnifiedMap({
 
       if (poly.onClick) {
         gPoly.addListener("click", () => poly.onClick?.());
+      } else if (onMapClickRef.current) {
+        // Decorative rings (e.g. 2-ring radius overlays) must let map clicks drop/move the pin underneath
+        gPoly.addListener("click", (e: any) => {
+          if (e?.latLng && onMapClickRef.current) {
+            onMapClickRef.current(e.latLng.lat(), e.latLng.lng());
+          }
+        });
       }
 
       if (poly.tooltip && infoWindowRef.current) {
         gPoly.addListener("mouseover", (e: any) => {
           infoWindowRef.current.setContent(
-            `<div style="font-size:11px;font-weight:700;color:#0F172A;padding:2px 4px;">${poly.tooltip}</div>`
+            `<div style="font-size:11px;font-weight:700;color:#0F172A;padding:2px 4px;">${escapeHtml(poly.tooltip || "")}</div>`
           );
           if (e?.latLng) {
             infoWindowRef.current.setPosition(e.latLng);

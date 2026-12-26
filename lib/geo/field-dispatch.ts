@@ -811,7 +811,16 @@ export function scoreAndRankTeamMembers(input: DispatchScoringInput): DispatchSc
         load.stopCoords.some((pt) => calculateRoadDistanceKm(pt, input.customerCoords!) <= CLUSTER_BONUS_KM)
     );
 
-    const travelFee = calculateTravelSurcharge(roadKm, inst.territory, input.payoutPercent ?? DEFAULT_TRAVEL_PAYOUT_PERCENT);
+    // Customer travel surcharge MUST stay anchored to the member's pinned Base Location
+    // so live technician movement across town never causes unfair price fluctuations.
+    // ETA & shift feasibility above still use liveCoords for realistic arrival timing.
+    const billingRoadKm =
+      geo.airDistanceKm !== null ? Number((geo.airDistanceKm * 1.35).toFixed(1)) : null;
+    const travelFee = calculateTravelSurcharge(
+      billingRoadKm,
+      inst.territory,
+      input.payoutPercent ?? DEFAULT_TRAVEL_PAYOUT_PERCENT
+    );
     const shift = evaluateShiftFeasibility({
       workingHours: inst.working_hours,
       availabilityStatus: inst.availability_status,

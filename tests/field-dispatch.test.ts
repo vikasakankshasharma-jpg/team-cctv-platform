@@ -393,4 +393,99 @@ describe("3-Tier Field Team Coverage & Daytime Shift Dispatch Engine", () => {
     assert.ok(Math.abs(ring[0][0] - ring[32][0]) < 1e-6);
     assert.ok(Math.abs(ring[0][1] - ring[32][1]) < 1e-6);
   });
+
+  it("anchors customer travel fee to pinned Base Location while ETA uses live GPS (zero unfair surge)", () => {
+    const customerNearBase = { lat: 26.925, lng: 75.7873 }; // ~1.4 km air (~1.9 km road) from Base
+    const techFarOnAnotherJob = { lat: 27.1, lng: 75.7873 }; // ~20 km north of customer right now
+
+    const result = scoreAndRankTeamMembers({
+      customerCoords: customerNearBase,
+      pincode: "302001",
+      jobType: "service",
+      targetDateStr: "2026-12-22",
+      now: IST_1100_AM,
+      installers: [
+        baseInstaller({
+          id: "t-fair",
+          name: "Tech Base Fair",
+          territory: {
+            base_coordinates: { lat: 26.9124, lng: 75.7873 },
+            free_radius_km: 10,
+            max_radius_km: 25,
+            travel_rate_per_km: 10,
+          },
+        }),
+      ],
+      liveLocationsByAgentId: {
+        "t-fair": { lat: techFarOnAnotherJob.lat, lng: techFarOnAnotherJob.lng },
+      },
+    });
+
+    const member = result.recommended_member!;
+    assert.ok(member, "Member should still match");
+    assert.equal(member.travel_fee.in_free_ring, true, "Customer near Base Pin must stay in free ring");
+    assert.equal(member.travel_fee.customer_travel_surcharge, 0, "Live GPS drift must not add customer travel fee");
+    assert.ok((member.road_distance_km ?? 0) > 20, "Live ETA road distance must reflect tech's live GPS");
+  });
+
+  it("charges ₹0 surprise travel fee for PIN-only override installer with no Base Pin", () => {
+    const result = scoreAndRankTeamMembers({
+      customerCoords: { lat: 26.92, lng: 75.79 },
+      pincode: "303007",
+      jobType: "service",
+      targetDateStr: "2026-12-22",
+      now: IST_1100_AM,
+      installers: [
+        baseInstaller({
+          id: "t-pinonly",
+          name: "PIN Only Partner",
+          serviceable_pincodes: ["303007"],
+          territory: {
+            free_radius_km: 10,
+            max_radius_km: 25,
+            travel_rate_per_km: 10,
+          },
+        }),
+      ],
+      liveLocationsByAgentId: {
+        "t-pinonly": { lat: 27.2, lng: 75.9 },
+      },
+    });
+
+    const member = result.recommended_member!;
+    assert.ok(member, "PIN-only member should match exact_pincode");
+    assert.equal(member.match_reason, "exact_pincode:303007");
+    assert.equal(member.travel_fee.customer_travel_surcharge, 0);
+  });
+
+  it("keeps manual outside-ring PIN override matched AND fairly pays base-to-site travel fee", () => {
+    // Bagru ~31 km air (~42 km road) from central Jaipur base
+    const result = scoreAndRankTeamMembers({
+      customerCoords: { lat: 26.812, lng: 75.545 },
+      pincode: "303007",
+      jobType: "install",
+      targetDateStr: "2026-12-22",
+      now: IST_1100_AM,
+      installers: [
+        baseInstaller({
+          id: "t-override",
+          name: "Override Tech",
+          serviceable_pincodes: ["303007"],
+          territory: {
+            base_coordinates: { lat: 26.9124, lng: 75.7873 },
+            free_radius_km: 10,
+            max_radius_km: 20,
+            travel_rate_per_km: 10,
+          },
+        }),
+      ],
+    });
+
+    const member = result.recommended_member!;
+    assert.ok(member, "Manual override PIN must still match outside max ring");
+    assert.equal(member.match_reason, "exact_pincode:303007");
+    assert.equal(member.travel_fee.in_free_ring, false);
+    assert.ok(member.travel_fee.customer_travel_surcharge > 0, "Customer pays transparent travel beyond free ring");
+    assert.ok(member.travel_fee.installer_travel_payout > 0, "Installer receives travel payout");
+  });
 });

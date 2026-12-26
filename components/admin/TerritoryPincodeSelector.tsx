@@ -33,12 +33,22 @@ import {
 } from "@/lib/geo/geoHierarchy";
 import { JAIPUR_VERIFIED_QUADRANTS } from "@/lib/geo/jaipurQuadrants";
 
+export interface PinRingStatusHint {
+  zone: "free" | "extended" | "outside";
+  air_km: number;
+  road_km: number;
+  surcharge: number;
+  office?: string;
+}
+
 export interface TerritoryPincodeSelectorProps {
   selectedPincodes: string[];
   onChange: (pincodes: string[]) => void;
   required?: boolean;
   label?: string;
   helperText?: string;
+  pinStatuses?: Record<string, PinRingStatusHint>;
+  maxRadiusKm?: number;
 }
 
 interface DropdownOption {
@@ -278,7 +288,9 @@ export function TerritoryPincodeSelector({
   onChange,
   required = false,
   label = "Serviceable Territory & PIN Codes",
-  helperText = "Select State, District, and Tehsil to assign serviceable PINCODEs."
+  helperText = "Select State, District, and Tehsil to assign serviceable PINCODEs.",
+  pinStatuses,
+  maxRadiusKm,
 }: TerritoryPincodeSelectorProps) {
   // Master Geo Hierarchy Tree (initialized synchronously from baseline for 0ms mount)
   const [geoTree, setGeoTree] = useState<StateItem[]>(() => buildClientBaselineTree());
@@ -839,33 +851,74 @@ export function TerritoryPincodeSelector({
             No pincodes assigned yet. Click any PIN chip above or use "Select All" to assign territory.
           </p>
         ) : (
-          <div className="flex flex-wrap items-center gap-1.5 max-h-[100px] overflow-y-auto p-1.5 bg-background border border-border rounded-lg">
-            {selectedPincodes.map((pin) => {
-              const staticMeta = resolveStaticHierarchy(pin);
-              const jaipurQuads = JAIPUR_VERIFIED_QUADRANTS[pin];
-              const tooltipName = jaipurQuads?.[0]?.anchor || staticMeta?.name || "Service Area";
-
+          <div className="space-y-1.5">
+            {pinStatuses && (() => {
+              const outsidePins = selectedPincodes.filter((pin) => pinStatuses[pin]?.zone === "outside");
+              if (outsidePins.length === 0) return null;
               return (
-                <Badge
-                  key={pin}
-                  variant="secondary"
-                  className="font-mono text-xs pl-2 pr-1 py-0.5 bg-primary/10 text-primary border-primary/20 flex items-center gap-1 group"
-                  title={`${pin} - ${tooltipName}`}
-                >
-                  <span>{pin}</span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      togglePin(pin);
-                    }}
-                    className="w-3.5 h-3.5 rounded-full hover:bg-primary/20 flex items-center justify-center text-primary/70 hover:text-primary"
-                  >
-                    <X className="w-2.5 h-2.5" />
-                  </button>
-                </Badge>
+                <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-amber-300/80 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 text-[11px] text-amber-900 dark:text-amber-200">
+                  <span>
+                    <strong>{outsidePins.length}</strong> assigned PIN(s) sit outside the{" "}
+                    {maxRadiusKm ? `${maxRadiusKm} km ` : ""}Max Ring:{" "}
+                    <span className="font-mono font-semibold">{outsidePins.join(", ")}</span>{" "}
+                    — treated as manual override (base-to-site travel fee still applies).
+                  </span>
+                </div>
               );
-            })}
+            })()}
+            <div className="flex flex-wrap items-center gap-1.5 max-h-[115px] overflow-y-auto p-1.5 bg-background border border-border rounded-lg">
+              {selectedPincodes.map((pin) => {
+                const staticMeta = resolveStaticHierarchy(pin);
+                const jaipurQuads = JAIPUR_VERIFIED_QUADRANTS[pin];
+                const ringStatus = pinStatuses?.[pin];
+                const tooltipName = ringStatus?.office || jaipurQuads?.[0]?.anchor || staticMeta?.name || "Service Area";
+                const zoneDetail = ringStatus
+                  ? ringStatus.zone === "free"
+                    ? ` · Free Ring (${ringStatus.road_km} km road, ₹0 travel)`
+                    : ringStatus.zone === "extended"
+                    ? ` · Extended Ring (${ringStatus.road_km} km road, +₹${ringStatus.surcharge} travel)`
+                    : ` · Outside Max Ring (${ringStatus.road_km} km road, +₹${ringStatus.surcharge} travel)`
+                  : "";
+
+                const badgeTone =
+                  ringStatus?.zone === "outside"
+                    ? "bg-amber-500/15 text-amber-900 dark:text-amber-200 border-amber-400/70"
+                    : ringStatus?.zone === "free"
+                    ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 border-emerald-400/50"
+                    : ringStatus?.zone === "extended"
+                    ? "bg-blue-500/10 text-blue-800 dark:text-blue-200 border-blue-400/50"
+                    : "bg-primary/10 text-primary border-primary/20";
+
+                return (
+                  <Badge
+                    key={pin}
+                    variant="secondary"
+                    className={`font-mono text-xs pl-2 pr-1 py-0.5 flex items-center gap-1 group border ${badgeTone}`}
+                    title={`${pin} - ${tooltipName}${zoneDetail}`}
+                  >
+                    <span>{pin}</span>
+                    {ringStatus?.zone === "outside" && (
+                      <span className="text-[9px] font-sans font-bold">⚠ {ringStatus.road_km}km</span>
+                    )}
+                    {ringStatus?.zone === "extended" && (
+                      <span className="text-[9px] font-sans opacity-80">
+                        {ringStatus.surcharge > 0 ? `+₹${ringStatus.surcharge}` : `${ringStatus.road_km}km`}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        togglePin(pin);
+                      }}
+                      className="w-3.5 h-3.5 rounded-full hover:bg-black/10 dark:hover:bg-white/15 flex items-center justify-center opacity-75 hover:opacity-100"
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  </Badge>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>

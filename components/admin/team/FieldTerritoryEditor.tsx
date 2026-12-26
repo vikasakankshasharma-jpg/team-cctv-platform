@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   MapPin,
   Clock,
@@ -12,10 +12,13 @@ import {
   Loader2,
   ShieldCheck,
   AlertTriangle,
+  Layers,
+  Sparkles,
+  X,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { TerritoryPincodeSelector } from "@/components/admin/TerritoryPincodeSelector";
+import { TerritoryPincodeSelector, type PinRingStatusHint } from "@/components/admin/TerritoryPincodeSelector";
 import {
   DEFAULT_FREE_RADIUS_KM,
   DEFAULT_MAX_RADIUS_KM,
@@ -23,7 +26,19 @@ import {
   DEFAULT_WORKING_HOURS,
   buildCirclePolygonRing,
 } from "@/lib/geo/field-dispatch";
+import {
+  collectShardPrefixes,
+  evaluateAssignedPinsAgainstRings,
+  findPincodesInRadius,
+  loadAllIndiaCentroids,
+  loadBoundaryShard,
+  normalizeShardRings,
+  type CentroidRow,
+  type RadiusPinMatch,
+  type ShardBoundaryEntry,
+} from "@/lib/geo/radius-pincodes";
 import type { FieldTerritoryConfig, FieldWorkingHours } from "@/types";
+import type { UnifiedMapPolygon } from "@/components/maps/UnifiedMap";
 
 const UnifiedMap = dynamic(() => import("@/components/maps/UnifiedMap"), { ssr: false });
 
@@ -74,7 +89,24 @@ export function FieldTerritoryEditor({
 }: FieldTerritoryEditorProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [searching, setSearching] = useState(false);
+  const [resolvingBase, setResolvingBase] = useState(false);
   const [showPincodeSection, setShowPincodeSection] = useState(selectedPincodes.length > 0);
+  const [showPinBoundaries, setShowPinBoundaries] = useState(false);
+  const [loadingBoundaries, setLoadingBoundaries] = useState(false);
+  const [centroids, setCentroids] = useState<CentroidRow[] | null>(null);
+  const [shardPolys, setShardPolys] = useState<Record<string, ShardBoundaryEntry>>({});
+  const [ringPreview, setRingPreview] = useState<{ mode: "free" | "max"; matches: RadiusPinMatch[] } | null>(null);
+
+  // Refs keep async reverse-geocode & map polygon click listeners free from stale closures
+  const reverseReqRef = useRef(0);
+  const territoryRef = useRef(territory);
+  const selectedPinsRef = useRef(selectedPincodes);
+  useEffect(() => {
+    territoryRef.current = territory;
+  }, [territory]);
+  useEffect(() => {
+    selectedPinsRef.current = selectedPincodes;
+  }, [selectedPincodes]);
 
   const hasBasePin = Boolean(
     territory.base_coordinates &&
@@ -109,18 +141,164 @@ export function FieldTerritoryEditor({
     return `${hrs}h shift · ${Math.max(1, teamSize)} crew`;
   }, [wh.start_time, wh.end_time, teamSize]);
 
-  const polygons = useMemo(() => {
+  const selectedPinsSet = useMemo(() => new Set(selectedPincodes), [selectedPincodes]);
+
+  // Lazy-load centroids when user opens PIN section (with existing PINs), toggles boundaries, or previews ring
+  const ensureCentroidsLoaded = useCallback(async (): Promise<CentroidRow[]> => {
+    if (centroids && centroids.length > 0) return centroids;
+    const rows = await loadAllIndiaCentroids();
+    if (rows.length > 0) setCentroids(rows);
+    return rows;
+  }, [centroids]);
+
+  useEffect(() => {
+    if (hasBasePin && showPincodeSection && selectedPincodes.length > 0 && !centroids) {
+      ensureCentroidsLoaded();
+    }
+  }, [hasBasePin, showPincodeSection, selectedPincodes.length, centroids, ensureCentroidsLoaded]);
+
+  // PINs within the current Max Ring (fast local bbox check on cached centroids)
+  const radiusMatches = useMemo(() => {
+    if (!hasBasePin || !centroids || centroids.length === 0) return [];
+    return findPincodesInRadius(centroids, {
+      center: mapCenter,
+      freeRoadKm: freeKm,
+      maxAirKm: maxKm,
+      travelRatePerKm: travelRate,
+    });
+  }, [hasBasePin, centroids, mapCenter, freeKm, maxKm, travelRate]);
+
+  // Evaluate assigned PINs (including manual overrides outside the circle)
+  const pinStatuses = useMemo<Record<string, PinRingStatusHint> | undefined>(() => {
+    if (!hasBasePin || !centroids || centroids.length === 0 || selectedPincodes.length === 0) {
+      return undefined;
+    }
+    const raw = evaluateAssignedPinsAgainstRings(selectedPincodes, centroids, {
+      center: mapCenter,
+      freeRoadKm: freeKm,
+      maxAirKm: maxKm,
+      travelRatePerKm: travelRate,
+    });
+    const out: Record<string, PinRingStatusHint> = {};
+    for (const [pin, st] of Object.entries(raw)) {
+      out[pin] = {
+        zone: st.zone,
+        air_km: st.air_km,
+        road_km: st.road_km,
+        surcharge: st.surcharge,
+        office: st.office,
+      };
+    }
+    return out;
+  }, [hasBasePin, centroids, selectedPincodes, mapCenter, freeKm, maxKm, travelRate]);
+
+  const outsideAssignedCount = useMemo(() => {
+    if (!pinStatuses) return 0;
+    return selectedPincodes.filter((pin) => pinStatuses[pin]?.zone === "outside").length;
+  }, [pinStatuses, selectedPincodes]);
+
+  // Lazy-fetch only the 1-6 needed 3-digit shard JSONs when "Show PIN Boundaries" is active
+  useEffect(() => {
+    if (!showPinBoundaries || !hasBasePin) return;
+    let cancelled = false;
+    setLoadingBoundaries(true);
+    ensureCentroidsLoaded()
+      .then(async (rows) => {
+        if (cancelled || rows.length === 0) return;
+        const nearby = findPincodesInRadius(rows, {
+          center: mapCenter,
+          freeRoadKm: freeKm,
+          maxAirKm: maxKm,
+          travelRatePerKm: travelRate,
+        }).slice(0, 60);
+        const prefixes = collectShardPrefixes(
+          [...nearby.map((m) => m.pincode), ...selectedPinsRef.current],
+          6
+        );
+        const loaded = await Promise.all(prefixes.map((pref) => loadBoundaryShard(pref)));
+        if (cancelled) return;
+        const merged: Record<string, ShardBoundaryEntry> = {};
+        loaded.forEach((shard) => Object.assign(merged, shard));
+        setShardPolys(merged);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingBoundaries(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showPinBoundaries, hasBasePin, mapCenter, freeKm, maxKm, travelRate, ensureCentroidsLoaded]);
+
+  const togglePinFromMap = useCallback(
+    (pin: string) => {
+      const curr = selectedPinsRef.current;
+      const next = curr.includes(pin) ? curr.filter((p) => p !== pin) : [...curr, pin];
+      const latestT = territoryRef.current;
+      const hasPin = Boolean(
+        latestT.base_coordinates &&
+          typeof latestT.base_coordinates.lat === "number" &&
+          typeof latestT.base_coordinates.lng === "number"
+      );
+      onSelectedPincodesChange(next);
+      onTerritoryChange({
+        ...latestT,
+        allowed_pincodes: next,
+        coverage_type: hasPin && next.length > 0 ? "hybrid" : hasPin ? "radius" : next.length > 0 ? "pincodes" : undefined,
+      });
+      if (next.length > 0) setShowPincodeSection(true);
+    },
+    [onSelectedPincodesChange, onTerritoryChange]
+  );
+
+  const openRingPreview = async (mode: "free" | "max") => {
+    if (!hasBasePin) return;
+    setLoadingBoundaries(true);
+    try {
+      const rows = await ensureCentroidsLoaded();
+      const allInMax = findPincodesInRadius(rows, {
+        center: mapCenter,
+        freeRoadKm: freeKm,
+        maxAirKm: maxKm,
+        travelRatePerKm: travelRate,
+      });
+      const matches = mode === "free" ? allInMax.filter((m) => m.zone === "free") : allInMax;
+      setRingPreview({ mode, matches });
+      setShowPincodeSection(true);
+    } finally {
+      setLoadingBoundaries(false);
+    }
+  };
+
+  const applyRingPreview = (strategy: "merge" | "replace") => {
+    if (!ringPreview) return;
+    const picked = ringPreview.matches.map((m) => m.pincode);
+    const next =
+      strategy === "replace"
+        ? Array.from(new Set(picked))
+        : Array.from(new Set([...selectedPincodes, ...picked]));
+    onSelectedPincodesChange(next);
+    onTerritoryChange({
+      ...territory,
+      allowed_pincodes: next,
+      coverage_type: hasBasePin && next.length > 0 ? "hybrid" : hasBasePin ? "radius" : next.length > 0 ? "pincodes" : undefined,
+    });
+    setRingPreview(null);
+    setShowPincodeSection(true);
+  };
+
+  const polygons = useMemo<UnifiedMapPolygon[]>(() => {
     if (!hasBasePin) return [];
-    const list = [];
+    const list: UnifiedMapPolygon[] = [];
     if (maxKm > 0) {
       list.push({
         id: "outer-ring",
         rings: [buildCirclePolygonRing(mapCenter, maxKm)],
         color: "#0057D9",
         fillColor: "#0057D9",
-        fillOpacity: 0.06,
+        fillOpacity: 0.05,
         weight: 2,
         dashArray: "6 5",
+        zIndex: 1,
         tooltip: `Outer Max Ring: ${maxKm} km map radius (Paid travel beyond ${freeKm} km road / ~${freeAirKm} km air)`,
       });
     }
@@ -130,13 +308,81 @@ export function FieldTerritoryEditor({
         rings: [buildCirclePolygonRing(mapCenter, freeAirKm)],
         color: "#0F7B4D",
         fillColor: "#0F7B4D",
-        fillOpacity: 0.14,
+        fillOpacity: 0.12,
         weight: 2,
+        zIndex: 2,
         tooltip: `Core Free Ring: ${freeKm} km road (~${freeAirKm} km map radius · ₹0 extra travel)`,
       });
     }
+
+    if (showPinBoundaries && centroids && centroids.length > 0) {
+      const renderPins = new Map<string, { zone: "free" | "extended" | "outside"; road_km: number; surcharge: number; office: string }>();
+      radiusMatches.slice(0, 60).forEach((m) => {
+        renderPins.set(m.pincode, { zone: m.zone, road_km: m.road_km, surcharge: m.surcharge, office: m.office });
+      });
+      if (pinStatuses) {
+        selectedPincodes.forEach((pin) => {
+          if (!renderPins.has(pin) && pinStatuses[pin]) {
+            renderPins.set(pin, {
+              zone: pinStatuses[pin].zone,
+              road_km: pinStatuses[pin].road_km,
+              surcharge: pinStatuses[pin].surcharge,
+              office: pinStatuses[pin].office || "",
+            });
+          }
+        });
+      }
+
+      let polyIdx = 10;
+      renderPins.forEach((meta, pin) => {
+        const rings = normalizeShardRings(shardPolys[pin]);
+        if (rings.length === 0) return;
+        const isAssigned = selectedPinsSet.has(pin);
+        const color =
+          isAssigned && meta.zone === "outside"
+            ? "#D97706"
+            : isAssigned
+            ? "#6D28D9"
+            : meta.zone === "free"
+            ? "#0F7B4D"
+            : "#0057D9";
+        const zoneText =
+          meta.zone === "free"
+            ? `Free Ring · ${meta.road_km} km road · ₹0 travel`
+            : meta.zone === "extended"
+            ? `Extended Ring · ${meta.road_km} km road · +₹${meta.surcharge} travel`
+            : `Outside Max Ring · ${meta.road_km} km road · +₹${meta.surcharge} travel`;
+        list.push({
+          id: `pin-poly-${pin}`,
+          rings,
+          color,
+          fillColor: color,
+          fillOpacity: isAssigned ? 0.28 : 0.1,
+          weight: isAssigned ? 2.4 : 1.3,
+          zIndex: isAssigned ? 50 + polyIdx : polyIdx,
+          tooltip: `${pin}${meta.office ? ` · ${meta.office}` : ""} — ${zoneText} (${isAssigned ? "Assigned · click to remove" : "Click to assign"})`,
+          onClick: () => togglePinFromMap(pin),
+        });
+        polyIdx += 1;
+      });
+    }
+
     return list;
-  }, [hasBasePin, mapCenter, freeKm, freeAirKm, maxKm]);
+  }, [
+    hasBasePin,
+    mapCenter,
+    freeKm,
+    freeAirKm,
+    maxKm,
+    showPinBoundaries,
+    centroids,
+    radiusMatches,
+    pinStatuses,
+    selectedPincodes,
+    selectedPinsSet,
+    shardPolys,
+    togglePinFromMap,
+  ]);
 
   const fitBoundsPoints = useMemo(() => {
     if (!hasBasePin) return undefined;
@@ -155,17 +401,55 @@ export function FieldTerritoryEditor({
     return 11;
   }, [hasBasePin, maxKm, freeKm]);
 
+  const resolveAndStampBase = (cleanLat: number, cleanLng: number, fallbackLabel: string) => {
+    const reqId = ++reverseReqRef.current;
+    setResolvingBase(true);
+    fetch(`/api/geo/reverse?lat=${encodeURIComponent(String(cleanLat))}&lng=${encodeURIComponent(String(cleanLng))}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (reqId !== reverseReqRef.current || !data) return;
+        const pin = /^\d{6}$/.test(String(data.pincode || "")) ? String(data.pincode) : undefined;
+        const parts = [data.locality, data.city || data.district, data.state].filter(
+          (v, i, arr) => Boolean(v) && arr.indexOf(v) === i
+        );
+        const prettyAddress =
+          parts.length > 0
+            ? `${parts.join(", ")}${pin ? ` · PIN ${pin}` : ""}`
+            : data.display_name || fallbackLabel;
+        const latest = territoryRef.current;
+        onTerritoryChange({
+          ...latest,
+          base_coordinates: { lat: cleanLat, lng: cleanLng },
+          base_address_text: prettyAddress,
+          base_pincode: pin,
+          allowed_pincodes: selectedPinsRef.current,
+          coverage_type: selectedPinsRef.current.length > 0 ? "hybrid" : "radius",
+        });
+      })
+      .catch(() => {
+        // Non-fatal; coordinate pin remains saved cleanly
+      })
+      .finally(() => {
+        if (reqId === reverseReqRef.current) setResolvingBase(false);
+      });
+  };
+
   const setBaseCoords = (lat: number, lng: number, addressText?: string, pincode?: string) => {
     const cleanLat = Number(lat.toFixed(6));
     const cleanLng = Number(lng.toFixed(6));
     const isManualMove = addressText === undefined;
+    const validPin = pincode && /^\d{6}$/.test(pincode) ? pincode : undefined;
+    const fallbackLabel = isManualMove
+      ? `Custom pin (${cleanLat.toFixed(4)}°N, ${cleanLng.toFixed(4)}°E)`
+      : validPin && !addressText.includes(validPin)
+      ? `${addressText} · PIN ${validPin}`
+      : addressText;
+
     onTerritoryChange({
       ...territory,
       base_coordinates: { lat: cleanLat, lng: cleanLng },
-      base_address_text: isManualMove
-        ? `Custom pin (${cleanLat.toFixed(4)}°N, ${cleanLng.toFixed(4)}°E)`
-        : addressText,
-      base_pincode: isManualMove ? undefined : pincode ?? territory.base_pincode,
+      base_address_text: isManualMove ? `Resolving area & PIN... (${cleanLat.toFixed(4)}°N, ${cleanLng.toFixed(4)}°E)` : fallbackLabel,
+      base_pincode: validPin,
       free_radius_km: freeKm,
       max_radius_km: maxKm,
       operating_radius_km: maxKm,
@@ -173,6 +457,14 @@ export function FieldTerritoryEditor({
       allowed_pincodes: selectedPincodes,
       coverage_type: selectedPincodes.length > 0 ? "hybrid" : "radius",
     });
+
+    // Auto-detect real locality + city + official PIN on drag/click, or when search lacks a PIN
+    if (isManualMove || !validPin) {
+      resolveAndStampBase(cleanLat, cleanLng, fallbackLabel);
+    } else {
+      reverseReqRef.current += 1;
+      setResolvingBase(false);
+    }
   };
 
   const handleGeocodeSearch = async () => {
@@ -193,7 +485,10 @@ export function FieldTerritoryEditor({
       const lat = Number(first?.lat);
       const lng = Number(first?.lng ?? first?.lon);
       if (Number.isFinite(lat) && Number.isFinite(lng)) {
-        setBaseCoords(lat, lng, first?.display_name || first?.label || q);
+        const searchPin = /^\d{6}$/.test(String(first?.pincode || ""))
+          ? String(first.pincode)
+          : (q.match(/\b\d{6}\b/) || [])[0];
+        setBaseCoords(lat, lng, first?.display_name || first?.label || q, searchPin);
       }
     } catch {
       // Non-fatal; user can click or drag map directly
@@ -235,9 +530,15 @@ export function FieldTerritoryEditor({
         </div>
 
         {hasBasePin && (territory.base_address_text || territory.base_pincode) && (
-          <p className="text-[11px] text-muted-foreground flex items-center gap-1.5 px-0.5">
+          <p className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-1.5 px-0.5">
             <span className="font-semibold text-foreground">Pinned Base:</span>
+            {resolvingBase && <Loader2 className="w-3 h-3 animate-spin text-[#0057D9]" />}
             <span>{territory.base_address_text || `PIN ${territory.base_pincode}`}</span>
+            {territory.base_pincode && (
+              <Badge variant="outline" className="font-mono text-[9px] px-1.5 py-0 border-primary/30 text-primary">
+                PIN {territory.base_pincode}
+              </Badge>
+            )}
           </p>
         )}
 
@@ -270,7 +571,11 @@ export function FieldTerritoryEditor({
           {hasBasePin && (
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                reverseReqRef.current += 1;
+                setResolvingBase(false);
+                setShowPinBoundaries(false);
+                setRingPreview(null);
                 onTerritoryChange({
                   ...territory,
                   base_coordinates: undefined,
@@ -278,8 +583,8 @@ export function FieldTerritoryEditor({
                   base_pincode: undefined,
                   allowed_pincodes: selectedPincodes,
                   coverage_type: selectedPincodes.length > 0 ? "pincodes" : undefined,
-                })
-              }
+                });
+              }}
               className="h-8 px-2.5 rounded-md text-[11px] font-medium text-muted-foreground hover:text-destructive border border-border bg-background cursor-pointer"
             >
               Clear Pin
@@ -288,11 +593,11 @@ export function FieldTerritoryEditor({
         </div>
 
         {/* Map Canvas */}
-        <div className="h-[220px] w-full rounded-xl overflow-hidden border border-border">
+        <div className="h-[240px] w-full rounded-xl overflow-hidden border border-border">
           <UnifiedMap
             center={mapCenter}
             zoom={initialZoom}
-            height="220px"
+            height="240px"
             showBasemapToggle
             fitBoundsPoints={fitBoundsPoints}
             onMapClick={(lat, lng) => setBaseCoords(lat, lng)}
@@ -314,6 +619,157 @@ export function FieldTerritoryEditor({
             }
           />
         </div>
+
+        {/* All-India Smart PIN Boundary & Ring Picker Controls (₹0 extra cost) */}
+        {hasBasePin && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowPinBoundaries((v) => !v)}
+                className={`h-7 px-2.5 rounded-md text-[11px] font-semibold border flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  showPinBoundaries
+                    ? "bg-violet-600 text-white border-violet-700 hover:bg-violet-700"
+                    : "bg-background text-foreground border-border hover:bg-secondary"
+                }`}
+              >
+                {loadingBoundaries ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Layers className="w-3 h-3" />
+                )}
+                {showPinBoundaries ? "Hide PIN Boundaries" : "Show PIN Boundaries"}
+              </button>
+
+              <button
+                type="button"
+                disabled={loadingBoundaries}
+                onClick={() => openRingPreview("free")}
+                className="h-7 px-2.5 rounded-md text-[11px] font-semibold border border-emerald-400/70 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className="w-3 h-3" />
+                Pick Free Ring PINs
+              </button>
+
+              <button
+                type="button"
+                disabled={loadingBoundaries}
+                onClick={() => openRingPreview("max")}
+                className="h-7 px-2.5 rounded-md text-[11px] font-semibold border border-blue-400/70 bg-blue-500/10 text-blue-800 dark:text-blue-200 hover:bg-blue-500/20 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className="w-3 h-3" />
+                Pick Max Ring PINs
+              </button>
+            </div>
+
+            {showPinBoundaries ? (
+              <span className="text-[10px] text-muted-foreground flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-emerald-600" /> Free
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-blue-600" /> Paid
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-violet-600" /> Assigned
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" /> Outside
+                </span>
+                <span>· Click border to toggle</span>
+              </span>
+            ) : (
+              <span className="text-[10px] text-muted-foreground">
+                Map zoom/pan never alters PINs · Explicit 1-click preview only
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Inline Ring-to-PIN Preview Panel (Zero Silent Overwrite) */}
+        {ringPreview && (
+          <div className="rounded-lg border border-primary/30 bg-primary/5 p-2.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11px] text-foreground">
+                <span className="font-bold">
+                  {ringPreview.mode === "free"
+                    ? `Free Ring Preview (${freeKm} km road · ₹0 travel):`
+                    : `Max Ring Preview (${maxKm} km map radius):`}
+                </span>{" "}
+                <span className="font-mono font-semibold">{ringPreview.matches.length}</span> PIN(s) found
+                {ringPreview.mode === "max" && (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    ({ringPreview.matches.filter((m) => m.zone === "free").length} Free ·{" "}
+                    {ringPreview.matches.filter((m) => m.zone === "extended").length} Paid)
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setRingPreview(null)}
+                className="text-muted-foreground hover:text-foreground cursor-pointer"
+                aria-label="Close ring preview"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {ringPreview.matches.length === 0 ? (
+              <p className="text-[11px] text-muted-foreground">
+                No PIN centroids fall inside this ring yet. Try increasing the ring radius or pick manually below.
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-1 max-h-[82px] overflow-y-auto">
+                  {ringPreview.matches.slice(0, 40).map((m) => (
+                    <span
+                      key={m.pincode}
+                      title={`${m.pincode}${m.office ? ` · ${m.office}` : ""} · ${m.road_km} km road`}
+                      className={`font-mono text-[10px] px-1.5 py-0.5 rounded border ${
+                        m.zone === "free"
+                          ? "bg-emerald-500/10 border-emerald-400/50 text-emerald-800 dark:text-emerald-200"
+                          : "bg-blue-500/10 border-blue-400/50 text-blue-800 dark:text-blue-200"
+                      }`}
+                    >
+                      {m.pincode}
+                      {m.zone === "extended" && m.surcharge > 0 ? ` (+₹${m.surcharge})` : ""}
+                    </span>
+                  ))}
+                  {ringPreview.matches.length > 40 && (
+                    <span className="text-[10px] text-muted-foreground px-1 py-0.5">
+                      +{ringPreview.matches.length - 40} more
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => applyRingPreview("merge")}
+                    className="h-7 px-2.5 rounded-md bg-[#0057D9] hover:bg-[#0046B0] text-white text-[11px] font-semibold cursor-pointer"
+                  >
+                    + Add to Existing ({selectedPincodes.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyRingPreview("replace")}
+                    className="h-7 px-2.5 rounded-md border border-border bg-background hover:bg-secondary text-foreground text-[11px] font-semibold cursor-pointer"
+                  >
+                    Replace List ({ringPreview.matches.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRingPreview(null)}
+                    className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {/* 2-Ring Radius Controls */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
@@ -574,8 +1030,16 @@ export function FieldTerritoryEditor({
           onClick={() => setShowPincodeSection((p) => !p)}
           className="w-full flex items-center justify-between text-xs font-semibold text-foreground hover:text-primary py-1 cursor-pointer"
         >
-          <span>
-            Optional Exact PINCODE Overrides ({selectedPincodes.length} selected)
+          <span className="flex items-center gap-2">
+            <span>Optional Exact PINCODE Overrides ({selectedPincodes.length} selected)</span>
+            {outsideAssignedCount > 0 && (
+              <Badge
+                variant="outline"
+                className="text-[10px] border-amber-400/70 bg-amber-500/15 text-amber-800 dark:text-amber-200 px-1.5 py-0"
+              >
+                ⚠ {outsideAssignedCount} outside ring
+              </Badge>
+            )}
           </span>
           {showPincodeSection ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
@@ -584,6 +1048,8 @@ export function FieldTerritoryEditor({
           <div className="pt-2">
             <TerritoryPincodeSelector
               selectedPincodes={selectedPincodes}
+              pinStatuses={pinStatuses}
+              maxRadiusKm={hasBasePin ? maxKm : undefined}
               onChange={(pins) => {
                 onSelectedPincodesChange(pins);
                 onTerritoryChange({
