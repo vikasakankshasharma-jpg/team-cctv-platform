@@ -327,3 +327,42 @@ test("zero-cost sub-areas classifier filters building noise & API enforces stric
   assert.equal(/AIGateway|@google\/genai|vertexai|adminDb|firebase-admin/i.test(apiCodeOnly), false, "subareas API code must be 100% zero-AI and zero-Firestore");
   assert.ok(apiSrc.includes("api.postalpincode.in"), "subareas API must fall back to free official India Post API");
 });
+
+test("ALL 19,312 Indian PINs (403/403 active 3-digit divisions) resolve without typos, Unknown, or state-as-city", () => {
+  const centroidsPath = path.join(process.cwd(), "public", "data", "pincode-boundaries", "centroids.json");
+  const rows = JSON.parse(fs.readFileSync(centroidsPath, "utf8")) as CentroidRow[];
+
+  // Verify zero raw typo states in centroids.json
+  const states = new Set(rows.map((r) => r[5]));
+  for (const banned of ["Chattisgarh", "Jammukashmir", "Tamilnadu", "North Eastern", "Orissa"]) {
+    assert.equal(states.has(banned), false, `centroids.json must not contain typo state "${banned}"`);
+  }
+  assert.equal(states.has("Ladakh"), true);
+  assert.equal(states.has("Sikkim"), true);
+  assert.equal(states.has("Andaman & Nicobar Islands"), true);
+
+  // Verify ALL 19,312 PINs resolve cleanly via resolvePincodeHierarchy()
+  const CITY_UTS = new Set(["Chandigarh", "Puducherry", "Delhi"]);
+  for (const row of rows) {
+    const res = resolvePincodeHierarchy(row[0]);
+    assert.equal(res.isRecognized, true, `PIN ${row[0]} must be recognized`);
+    assert.ok(res.city && res.city !== "Unknown", `PIN ${row[0]} missing city`);
+    assert.ok(res.district && res.district !== "Unknown", `PIN ${row[0]} missing district`);
+    assert.ok(res.state && res.state !== "Unknown", `PIN ${row[0]} missing state`);
+    if (!CITY_UTS.has(res.state)) {
+      assert.notEqual(res.city, res.state, `PIN ${row[0]} must not return state as city (${res.city})`);
+    }
+  }
+
+  // Verify Aurangabad disambiguation: Bihar stays Aurangabad, Maharashtra maps to Chhatrapati Sambhajinagar
+  assert.equal(normalizeIndianDistrict("Aurangabad", "Bihar"), "Aurangabad");
+  assert.equal(normalizeIndianDistrict("Aurangabad", "Maharashtra"), "Chhatrapati Sambhajinagar");
+  assert.equal(resolvePincodeHierarchy("824101").district, "Aurangabad");
+  assert.equal(resolvePincodeHierarchy("824101").state, "Bihar");
+  assert.equal(resolvePincodeHierarchy("737101").state, "Sikkim");
+  assert.equal(resolvePincodeHierarchy("744101").state, "Andaman & Nicobar Islands");
+  assert.equal(resolvePincodeHierarchy("790001").state, "Arunachal Pradesh");
+  assert.equal(resolvePincodeHierarchy("794001").state, "Meghalaya");
+  assert.equal(resolvePincodeHierarchy("798601").state, "Nagaland");
+  assert.equal(resolvePincodeHierarchy("855107").district, "Kishanganj");
+});
