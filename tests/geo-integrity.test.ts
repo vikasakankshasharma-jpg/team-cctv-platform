@@ -26,6 +26,7 @@ import {
   collectShardPrefixes,
   type CentroidRow,
 } from "../lib/geo/radius-pincodes";
+import { partitionPostOffices } from "../lib/geo/subareas";
 
 function centroid(pts: { lat: number; lng: number }[]) {
   return {
@@ -296,4 +297,33 @@ test("map components enforce escaped tooltips, ring click-through, and Overview 
     "utf8"
   );
   assert.ok(overviewSrc.includes("freeKm / 1.35"), "TeamCoverageOverviewMap free ring must align with road-distance billing");
+});
+
+test("zero-cost sub-areas classifier filters building noise & API enforces strict zero-AI/zero-Firestore isolation", () => {
+  const { clean, noise } = partitionPostOffices([
+    { name: "Hathoj B.O", type: "Branch Post Office", delivery: true },
+    { name: "Rojda B.O", type: "Branch Post Office", delivery: true },
+    { name: "Jhotwara S.O", type: "Branch Post Office", delivery: false },
+    { name: "New Delhi Gpo", type: "Head Post Office", delivery: true },
+    { name: "Training Center Mansarowar So", type: "Branch Post Office", delivery: false },
+    { name: "Supreme Court So", type: "Branch Post Office", delivery: false },
+    { name: "Rml Extn Counter Ndho", type: "Branch Post Office", delivery: false },
+    { name: "Election Commission So", type: "Branch Post Office", delivery: false },
+  ]);
+
+  assert.equal(clean.length, 4, "Should keep 4 genuine area/village/head offices");
+  assert.equal(noise.length, 4, "Should isolate 4 single-building/extension counters");
+  assert.equal(clean.find((o) => o.name === "Hathoj B.O")?.kind, "village");
+  assert.equal(clean.find((o) => o.name === "Jhotwara S.O")?.kind, "area");
+  assert.equal(clean.find((o) => o.name === "New Delhi Gpo")?.kind, "head");
+
+  const apiSrc = fs.readFileSync(
+    path.join(process.cwd(), "app", "api", "geo", "subareas", "route.ts"),
+    "utf8"
+  );
+  const apiCodeOnly = apiSrc
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/.*$/gm, "");
+  assert.equal(/AIGateway|@google\/genai|vertexai|adminDb|firebase-admin/i.test(apiCodeOnly), false, "subareas API code must be 100% zero-AI and zero-Firestore");
+  assert.ok(apiSrc.includes("api.postalpincode.in"), "subareas API must fall back to free official India Post API");
 });

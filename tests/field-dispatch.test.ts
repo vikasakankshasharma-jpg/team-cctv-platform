@@ -488,4 +488,57 @@ describe("3-Tier Field Team Coverage & Daytime Shift Dispatch Engine", () => {
     assert.ok(member.travel_fee.customer_travel_surcharge > 0, "Customer pays transparent travel beyond free ring");
     assert.ok(member.travel_fee.installer_travel_payout > 0, "Installer receives travel payout");
   });
+
+  it("enforces Strict Custom Polygon Split mode when customer has GPS, and falls back to PIN if no GPS", () => {
+    const westHalfJhotwara = [
+      { lat: 26.92, lng: 75.68 },
+      { lat: 26.98, lng: 75.68 },
+      { lat: 26.98, lng: 75.73 },
+      { lat: 26.92, lng: 75.73 },
+    ];
+    const teamWest = baseInstaller({
+      id: "t-west",
+      name: "West Split Team",
+      serviceable_pincodes: ["302012"],
+      territory: {
+        base_coordinates: { lat: 26.95, lng: 75.70 },
+        free_radius_km: 10,
+        max_radius_km: 25,
+        coverage_type: "polygon",
+        polygon_coordinates: westHalfJhotwara,
+      },
+    });
+
+    // Customer GPS inside West polygon -> MATCH
+    const inside = scoreAndRankTeamMembers({
+      customerCoords: { lat: 26.95, lng: 75.71 },
+      pincode: "302012",
+      targetDateStr: "2026-12-22",
+      now: IST_1100_AM,
+      installers: [teamWest],
+    });
+    assert.equal(inside.recommended_member?.id, "t-west");
+    assert.equal(inside.recommended_member?.match_reason, "member_polygon");
+
+    // Customer GPS in East half (still 302012, inside 25 km radius, OUTSIDE split polygon) -> NO MATCH
+    const outside = scoreAndRankTeamMembers({
+      customerCoords: { lat: 26.95, lng: 75.76 },
+      pincode: "302012",
+      targetDateStr: "2026-12-22",
+      now: IST_1100_AM,
+      installers: [teamWest],
+    });
+    assert.equal(outside.recommended_member, null);
+
+    // Customer with NO GPS pin (PIN-only booking for 302012) -> safe fallback MATCH
+    const noGps = scoreAndRankTeamMembers({
+      customerCoords: null,
+      pincode: "302012",
+      targetDateStr: "2026-12-22",
+      now: IST_1100_AM,
+      installers: [teamWest],
+    });
+    assert.equal(noGps.recommended_member?.id, "t-west");
+    assert.equal(noGps.recommended_member?.match_reason, "exact_pincode:302012");
+  });
 });

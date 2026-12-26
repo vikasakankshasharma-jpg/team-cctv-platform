@@ -693,6 +693,21 @@ function evaluateGeoMatch(
     ...(territory?.allowed_pincodes || []),
   ]);
 
+  const hasStrictPolygon =
+    territory?.coverage_type === "polygon" &&
+    Array.isArray(territory.polygon_coordinates) &&
+    territory.polygon_coordinates.length >= 3;
+
+  // Strict Custom Polygon Split mode (e.g. splitting one big PIN across highway/railway line):
+  // When customer GPS coordinates exist, ONLY the drawn polygon decides membership.
+  // If GPS coordinates are missing (PIN-only lead), fall back cleanly to exact_pincode so leads aren't dropped.
+  if (hasStrictPolygon && customerCoords) {
+    if (isPointInPolygon(customerCoords, territory!.polygon_coordinates!)) {
+      return { matched: true, reason: "member_polygon", baseCoords, airDistanceKm };
+    }
+    return { matched: false, reason: "outside_member_polygon", baseCoords, airDistanceKm };
+  }
+
   if (pincode && pinList.has(pincode)) {
     return { matched: true, reason: `exact_pincode:${pincode}`, baseCoords, airDistanceKm };
   }

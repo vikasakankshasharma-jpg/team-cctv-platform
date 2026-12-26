@@ -76,7 +76,7 @@ export function TeamCoverageOverviewMap({ salespersons }: TeamCoverageOverviewMa
       const freeKm = Math.max(0, Number(inst.territory?.free_radius_km ?? DEFAULT_FREE_RADIUS_KM));
       const maxKm = Math.max(freeKm, Number(inst.territory?.max_radius_km ?? inst.territory?.operating_radius_km ?? DEFAULT_MAX_RADIUS_KM));
 
-      if (maxKm > freeKm) {
+      if (maxKm > freeKm && inst.territory?.coverage_type !== "polygon") {
         p.push({
           id: `inst-max-${inst.id}`,
           rings: [buildCirclePolygonRing(base, maxKm)],
@@ -88,7 +88,22 @@ export function TeamCoverageOverviewMap({ salespersons }: TeamCoverageOverviewMa
           tooltip: `${inst.name} (${tt}) — Extended ${maxKm} km`,
         });
       }
-      if (freeKm > 0) {
+      const customPoly = inst.territory?.polygon_coordinates;
+      if (Array.isArray(customPoly) && customPoly.length >= 3) {
+        p.push({
+          id: `inst-poly-${inst.id}`,
+          rings: [customPoly.map((pt) => [pt.lat, pt.lng] as [number, number])],
+          color: "#7C3AED",
+          fillColor: "#7C3AED",
+          fillOpacity: inst.territory?.coverage_type === "polygon" ? 0.16 : 0.09,
+          weight: 2.2,
+          tooltip: `${inst.name} (${tt}) — ${
+            inst.territory?.coverage_type === "polygon" ? "Strict Custom Split Zone" : "Custom Zone Pocket"
+          }`,
+        });
+      }
+
+      if (freeKm > 0 && inst.territory?.coverage_type !== "polygon") {
         // Align visual green ring with field-dispatch.ts (roadKm = airKm * 1.35 <= freeKm)
         const freeAirKm = Number((freeKm / 1.35).toFixed(1));
         p.push({

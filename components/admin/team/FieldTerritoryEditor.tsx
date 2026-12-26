@@ -15,6 +15,9 @@ import {
   Layers,
   Sparkles,
   X,
+  Pentagon,
+  Undo2,
+  Building2,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -96,6 +99,25 @@ export function FieldTerritoryEditor({
   const [centroids, setCentroids] = useState<CentroidRow[] | null>(null);
   const [shardPolys, setShardPolys] = useState<Record<string, ShardBoundaryEntry>>({});
   const [ringPreview, setRingPreview] = useState<{ mode: "free" | "max"; matches: RadiusPinMatch[] } | null>(null);
+  const [drawMode, setDrawMode] = useState(false);
+  const [draftPoly, setDraftPoly] = useState<Array<{ lat: number; lng: number }>>([]);
+  const [subAreaPinInput, setSubAreaPinInput] = useState<string>("");
+  const [subAreaOpen, setSubAreaOpen] = useState(false);
+  const [subAreaLoading, setSubAreaLoading] = useState(false);
+  const [showNoiseOffices, setShowNoiseOffices] = useState(false);
+  const [subAreaData, setSubAreaData] = useState<{
+    pincode: string;
+    source: string;
+    quadrants: Array<{ zone: string; anchor: string; coverage: string; compassZone?: string }>;
+    post_offices: Array<{ name: string; type: string; delivery: boolean; kind: string }>;
+    noise_offices: Array<{ name: string; type: string; delivery: boolean; kind: string }>;
+  } | null>(null);
+
+  const savedPolygon = useMemo(
+    () => (Array.isArray(territory.polygon_coordinates) ? territory.polygon_coordinates : []),
+    [territory.polygon_coordinates]
+  );
+  const isStrictPolygon = territory.coverage_type === "polygon" && savedPolygon.length >= 3;
 
   // Refs keep async reverse-geocode & map polygon click listeners free from stale closures
   const reverseReqRef = useRef(0);
@@ -286,36 +308,124 @@ export function FieldTerritoryEditor({
     setShowPincodeSection(true);
   };
 
-  const polygons = useMemo<UnifiedMapPolygon[]>(() => {
-    if (!hasBasePin) return [];
-    const list: UnifiedMapPolygon[] = [];
-    if (maxKm > 0) {
-      list.push({
-        id: "outer-ring",
-        rings: [buildCirclePolygonRing(mapCenter, maxKm)],
-        color: "#0057D9",
-        fillColor: "#0057D9",
-        fillOpacity: 0.05,
-        weight: 2,
-        dashArray: "6 5",
-        zIndex: 1,
-        tooltip: `Outer Max Ring: ${maxKm} km map radius (Paid travel beyond ${freeKm} km road / ~${freeAirKm} km air)`,
-      });
+  const inspectSubAreas = useCallback(async (rawPin?: string) => {
+    const pin = String(rawPin ?? subAreaPinInput ?? territoryRef.current.base_pincode ?? selectedPinsRef.current[0] ?? "")
+      .replace(/\D/g, "")
+      .slice(0, 6);
+    if (pin.length !== 6) return;
+    setSubAreaPinInput(pin);
+    setSubAreaOpen(true);
+    setSubAreaLoading(true);
+    setShowNoiseOffices(false);
+    try {
+      const res = await fetch(`/api/geo/subareas?pin=${encodeURIComponent(pin)}`);
+      if (res.ok) {
+        const data = await res.json();
+        setSubAreaData(data);
+      } else {
+        setSubAreaData(null);
+      }
+    } catch {
+      setSubAreaData(null);
+    } finally {
+      setSubAreaLoading(false);
     }
-    if (freeAirKm > 0) {
+  }, [subAreaPinInput]);
+
+  const handleToggleDrawMode = () => {
+    if (!drawMode) {
+      setShowPinBoundaries(false);
+      setDraftPoly(savedPolygon.length >= 3 ? [...savedPolygon] : []);
+      setDrawMode(true);
+    } else {
+      setDrawMode(false);
+      setDraftPoly([]);
+    }
+  };
+
+  const handleSavePolygon = (modeType: "polygon" | "hybrid") => {
+    if (draftPoly.length < 3) return;
+    onTerritoryChange({
+      ...territory,
+      polygon_coordinates: draftPoly.map((p) => ({
+        lat: Number(p.lat.toFixed(6)),
+        lng: Number(p.lng.toFixed(6)),
+      })),
+      coverage_type: modeType,
+    });
+    setDrawMode(false);
+    setDraftPoly([]);
+  };
+
+  const handleClearPolygon = () => {
+    setDrawMode(false);
+    setDraftPoly([]);
+    onTerritoryChange({
+      ...territory,
+      polygon_coordinates: undefined,
+      coverage_type:
+        hasBasePin && selectedPincodes.length > 0
+          ? "hybrid"
+          : hasBasePin
+          ? "radius"
+          : selectedPincodes.length > 0
+          ? "pincodes"
+          : undefined,
+    });
+  };
+
+  const polygons = useMemo<UnifiedMapPolygon[]>(() => {
+    const list: UnifiedMapPolygon[] = [];
+    if (hasBasePin) {
+      if (maxKm > 0) {
+        list.push({
+          id: "outer-ring",
+          rings: [buildCirclePolygonRing(mapCenter, maxKm)],
+          color: "#0057D9",
+          fillColor: "#0057D9",
+          fillOpacity: isStrictPolygon ? 0.02 : 0.05,
+          weight: isStrictPolygon ? 1.2 : 2,
+          dashArray: "6 5",
+          zIndex: 1,
+          tooltip: `Outer Max Ring: ${maxKm} km map radius (Paid travel beyond ${freeKm} km road / ~${freeAirKm} km air)`,
+        });
+      }
+      if (freeAirKm > 0) {
+        list.push({
+          id: "inner-ring",
+          rings: [buildCirclePolygonRing(mapCenter, freeAirKm)],
+          color: "#0F7B4D",
+          fillColor: "#0F7B4D",
+          fillOpacity: isStrictPolygon ? 0.04 : 0.12,
+          weight: isStrictPolygon ? 1.2 : 2,
+          zIndex: 2,
+          tooltip: `Core Free Ring: ${freeKm} km road (~${freeAirKm} km map radius · ₹0 extra travel)`,
+        });
+      }
+    }
+
+    // Active custom split polygon (draft while drawing, or saved polygon)
+    const activePoly = drawMode ? draftPoly : savedPolygon;
+    if (activePoly.length >= 3) {
+      const closedRing = [...activePoly, activePoly[0]].map((p) => [p.lat, p.lng] as [number, number]);
       list.push({
-        id: "inner-ring",
-        rings: [buildCirclePolygonRing(mapCenter, freeAirKm)],
-        color: "#0F7B4D",
-        fillColor: "#0F7B4D",
-        fillOpacity: 0.12,
-        weight: 2,
-        zIndex: 2,
-        tooltip: `Core Free Ring: ${freeKm} km road (~${freeAirKm} km map radius · ₹0 extra travel)`,
+        id: drawMode ? "custom-draft-poly" : "custom-saved-poly",
+        rings: [closedRing],
+        color: "#7C3AED",
+        fillColor: "#7C3AED",
+        fillOpacity: drawMode ? 0.24 : isStrictPolygon ? 0.2 : 0.12,
+        weight: 2.5,
+        dashArray: drawMode ? "5 4" : undefined,
+        zIndex: 80,
+        tooltip: drawMode
+          ? `Draft Split Zone (${draftPoly.length} pts) — Save below`
+          : isStrictPolygon
+          ? "Strict Custom Split Zone (Only GPS points inside match)"
+          : "Custom Pocket Zone (Added on top of radius/PINs)",
       });
     }
 
-    if (showPinBoundaries && centroids && centroids.length > 0) {
+    if (hasBasePin && showPinBoundaries && centroids && centroids.length > 0) {
       const renderPins = new Map<string, { zone: "free" | "extended" | "outside"; road_km: number; surcharge: number; office: string }>();
       radiusMatches.slice(0, 60).forEach((m) => {
         renderPins.set(m.pincode, { zone: m.zone, road_km: m.road_km, surcharge: m.surcharge, office: m.office });
@@ -382,6 +492,10 @@ export function FieldTerritoryEditor({
     selectedPinsSet,
     shardPolys,
     togglePinFromMap,
+    drawMode,
+    draftPoly,
+    savedPolygon,
+    isStrictPolygon,
   ]);
 
   const fitBoundsPoints = useMemo(() => {
@@ -600,88 +714,362 @@ export function FieldTerritoryEditor({
             height="240px"
             showBasemapToggle
             fitBoundsPoints={fitBoundsPoints}
-            onMapClick={(lat, lng) => setBaseCoords(lat, lng)}
+            onMapClick={(lat, lng) => {
+              if (drawMode) {
+                setDraftPoly((prev) => [...prev, { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) }]);
+              } else {
+                setBaseCoords(lat, lng);
+              }
+            }}
             polygons={polygons}
-            markers={
-              hasBasePin
+            markers={[
+              ...(hasBasePin
                 ? [
                     {
                       id: "member-base-pin",
                       lat: mapCenter.lat,
                       lng: mapCenter.lng,
                       color: pinColor,
-                      draggable: true,
+                      draggable: !drawMode,
                       label: "Base Location (drag to adjust)",
-                      onDragEnd: (lat, lng) => setBaseCoords(lat, lng),
+                      onDragEnd: (lat: number, lng: number) => setBaseCoords(lat, lng),
                     },
                   ]
-                : []
-            }
+                : []),
+              ...(drawMode
+                ? draftPoly.map((pt, idx) => ({
+                    id: `poly-pt-${idx}`,
+                    lat: pt.lat,
+                    lng: pt.lng,
+                    badgeText: String(idx + 1),
+                    color: "#7C3AED",
+                    title: `Corner ${idx + 1}`,
+                  }))
+                : []),
+            ]}
           />
         </div>
 
-        {/* All-India Smart PIN Boundary & Ring Picker Controls (₹0 extra cost) */}
-        {hasBasePin && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setShowPinBoundaries((v) => !v)}
-                className={`h-7 px-2.5 rounded-md text-[11px] font-semibold border flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  showPinBoundaries
-                    ? "bg-violet-600 text-white border-violet-700 hover:bg-violet-700"
-                    : "bg-background text-foreground border-border hover:bg-secondary"
-                }`}
-              >
-                {loadingBoundaries ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Layers className="w-3 h-3" />
-                )}
-                {showPinBoundaries ? "Hide PIN Boundaries" : "Show PIN Boundaries"}
-              </button>
+        {/* All-India Smart PIN Boundary, Custom Polygon Split & Ring Picker Controls (₹0 extra cost) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {hasBasePin && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawMode(false);
+                    setShowPinBoundaries((v) => !v);
+                  }}
+                  className={`h-7 px-2.5 rounded-md text-[11px] font-semibold border flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    showPinBoundaries
+                      ? "bg-violet-600 text-white border-violet-700 hover:bg-violet-700"
+                      : "bg-background text-foreground border-border hover:bg-secondary"
+                  }`}
+                >
+                  {loadingBoundaries ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Layers className="w-3 h-3" />
+                  )}
+                  {showPinBoundaries ? "Hide PIN Boundaries" : "Show PIN Boundaries"}
+                </button>
 
-              <button
-                type="button"
-                disabled={loadingBoundaries}
-                onClick={() => openRingPreview("free")}
-                className="h-7 px-2.5 rounded-md text-[11px] font-semibold border border-emerald-400/70 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 flex items-center gap-1 cursor-pointer disabled:opacity-50"
-              >
-                <Sparkles className="w-3 h-3" />
-                Pick Free Ring PINs
-              </button>
+                <button
+                  type="button"
+                  disabled={loadingBoundaries}
+                  onClick={() => openRingPreview("free")}
+                  className="h-7 px-2.5 rounded-md text-[11px] font-semibold border border-emerald-400/70 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  Pick Free Ring PINs
+                </button>
 
-              <button
-                type="button"
-                disabled={loadingBoundaries}
-                onClick={() => openRingPreview("max")}
-                className="h-7 px-2.5 rounded-md text-[11px] font-semibold border border-blue-400/70 bg-blue-500/10 text-blue-800 dark:text-blue-200 hover:bg-blue-500/20 flex items-center gap-1 cursor-pointer disabled:opacity-50"
-              >
-                <Sparkles className="w-3 h-3" />
-                Pick Max Ring PINs
-              </button>
+                <button
+                  type="button"
+                  disabled={loadingBoundaries}
+                  onClick={() => openRingPreview("max")}
+                  className="h-7 px-2.5 rounded-md text-[11px] font-semibold border border-blue-400/70 bg-blue-500/10 text-blue-800 dark:text-blue-200 hover:bg-blue-500/20 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  Pick Max Ring PINs
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={handleToggleDrawMode}
+              className={`h-7 px-2.5 rounded-md text-[11px] font-semibold border flex items-center gap-1 cursor-pointer transition-colors ${
+                drawMode
+                  ? "bg-purple-700 text-white border-purple-800 hover:bg-purple-800"
+                  : savedPolygon.length >= 3
+                  ? "bg-purple-500/15 text-purple-800 dark:text-purple-200 border-purple-400/70"
+                  : "bg-background text-foreground border-border hover:bg-secondary"
+              }`}
+            >
+              <Pentagon className="w-3 h-3" />
+              {drawMode ? "Cancel Draw" : savedPolygon.length >= 3 ? "Edit Split Zone" : "Draw Split Zone"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (subAreaOpen) {
+                  setSubAreaOpen(false);
+                } else {
+                  const defaultPin = subAreaPinInput || territory.base_pincode || selectedPincodes[0] || "";
+                  if (/^\d{6}$/.test(defaultPin)) {
+                    inspectSubAreas(defaultPin);
+                  } else {
+                    setSubAreaOpen(true);
+                  }
+                }
+              }}
+              className={`h-7 px-2.5 rounded-md text-[11px] font-semibold border flex items-center gap-1 cursor-pointer transition-colors ${
+                subAreaOpen
+                  ? "bg-slate-800 text-white border-slate-900 dark:bg-slate-200 dark:text-slate-900"
+                  : "bg-background text-foreground border-border hover:bg-secondary"
+              }`}
+            >
+              <Building2 className="w-3 h-3" />
+              Sub-Areas (₹0)
+            </button>
+          </div>
+
+          {showPinBoundaries ? (
+            <span className="text-[10px] text-muted-foreground flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-600" /> Free
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-blue-600" /> Paid
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-violet-600" /> Assigned
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-amber-500" /> Outside
+              </span>
+              <span>· Click border to toggle</span>
+            </span>
+          ) : savedPolygon.length >= 3 && !drawMode ? (
+            <span className="text-[10px] text-purple-700 dark:text-purple-300 font-semibold">
+              {isStrictPolygon ? "Strict Split Zone active" : "Custom Pocket Zone active"} ({savedPolygon.length} corners)
+            </span>
+          ) : (
+            <span className="text-[10px] text-muted-foreground">
+              Map zoom/pan never alters PINs · Zero-cost verified data
+            </span>
+          )}
+        </div>
+
+        {/* Custom Polygon Split Editor Bar */}
+        {(drawMode || savedPolygon.length >= 3) && (
+          <div className="rounded-lg border border-purple-300/80 dark:border-purple-800/70 bg-purple-50/70 dark:bg-purple-950/25 p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            {drawMode ? (
+              <>
+                <span className="text-purple-900 dark:text-purple-200">
+                  <strong>Drawing Split Zone:</strong> Click corners on map along highway/railway/river (
+                  <span className="font-mono font-bold">{draftPoly.length}</span> pts · min 3).
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={draftPoly.length === 0}
+                    onClick={() => setDraftPoly((p) => p.slice(0, -1))}
+                    className="h-7 px-2 rounded-md border border-border bg-background hover:bg-secondary text-foreground font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                  >
+                    <Undo2 className="w-3 h-3" /> Undo
+                  </button>
+                  <button
+                    type="button"
+                    disabled={draftPoly.length < 3}
+                    onClick={() => handleSavePolygon("polygon")}
+                    className="h-7 px-2.5 rounded-md bg-purple-700 hover:bg-purple-800 text-white font-semibold cursor-pointer disabled:opacity-40"
+                    title="Only GPS coordinates inside this shape match this member (falls back to PIN if no GPS)"
+                  >
+                    Save Strict Split Only
+                  </button>
+                  <button
+                    type="button"
+                    disabled={draftPoly.length < 3}
+                    onClick={() => handleSavePolygon("hybrid")}
+                    className="h-7 px-2.5 rounded-md border border-purple-500/60 bg-background hover:bg-purple-500/10 text-purple-800 dark:text-purple-200 font-semibold cursor-pointer disabled:opacity-40"
+                    title="Add this polygon pocket on top of the 2-ring radius / PIN list"
+                  >
+                    Save as Extra Pocket
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <span className="text-purple-900 dark:text-purple-200">
+                  <strong>Saved Custom Zone ({savedPolygon.length} corners):</strong>{" "}
+                  {isStrictPolygon
+                    ? "Strict mode — matches ONLY customers inside this shape (PIN fallback if customer has no GPS pin)."
+                    : "Hybrid mode — matches this shape IN ADDITION to the 2-ring radius / PIN list."}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onTerritoryChange({
+                        ...territory,
+                        coverage_type: isStrictPolygon ? "hybrid" : "polygon",
+                      })
+                    }
+                    className="h-6 px-2 rounded border border-purple-400/70 bg-background hover:bg-purple-500/10 text-purple-800 dark:text-purple-200 text-[10px] font-semibold cursor-pointer"
+                  >
+                    Switch to {isStrictPolygon ? "Extra Pocket" : "Strict Split"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearPolygon}
+                    className="h-6 px-2 rounded border border-rose-300 bg-background hover:bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[10px] font-semibold cursor-pointer"
+                  >
+                    Clear Zone
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Zero-Cost Sub-Area & India Post Office Inspector (0 AI, 0 Firestore) */}
+        {subAreaOpen && (
+          <div className="rounded-lg border border-border bg-background p-2.5 space-y-2 text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-primary" />
+                <span className="font-bold text-foreground">PIN Sub-Areas Inspector</span>
+                <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 bg-emerald-500/10">
+                  ₹0 Verified · No AI
+                </Badge>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Input
+                  value={subAreaPinInput}
+                  onChange={(e) => setSubAreaPinInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      inspectSubAreas(subAreaPinInput);
+                    }
+                  }}
+                  placeholder="6-digit PIN"
+                  className="h-6 w-24 text-[11px] font-mono px-2"
+                />
+                <button
+                  type="button"
+                  disabled={subAreaLoading || subAreaPinInput.length !== 6}
+                  onClick={() => inspectSubAreas(subAreaPinInput)}
+                  className="h-6 px-2 rounded bg-primary text-primary-foreground text-[10px] font-semibold cursor-pointer disabled:opacity-40"
+                >
+                  {subAreaLoading ? "Loading..." : "Lookup"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubAreaOpen(false)}
+                  className="text-muted-foreground hover:text-foreground cursor-pointer"
+                  aria-label="Close sub-area inspector"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
-            {showPinBoundaries ? (
-              <span className="text-[10px] text-muted-foreground flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-600" /> Free
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-blue-600" /> Paid
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-violet-600" /> Assigned
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-amber-500" /> Outside
-                </span>
-                <span>· Click border to toggle</span>
-              </span>
+            {subAreaLoading ? (
+              <p className="text-muted-foreground flex items-center gap-1.5">
+                <Loader2 className="w-3 h-3 animate-spin" /> Loading verified India Post / quadrant sub-areas...
+              </p>
+            ) : !subAreaData ? (
+              <p className="text-muted-foreground">
+                Enter any 6-digit Indian PIN above to view curated market quadrants (Jaipur) or filtered India Post S.O./B.O. villages & colonies.
+              </p>
             ) : (
-              <span className="text-[10px] text-muted-foreground">
-                Map zoom/pan never alters PINs · Explicit 1-click preview only
-              </span>
+              <div className="space-y-2">
+                {subAreaData.quadrants.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                      Curated 4-Quadrant Landmarks ({subAreaData.pincode})
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {subAreaData.quadrants.map((q) => (
+                        <div
+                          key={q.zone}
+                          className="rounded border border-violet-200 dark:border-violet-800/60 bg-violet-50/60 dark:bg-violet-950/25 px-2 py-1"
+                        >
+                          <div className="flex items-center justify-between gap-1 font-semibold text-foreground text-[10px]">
+                            <span className="truncate">{q.anchor}</span>
+                            {q.compassZone && (
+                              <span className="text-[9px] text-violet-700 dark:text-violet-300 shrink-0">
+                                {q.compassZone}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[9px] text-muted-foreground line-clamp-2">{q.coverage}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {subAreaData.post_offices.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Clean Area / Village Post Offices ({subAreaData.post_offices.length})
+                        <span className="font-normal normal-case ml-1">
+                          · {subAreaData.source === "live_india_post" ? "India Post Live API" : "Static India Post"}
+                        </span>
+                      </span>
+                      {subAreaData.noise_offices.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowNoiseOffices((v) => !v)}
+                          className="text-[9px] text-muted-foreground hover:text-foreground underline cursor-pointer"
+                        >
+                          {showNoiseOffices
+                            ? "Hide building/ext counters"
+                            : `+${subAreaData.noise_offices.length} govt/ext counters hidden`}
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {subAreaData.post_offices.map((po) => (
+                        <span
+                          key={po.name}
+                          className={`text-[10px] px-1.5 py-0.5 rounded border ${
+                            po.kind === "village"
+                              ? "bg-amber-500/10 border-amber-400/50 text-amber-900 dark:text-amber-200"
+                              : "bg-muted/50 border-border text-foreground"
+                          }`}
+                          title={po.type || po.kind}
+                        >
+                          {po.name}
+                        </span>
+                      ))}
+                      {showNoiseOffices &&
+                        subAreaData.noise_offices.map((po) => (
+                          <span
+                            key={po.name}
+                            className="text-[10px] px-1.5 py-0.5 rounded border border-dashed border-border text-muted-foreground"
+                            title={`Filtered building/counter: ${po.name}`}
+                          >
+                            {po.name}
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
+                {subAreaData.quadrants.length === 0 && subAreaData.post_offices.length === 0 && (
+                  <p className="text-muted-foreground">
+                    No post-office sub-areas returned for {subAreaData.pincode}. Use the 2-ring radius or Draw Split Zone on the map above.
+                  </p>
+                )}
+              </div>
             )}
           </div>
         )}
