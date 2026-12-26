@@ -40,6 +40,7 @@ import {
   type RadiusPinMatch,
   type ShardBoundaryEntry,
 } from "@/lib/geo/radius-pincodes";
+import { buildDeterministicQuadrantsFromPolygon } from "@/lib/geo/quadrant-builder";
 import type { FieldTerritoryConfig, FieldWorkingHours } from "@/types";
 import type { UnifiedMapPolygon } from "@/components/maps/UnifiedMap";
 
@@ -108,10 +109,13 @@ export function FieldTerritoryEditor({
   const [subAreaData, setSubAreaData] = useState<{
     pincode: string;
     source: string;
-    quadrants: Array<{ zone: string; anchor: string; coverage: string; compassZone?: string }>;
+    quadrant_origin?: "curated_jaipur" | "official_polygon";
+    rings?: [number, number][][];
+    quadrants: Array<{ zone: string; anchor: string; coverage: string; compassZone?: string; lat?: number; lng?: number }>;
     post_offices: Array<{ name: string; type: string; delivery: boolean; kind: string }>;
     noise_offices: Array<{ name: string; type: string; delivery: boolean; kind: string }>;
   } | null>(null);
+  const [plotQuadrantsOnMap, setPlotQuadrantsOnMap] = useState(false);
 
   const savedPolygon = useMemo(
     () => (Array.isArray(territory.polygon_coordinates) ? territory.polygon_coordinates : []),
@@ -318,12 +322,40 @@ export function FieldTerritoryEditor({
     setSubAreaLoading(true);
     setShowNoiseOffices(false);
     try {
-      const res = await fetch(`/api/geo/subareas?pin=${encodeURIComponent(pin)}`);
-      if (res.ok) {
-        const data = await res.json();
-        setSubAreaData(data);
+      const [res, shard] = await Promise.all([
+        fetch(`/api/geo/subareas?pin=${encodeURIComponent(pin)}`),
+        loadBoundaryShard(pin.slice(0, 3)),
+      ]);
+      const data = res.ok
+        ? await res.json()
+        : { pincode: pin, source: "none", quadrants: [], post_offices: [], noise_offices: [] };
+      const shardEntry = shard?.[pin];
+      const rings = normalizeShardRings(shardEntry);
+
+      if (Array.isArray(data.quadrants) && data.quadrants.length > 0) {
+        setSubAreaData({
+          ...data,
+          quadrant_origin: "curated_jaipur",
+          rings: rings.length > 0 ? rings : undefined,
+        });
+      } else if (shardEntry && typeof shardEntry.lat === "number" && typeof shardEntry.lng === "number") {
+        // Zero-cost, zero-AI official India Post polygon 4-quadrant parity for ALL 19,312 Indian PINs
+        const derived = buildDeterministicQuadrantsFromPolygon({
+          pincode: pin,
+          rings,
+          center: { lat: shardEntry.lat, lng: shardEntry.lng },
+          office: shardEntry.o,
+          district: shardEntry.d,
+          state: shardEntry.c,
+        });
+        setSubAreaData({
+          ...data,
+          quadrant_origin: "official_polygon",
+          rings: rings.length > 0 ? rings : undefined,
+          quadrants: derived,
+        });
       } else {
-        setSubAreaData(null);
+        setSubAreaData(data);
       }
     } catch {
       setSubAreaData(null);
@@ -425,6 +457,20 @@ export function FieldTerritoryEditor({
       });
     }
 
+    if (plotQuadrantsOnMap && subAreaData?.rings && subAreaData.rings.length > 0) {
+      list.push({
+        id: `inspect-pin-border-${subAreaData.pincode}`,
+        rings: subAreaData.rings,
+        color: "#0F766E",
+        fillColor: "#0F766E",
+        fillOpacity: 0.08,
+        weight: 2.2,
+        dashArray: "6 4",
+        zIndex: 75,
+        tooltip: `PIN ${subAreaData.pincode} Official Boundary (${subAreaData.quadrant_origin === "curated_jaipur" ? "Curated 4-Quadrants" : "Polygon 4-Quadrants"})`,
+      });
+    }
+
     if (hasBasePin && showPinBoundaries && centroids && centroids.length > 0) {
       const renderPins = new Map<string, { zone: "free" | "extended" | "outside"; road_km: number; surcharge: number; office: string }>();
       radiusMatches.slice(0, 60).forEach((m) => {
@@ -496,6 +542,8 @@ export function FieldTerritoryEditor({
     draftPoly,
     savedPolygon,
     isStrictPolygon,
+    plotQuadrantsOnMap,
+    subAreaData,
   ]);
 
   const fitBoundsPoints = useMemo(() => {
@@ -735,6 +783,31 @@ export function FieldTerritoryEditor({
                       onDragEnd: (lat: number, lng: number) => setBaseCoords(lat, lng),
                     },
                   ]
+                : []),
+              ...(plotQuadrantsOnMap && subAreaData?.quadrants
+                ? subAreaData.quadrants
+                    .filter((q) => typeof q.lat === "number" && typeof q.lng === "number")
+                    .map((q) => {
+                      const short =
+                        q.compassZone === "North-West"
+                          ? "NW"
+                          : q.compassZone === "North-East"
+                          ? "NE"
+                          : q.compassZone === "South-West"
+                          ? "SW"
+                          : q.compassZone === "South-East"
+                          ? "SE"
+                          : "Q";
+                      return {
+                        id: `quad-${subAreaData.pincode}-${short}`,
+                        lat: q.lat!,
+                        lng: q.lng!,
+                        badgeText: short,
+                        color: "#0F766E",
+                        title: `${subAreaData.pincode} · ${q.anchor}`,
+                        subtitle: q.coverage,
+                      };
+                    })
                 : []),
               ...(drawMode
                 ? draftPoly.map((pt, idx) => ({
@@ -991,8 +1064,25 @@ export function FieldTerritoryEditor({
               <div className="space-y-2">
                 {subAreaData.quadrants.length > 0 && (
                   <div className="space-y-1">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">
-                      Curated 4-Quadrant Landmarks ({subAreaData.pincode})
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                        {subAreaData.quadrant_origin === "curated_jaipur"
+                          ? `Curated 4-Quadrant Landmarks (${subAreaData.pincode})`
+                          : `Official Polygon 4-Quadrants (${subAreaData.pincode})`}
+                      </div>
+                      {subAreaData.quadrants.some((q) => typeof q.lat === "number" && typeof q.lng === "number") && (
+                        <button
+                          type="button"
+                          onClick={() => setPlotQuadrantsOnMap((v) => !v)}
+                          className={`h-5 px-2 rounded text-[9px] font-bold border cursor-pointer transition-colors ${
+                            plotQuadrantsOnMap
+                              ? "bg-teal-700 text-white border-teal-800"
+                              : "bg-teal-500/10 text-teal-800 dark:text-teal-200 border-teal-400/60 hover:bg-teal-500/20"
+                          }`}
+                        >
+                          {plotQuadrantsOnMap ? "Hide Quadrants on Map" : "Plot 4 Quadrants on Map"}
+                        </button>
+                      )}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                       {subAreaData.quadrants.map((q) => (
@@ -1009,6 +1099,11 @@ export function FieldTerritoryEditor({
                             )}
                           </div>
                           <div className="text-[9px] text-muted-foreground line-clamp-2">{q.coverage}</div>
+                          {typeof q.lat === "number" && typeof q.lng === "number" && (
+                            <div className="text-[8px] font-mono text-teal-700 dark:text-teal-300 mt-0.5">
+                              {q.lat.toFixed(4)}°N, {q.lng.toFixed(4)}°E
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

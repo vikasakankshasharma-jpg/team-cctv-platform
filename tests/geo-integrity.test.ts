@@ -27,6 +27,11 @@ import {
   type CentroidRow,
 } from "../lib/geo/radius-pincodes";
 import { partitionPostOffices } from "../lib/geo/subareas";
+import {
+  buildDeterministicQuadrantsFromPolygon,
+  buildAllIndiaHierarchyFromCentroids,
+} from "../lib/geo/quadrant-builder";
+import { normalizeShardRings, type ShardBoundaryEntry } from "../lib/geo/radius-pincodes";
 
 function centroid(pts: { lat: number; lng: number }[]) {
   return {
@@ -365,4 +370,80 @@ test("ALL 19,312 Indian PINs (403/403 active 3-digit divisions) resolve without 
   assert.equal(resolvePincodeHierarchy("794001").state, "Meghalaya");
   assert.equal(resolvePincodeHierarchy("798601").state, "Nagaland");
   assert.equal(resolvePincodeHierarchy("855107").district, "Kishanganj");
+});
+
+test("all-India deterministic 4-quadrants & 31-state hierarchy mirror Jaipur parity at zero cost", () => {
+  const shardsDir = path.join(process.cwd(), "public", "data", "pincode-boundaries");
+  const samplePins = ["400001", "560001", "110001", "194101", "635109", "737101"];
+  for (const pin of samplePins) {
+    const shard = JSON.parse(
+      fs.readFileSync(path.join(shardsDir, `${pin.slice(0, 3)}.json`), "utf8")
+    ) as Record<string, ShardBoundaryEntry>;
+    const entry = shard[pin];
+    assert.ok(entry && typeof entry.lat === "number" && typeof entry.lng === "number", `Missing shard entry for ${pin}`);
+    const rings = normalizeShardRings(entry);
+    const quads = buildDeterministicQuadrantsFromPolygon({
+      pincode: pin,
+      rings,
+      center: { lat: entry.lat!, lng: entry.lng! },
+      office: entry.o,
+      district: entry.d,
+      state: entry.c,
+    });
+    assert.equal(quads.length, 4, `${pin} must yield 4 compass quadrants`);
+    assert.deepEqual(
+      quads.map((q) => q.compassZone),
+      ["North-West", "North-East", "South-West", "South-East"]
+    );
+    for (const q of quads) {
+      assert.ok(q.lat >= 6 && q.lat <= 38 && q.lng >= 68 && q.lng <= 98, `Out-of-India quadrant coord for ${pin}: ${q.lat},${q.lng}`);
+      assert.equal(q.coord_source, "official_polygon_quadrant");
+    }
+  }
+
+  // Merge all 19,312 centroids onto Jaipur baseline tree
+  const rows = JSON.parse(fs.readFileSync(path.join(shardsDir, "centroids.json"), "utf8")) as CentroidRow[];
+  const baseTree = BASELINE_GEO_HIERARCHY.map((s) => ({
+    name: s.name,
+    status: "partial" as const,
+    active_count: 22,
+    total_count: 36,
+    waitlist_count: 0,
+    demand_score: 0,
+    districts: s.districts.map((d) => ({
+      name: d.name,
+      state: s.name,
+      status: "partial" as const,
+      active_count: 22,
+      total_count: 36,
+      waitlist_count: 0,
+      demand_score: 0,
+      tehsils: d.tehsils.map((t) => ({
+        name: t.name,
+        status: "partial" as const,
+        active_count: t.pincodes.filter((p) => p.defaultStatus === "active").length,
+        total_count: t.pincodes.length,
+        waitlist_count: 0,
+        demand_score: 0,
+        pincodes: t.pincodes.map((p) => ({
+          pincode: p.pincode,
+          name: p.name,
+          status: p.defaultStatus,
+          tehsil: t.name,
+          district: d.name,
+          state: s.name,
+          waitlist_count: 0,
+          demand_score: 0,
+        })),
+      })),
+    })),
+  }));
+
+  const merged = buildAllIndiaHierarchyFromCentroids(rows, baseTree);
+  assert.equal(merged.length, 31, `Expected 31 normalized states/UTs, got ${merged.length}`);
+  const totalMergedPins = merged.reduce((s, st) => s + st.total_count, 0);
+  assert.ok(totalMergedPins >= 19312, `Expected >= 19312 merged PINs, got ${totalMergedPins}`);
+  const rajasthan = merged.find((st) => st.name === "Rajasthan");
+  assert.ok(rajasthan && rajasthan.active_count === 22, "Rajasthan must preserve 22 core active Jaipur PINs");
+  assert.equal(merged[0].name, "Rajasthan", "Active states must sort first");
 });

@@ -32,6 +32,8 @@ import {
   resolveStaticHierarchy
 } from "@/lib/geo/geoHierarchy";
 import { JAIPUR_VERIFIED_QUADRANTS } from "@/lib/geo/jaipurQuadrants";
+import { loadAllIndiaCentroids } from "@/lib/geo/radius-pincodes";
+import { buildAllIndiaHierarchyFromCentroids } from "@/lib/geo/quadrant-builder";
 
 export interface PinRingStatusHint {
   zone: "free" | "extended" | "outside";
@@ -298,6 +300,30 @@ export function TerritoryPincodeSelector({
 
   // Operational filter: true = show only active territories with active PINs (Default), false = show expansion/pre-launch zones
   const [activeOnlyMode, setActiveOnlyMode] = useState<boolean>(true);
+  const [allIndiaLoaded, setAllIndiaLoaded] = useState<boolean>(false);
+  const [loadingAllIndia, setLoadingAllIndia] = useState<boolean>(false);
+  const [allIndiaTree, setAllIndiaTree] = useState<StateItem[] | null>(null);
+
+  const effectiveTree = allIndiaLoaded && allIndiaTree ? allIndiaTree : geoTree;
+
+  const handleEnableAllIndia = async () => {
+    setActiveOnlyMode(false);
+    if (allIndiaTree) {
+      setAllIndiaLoaded(true);
+      return;
+    }
+    setLoadingAllIndia(true);
+    try {
+      const rows = await loadAllIndiaCentroids();
+      if (rows.length > 0) {
+        const merged = buildAllIndiaHierarchyFromCentroids(rows, geoTree);
+        setAllIndiaTree(merged);
+        setAllIndiaLoaded(true);
+      }
+    } finally {
+      setLoadingAllIndia(false);
+    }
+  };
 
   // Cascader Selection State
   const [selectedStateName, setSelectedStateName] = useState<string>("Rajasthan");
@@ -350,18 +376,18 @@ export function TerritoryPincodeSelector({
   // ── 2. Filtered States based on Active Mode ──
   const availableStates = useMemo(() => {
     const list = activeOnlyMode 
-      ? geoTree.filter(s => s.active_count > 0)
-      : geoTree;
+      ? effectiveTree.filter(s => s.active_count > 0)
+      : effectiveTree;
 
     return list.map(s => ({
-      label: `${s.name} (${s.active_count} Active)`,
+      label: s.active_count > 0 ? `${s.name} (${s.active_count} Active)` : `${s.name} (${s.total_count} PINs)`,
       value: s.name,
       sublabel: `${s.districts.length} Districts, ${s.total_count} PINs`,
       activeCount: s.active_count,
       totalCount: s.total_count,
       isActive: s.active_count > 0
     }));
-  }, [geoTree, activeOnlyMode]);
+  }, [effectiveTree, activeOnlyMode]);
 
   // Ensure selectedState is valid
   useEffect(() => {
@@ -372,8 +398,8 @@ export function TerritoryPincodeSelector({
 
   // ── 3. Selected State Object & Available Districts ──
   const currentStateObj = useMemo(() => {
-    return geoTree.find(s => s.name.toLowerCase() === selectedStateName.toLowerCase()) || null;
-  }, [geoTree, selectedStateName]);
+    return effectiveTree.find(s => s.name.toLowerCase() === selectedStateName.toLowerCase()) || null;
+  }, [effectiveTree, selectedStateName]);
 
   const availableDistricts = useMemo(() => {
     if (!currentStateObj) return [];
@@ -382,7 +408,7 @@ export function TerritoryPincodeSelector({
       : currentStateObj.districts;
 
     return distList.map(d => ({
-      label: `${d.name} (${d.active_count} Active)`,
+      label: d.active_count > 0 ? `${d.name} (${d.active_count} Active)` : `${d.name} (${d.total_count} PINs)`,
       value: d.name,
       sublabel: `${d.tehsils.length} Tehsils, ${d.total_count} PINs`,
       activeCount: d.active_count,
@@ -553,7 +579,14 @@ export function TerritoryPincodeSelector({
             {/* Operational Truth Mode Pill Toggle */}
             <button
               type="button"
-              onClick={() => setActiveOnlyMode(!activeOnlyMode)}
+              onClick={() => {
+                if (activeOnlyMode) {
+                  setActiveOnlyMode(false);
+                } else {
+                  setActiveOnlyMode(true);
+                  setAllIndiaLoaded(false);
+                }
+              }}
               className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border transition-all flex items-center gap-1 ${
                 activeOnlyMode
                   ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20"
@@ -569,9 +602,28 @@ export function TerritoryPincodeSelector({
               ) : (
                 <>
                   <Compass className="w-3 h-3 text-amber-500" />
-                  Showing Expansion Zones
+                  {allIndiaLoaded ? "All-India Active" : "Showing Expansion Zones"}
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              disabled={loadingAllIndia}
+              onClick={handleEnableAllIndia}
+              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border transition-all flex items-center gap-1 cursor-pointer ${
+                allIndiaLoaded && !activeOnlyMode
+                  ? "bg-violet-600 text-white border-violet-700"
+                  : "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-400/40 hover:bg-violet-500/20"
+              }`}
+              title="Browse all 31 Indian States/UTs & 19,312 official India Post PINs (₹0 static index)"
+            >
+              {loadingAllIndia ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Sparkles className="w-3 h-3" />
+              )}
+              {allIndiaLoaded && !activeOnlyMode ? "All-India (19,312 PINs)" : "Load All-India"}
             </button>
           </div>
           <p className="text-[11px] text-muted-foreground mt-0.5">{helperText}</p>
