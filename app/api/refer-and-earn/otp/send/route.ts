@@ -53,7 +53,11 @@ export async function POST(req: Request) {
       createdAt: new Date(),
     });
 
-    console.log(`[Refer & Earn OTP] Sent OTP for +${formattedPhone} (${fullName}): ${otp}`);
+    if (process.env.NODE_ENV !== "production") {
+      console.info(`[DEV][Refer & Earn OTP] +${formattedPhone} | OTP: ${otp}`);
+    } else {
+      console.info(`[Refer & Earn OTP] Dispatching code to ****${cleanPhone.slice(-4)}`);
+    }
 
     // Dispatch via MSG91 WhatsApp if configured
     const MSG91_AUTH_KEY = cleanEnvVar(process.env.MSG91_AUTH_KEY);

@@ -130,7 +130,11 @@ export async function POST(req: Request) {
         // We don't throw here to allow the user to see the OTP in console if they are the admin
       }
     } else {
-      console.warn("⚠️ [Resend] API Key missing. Logging OTP to console:", otp);
+      if (process.env.NODE_ENV !== "production") {
+        console.warn("⚠️ [DEV][Resend] API Key missing. Logging OTP to console:", otp);
+      } else {
+        console.error("❌ [Resend] API Key missing in production — email OTP not dispatched.");
+      }
     }
 
     return NextResponse.json({ success: true, message: getApiMessage(locale, "otp_sent_email") });

@@ -79,7 +79,11 @@ export async function POST(req: Request) {
       console.log(`✅ [installer OTP] Sent email to ${email}`);
       await recordServiceUsage("resend_email", 1);
     } else {
-      console.warn(`⚠️ [installer OTP] Resend not configured. OTP for ${email}: ${otp}`);
+      if (process.env.NODE_ENV !== "production") {
+        console.warn(`⚠️ [DEV][installer OTP] Resend not configured. OTP for ${email}: ${otp}`);
+      } else {
+        console.error("❌ [installer OTP] Resend not configured in production — email OTP not dispatched.");
+      }
     }
 
     return NextResponse.json({ success: true, installerName: promoter.name });

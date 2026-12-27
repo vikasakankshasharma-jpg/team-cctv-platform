@@ -51,6 +51,10 @@ export default async function QuoteResultPage({
   searchParams: Promise<{ name?: string, mobile?: string }>
 }) {
   const { leadId } = await params;
+  const isProdLive = process.env.VERCEL_ENV === "production" && process.env.ALLOW_E2E_MOCKS !== "true";
+  if (isProdLive && (leadId === "mock-lead" || leadId === "mock-e2e-lead")) {
+    notFound();
+  }
   const { name, mobile } = await searchParams;
   const { t } = await getServerTranslations();
 

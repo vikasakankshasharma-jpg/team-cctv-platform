@@ -56,10 +56,16 @@ export default async function QuoteReviewPage({
       ? rawRzpKey
       : undefined;
 
+  const isProdLive = process.env.VERCEL_ENV === "production" && process.env.ALLOW_E2E_MOCKS !== "true";
+  const isMockRoute = leadId === "mock-lead" || leadId === "mock-e2e-lead";
+  if (isProdLive && isMockRoute) {
+    notFound();
+  }
+
   let quoteData: QuoteData | null = null;
 
   try {
-    if (leadId === "mock-lead" || leadId === "mock-e2e-lead" || !adminDb) {
+    if (isMockRoute || !adminDb) {
       quoteData = {
         id: quoteId,
         leadId: leadId,

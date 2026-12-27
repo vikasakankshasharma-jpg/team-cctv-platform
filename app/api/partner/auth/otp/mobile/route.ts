@@ -48,7 +48,11 @@ export async function POST(req: Request) {
     // This route stores the OTP for our server-side verification step.
     // For Firebase Phone Auth flow: the client calls signInWithPhoneNumber() directly.
     // This route is used as a fallback lookup to confirm the mobile is a valid partner.
-    console.log(`✅ [Partner OTP] Mobile lookup validated for +91${normalized} (${promoter.name}). OTP: ${otp}`);
+    if (process.env.NODE_ENV !== "production") {
+      console.info(`[DEV][Partner OTP] Mobile lookup validated for +91${normalized} | OTP: ${otp}`);
+    } else {
+      console.info(`[Partner OTP] Mobile lookup validated for +91****${normalized.slice(-4)}`);
+    }
     
     // In production with Firebase Phone Auth, the SMS is sent by Firebase SDK on the client.
     // We return success and the partner name to personalize the UI.

@@ -58,7 +58,11 @@ export async function POST(req: Request) {
         createdAt: FieldValue.serverTimestamp(),
       });
 
-    console.log(`[CUSTOMER OTP] Mobile: +91${normalized} (${customerName}) | OTP: ${otp}`);
+    if (process.env.NODE_ENV !== "production") {
+      console.info(`[DEV][CUSTOMER OTP] Mobile: +91${normalized} | OTP: ${otp}`);
+    } else {
+      console.info(`[CUSTOMER OTP] Generated verification code for +91****${normalized.slice(-4)}`);
+    }
 
     return NextResponse.json({
       success: true,

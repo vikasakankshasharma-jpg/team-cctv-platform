@@ -83,7 +83,11 @@ export async function POST(req: Request) {
       console.log(`✅ [Partner OTP] Sent email to ${email}`);
       await recordServiceUsage("resend_email", 1);
     } else {
-      console.warn(`⚠️ [Partner OTP] Resend not configured. OTP for ${email}: ${otp}`);
+      if (process.env.NODE_ENV !== "production") {
+        console.warn(`⚠️ [DEV][Partner OTP] Resend not configured. OTP for ${email}: ${otp}`);
+      } else {
+        console.error("❌ [Partner OTP] Resend not configured in production — email OTP not dispatched.");
+      }
     }
 
     return NextResponse.json({ success: true, partnerName: promoter.name });
