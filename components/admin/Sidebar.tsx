@@ -128,12 +128,6 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
     return () => window.removeEventListener("resize", syncCollapseForViewport);
   }, [userToggledCollapse]);
 
-  const activeGroupId = useMemo(
-    () =>
-      navGroups.find((g) => g.items.some((itm) => isAdminNavHrefActive(pathname, itm)))?.id ?? null,
-    [navGroups, pathname]
-  );
-
   const allowedIdSet = useMemo(() => new Set(allItems.map((i) => i.id)), [allItems]);
   const pinsStorageKey = useMemo(
     () =>
@@ -145,24 +139,52 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
     [userRole, userEmail]
   );
 
-  // Strict single-open accordion: null = all collapsed, string = sole expanded pillar ID
-  const [expandedGroupId, setExpandedGroupId] = useState<string | null>(
-    () => activeGroupId || navGroups[0]?.id || null
+  // Customizable pinned shortcuts (max 5, role-aware defaults, RBAC-filtered, cross-device synced)
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() =>
+    getDefaultAdminSidebarPins(userRole, allItems)
   );
+  const [isEditingPins, setIsEditingPins] = useState(false);
+  const pinnedIdSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
+  const pinnedItems = useMemo(
+    () =>
+      pinnedIds
+        .map((id) => allItems.find((itm) => itm.id === id))
+        .filter(Boolean) as AdminNavItem[],
+    [pinnedIds, allItems]
+  );
+
+  // Pinned items live strictly in the top PINNED section; pillars only show unpinned items
+  const visibleNavGroups = useMemo(
+    () =>
+      navGroups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((itm) => !pinnedIdSet.has(itm.id)),
+        }))
+        .filter((group) => group.items.length > 0),
+    [navGroups, pinnedIdSet]
+  );
+
+  const activeGroupId = useMemo(
+    () =>
+      visibleNavGroups.find((g) => g.items.some((itm) => isAdminNavHrefActive(pathname, itm)))?.id ?? null,
+    [visibleNavGroups, pathname]
+  );
+
+  // Strict single-open accordion: null = all collapsed (default when active route is in PINNED)
+  const [expandedGroupId, setExpandedGroupId] = useState<string | null>(() => activeGroupId);
   const prevPathnameRef = useRef<string>(pathname);
 
-  // Sync accordion cleanly when navigating to a route inside a different pillar
+  // Sync accordion cleanly when navigating to a new route (collapse when route is in PINNED)
   useEffect(() => {
     if (prevPathnameRef.current !== pathname) {
       prevPathnameRef.current = pathname;
-      if (activeGroupId) {
-        Promise.resolve().then(() => {
-          setExpandedGroupId(activeGroupId);
-          try {
-            localStorage.setItem(SIDEBAR_ACTIVE_GROUP_KEY, activeGroupId);
-          } catch {}
-        });
-      }
+      Promise.resolve().then(() => {
+        setExpandedGroupId(activeGroupId);
+        try {
+          localStorage.setItem(SIDEBAR_ACTIVE_GROUP_KEY, activeGroupId ?? "__none__");
+        } catch {}
+      });
     }
   }, [pathname, activeGroupId]);
 
@@ -175,12 +197,6 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
       return next;
     });
   };
-
-  // Customizable pinned shortcuts (max 5, role-aware defaults, RBAC-filtered, cross-device synced)
-  const [pinnedIds, setPinnedIds] = useState<string[]>(() =>
-    getDefaultAdminSidebarPins(userRole, allItems)
-  );
-  const [isEditingPins, setIsEditingPins] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -269,13 +285,9 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
     [pinnedIds, persistPins]
   );
 
-  const pinnedIdSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
-  const pinnedItems = useMemo(
-    () =>
-      pinnedIds
-        .map((id) => allItems.find((itm) => itm.id === id))
-        .filter(Boolean) as AdminNavItem[],
-    [pinnedIds, allItems]
+  const isRouteInPinned = useMemo(
+    () => pinnedItems.some((itm) => isAdminNavHrefActive(pathname, itm)),
+    [pinnedItems, pathname]
   );
 
   // Warm only the user's top pinned routes (<= 5) once idle after mount for near-0ms switching.
@@ -510,10 +522,10 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
           )
         )}
 
-        {navGroups.map((group) => {
+        {visibleNavGroups.map((group) => {
           const groupLabel = t(group.labelKey, group.defaultLabel);
           const isOpen = expandedGroupId === group.id;
-          const isActiveGroup = group.id === activeGroupId;
+          const isActiveGroup = !isRouteInPinned && group.id === activeGroupId;
           const groupBadge = group.items.reduce((acc, itm) => acc + getBadgeCount(itm), 0);
 
           return (
@@ -550,7 +562,9 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                   />
                 </button>
               ) : (
-                group.id !== navGroups[0]?.id && <div className="h-px bg-[var(--border)] my-2 mx-2.5" />
+                group.id !== visibleNavGroups[0]?.id && (
+                  <div className="h-px bg-[var(--border)] my-2 mx-2.5" />
+                )
               )}
 
               {isCollapsed ? (
@@ -560,7 +574,6 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                     const Icon = item.icon;
                     const itemLabel = t(item.nameKey, item.defaultName);
                     const count = getBadgeCount(item);
-                    const isPinned = pinnedIdSet.has(item.id);
                     return (
                       <NavTooltip key={item.id} label={count > 0 ? `${itemLabel} (${count})` : itemLabel}>
                         <Link
@@ -570,10 +583,8 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                           onMouseLeave={cancelPrefetch}
                           onFocus={() => schedulePrefetch(item.href)}
                           className={`relative flex items-center justify-center py-2 mx-1 rounded-lg transition-colors ${
-                            active && !isPinned
+                            active
                               ? "bg-[#EFF6FF] dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-400 font-semibold border border-[#0057D9]/20 dark:border-blue-500/30"
-                              : active && isPinned
-                              ? "text-[#0057D9] dark:text-blue-400 font-semibold border border-transparent hover:bg-[var(--surface2)]"
                               : "text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)] font-medium border border-transparent"
                           }`}
                         >
@@ -600,7 +611,6 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                         const Icon = item.icon;
                         const itemLabel = t(item.nameKey, item.defaultName);
                         const count = getBadgeCount(item);
-                        const isPinned = pinnedIdSet.has(item.id);
                         return (
                           <div key={item.id} className="group/nav flex items-center gap-0.5 mx-0.5">
                             <Link
@@ -611,18 +621,13 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                               onFocus={() => schedulePrefetch(item.href)}
                               tabIndex={isOpen ? undefined : -1}
                               className={`relative flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] transition-colors ${
-                                active && !isPinned
+                                active
                                   ? "bg-[#EFF6FF] dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-400 font-semibold border border-[#0057D9]/20 dark:border-blue-500/30"
-                                  : active && isPinned
-                                  ? "text-[#0057D9] dark:text-blue-400 font-semibold hover:bg-[var(--surface2)] border border-transparent"
                                   : "text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)] font-medium border border-transparent"
                               }`}
                             >
                               <Icon className={`w-4 h-4 shrink-0 ${active ? "text-[#0057D9] dark:text-blue-400" : ""}`} />
                               <span className="truncate leading-snug text-left flex-1">{itemLabel}</span>
-                              {active && isPinned && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#0057D9] dark:bg-blue-400 shrink-0" />
-                              )}
                               {count > 0 && (
                                 <span className="px-1.5 py-0.5 rounded bg-red-600/10 text-red-700 dark:bg-red-500/20 dark:text-red-300 text-[10px] font-mono font-semibold tabular-nums leading-none">
                                   {count > 99 ? "99+" : count}
@@ -634,18 +639,14 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                               tabIndex={isOpen ? undefined : -1}
                               onClick={() => togglePin(item.id)}
                               className={`${
-                                isEditingPins || isPinned
+                                isEditingPins
                                   ? "opacity-100"
                                   : "opacity-0 group-hover/nav:opacity-100 focus:opacity-100"
-                              } p-1 rounded hover:bg-[var(--surface2)] transition-opacity shrink-0 cursor-pointer ${
-                                isPinned
-                                  ? "text-[#0057D9] dark:text-blue-400"
-                                  : "text-[var(--muted)] hover:text-[var(--text)]"
-                              }`}
-                              title={isPinned ? `Unpin ${itemLabel}` : `Pin ${itemLabel}`}
-                              aria-label={isPinned ? `Unpin ${itemLabel}` : `Pin ${itemLabel}`}
+                              } p-1 rounded hover:bg-[var(--surface2)] text-[var(--muted)] hover:text-[var(--text)] transition-opacity shrink-0 cursor-pointer`}
+                              title={`Pin ${itemLabel}`}
+                              aria-label={`Pin ${itemLabel}`}
                             >
-                              <Pin className={`w-3 h-3 ${isPinned ? "fill-current" : ""}`} />
+                              <Pin className="w-3 h-3" />
                             </button>
                           </div>
                         );
@@ -929,9 +930,9 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                 )}
               </div>
 
-              {navGroups.map((group) => {
+              {visibleNavGroups.map((group) => {
                 const isOpen = expandedGroupId === group.id;
-                const isActiveGroup = group.id === activeGroupId;
+                const isActiveGroup = !isRouteInPinned && group.id === activeGroupId;
                 const groupBadge = group.items.reduce((acc, itm) => acc + getBadgeCount(itm), 0);
                 return (
                   <div key={group.id} className="space-y-0.5">
@@ -970,7 +971,6 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                             const active = isAdminNavHrefActive(pathname, item);
                             const Icon = item.icon;
                             const count = getBadgeCount(item);
-                            const isPinned = pinnedIdSet.has(item.id);
                             const itemLabel = t(item.nameKey, item.defaultName);
                             return (
                               <div key={item.id} className="flex items-center gap-1">
@@ -979,29 +979,21 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                                   tabIndex={isOpen ? undefined : -1}
                                   onClick={() => setMobileOpen(false)}
                                   className={`flex-1 min-w-0 flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-[13px] transition-colors ${
-                                    active && !isPinned
+                                    active
                                       ? "bg-[#0057D9] text-white font-semibold"
-                                      : active && isPinned
-                                      ? "text-[#0057D9] dark:text-blue-400 font-semibold hover:bg-[var(--surface2)]"
                                       : "text-[var(--text)] hover:bg-[var(--surface2)] font-medium"
                                   }`}
                                 >
                                   <Icon
                                     className={`w-4 h-4 shrink-0 ${
-                                      active && !isPinned
-                                        ? "text-white"
-                                        : active && isPinned
-                                        ? "text-[#0057D9] dark:text-blue-400"
-                                        : "text-[var(--muted)]"
+                                      active ? "text-white" : "text-[var(--muted)]"
                                     }`}
                                   />
                                   <span className="truncate flex-1 text-left">{itemLabel}</span>
                                   {count > 0 && (
                                     <span
                                       className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold tabular-nums leading-none ${
-                                        active && !isPinned
-                                          ? "bg-white/20 text-white"
-                                          : "bg-red-600/10 text-red-700"
+                                        active ? "bg-white/20 text-white" : "bg-red-600/10 text-red-700"
                                       }`}
                                     >
                                       {count > 99 ? "99+" : count}
@@ -1013,12 +1005,10 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                                     type="button"
                                     tabIndex={isOpen ? undefined : -1}
                                     onClick={() => togglePin(item.id)}
-                                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 cursor-pointer hover:bg-[var(--surface2)] ${
-                                      isPinned ? "text-[#0057D9] dark:text-blue-400" : "text-[var(--muted)]"
-                                    }`}
-                                    aria-label={isPinned ? `Unpin ${itemLabel}` : `Pin ${itemLabel}`}
+                                    className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 cursor-pointer hover:bg-[var(--surface2)] text-[var(--muted)] hover:text-[var(--text)]"
+                                    aria-label={`Pin ${itemLabel}`}
                                   >
-                                    <Pin className={`w-4 h-4 ${isPinned ? "fill-current" : ""}`} />
+                                    <Pin className="w-4 h-4" />
                                   </button>
                                 )}
                               </div>
