@@ -1057,3 +1057,15 @@
   - `npm run cert:suites`: **213/213 PASS**
   - `npm run build`: **243/243 routes compiled cleanly (`BUILD_EXIT=0`)**
 - **Deployment Note:** Live `https://cctvquotation.com` is still on `origin/master` (`8dc1d611`). Commit & push selectively (without mixing unrelated local WIP files like `lib/emi.ts`, Razorpay, or vendor-sync) to ship both Dec 23 SWR snapshots and Dec 27 security/speed fixes live.
+
+
+---
+
+### Milestone 80: Phase 2 Instant PWA Snapshots — Catalog Products, Omnichannel Inbox, Finance & Support
+- **Date:** December 27, 2026 | **Status:** `VERIFIED & PUSHING (₹0 COST)`
+- **4 Additional High-Traffic Admin Hubs Upgraded:**
+  - **Catalog Products (`/admin/products`):** Hydrates `products`, `featureTags`, `registeredBrands`, and `specKnowledge` immediately from IndexedDB (`admin:products:catalog`) with `SyncStatusPill`, saves back on `fetchData()` / `fetchProducts()`, listens to `CLEAR_ALL`, and wipes cache on `401`/`403`.
+  - **Omnichannel Inbox (`/admin/whatsapp`):** Added `/api/admin/whatsapp/inbox-snapshot` (`requireAdminApi()`, `ETag`/`304`, `Server-Timing`), `components/whatsapp-hub/WhatsAppSnapshotShell.tsx`, and instant auth-gated `app/(admin)/admin/whatsapp/page.tsx`.
+  - **Finance & Payouts (`/admin/finance`):** Added `lib/admin/finance-loader.ts` (fixed server import from `@/lib/firebase-client` to `@/lib/constants`), `/api/admin/finance/snapshot`, `components/admin/finance/FinanceSnapshotShell.tsx`, and instant auth-gated `app/(admin)/admin/finance/page.tsx` keeping `canExportTax` strictly server-computed.
+  - **Support, Warranty & AMC (`/admin/support`):** Added `lib/admin/support-loader.ts`, `/api/admin/support/snapshot`, `components/admin/support/SupportSnapshotShell.tsx`, and instant auth-gated `app/(admin)/admin/support/page.tsx`.
+- **Verification Gates (Dec 27, 2026):** `npx tsc --noEmit` (**0 errors**), `npx eslint` (**0 errors on 12 files**), `npm run build` (**BUILD_EXIT=0**), plus pre-commit gates on commit.

@@ -175,3 +175,6 @@ This document tracks all API routes, their HTTP methods, the Firestore collectio
 | `/api/admin/pending-cash` | GET | quotes | ActionCenterWidget.tsx, `use-admin-badges.ts` (`.limit(100)`, `15s` RAM cache, ETag/304, `?force=1`, `Server-Timing`, `requireAdminApi()`) |
 | `/api/admin/settle-cash` | POST | quotes | ActionCenterWidget.tsx (`requireAdminApi({ strictRevocation: true })`, invalidates `alert-cache`) |
 | `/api/admin/approve-offline` | POST | offline_verifications, quotes | ActionCenterWidget.tsx (`requireAdminApi({ strictRevocation: true })`, invalidates `alert-cache`) |
+| `/api/admin/support/snapshot` | GET | support_tickets, installers | SupportSnapshotShell.tsx (ETag/304, `Server-Timing`, `requireAdminApi()`) |
+| `/api/admin/finance/snapshot` | GET | commission_records, offline_verifications, promoters, salespeople | FinanceSnapshotShell.tsx (ETag/304, `Server-Timing`, `requireAdminApi()`) |
+| `/api/admin/whatsapp/inbox-snapshot` | GET | whatsapp_sessions, leads, quotes | WhatsAppSnapshotShell.tsx (ETag/304, `Server-Timing`, `requireAdminApi()`) |

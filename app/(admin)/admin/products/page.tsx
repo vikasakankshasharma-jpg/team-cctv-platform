@@ -22,13 +22,50 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { CatalogHubTabs } from "@/components/admin/catalog/CatalogHubTabs";
 import Link from "next/link";
 import { auth } from "@/lib/firebase-client";
+import { SyncStatusPill } from "@/components/shared/SyncStatusPill";
+import {
+  DEFAULT_ADMIN_SNAPSHOT_TTL_MS,
+  clearAllSnapshots,
+  readSnapshot,
+  readSnapshotSync,
+  subscribeSnapshotEvents,
+  writeSnapshot,
+} from "@/lib/client/snapshot-cache";
+
+const PRODUCTS_CACHE_KEY = "admin:products:catalog";
+const PRODUCTS_SCHEMA_VERSION = 1;
+
+interface ProductsCachedSnapshot {
+  products: Product[];
+  featureTags: any[];
+  registeredBrands: string[];
+  specKnowledge: SpecKnowledgeEntry[];
+}
 
 export default function AdminProductsPage() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [featureTags, setFeatureTags] = useState<any[]>([]);
-  const [registeredBrands, setRegisteredBrands] = useState<string[]>(() => getRegisteredCanonicalBrands());
-  const [specKnowledge, setSpecKnowledge] = useState<SpecKnowledgeEntry[]>(() => BUILTIN_SPEC_BRAIN);
-  const [isLoading, setIsLoading] = useState(true);
+  const initialCacheHit =
+    typeof window !== "undefined"
+      ? readSnapshotSync<ProductsCachedSnapshot>(PRODUCTS_CACHE_KEY, {
+          schemaVersion: PRODUCTS_SCHEMA_VERSION,
+        })
+      : null;
+
+  const [products, setProducts] = useState<Product[]>(() => initialCacheHit?.data?.products ?? []);
+  const [featureTags, setFeatureTags] = useState<any[]>(() => initialCacheHit?.data?.featureTags ?? []);
+  const [registeredBrands, setRegisteredBrands] = useState<string[]>(
+    () => initialCacheHit?.data?.registeredBrands ?? getRegisteredCanonicalBrands()
+  );
+  const [specKnowledge, setSpecKnowledge] = useState<SpecKnowledgeEntry[]>(
+    () => initialCacheHit?.data?.specKnowledge ?? BUILTIN_SPEC_BRAIN
+  );
+  const [isLoading, setIsLoading] = useState(!initialCacheHit);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== "undefined" ? !navigator.onLine : false
+  );
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(() => initialCacheHit?.savedAt ?? null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [hasLiveSync, setHasLiveSync] = useState(false);
 
   // Helper to extract bearer token for API calls
   const getAuthHeaders = async (): Promise<Record<string, string>> => {
@@ -71,10 +108,61 @@ export default function AdminProductsPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
+    let active = true;
+    void readSnapshot<ProductsCachedSnapshot>(PRODUCTS_CACHE_KEY, {
+      schemaVersion: PRODUCTS_SCHEMA_VERSION,
+    }).then((hit) => {
+      if (active && hit?.data && !hasLiveSync) {
+        setProducts(hit.data.products || []);
+        setFeatureTags(hit.data.featureTags || []);
+        if (Array.isArray(hit.data.registeredBrands) && hit.data.registeredBrands.length > 0) {
+          setRegisteredBrands(hit.data.registeredBrands);
+        }
+        if (Array.isArray(hit.data.specKnowledge) && hit.data.specKnowledge.length > 0) {
+          setSpecKnowledge(hit.data.specKnowledge);
+        }
+        setLastSyncedAt(hit.savedAt);
+        setIsLoading(false);
+      }
+    });
+
     fetchData();
+
+    const onOnline = () => {
+      setIsOffline(false);
+      void fetchData();
+    };
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+
+    const unsubscribe = subscribeSnapshotEvents((evt) => {
+      if (evt.type === "CLEAR_ALL" && active) {
+        setProducts([]);
+        setFeatureTags([]);
+        setLastSyncedAt(null);
+        setHasLiveSync(false);
+      }
+    });
+
+    return () => {
+      active = false;
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchData = async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setIsOffline(true);
+      setIsSyncing(false);
+      setIsLoading(false);
+      return;
+    }
+    setIsSyncing(true);
+    setSyncError(null);
     try {
       const authHeaders = await getAuthHeaders();
       const [prodRes, tagRes, brandRes, specRes] = await Promise.all([
@@ -89,42 +177,105 @@ export default function AdminProductsPage() {
       const specData = await specRes.json().catch(() => ({}));
       
       if (prodRes.status === 401 || prodRes.status === 403 || prodData.error === "Unauthorized") {
+        await clearAllSnapshots();
+        setProducts([]);
         showUnauthorizedToast();
         return;
       }
 
-      if (prodData.success) setProducts(prodData.products);
-      if (tagData.success) setFeatureTags(tagData.tags);
+      const nextProducts = prodData.success ? prodData.products : products;
+      const nextTags = tagData.success ? tagData.tags : featureTags;
+      const nextBrands =
+        brandData?.success && Array.isArray(brandData.brands)
+          ? brandData.brands
+          : registeredBrands;
+      const nextSpecs =
+        specData?.success && Array.isArray(specData.entries)
+          ? specData.entries
+          : specKnowledge;
+
+      if (prodData.success) setProducts(nextProducts);
+      if (tagData.success) setFeatureTags(nextTags);
       if (brandData?.success && Array.isArray(brandData.brands)) {
-        setRegisteredBrands(brandData.brands);
+        setRegisteredBrands(nextBrands);
       }
       if (specData?.success && Array.isArray(specData.entries)) {
-        setSpecKnowledge(specData.entries);
+        setSpecKnowledge(nextSpecs);
+      }
+
+      const now = Date.now();
+      setIsOffline(false);
+      setHasLiveSync(true);
+      setLastSyncedAt(now);
+      if (prodData.success) {
+        void writeSnapshot<ProductsCachedSnapshot>(
+          PRODUCTS_CACHE_KEY,
+          {
+            products: nextProducts,
+            featureTags: nextTags,
+            registeredBrands: nextBrands,
+            specKnowledge: nextSpecs,
+          },
+          {
+            schemaVersion: PRODUCTS_SCHEMA_VERSION,
+            ttlMs: DEFAULT_ADMIN_SNAPSHOT_TTL_MS,
+            savedAt: now,
+          }
+        );
       }
     } catch (error) {
       console.error("Failed to load data:", error);
-      toast.error("Failed to load catalog data");
+      const offlineNow = typeof navigator !== "undefined" && !navigator.onLine;
+      setIsOffline(offlineNow);
+      setSyncError(offlineNow ? "Offline — showing saved catalog" : "Failed to sync catalog");
+      if (products.length === 0) {
+        toast.error("Failed to load catalog data");
+      }
     } finally {
+      setIsSyncing(false);
       setIsLoading(false);
     }
   };
 
   const fetchProducts = async () => {
+    setIsSyncing(true);
     try {
       const authHeaders = await getAuthHeaders();
       const res = await fetch(`/api/admin/products?_t=${Date.now()}`, { headers: authHeaders });
       const data = await res.json();
       if (res.status === 401 || res.status === 403 || data.error === "Unauthorized") {
+        await clearAllSnapshots();
+        setProducts([]);
         showUnauthorizedToast();
         return;
       }
       if (data.success) {
         setProducts(data.products);
+        const now = Date.now();
+        setLastSyncedAt(now);
+        setHasLiveSync(true);
+        void writeSnapshot<ProductsCachedSnapshot>(
+          PRODUCTS_CACHE_KEY,
+          {
+            products: data.products,
+            featureTags,
+            registeredBrands,
+            specKnowledge,
+          },
+          {
+            schemaVersion: PRODUCTS_SCHEMA_VERSION,
+            ttlMs: DEFAULT_ADMIN_SNAPSHOT_TTL_MS,
+            savedAt: now,
+          }
+        );
       }
     } catch (error) {
       console.error("Failed to load products:", error);
-      toast.error("Failed to load catalog");
+      if (products.length === 0) {
+        toast.error("Failed to load catalog");
+      }
     } finally {
+      setIsSyncing(false);
       setIsLoading(false);
     }
   };
@@ -560,9 +711,17 @@ export default function AdminProductsPage() {
         icon={Package}
         title="Product Master"
         description="Manage hardware SKUs, wholesale costs, GST-paid customer pricing, and vendor live price links."
-        badge={`${products.length} SKUs`}
+        badge={isLoading && products.length === 0 ? "Loading…" : `${products.length} SKUs`}
         action={
           <div className="flex flex-wrap items-center gap-2">
+            <SyncStatusPill
+              isSyncing={isSyncing}
+              isOffline={isOffline}
+              isStale={!hasLiveSync && lastSyncedAt !== null}
+              lastSyncedAt={lastSyncedAt}
+              error={syncError}
+              onRefresh={() => void fetchData()}
+            />
             <BulkImportExport
               activeFilters={activeFilters}
               onImportSuccess={fetchProducts}
