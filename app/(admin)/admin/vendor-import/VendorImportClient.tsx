@@ -1544,6 +1544,38 @@ export default function VendorImportClient() {
     toast.success(t("adm_vi_ok_rescan", { ok: String(successCount), total: String(selectedProducts.length) }));
   };
 
+  // Live metadata & JSON validation preview for the Companion Sync card (₹0 client-side check)
+  const activeCompanionVendor = useMemo(
+    () => vendors.find((v) => v.id === companionVendorId) || vendors[0] || null,
+    [vendors, companionVendorId]
+  );
+  const companionDomain =
+    activeCompanionVendor?.website_domain ||
+    (activeCompanionVendor?.name?.toLowerCase().includes("mega") ? "megajaipur.com" : "megajaipur.com");
+
+  const liveJsonPreview = useMemo(() => {
+    const raw = liveBrowserJsonText.trim();
+    if (!raw) return { state: "empty" as const, count: 0, mode: "", loggedIn: null as boolean | null, failed: 0, reason: "" };
+    try {
+      const json = JSON.parse(raw);
+      const list = Array.isArray(json) ? json : (Array.isArray(json?.products) ? json.products : []);
+      const meta = !Array.isArray(json) ? json?.meta : null;
+      if (list.length === 0) {
+        return { state: "error" as const, count: 0, mode: "", loggedIn: null as boolean | null, failed: 0, reason: "No products array found in JSON." };
+      }
+      return {
+        state: "valid" as const,
+        count: list.length,
+        mode: String(meta?.mode || ""),
+        loggedIn: typeof meta?.vendor_logged_in === "boolean" ? meta.vendor_logged_in : null,
+        failed: Number(meta?.failed_requests || 0),
+        reason: "",
+      };
+    } catch {
+      return { state: "error" as const, count: 0, mode: "", loggedIn: null as boolean | null, failed: 0, reason: "Invalid JSON — copy full output from the green widget." };
+    }
+  }, [liveBrowserJsonText]);
+
   return (
     <div className="bg-background min-h-screen pb-24">
       <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-md border-b border-border shadow-sm">
@@ -1553,8 +1585,15 @@ export default function VendorImportClient() {
               <FolderTree className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight whitespace-normal leading-snug">{t("adm_vi_title")}</h1>
-              <p className="text-sm text-muted-foreground whitespace-normal leading-snug">{t("adm_vi_sub")}</p>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-2xl font-bold tracking-tight whitespace-normal leading-snug">{t("adm_vi_title")}</h1>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                  <CheckCircle2 className="w-3 h-3" /> Zero-AI · ₹0/mo
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground whitespace-normal leading-snug">
+                Cloudflare-safe live vendor sync, ₹0 regex CCTV filtering, and 18% GST price drift governance.
+              </p>
             </div>
           </div>
 
@@ -1603,25 +1642,36 @@ export default function VendorImportClient() {
           <div className="text-center text-muted-foreground py-10 md:py-20">{t("loading")}</div>
         ) : activeTab === "discovery" ? (
           <div className="space-y-6">
-            {/* Live Browser Companion Sync (Cloudflare-Safe · 100% Real-Time) */}
-            <div className="p-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.03] shadow-sm space-y-4">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                  <h3 className="text-base font-bold flex items-center gap-2">
-                    <span className="inline-block w-2 h-2 rounded-full bg-emerald-500" />
-                    Live Browser Companion Sync (Cloudflare-Safe · ₹0 Cost)
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    When Cloudflare blocks serverless cloud crawlers, run the extractor from your already-open{" "}
-                    <span className="font-mono text-foreground">megajaipur.com</span> browser tab (where you pass Cloudflare normally) to sync 100% of your catalog PIDs in real time (~8 sec).
+            {/* Enhanced Live Browser Companion Sync (Cloudflare-Safe · 2-Step Guided Card) */}
+            <div className="rounded-2xl border border-emerald-500/35 bg-gradient-to-br from-emerald-500/[0.04] via-background to-emerald-500/[0.02] shadow-sm overflow-hidden">
+              {/* Top Header Bar: Title + Trust Badges + Vendor Selector */}
+              <div className="px-5 py-4 border-b border-emerald-500/20 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.2)]" />
+                    <h3 className="text-base font-bold text-foreground tracking-tight">
+                      Live Browser Companion Sync
+                    </h3>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                      Cloudflare-Safe
+                    </span>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-foreground border border-border">
+                      ₹0 Cost · PID Primary Match
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground max-w-2xl leading-relaxed">
+                    Run the lightweight extractor inside your open{" "}
+                    <span className="font-mono font-semibold text-foreground">{companionDomain}</span> tab (where Cloudflare is already passed) to refresh real-time prices and discover new CCTV items without cloud crawler blocks.
                   </p>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Vendor:</span>
                   <select
                     value={companionVendorId}
                     onChange={(e) => setCompanionVendorId(e.target.value)}
                     aria-label="Select Vendor for Live Companion Sync"
-                    className="bg-background border border-emerald-500/40 rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none focus:border-emerald-500"
+                    className="bg-background border border-emerald-500/40 rounded-xl px-3 py-2 text-xs font-semibold text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                   >
                     {vendors.length === 0 && <option value="">Mega Compu World (Default)</option>}
                     {vendors.map((v) => (
@@ -1630,114 +1680,208 @@ export default function VendorImportClient() {
                       </option>
                     ))}
                   </select>
-                  <div className="inline-flex rounded-xl border bg-background p-0.5 text-[11px] font-semibold">
+                </div>
+              </div>
+
+              {/* Clean 2-Step Guided Workspace */}
+              <div className="p-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Step 1: Choose Mode & Copy Extractor */}
+                <div className="rounded-xl border border-border/80 bg-card/90 p-4 flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                        1
+                      </span>
+                      <span className="text-sm font-bold text-foreground">Extract Live Data from Vendor Tab</span>
+                    </div>
+                    <span className="text-[10px] font-mono text-muted-foreground">
+                      {companionDiscoveryMode === "full_discovery" ? "~25 sec" : "~8 sec"}
+                    </span>
+                  </div>
+
+                  {/* Mode Switcher */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setCompanionDiscoveryMode("full_discovery")}
-                      className={`px-2.5 py-1.5 rounded-lg transition-colors ${
+                      className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
                         companionDiscoveryMode === "full_discovery"
-                          ? "bg-emerald-600 text-white"
-                          : "text-muted-foreground hover:text-foreground"
+                          ? "bg-emerald-600 text-white border-emerald-700 shadow-xs"
+                          : "bg-background text-foreground border-border hover:border-emerald-500/50"
                       }`}
                     >
-                      🔍 Full 15-Cat Discovery (~25s)
+                      <div className="text-xs font-bold flex items-center justify-between gap-1">
+                        <span>🔍 Full 15-Cat Discovery</span>
+                        <span className={`text-[10px] font-mono ${companionDiscoveryMode === "full_discovery" ? "text-emerald-100" : "text-muted-foreground"}`}>~25s</span>
+                      </div>
+                      <p className={`text-[10px] mt-0.5 leading-snug ${companionDiscoveryMode === "full_discovery" ? "text-emerald-50/90" : "text-muted-foreground"}`}>
+                        Scans all 15 CCTV categories to find new SKUs, refresh prices &amp; review missing PIDs.
+                      </p>
                     </button>
+
                     <button
                       type="button"
                       onClick={() => setCompanionDiscoveryMode("fast_pids")}
-                      className={`px-2.5 py-1.5 rounded-lg transition-colors ${
+                      className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
                         companionDiscoveryMode === "fast_pids"
-                          ? "bg-emerald-600 text-white"
-                          : "text-muted-foreground hover:text-foreground"
+                          ? "bg-emerald-600 text-white border-emerald-700 shadow-xs"
+                          : "bg-background text-foreground border-border hover:border-emerald-500/50"
                       }`}
                     >
-                      ⚡ Known PIDs Only (~8s)
+                      <div className="text-xs font-bold flex items-center justify-between gap-1">
+                        <span>⚡ Known PIDs Only</span>
+                        <span className={`text-[10px] font-mono ${companionDiscoveryMode === "fast_pids" ? "text-emerald-100" : "text-muted-foreground"}`}>~8s</span>
+                      </div>
+                      <p className={`text-[10px] mt-0.5 leading-snug ${companionDiscoveryMode === "fast_pids" ? "text-emerald-50/90" : "text-muted-foreground"}`}>
+                        Fast price check strictly for products already linked in your catalog.
+                      </p>
                     </button>
                   </div>
+
                   <button
                     type="button"
                     onClick={handleCopyBrowserExtractor}
                     disabled={isCopyingExtractor}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     <Copy className="w-3.5 h-3.5" />
-                    {isCopyingExtractor ? "Preparing..." : "1. Copy Extractor Script"}
+                    {isCopyingExtractor ? "Preparing Extractor..." : "Copy Extractor Script"}
                   </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        const clip = await navigator.clipboard.readText();
-                        setLiveBrowserJsonText(clip);
-                        const trimmed = clip.trim();
-                        if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-                          await handleApplyLiveBrowserJson(clip);
-                        } else {
-                          toast.info("Clipboard does not look like live JSON — click 'Copy Live Items' in the megajaipur.com green widget first, or upload the downloaded .json file.");
-                        }
-                      } catch {
-                        toast.info("Paste JSON into the box below or upload the downloaded .json file.");
-                      }
-                    }}
-                    disabled={isApplyingLiveBrowserJson}
-                    className="flex items-center gap-2 px-4 py-2 rounded-xl border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 text-xs font-semibold transition-colors disabled:opacity-50"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    {isApplyingLiveBrowserJson ? "Applying..." : "2. Paste from Clipboard & Sync"}
-                  </button>
-                  <input
-                    ref={liveJsonFileRef}
-                    type="file"
-                    accept=".json,application/json"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!file) return;
-                      const txt = await file.text();
-                      setLiveBrowserJsonText(txt);
-                      await handleApplyLiveBrowserJson(txt);
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => liveJsonFileRef.current?.click()}
-                    disabled={isApplyingLiveBrowserJson}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold hover:bg-muted transition-colors disabled:opacity-50"
-                    title="Upload megacompu_live_*.json file downloaded by the extractor"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    Upload .json
-                  </button>
-                </div>
-              </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-                <textarea
-                  value={liveBrowserJsonText}
-                  onChange={(e) => setLiveBrowserJsonText(e.target.value)}
-                  rows={2}
-                  placeholder='Paste JSON extracted from megajaipur.com Console (F12 -> Console -> Paste Step 1 script -> Wait for Alert) or use "2. Paste from Clipboard & Sync"...'
-                  className="lg:col-span-9 w-full bg-background border rounded-xl p-2.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
-                />
-                <div className="lg:col-span-3 flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleApplyLiveBrowserJson()}
-                    disabled={isApplyingLiveBrowserJson || !liveBrowserJsonText.trim()}
-                    className="w-full px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors disabled:opacity-40"
-                  >
-                    {isApplyingLiveBrowserJson ? "Syncing..." : "Sync Pasted JSON"}
-                  </button>
-                  <label className="flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer select-none">
+                  <div className="text-[11px] text-muted-foreground bg-muted/40 rounded-lg px-3 py-2 border border-border/60 leading-relaxed">
+                    <span className="font-semibold text-foreground">Quick steps:</span>{" "}
+                    Open <span className="font-mono text-foreground">{companionDomain}</span> → press{" "}
+                    <kbd className="px-1 py-0.2 rounded bg-background border text-[10px] font-mono">F12</kbd> Console → Paste &amp; Enter → wait for the{" "}
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-300">green widget</span> → click{" "}
+                    <span className="font-semibold text-foreground">Copy Live Items</span> (or download <span className="font-mono">.json</span>).
+                  </div>
+                </div>
+
+                {/* Step 2: Paste / Upload & Apply */}
+                <div className="rounded-xl border border-border/80 bg-card/90 p-4 flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                        2
+                      </span>
+                      <span className="text-sm font-bold text-foreground">Import Live JSON into Staging</span>
+                    </div>
+                    {liveBrowserJsonText.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setLiveBrowserJsonText("")}
+                        className="text-[10px] font-semibold text-muted-foreground hover:text-foreground inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" /> Clear
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Quick One-Click Import Actions */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const clip = await navigator.clipboard.readText();
+                          setLiveBrowserJsonText(clip);
+                          const trimmed = clip.trim();
+                          if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+                            await handleApplyLiveBrowserJson(clip);
+                          } else {
+                            toast.info(`Clipboard does not look like live JSON — click 'Copy Live Items' in the ${companionDomain} green widget first, or upload the downloaded .json file.`);
+                          }
+                        } catch {
+                          toast.info("Paste JSON into the box below or upload the downloaded .json file.");
+                        }
+                      }}
+                      disabled={isApplyingLiveBrowserJson}
+                      className="flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-emerald-500/45 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      {isApplyingLiveBrowserJson ? "Applying..." : "Paste from Clipboard & Sync"}
+                    </button>
+
                     <input
-                      type="checkbox"
-                      checked={isFullLiveSync}
-                      onChange={(e) => setIsFullLiveSync(e.target.checked)}
-                      className="rounded border-border h-3.5 w-3.5"
+                      ref={liveJsonFileRef}
+                      type="file"
+                      accept=".json,application/json"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (!file) return;
+                        const txt = await file.text();
+                        setLiveBrowserJsonText(txt);
+                        await handleApplyLiveBrowserJson(txt);
+                      }}
                     />
-                    Treat as full catalog crawl
-                  </label>
+                    <button
+                      type="button"
+                      onClick={() => liveJsonFileRef.current?.click()}
+                      disabled={isApplyingLiveBrowserJson}
+                      className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                      title="Upload megacompu_live_*.json file downloaded by the extractor"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      Upload .json File
+                    </button>
+                  </div>
+
+                  {/* Live JSON Validation Pill */}
+                  {liveJsonPreview.state === "valid" && (
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        Ready: <strong>{liveJsonPreview.count}</strong> live items
+                        {liveJsonPreview.mode ? ` · ${liveJsonPreview.mode}` : ""}
+                        {liveJsonPreview.loggedIn === true ? " · Dealer logged in" : liveJsonPreview.loggedIn === false ? " · Public/Guest session" : ""}
+                        {liveJsonPreview.failed > 0 ? ` · ${liveJsonPreview.failed} failed requests (auto review-safe)` : ""}
+                      </span>
+                    </div>
+                  )}
+                  {liveJsonPreview.state === "error" && (
+                    <div className="flex items-center gap-1.5 text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/50 text-amber-900 dark:text-amber-200">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{liveJsonPreview.reason}</span>
+                    </div>
+                  )}
+
+                  <textarea
+                    value={liveBrowserJsonText}
+                    onChange={(e) => setLiveBrowserJsonText(e.target.value)}
+                    rows={2}
+                    placeholder={`Or manually paste JSON copied from the ${companionDomain} green widget here...`}
+                    className="w-full bg-background border border-border rounded-xl p-2.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                  />
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <label className="flex items-start gap-2 text-[11px] text-muted-foreground cursor-pointer select-none leading-snug">
+                      <input
+                        type="checkbox"
+                        checked={isFullLiveSync}
+                        onChange={(e) => setIsFullLiveSync(e.target.checked)}
+                        className="rounded border-border h-3.5 w-3.5 mt-0.5 shrink-0"
+                      />
+                      <span>
+                        <strong className="text-foreground">Mark missing PIDs for review (Full Crawl)</strong>
+                        <span className="block text-[10px]">
+                          {liveJsonPreview.mode === "full_discovery" || isFullLiveSync
+                            ? "Missing vendor PIDs go to Review-Only (never auto-deactivated if requests failed)."
+                            : "Safe mode — only refreshes prices & adds new items."}
+                        </span>
+                      </span>
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => handleApplyLiveBrowserJson()}
+                      disabled={isApplyingLiveBrowserJson || liveJsonPreview.state !== "valid"}
+                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors disabled:opacity-40 shrink-0 cursor-pointer"
+                    >
+                      {isApplyingLiveBrowserJson ? "Syncing..." : "Sync Pasted JSON"}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
