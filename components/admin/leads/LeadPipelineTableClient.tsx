@@ -8,6 +8,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { safeFormatDate } from "@/lib/date-utils";
 import { Timestamp } from "@/components/shared/Timestamp";
+import { SmartTimeFilter, type DateFieldOption } from "@/components/shared/SmartTimeFilter";
+import {
+  PaginationFooter,
+  TableViewToolbar,
+  useTablePreferences,
+  type ColumnOption,
+} from "@/components/shared/TableViewControls";
+import { matchesTimeRange, type TimeRangeValue } from "@/lib/time-range-filter";
 import { calculateInactivityAging } from "@/lib/inactivity-tracker";
 import { useTranslation } from "@/hooks/useTranslation";
 import { TranslatedText } from "@/components/shared/TranslatedText";
@@ -74,6 +82,21 @@ interface LeadPipelineTableClientProps {
   testLeadsCount: number;
 }
 
+const LEAD_DATE_FIELDS: DateFieldOption[] = [
+  { id: "created", label: "Created", mode: "leads" },
+  { id: "activity", label: "Last Touch", mode: "leads" },
+  { id: "survey", label: "Site Survey", mode: "schedule" },
+];
+
+const LEAD_COLUMNS: ColumnOption[] = [
+  { id: "customer", label: "Customer & Lead", required: true },
+  { id: "location", label: "Location & Hub" },
+  { id: "signals", label: "Signals & Entity" },
+  { id: "value", label: "Value" },
+  { id: "status", label: "Stage" },
+  { id: "actions", label: "Actions", required: true },
+];
+
 export function LeadPipelineTableClient({
   leads,
   currentFilter,
@@ -84,6 +107,13 @@ export function LeadPipelineTableClient({
   const [selectedCity, setSelectedCity] = useState<string>("all");
   const [selectedZone, setSelectedZone] = useState<"all" | "local_hub" | "outstation">("all");
   const [selectedChannel, setSelectedChannel] = useState<"all" | "cross" | "web" | "whatsapp" | "needs_reply">("all");
+  const [dateField, setDateField] = useState<string>("created");
+  const [timeRange, setTimeRange] = useState<TimeRangeValue>({ preset: "all" });
+  const [page, setPage] = useState(1);
+  const { prefs, updatePrefs, toggleColumn, isColumnVisible } = useTablePreferences(
+    "admin-leads-pipeline",
+    { pageSize: 20, viewMode: "table", density: "comfortable", hiddenColumns: [] }
+  );
 
   const channelCounts = useMemo(() => {
     let cross = 0;
@@ -134,6 +164,17 @@ export function LeadPipelineTableClient({
       if (selectedZone !== "all" && l.serviceability !== selectedZone) {
         return false;
       }
+      if (timeRange.preset !== "all") {
+        const dateTarget =
+          dateField === "activity"
+            ? l.last_contacted_at || l.last_whatsapp_at || l.createdAt
+            : dateField === "survey"
+              ? l.site_visit_date
+              : l.createdAt;
+        if (!matchesTimeRange(dateTarget, timeRange)) {
+          return false;
+        }
+      }
       if (!q) return true;
       const haystack = [
         l.id,
@@ -152,10 +193,23 @@ export function LeadPipelineTableClient({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [leads, searchQuery, selectedCity, selectedZone, selectedChannel]);
+  }, [leads, searchQuery, selectedCity, selectedZone, selectedChannel, timeRange, dateField]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredLeads.length / prefs.pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedLeads = useMemo(() => {
+    const start = (safePage - 1) * prefs.pageSize;
+    return filteredLeads.slice(start, start + prefs.pageSize);
+  }, [filteredLeads, safePage, prefs.pageSize]);
+
+  const cellPadY = prefs.density === "compact" ? "py-1.5" : "py-3";
 
   const hasActiveLocalFilter = Boolean(
-    searchQuery.trim() || selectedCity !== "all" || selectedZone !== "all" || selectedChannel !== "all"
+    searchQuery.trim() ||
+      selectedCity !== "all" ||
+      selectedZone !== "all" ||
+      selectedChannel !== "all" ||
+      timeRange.preset !== "all"
   );
 
   const getStatusBadge = (status: string, isPaid?: boolean) => {
@@ -334,6 +388,8 @@ export function LeadPipelineTableClient({
                 setSelectedCity("all");
                 setSelectedZone("all");
                 setSelectedChannel("all");
+                setTimeRange({ preset: "all" });
+                setPage(1);
               }}
               className="h-9 px-2.5 text-xs text-muted-foreground hover:text-foreground"
             >
@@ -343,31 +399,66 @@ export function LeadPipelineTableClient({
         </div>
       </CardHeader>
 
-      <div className="px-6 pb-3 flex items-center gap-1.5 overflow-x-auto text-xs">
-        {(
-          [
-            { id: "all", label: `All Channels (${leads.length})` },
-            { id: "cross", label: `Web + WhatsApp (${channelCounts.cross})` },
-            { id: "web", label: `Web Only (${channelCounts.webOnly})` },
-            { id: "whatsapp", label: `WhatsApp Only (${channelCounts.waOnly})` },
-            { id: "needs_reply", label: `Needs Reply (${channelCounts.needsReply})` },
-          ] as const
-        ).map((ch) => (
-          <button
-            key={ch.id}
-            type="button"
-            onClick={() => setSelectedChannel(ch.id)}
-            className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-              selectedChannel === ch.id
-                ? "bg-[#0057D9] border-[#0057D9] text-white"
-                : ch.id === "needs_reply" && channelCounts.needsReply > 0
-                  ? "bg-amber-50 border-amber-300 text-[#B45309] dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300"
-                  : "bg-background border-border text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {ch.label}
-          </button>
-        ))}
+      <div className="px-6 pb-3 space-y-2.5">
+        {/* IST Smart Time Filter + Date-Field Toggle */}
+        <SmartTimeFilter
+          value={timeRange}
+          onChange={(next) => {
+            setTimeRange(next);
+            setPage(1);
+          }}
+          dateFields={LEAD_DATE_FIELDS}
+          activeDateField={dateField}
+          onDateFieldChange={(f) => {
+            setDateField(f);
+            setPage(1);
+          }}
+          shownCount={filteredLeads.length}
+          totalCount={leads.length}
+        />
+
+        {/* Channel Pills + View/Pagination Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
+            {(
+              [
+                { id: "all", label: `All Channels (${leads.length})` },
+                { id: "cross", label: `Web + WhatsApp (${channelCounts.cross})` },
+                { id: "web", label: `Web Only (${channelCounts.webOnly})` },
+                { id: "whatsapp", label: `WhatsApp Only (${channelCounts.waOnly})` },
+                { id: "needs_reply", label: `Needs Reply (${channelCounts.needsReply})` },
+              ] as const
+            ).map((ch) => (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() => {
+                  setSelectedChannel(ch.id);
+                  setPage(1);
+                }}
+                className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                  selectedChannel === ch.id
+                    ? "bg-[#0057D9] border-[#0057D9] text-white"
+                    : ch.id === "needs_reply" && channelCounts.needsReply > 0
+                      ? "bg-amber-50 border-amber-300 text-[#B45309] dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300"
+                      : "bg-background border-border text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {ch.label}
+              </button>
+            ))}
+          </div>
+
+          <TableViewToolbar
+            prefs={prefs}
+            onUpdatePrefs={(patch) => {
+              updatePrefs(patch);
+              if (patch.pageSize) setPage(1);
+            }}
+            columns={LEAD_COLUMNS}
+            onToggleColumn={toggleColumn}
+          />
+        </div>
       </div>
 
       <CardContent>
@@ -387,6 +478,9 @@ export function LeadPipelineTableClient({
                     setSearchQuery("");
                     setSelectedCity("all");
                     setSelectedZone("all");
+                    setSelectedChannel("all");
+                    setTimeRange({ preset: "all" });
+                    setPage(1);
                   }}
                 >
                   {t("adm_leads_clear_filters", "Clear City & Search Filters")}
@@ -402,9 +496,9 @@ export function LeadPipelineTableClient({
           </div>
         ) : (
           <div className="space-y-4">
-            {/* Mobile & Portrait Tablet Card View (< lg) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:hidden">
-              {filteredLeads.map((lead) => {
+            {/* Mobile & Portrait Tablet Card View (< lg), or Desktop Cards Grid Mode */}
+            <div className={`grid grid-cols-1 md:grid-cols-2 gap-3 ${prefs.viewMode === "cards" ? "lg:grid-cols-3" : "lg:hidden"}`}>
+              {pagedLeads.map((lead) => {
                 const hasSurvey = !!lead.site_visit_date;
                 const isB2B = lead.is_business || !!lead.gstin || !!lead.company_name;
                 const hasLocation = Boolean(lead.city || lead.pincode);
@@ -523,33 +617,41 @@ export function LeadPipelineTableClient({
               })}
             </div>
 
-            {/* Desktop 6-Column Stitch Table (>= lg) */}
-            <div className="hidden lg:block rounded-xl border border-border overflow-hidden">
+            {/* Desktop Stitch Table (>= lg when viewMode is table) */}
+            <div className={`${prefs.viewMode === "table" ? "hidden lg:block" : "hidden"} rounded-xl border border-border overflow-x-auto`}>
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/50 hover:bg-muted/50">
                     <TableHead className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       <TranslatedText tKey="adm_leads_th_cust_firm" defaultText="Customer & Lead" />
                     </TableHead>
-                    <TableHead className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      <TranslatedText tKey="adm_leads_th_location" defaultText="Location & Hub" />
-                    </TableHead>
-                    <TableHead className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      <TranslatedText tKey="adm_leads_th_type" defaultText="Signals & Entity" />
-                    </TableHead>
-                    <TableHead className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground text-right">
-                      <TranslatedText tKey="adm_leads_th_value" defaultText="Value (GST Incl.)" />
-                    </TableHead>
-                    <TableHead className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      <TranslatedText tKey="adm_leads_th_status" defaultText="Stage" />
-                    </TableHead>
+                    {isColumnVisible("location") && (
+                      <TableHead className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        <TranslatedText tKey="adm_leads_th_location" defaultText="Location & Hub" />
+                      </TableHead>
+                    )}
+                    {isColumnVisible("signals") && (
+                      <TableHead className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        <TranslatedText tKey="adm_leads_th_type" defaultText="Signals & Entity" />
+                      </TableHead>
+                    )}
+                    {isColumnVisible("value") && (
+                      <TableHead className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground text-right">
+                        <TranslatedText tKey="adm_leads_th_value" defaultText="Value (GST Incl.)" />
+                      </TableHead>
+                    )}
+                    {isColumnVisible("status") && (
+                      <TableHead className="px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        <TranslatedText tKey="adm_leads_th_status" defaultText="Stage" />
+                      </TableHead>
+                    )}
                     <TableHead className="px-3 text-right text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       <TranslatedText tKey="adm_leads_th_actions" defaultText="Actions" />
                     </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredLeads.map((lead) => {
+                  {pagedLeads.map((lead) => {
                     const hasSurvey = !!lead.site_visit_date;
                     const isB2B = lead.is_business || !!lead.gstin || !!lead.company_name;
                     const hasLocation = Boolean(lead.city || lead.pincode);
@@ -577,7 +679,7 @@ export function LeadPipelineTableClient({
 
                     return (
                       <TableRow key={lead.id} className="hover:bg-muted/30 transition-colors">
-                        <TableCell className="px-3 py-3 align-top">
+                        <TableCell className={`px-3 ${cellPadY} align-top`}>
                           <div className="flex flex-col gap-0.5 min-w-0">
                             <span className="font-semibold text-sm text-foreground leading-snug truncate max-w-[190px]">
                               {lead.customer_name}
@@ -601,7 +703,7 @@ export function LeadPipelineTableClient({
                           </div>
                         </TableCell>
 
-                        <TableCell className="px-3 py-3 align-top" title={lead.location_label || undefined}>
+                        <TableCell className={`px-3 ${cellPadY} align-top`} title={lead.location_label || undefined} hidden={!isColumnVisible("location")}>
                           {hasLocation ? (
                             <div className="flex flex-col gap-1 items-start">
                               <div className="flex items-center gap-1 text-xs font-semibold text-foreground leading-snug">
@@ -645,7 +747,7 @@ export function LeadPipelineTableClient({
                           )}
                         </TableCell>
 
-                        <TableCell className="px-3 py-3 align-top">
+                        <TableCell className={`px-3 ${cellPadY} align-top`} hidden={!isColumnVisible("signals")}>
                           <div className="flex flex-wrap gap-1 items-start max-w-[190px]">
                             {(() => {
                               const cp = lead.channel_path || (lead.channel === "whatsapp" ? "whatsapp" : "web");
@@ -717,7 +819,7 @@ export function LeadPipelineTableClient({
                           </div>
                         </TableCell>
 
-                        <TableCell className="px-3 py-3 align-top text-right whitespace-nowrap">
+                        <TableCell className={`px-3 ${cellPadY} align-top text-right whitespace-nowrap`} hidden={!isColumnVisible("value")}>
                           {lead.pin_pending && !lead.isPaid ? (
                             lead.total_payable > 0 ? (
                               <>
@@ -754,7 +856,7 @@ export function LeadPipelineTableClient({
                           )}
                         </TableCell>
 
-                        <TableCell className="px-3 py-3 align-top">
+                        <TableCell className={`px-3 ${cellPadY} align-top`} hidden={!isColumnVisible("status")}>
                           <div className="flex flex-col gap-1 items-start">
                             {getStatusBadge(lead.leadStatus, lead.isPaid)}
                             {lead.cash_approval_requested && !lead.cash_collection_approved && (
@@ -770,7 +872,7 @@ export function LeadPipelineTableClient({
                           </div>
                         </TableCell>
 
-                        <TableCell className="px-3 py-3 align-top text-right whitespace-nowrap">
+                        <TableCell className={`px-3 ${cellPadY} align-top text-right whitespace-nowrap`}>
                           <div className="flex items-center justify-end gap-1">
                             <Link href={`/admin/leads/${lead.leadId}`}>
                               <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold">
@@ -831,6 +933,13 @@ export function LeadPipelineTableClient({
                 </TableBody>
               </Table>
             </div>
+
+            <PaginationFooter
+              page={safePage}
+              pageSize={prefs.pageSize}
+              totalItems={filteredLeads.length}
+              onPageChange={setPage}
+            />
           </div>
         )}
       </CardContent>

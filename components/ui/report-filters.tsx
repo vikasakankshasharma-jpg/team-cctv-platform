@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Calendar, Filter, Download } from "lucide-react";
 import { useTranslation } from "@/hooks/useTranslation";
+import { getTodayIST } from "@/lib/date-utils";
 
 export interface ReportFilterState {
   startDate: string;
@@ -22,17 +23,14 @@ interface ReportFiltersProps {
 
 export function ReportFilters({ initialFilters, onFilterChange, onExport, showBranch, showPersonnel }: ReportFiltersProps) {
   const { t } = useTranslation();
-  // Safe Date Initialization (Timezone consistent YYYY-MM-DD)
-  const getLocalDateString = (d: Date) => {
-    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split("T")[0];
-  };
-
+  // IST-locked date initialization (Asia/Kolkata, zero browser timezone drift)
   const today = new Date();
-  const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+  const istParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(today).split("-");
+  const firstDayOfMonthIST = `${istParts[0]}-${istParts[1]}-01`;
   
   const [filters, setFilters] = useState<ReportFilterState>({
-    startDate: initialFilters?.startDate || getLocalDateString(firstDay),
-    endDate: initialFilters?.endDate || getLocalDateString(today),
+    startDate: initialFilters?.startDate || firstDayOfMonthIST,
+    endDate: initialFilters?.endDate || getTodayIST(),
     branchId: initialFilters?.branchId || "",
     salespersonId: initialFilters?.salespersonId || "",
     technicianId: initialFilters?.technicianId || ""

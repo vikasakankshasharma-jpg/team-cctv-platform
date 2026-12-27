@@ -27,7 +27,15 @@ import {
   Camera,
   Filter
 } from "lucide-react";
-import { safeFormatDate } from "@/lib/date-utils";
+import { formatDateIST, getTodayIST } from "@/lib/date-utils";
+import { Timestamp } from "@/components/shared/Timestamp";
+import {
+  PaginationFooter,
+  TableViewToolbar,
+  useTablePreferences,
+  type ColumnOption,
+} from "@/components/shared/TableViewControls";
+import { matchesTimeRange, resolveTimeRangeIST, type TimeRangeValue } from "@/lib/time-range-filter";
 
 interface DealProfitItem {
   dealId: string;
@@ -134,7 +142,23 @@ interface ProfitabilityResponse {
   quota_exhausted?: boolean;
 }
 
-export function ProfitabilityAnalyticsClient() {
+const PROFIT_COLUMNS: ColumnOption[] = [
+  { id: "deal", label: "Lead / Quote Details", required: true },
+  { id: "status", label: "Status" },
+  { id: "revenue", label: "Revenue (Ex-Tax)" },
+  { id: "product", label: "Product Margin" },
+  { id: "service", label: "Service Margin" },
+  { id: "blended", label: "Deal Margin" },
+  { id: "health", label: "Health" },
+  { id: "action", label: "Action", required: true },
+];
+
+export function ProfitabilityAnalyticsClient({
+  timeRange,
+}: {
+  timeRange?: TimeRangeValue;
+} = {}) {
+  const activeTimeRange: TimeRangeValue = timeRange || { preset: "all" };
   const [data, setData] = useState<ProfitabilityResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -145,6 +169,11 @@ export function ProfitabilityAnalyticsClient() {
   const [techFilter, setTechFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [expandedDealId, setExpandedDealId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const { prefs, updatePrefs, toggleColumn, isColumnVisible } = useTablePreferences(
+    "admin-profitability-heatmap",
+    { pageSize: 20, viewMode: "table", density: "comfortable", hiddenColumns: [] }
+  );
 
   useEffect(() => {
     fetchData();
@@ -180,18 +209,32 @@ export function ProfitabilityAnalyticsClient() {
     fetchData();
   };
 
-  // Client-side search filtering fallback for instant responsiveness
+  // Client-side search + IST time-range filtering for instant responsiveness
   const filteredDeals = useMemo(() => {
     if (!data?.deals) return [];
-    if (!searchQuery.trim()) return data.deals;
-    const q = searchQuery.toLowerCase();
-    return data.deals.filter(d => 
-      d.customerName.toLowerCase().includes(q) ||
-      d.customerMobile.includes(q) ||
-      d.dealId.toLowerCase().includes(q) ||
-      d.city.toLowerCase().includes(q)
-    );
-  }, [data?.deals, searchQuery]);
+    const q = searchQuery.trim().toLowerCase();
+    return data.deals.filter(d => {
+      if (activeTimeRange.preset !== "all" && !matchesTimeRange(d.createdAt, activeTimeRange)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        d.customerName.toLowerCase().includes(q) ||
+        d.customerMobile.includes(q) ||
+        d.dealId.toLowerCase().includes(q) ||
+        d.city.toLowerCase().includes(q)
+      );
+    });
+  }, [data?.deals, searchQuery, activeTimeRange]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredDeals.length / prefs.pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedDeals = useMemo(() => {
+    const start = (safePage - 1) * prefs.pageSize;
+    return filteredDeals.slice(start, start + prefs.pageSize);
+  }, [filteredDeals, safePage, prefs.pageSize]);
+
+  const cellPadY = prefs.density === "compact" ? "py-1.5" : "py-3";
 
   const toggleExpand = (dealId: string) => {
     setExpandedDealId(prev => prev === dealId ? null : dealId);
@@ -261,7 +304,7 @@ export function ProfitabilityAnalyticsClient() {
       `"${d.city}"`,
       `"${d.technology}"`,
       `"${d.status}"`,
-      `"${d.createdAt.slice(0, 10)}"`,
+      `"${formatDateIST(new Date(d.createdAt))}"`,
       d.revenue,
       d.totalPayable,
       d.productRevenue,
@@ -286,7 +329,8 @@ export function ProfitabilityAnalyticsClient() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `TEAM_CCTV_Profitability_Report_${new Date().toISOString().slice(0, 10)}.csv`);
+    const periodTag = activeTimeRange.preset === "all" ? "all" : activeTimeRange.preset;
+    link.setAttribute("download", `TEAM_CCTV_Profitability_Report_${periodTag}_${getTodayIST()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -311,22 +355,51 @@ export function ProfitabilityAnalyticsClient() {
     );
   }
 
-  const summary = data?.summary || {
-    totalDeals: 0,
-    totalRevenue: 0,
-    totalPayableWithGst: 0,
-    totalGrossProfit: 0,
-    averageMargin: 0,
-    totalProductRevenue: 0,
-    totalProductCost: 0,
-    totalProductProfit: 0,
-    avgProductMargin: 0,
-    totalServiceRevenue: 0,
-    totalServiceCost: 0,
-    totalServiceProfit: 0,
-    avgServiceMargin: 0,
-    healthCounts: { healthy: 0, subsidized: 0, low_margin: 0, critical: 0 }
-  };
+  const summary = useMemo(() => {
+    if (activeTimeRange.preset === "all" && !searchQuery.trim() && data?.summary) {
+      return data.summary;
+    }
+    const base = filteredDeals;
+    const totalDeals = base.length;
+    const totalRevenue = base.reduce((s, d) => s + (d.revenue || 0), 0);
+    const totalPayableWithGst = base.reduce((s, d) => s + (d.totalPayable || 0), 0);
+    const totalGrossProfit = base.reduce((s, d) => s + (d.grossProfit || 0), 0);
+    const totalNetProfit = base.reduce((s, d) => s + (d.netProfit ?? d.grossProfit ?? 0), 0);
+    const totalProductRevenue = base.reduce((s, d) => s + (d.productRevenue || 0), 0);
+    const totalProductCost = base.reduce((s, d) => s + (d.productCost || 0), 0);
+    const totalProductProfit = base.reduce((s, d) => s + (d.productProfit || 0), 0);
+    const totalServiceRevenue = base.reduce((s, d) => s + (d.serviceRevenue || 0), 0);
+    const totalServiceCost = base.reduce((s, d) => s + (d.serviceCost || 0), 0);
+    const totalServiceProfit = base.reduce((s, d) => s + (d.serviceProfit || 0), 0);
+    const totalAmcRevenue = base.reduce((s, d) => s + (d.amcRevenue || 0), 0);
+    const totalReferralCommissions = base.reduce((s, d) => s + (d.referralCommissionCost || 0), 0);
+    const totalOverheads = base.reduce((s, d) => s + (d.totalOverheads || 0), 0);
+    const healthCounts = { healthy: 0, subsidized: 0, low_margin: 0, critical: 0 };
+    base.forEach((d) => {
+      if (d.healthStatus in healthCounts) healthCounts[d.healthStatus]++;
+    });
+    return {
+      totalDeals,
+      totalRevenue,
+      totalPayableWithGst,
+      totalGrossProfit,
+      averageMargin: totalRevenue > 0 ? (totalGrossProfit / totalRevenue) * 100 : 0,
+      totalNetProfit,
+      avgNetMargin: totalRevenue > 0 ? (totalNetProfit / totalRevenue) * 100 : 0,
+      totalProductRevenue,
+      totalProductCost,
+      totalProductProfit,
+      avgProductMargin: totalProductRevenue > 0 ? (totalProductProfit / totalProductRevenue) * 100 : 0,
+      totalServiceRevenue,
+      totalServiceCost,
+      totalServiceProfit,
+      avgServiceMargin: totalServiceRevenue > 0 ? (totalServiceProfit / totalServiceRevenue) * 100 : 0,
+      totalAmcRevenue,
+      totalReferralCommissions,
+      totalOverheads,
+      healthCounts,
+    };
+  }, [activeTimeRange.preset, searchQuery, data?.summary, filteredDeals]);
 
   const totalRev = summary.totalRevenue || 1;
   const productShare = Math.min(100, Math.max(0, (summary.totalProductRevenue / totalRev) * 100));
@@ -514,8 +587,18 @@ export function ProfitabilityAnalyticsClient() {
               </CardDescription>
             </div>
 
-            {/* Quick Export & Actions */}
-            <div className="flex items-center gap-2">
+            {/* Quick Export & Table Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              <TableViewToolbar
+                prefs={prefs}
+                onUpdatePrefs={(patch) => {
+                  updatePrefs(patch);
+                  if (patch.pageSize) setPage(1);
+                }}
+                columns={PROFIT_COLUMNS}
+                onToggleColumn={toggleColumn}
+                showViewToggle={false}
+              />
               <Button
                 size="sm"
                 variant="outline"
@@ -523,7 +606,7 @@ export function ProfitabilityAnalyticsClient() {
                 className="h-8 text-xs font-bold border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
               >
                 <Download className="w-3.5 h-3.5 mr-1.5" />
-                Export CSV Sheet
+                Export CSV ({activeTimeRange.preset === "all" ? "All" : resolveTimeRangeIST(activeTimeRange).label})
               </Button>
             </div>
           </div>
@@ -608,18 +691,24 @@ export function ProfitabilityAnalyticsClient() {
               <TableHeader className="bg-zinc-50 dark:bg-zinc-800/60 text-[10px] uppercase font-bold text-zinc-500">
                 <TableRow>
                   <TableHead className="py-2.5 px-3">Lead / Quote Details</TableHead>
-                  <TableHead className="py-2.5 px-3">Status</TableHead>
-                  <TableHead className="py-2.5 px-3 text-right">Revenue (Ex-Tax)</TableHead>
-                  <TableHead className="py-2.5 px-3 text-right text-blue-700 dark:text-blue-400">
-                    Product Margin (No Services)
-                  </TableHead>
-                  <TableHead className="py-2.5 px-3 text-right text-amber-700 dark:text-amber-400">
-                    Service Margin
-                  </TableHead>
-                  <TableHead className="py-2.5 px-3 text-right text-emerald-700 dark:text-emerald-400">
-                    Deal Margin (With Services)
-                  </TableHead>
-                  <TableHead className="py-2.5 px-3 text-center">Health</TableHead>
+                  {isColumnVisible("status") && <TableHead className="py-2.5 px-3">Status</TableHead>}
+                  {isColumnVisible("revenue") && <TableHead className="py-2.5 px-3 text-right">Revenue (Ex-Tax)</TableHead>}
+                  {isColumnVisible("product") && (
+                    <TableHead className="py-2.5 px-3 text-right text-blue-700 dark:text-blue-400">
+                      Product Margin (No Services)
+                    </TableHead>
+                  )}
+                  {isColumnVisible("service") && (
+                    <TableHead className="py-2.5 px-3 text-right text-amber-700 dark:text-amber-400">
+                      Service Margin
+                    </TableHead>
+                  )}
+                  {isColumnVisible("blended") && (
+                    <TableHead className="py-2.5 px-3 text-right text-emerald-700 dark:text-emerald-400">
+                      Deal Margin (With Services)
+                    </TableHead>
+                  )}
+                  {isColumnVisible("health") && <TableHead className="py-2.5 px-3 text-center">Health</TableHead>}
                   <TableHead className="py-2.5 px-3 text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
@@ -633,7 +722,7 @@ export function ProfitabilityAnalyticsClient() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredDeals.map(deal => {
+                  pagedDeals.map(deal => {
                     const isExpanded = expandedDealId === deal.dealId;
 
                     return (
@@ -641,7 +730,7 @@ export function ProfitabilityAnalyticsClient() {
                         <TableRow className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors">
                           
                           {/* Deal / Customer Info */}
-                          <TableCell className="py-3 px-3">
+                          <TableCell className={`${cellPadY} px-3`}>
                             <div>
                               <p className="font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
                                 <span>{deal.customerName}</span>
@@ -653,13 +742,13 @@ export function ProfitabilityAnalyticsClient() {
                                 {deal.customerMobile ? `${deal.customerMobile} • ` : ""}{deal.city} • ID: <span className="font-mono">{deal.dealId.slice(0, 10)}</span>
                               </p>
                               <p className="text-[10px] text-zinc-400 mt-0.2">
-                                {safeFormatDate(deal.createdAt, "dd MMM yyyy, hh:mm a")}
+                                <Timestamp value={deal.createdAt} mode="full" />
                               </p>
                             </div>
                           </TableCell>
 
                           {/* Status */}
-                          <TableCell className="py-3 px-3">
+                          <TableCell className={`${cellPadY} px-3`} hidden={!isColumnVisible("status")}>
                             <Badge className={`text-[10px] font-bold uppercase ${
                               deal.isPaid || deal.status === "WON" 
                                 ? "bg-emerald-600 text-white" 
@@ -672,13 +761,13 @@ export function ProfitabilityAnalyticsClient() {
                           </TableCell>
 
                           {/* Revenue */}
-                          <TableCell className="py-3 px-3 text-right font-mono">
+                          <TableCell className={`${cellPadY} px-3 text-right font-mono`} hidden={!isColumnVisible("revenue")}>
                             <span className="font-bold text-zinc-900 dark:text-zinc-100 block">{formatInr(deal.revenue)}</span>
                             <span className="text-[10px] text-muted-foreground">w/ GST: {formatInr(deal.totalPayable)}</span>
                           </TableCell>
 
                           {/* Product Margin (Without Services) */}
-                          <TableCell className="py-3 px-3 text-right font-mono">
+                          <TableCell className={`${cellPadY} px-3 text-right font-mono`} hidden={!isColumnVisible("product")}>
                             <div className={getMarginTextColor(deal.productMarginPercent)}>
                               {formatPct(deal.productMarginPercent)}
                             </div>
@@ -691,7 +780,7 @@ export function ProfitabilityAnalyticsClient() {
                           </TableCell>
 
                           {/* Services Margin */}
-                          <TableCell className="py-3 px-3 text-right font-mono">
+                          <TableCell className={`${cellPadY} px-3 text-right font-mono`} hidden={!isColumnVisible("service")}>
                             <div className={getMarginTextColor(deal.serviceMarginPercent)}>
                               {formatPct(deal.serviceMarginPercent)}
                             </div>
@@ -714,7 +803,7 @@ export function ProfitabilityAnalyticsClient() {
                           </TableCell>
 
                           {/* Blended Deal Margin (With Services & True Net Pocket Profit) */}
-                          <TableCell className="py-3 px-3 text-right font-mono">
+                          <TableCell className={`${cellPadY} px-3 text-right font-mono`} hidden={!isColumnVisible("blended")}>
                             <div className="font-black text-emerald-600 dark:text-emerald-400 text-sm">
                               {formatPct(deal.overallMarginPercent || deal.margin)}
                             </div>
@@ -729,7 +818,7 @@ export function ProfitabilityAnalyticsClient() {
                           </TableCell>
 
                           {/* Health Badge */}
-                          <TableCell className="py-3 px-3 text-center">
+                          <TableCell className={`${cellPadY} px-3 text-center`} hidden={!isColumnVisible("health")}>
                             {getHealthBadge(deal.healthStatus)}
                           </TableCell>
 
@@ -799,6 +888,14 @@ export function ProfitabilityAnalyticsClient() {
                 )}
               </TableBody>
             </Table>
+          </div>
+          <div className="px-4 pb-3">
+            <PaginationFooter
+              page={safePage}
+              pageSize={prefs.pageSize}
+              totalItems={filteredDeals.length}
+              onPageChange={setPage}
+            />
           </div>
         </CardContent>
       </Card>

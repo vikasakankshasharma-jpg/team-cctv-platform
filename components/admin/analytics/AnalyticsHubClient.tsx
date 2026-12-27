@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   TrendingUp,
   IndianRupee,
@@ -16,6 +16,11 @@ import { ProfitabilityAnalyticsClient } from "@/components/admin/ProfitabilityAn
 import { FunnelAnalyticsClient } from "@/components/admin/FunnelAnalyticsClient";
 import { TourPerformanceWidget } from "@/components/admin/analytics/TourPerformanceWidget";
 import { AnalyticsInsightsTab } from "@/components/admin/analytics/AnalyticsInsightsTab";
+import { SmartTimeFilter } from "@/components/shared/SmartTimeFilter";
+import {
+  parseTimeRangeFromParams,
+  type TimeRangeValue,
+} from "@/lib/time-range-filter";
 
 const EXECUTIVE_REPORT_LINKS = [
   { href: "/admin/reports", title: "Reports & Transaction Exports", desc: "Lead export, revenue ledger, and promoter summaries" },
@@ -29,10 +34,30 @@ const EXECUTIVE_REPORT_LINKS = [
 
 export function AnalyticsHubClient({ defaultTab = "overview" }: { defaultTab?: string }) {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const activeTab = searchParams?.get("tab") || defaultTab;
+  const timeRange = parseTimeRangeFromParams(searchParams, "all");
+
+  const handleTimeRangeChange = (next: TimeRangeValue) => {
+    const params = new URLSearchParams(searchParams?.toString() || "");
+    if (next.preset === "all") {
+      params.delete("range");
+      params.delete("from");
+      params.delete("to");
+    } else {
+      params.set("range", next.preset);
+      if (next.preset === "custom" && next.customFrom) params.set("from", next.customFrom);
+      else params.delete("from");
+      if (next.preset === "custom" && next.customTo) params.set("to", next.customTo);
+      else params.delete("to");
+    }
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
 
   return (
-    <div>
+    <div className="space-y-4">
       <HubTabs
         activeTab={activeTab}
         tabs={[
@@ -44,8 +69,18 @@ export function AnalyticsHubClient({ defaultTab = "overview" }: { defaultTab?: s
         ]}
       />
 
+      {activeTab !== "reports" && (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5">
+          <SmartTimeFilter
+            value={timeRange}
+            onChange={handleTimeRangeChange}
+            mode={activeTab === "funnel" ? "analytics" : "analytics"}
+          />
+        </div>
+      )}
+
       {activeTab === "profitability" ? (
-        <ProfitabilityAnalyticsClient />
+        <ProfitabilityAnalyticsClient timeRange={timeRange} />
       ) : activeTab === "funnel" ? (
         <div className="space-y-6">
           <FunnelAnalyticsClient />
