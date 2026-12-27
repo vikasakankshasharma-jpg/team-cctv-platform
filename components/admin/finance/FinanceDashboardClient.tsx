@@ -1,12 +1,27 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { IndianRupee, Clock, CheckCircle2, AlertTriangle, Building2, Landmark, Link, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { QuickSearchBar } from "@/components/shared/QuickSearchBar";
+import {
+  PaginationFooter,
+  TableViewToolbar,
+  useTablePreferences,
+} from "@/components/shared/TableViewControls";
 
 export function FinanceDashboardClient() {
   const [payouts, setPayouts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [agingBucket, setAgingBucket] = useState<"all" | "0_7" | "8_15" | "16_30" | "30_plus">("all");
+  const [page, setPage] = useState(1);
+  const { prefs, updatePrefs } = useTablePreferences("admin-finance-payouts", {
+    pageSize: 20,
+    viewMode: "table",
+    density: "comfortable",
+    hiddenColumns: [],
+  });
   
   const [selectedPayout, setSelectedPayout] = useState<any | null>(null);
   const [utrNumber, setUtrNumber] = useState("");
@@ -64,7 +79,29 @@ export function FinanceDashboardClient() {
     }
   };
 
-  const totalPendingAmount = payouts.reduce((acc, curr) => acc + (curr.amount || 0), 0);
+  const filteredPayouts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return payouts.filter((p) => {
+      const days = Number(p.overdue_days || 0);
+      if (agingBucket === "0_7" && !(days >= 0 && days <= 7)) return false;
+      if (agingBucket === "8_15" && !(days >= 8 && days <= 15)) return false;
+      if (agingBucket === "16_30" && !(days >= 16 && days <= 30)) return false;
+      if (agingBucket === "30_plus" && !(days > 30)) return false;
+      if (!q) return true;
+      return `${p.recipient_name || ""} ${p.lead_id || ""} ${p.type || ""} ${p.bank_details ? "bank added" : "no bank"}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [payouts, searchQuery, agingBucket]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredPayouts.length / prefs.pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedPayouts = useMemo(() => {
+    const start = (safePage - 1) * prefs.pageSize;
+    return filteredPayouts.slice(start, start + prefs.pageSize);
+  }, [filteredPayouts, safePage, prefs.pageSize]);
+
+  const totalPendingAmount = filteredPayouts.reduce((acc, curr) => acc + (curr.amount || 0), 0);
 
   return (
     <div className="space-y-4">
@@ -87,18 +124,78 @@ export function FinanceDashboardClient() {
         </div>
       </div>
 
+      {/* Search + Aging Buckets (never hides overdue money!) + Rows per page */}
+      <div className="rounded-xl border border-border bg-card p-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <QuickSearchBar
+            value={searchQuery}
+            onChange={(v) => {
+              setSearchQuery(v);
+              setPage(1);
+            }}
+            placeholder="Search recipient, lead ID, installer/promoter..."
+            matchCount={filteredPayouts.length}
+            enableSlashShortcut
+            className="flex-1 max-w-md"
+          />
+          <TableViewToolbar
+            prefs={prefs}
+            onUpdatePrefs={(patch) => {
+              updatePrefs(patch);
+              if (patch.pageSize) setPage(1);
+            }}
+            showViewToggle={false}
+          />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: "all", label: "All Unpaid" },
+                { id: "0_7", label: "0–7d" },
+                { id: "8_15", label: "8–15d" },
+                { id: "16_30", label: "16–30d" },
+                { id: "30_plus", label: "30+d Overdue" },
+              ] as const
+            ).map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => {
+                  setAgingBucket(b.id);
+                  setPage(1);
+                }}
+                className={`h-7 px-2.5 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors ${
+                  agingBucket === b.id
+                    ? "bg-[#0057D9] border-[#0057D9] text-white"
+                    : b.id === "30_plus"
+                      ? "bg-red-50 border-red-200 text-red-700 dark:bg-red-950/30 dark:border-red-900 dark:text-red-300"
+                      : "bg-background border-border text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {b.label}
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] font-mono text-muted-foreground">
+            Showing <strong className="text-foreground">{filteredPayouts.length}</strong> of{" "}
+            <strong className="text-foreground">{payouts.length}</strong>
+          </span>
+        </div>
+      </div>
+
       {/* Mobile Cards (< md) */}
       <div className="space-y-2.5 md:hidden">
         {loading ? (
           <div className="bg-card border border-border rounded-xl p-8 text-center">
             <Loader2 className="w-5 h-5 animate-spin mx-auto text-muted-foreground" />
           </div>
-        ) : payouts.length === 0 ? (
+        ) : filteredPayouts.length === 0 ? (
           <div className="bg-card border border-border rounded-xl p-8 text-center text-sm text-muted-foreground">
-            No pending payouts right now.
+            No pending payouts match your filter.
           </div>
         ) : (
-          payouts.map((p) => (
+          pagedPayouts.map((p) => (
             <div key={p.id} className="bg-card border border-border rounded-xl p-3.5 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -153,10 +250,10 @@ export function FinanceDashboardClient() {
             <tbody className="divide-y divide-border">
               {loading ? (
                 <tr><td colSpan={5} className="p-10 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto text-muted-foreground" /></td></tr>
-              ) : payouts.length === 0 ? (
-                <tr><td colSpan={5} className="p-10 text-center text-muted-foreground text-sm">No pending payouts!</td></tr>
+              ) : filteredPayouts.length === 0 ? (
+                <tr><td colSpan={5} className="p-10 text-center text-muted-foreground text-sm">No pending payouts match your filter.</td></tr>
               ) : (
-                payouts.map(p => (
+                pagedPayouts.map(p => (
                   <tr key={p.id} className="hover:bg-muted/30 transition-colors">
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
@@ -221,6 +318,13 @@ export function FinanceDashboardClient() {
           </table>
         </div>
       </div>
+
+      <PaginationFooter
+        page={safePage}
+        pageSize={prefs.pageSize}
+        totalItems={filteredPayouts.length}
+        onPageChange={setPage}
+      />
 
       {/* SETTLEMENT MODAL */}
       {selectedPayout && (

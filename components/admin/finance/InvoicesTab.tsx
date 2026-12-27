@@ -4,6 +4,14 @@ import { useEffect, useState, useMemo } from "react";
 import { Search, Download, ReceiptText, Loader2, AlertCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Timestamp } from "@/components/shared/Timestamp";
+import { SmartTimeFilter } from "@/components/shared/SmartTimeFilter";
+import {
+  PaginationFooter,
+  TableViewToolbar,
+  useTablePreferences,
+} from "@/components/shared/TableViewControls";
+import { matchesTimeRange, type TimeRangeValue } from "@/lib/time-range-filter";
 
 interface InvoiceRow {
   id: string;
@@ -28,6 +36,14 @@ export function InvoicesTab() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [timeRange, setTimeRange] = useState<TimeRangeValue>({ preset: "all" });
+  const [page, setPage] = useState(1);
+  const { prefs, updatePrefs } = useTablePreferences("admin-finance-invoices", {
+    pageSize: 20,
+    viewMode: "table",
+    density: "comfortable",
+    hiddenColumns: [],
+  });
 
   useEffect(() => {
     fetch("/api/finance/invoices")
@@ -44,15 +60,23 @@ export function InvoicesTab() {
     const q = search.trim().toLowerCase();
     return invoices.filter((inv) => {
       if (statusFilter !== "all" && String(inv.status).toUpperCase() !== statusFilter) return false;
+      if (timeRange.preset !== "all" && !matchesTimeRange(inv.issueDate, timeRange)) return false;
       if (!q) return true;
       return `${inv.id} ${inv.customerName} ${inv.customerMobile || ""} ${inv.companyName || ""} ${inv.gstin || ""}`
         .toLowerCase()
         .includes(q);
     });
-  }, [invoices, search, statusFilter]);
+  }, [invoices, search, statusFilter, timeRange]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / prefs.pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedInvoices = useMemo(() => {
+    const start = (safePage - 1) * prefs.pageSize;
+    return filtered.slice(start, start + prefs.pageSize);
+  }, [filtered, safePage, prefs.pageSize]);
 
   const totals = useMemo(() => {
-    return invoices.reduce(
+    return filtered.reduce(
       (acc, i) => ({
         gross: acc.gross + Number(i.grandTotal || 0),
         tax: acc.tax + Number(i.taxAmount || 0),
@@ -60,7 +84,7 @@ export function InvoicesTab() {
       }),
       { gross: 0, tax: 0, due: 0 }
     );
-  }, [invoices]);
+  }, [filtered]);
 
   if (loading) {
     return (
@@ -103,26 +127,54 @@ export function InvoicesTab() {
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted)]" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search invoice ID, customer, mobile, GSTIN..."
-            className="pl-9 bg-[var(--surface)] border-[var(--border2)] h-10"
-          />
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2.5">
+        <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted)]" />
+            <Input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search invoice ID, customer, mobile, GSTIN..."
+              className="pl-9 bg-background border-[var(--border2)] h-9 text-xs"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              className="h-8 px-2.5 rounded-lg border border-[var(--border2)] bg-background text-xs font-medium text-[var(--text)]"
+            >
+              <option value="all">All Statuses ({invoices.length})</option>
+              <option value="PAID">Paid</option>
+              <option value="PARTIAL">Partial</option>
+              <option value="UNPAID">Unpaid</option>
+            </select>
+            <TableViewToolbar
+              prefs={prefs}
+              onUpdatePrefs={(patch) => {
+                updatePrefs(patch);
+                if (patch.pageSize) setPage(1);
+              }}
+              showViewToggle={false}
+            />
+          </div>
         </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-10 px-3 rounded-lg border border-[var(--border2)] bg-[var(--surface)] text-xs font-medium text-[var(--text)]"
-        >
-          <option value="all">All Statuses ({invoices.length})</option>
-          <option value="PAID">Paid</option>
-          <option value="PARTIAL">Partial</option>
-          <option value="UNPAID">Unpaid</option>
-        </select>
+        <SmartTimeFilter
+          value={timeRange}
+          onChange={(next) => {
+            setTimeRange(next);
+            setPage(1);
+          }}
+          mode="finance"
+          shownCount={filtered.length}
+          totalCount={invoices.length}
+        />
       </div>
 
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
@@ -149,7 +201,7 @@ export function InvoicesTab() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((inv) => {
+                pagedInvoices.map((inv) => {
                   const st = String(inv.status || "").toUpperCase();
                   const badgeCls =
                     st === "PAID"
@@ -159,7 +211,12 @@ export function InvoicesTab() {
                       : "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300";
                   return (
                     <tr key={inv.id} className="hover:bg-[var(--surface2)]/40">
-                      <td className="py-2.5 px-4 font-mono text-xs font-semibold text-[var(--text)] whitespace-nowrap">{inv.id}</td>
+                      <td className="py-2.5 px-4 font-mono text-xs font-semibold text-[var(--text)] whitespace-nowrap">
+                        <div>{inv.id}</div>
+                        <div className="text-[10px] font-normal text-[var(--muted)]">
+                          <Timestamp value={inv.issueDate} mode="date" />
+                        </div>
+                      </td>
                       <td className="py-2.5 px-3">
                         <div className="font-semibold text-[var(--text)]">{inv.companyName || inv.customerName}</div>
                         <div className="text-[11px] font-mono text-[var(--muted)]">
@@ -195,6 +252,13 @@ export function InvoicesTab() {
           </table>
         </div>
       </div>
+
+      <PaginationFooter
+        page={safePage}
+        pageSize={prefs.pageSize}
+        totalItems={filtered.length}
+        onPageChange={setPage}
+      />
     </div>
   );
 }

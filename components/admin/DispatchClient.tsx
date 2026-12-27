@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Job, Hub, Installer } from "@/types";
 import {
   MapPin,
@@ -24,6 +24,15 @@ import { MaterialDispatchModal } from "@/components/admin/MaterialDispatchModal"
 import { DispatchMapWidget } from "@/components/admin/DispatchMapWidget";
 import { formatAddressSafe, formatPincodeSafe } from "@/lib/utils";
 import { TEAM_TYPE_SHORT_LABEL, normalizeInstallerTeamType } from "@/lib/geo/field-dispatch";
+import { Timestamp } from "@/components/shared/Timestamp";
+import { QuickSearchBar } from "@/components/shared/QuickSearchBar";
+import { SmartTimeFilter } from "@/components/shared/SmartTimeFilter";
+import {
+  PaginationFooter,
+  TableViewToolbar,
+  useTablePreferences,
+} from "@/components/shared/TableViewControls";
+import { matchesTimeRange, type TimeRangeValue } from "@/lib/time-range-filter";
 
 export function DispatchClient({
   jobs,
@@ -35,6 +44,16 @@ export function DispatchClient({
   installers: Installer[];
 }) {
   const [activeTab, setActiveTab] = useState<"active" | "surveys" | "map" | "completed">("active");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [timeRange, setTimeRange] = useState<TimeRangeValue>({ preset: "all" });
+  const [onlySlaRisk, setOnlySlaRisk] = useState(false);
+  const [page, setPage] = useState(1);
+  const { prefs, updatePrefs } = useTablePreferences("admin-dispatch-jobs", {
+    pageSize: 20,
+    viewMode: "table",
+    density: "comfortable",
+    hiddenColumns: [],
+  });
   const [isAssigning, setIsAssigning] = useState<string | null>(null);
   const [suggestingJobId, setSuggestingJobId] = useState<string | null>(null);
   const [suggestionsByJob, setSuggestionsByJob] = useState<Record<string, any>>({});
@@ -272,12 +291,58 @@ export function DispatchClient({
       new Date(j.sla_deadline as any) < new Date()
   ).length;
 
-  const displayJobs =
+  const baseTabJobs =
     activeTab === "surveys"
       ? surveyJobs
       : activeTab === "completed"
       ? completedJobs
       : activeJobs;
+
+  const displayJobs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const now = new Date();
+    return baseTabJobs.filter((job) => {
+      if (onlySlaRisk) {
+        const isAtRisk =
+          !["completed", "audited", "cancelled"].includes(job.status) &&
+          Boolean(job.sla_deadline) &&
+          new Date(job.sla_deadline as any) < now;
+        if (!isAtRisk) return false;
+      }
+      if (timeRange.preset !== "all") {
+        const slotDate = job.scheduled_at || (job as any).site_visit_date || (job as any).created_at;
+        if (!matchesTimeRange(slotDate, timeRange)) return false;
+      }
+      if (!q) return true;
+      const hubName = hubs.find((h) => h.id === job.hub_id)?.name || "";
+      const instObj = installers.find((i) => i.id === job.installer_id);
+      const instName = ((instObj as any)?.full_name || instObj?.name || "") as string;
+      const haystack = [
+        job.id,
+        (job as any).quote_id,
+        job.customer?.name,
+        job.customer?.mobile,
+        formatPincodeSafe(job.address),
+        formatAddressSafe(job.address),
+        hubName,
+        instName,
+        job.time_slot,
+        job.status,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [baseTabJobs, searchQuery, timeRange, onlySlaRisk, hubs, installers]);
+
+  const totalPages = Math.max(1, Math.ceil(displayJobs.length / prefs.pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedJobs = useMemo(() => {
+    const start = (safePage - 1) * prefs.pageSize;
+    return displayJobs.slice(start, start + prefs.pageSize);
+  }, [displayJobs, safePage, prefs.pageSize]);
+  const cellPadY = prefs.density === "compact" ? "py-1.5" : "py-3";
 
   const handleAssign = async (
     jobId: string,
@@ -371,15 +436,31 @@ export function DispatchClient({
           </div>
         </div>
 
-        <div className={`rounded-xl bg-[var(--surface)] border p-4 flex items-center justify-between ${slaRiskCount > 0 ? "border-red-300 dark:border-red-800" : "border-[var(--border)]"}`}>
+        <button
+          type="button"
+          onClick={() => {
+            setOnlySlaRisk((v) => !v);
+            setPage(1);
+          }}
+          className={`text-left rounded-xl bg-[var(--surface)] border p-4 flex items-center justify-between cursor-pointer transition-colors ${
+            onlySlaRisk
+              ? "border-red-500 ring-2 ring-red-500/20"
+              : slaRiskCount > 0
+                ? "border-red-300 dark:border-red-800 hover:border-red-500"
+                : "border-[var(--border)] hover:border-[var(--border2)]"
+          }`}
+          title="Click to filter SLA Risk >24h jobs"
+        >
           <div>
-            <p className={`text-xs font-medium ${slaRiskCount > 0 ? "text-red-600 dark:text-red-400" : "text-[var(--muted)]"}`}>SLA Risk &gt;24h</p>
-            <p className={`text-2xl font-bold font-mono tabular-nums mt-1 ${slaRiskCount > 0 ? "text-red-600 dark:text-red-400" : "text-[var(--text)]"}`}>{slaRiskCount}</p>
+            <p className={`text-xs font-medium ${slaRiskCount > 0 || onlySlaRisk ? "text-red-600 dark:text-red-400" : "text-[var(--muted)]"}`}>
+              SLA Risk &gt;24h {onlySlaRisk ? "(Filtered)" : ""}
+            </p>
+            <p className={`text-2xl font-bold font-mono tabular-nums mt-1 ${slaRiskCount > 0 || onlySlaRisk ? "text-red-600 dark:text-red-400" : "text-[var(--text)]"}`}>{slaRiskCount}</p>
           </div>
-          <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${slaRiskCount > 0 ? "bg-red-50 dark:bg-red-950/40 text-red-600" : "bg-[var(--surface2)] text-[var(--muted)]"}`}>
+          <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${slaRiskCount > 0 || onlySlaRisk ? "bg-red-50 dark:bg-red-950/40 text-red-600" : "bg-[var(--surface2)] text-[var(--muted)]"}`}>
             <AlertTriangle className="w-4 h-4" />
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Main Content */}
@@ -389,6 +470,41 @@ export function DispatchClient({
         </div>
       ) : (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+          {/* Search + IST Schedule Filter + Pagination Toolbar */}
+          <div className="p-3 border-b border-[var(--border)] space-y-2.5 bg-[var(--surface2)]/25">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <QuickSearchBar
+                value={searchQuery}
+                onChange={(v) => {
+                  setSearchQuery(v);
+                  setPage(1);
+                }}
+                placeholder="Search job ID, customer, mobile, PIN, hub, tech..."
+                matchCount={displayJobs.length}
+                enableSlashShortcut
+                className="flex-1 max-w-md"
+              />
+              <TableViewToolbar
+                prefs={prefs}
+                onUpdatePrefs={(patch) => {
+                  updatePrefs(patch);
+                  if (patch.pageSize) setPage(1);
+                }}
+                showViewToggle={false}
+              />
+            </div>
+            <SmartTimeFilter
+              value={timeRange}
+              onChange={(next) => {
+                setTimeRange(next);
+                setPage(1);
+              }}
+              mode="schedule"
+              shownCount={displayJobs.length}
+              totalCount={baseTabJobs.length}
+            />
+          </div>
+
           {displayJobs.length === 0 ? (
             <div className="py-14 px-4 text-center text-[var(--muted)]">
               <Workflow className="w-8 h-8 mx-auto mb-2 opacity-30" />
@@ -411,9 +527,9 @@ export function DispatchClient({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border)] text-xs">
-                    {displayJobs.map((job) => (
+                    {pagedJobs.map((job) => (
                       <tr key={job.id} className="hover:bg-[var(--surface2)]/40 transition-colors">
-                        <td className="py-3 px-4">
+                        <td className={`${cellPadY} px-4`}>
                           <div className="flex items-center gap-2 mb-0.5">
                             <span className="font-mono font-semibold text-[var(--text)]">
                               #{job.id?.slice(0, 8).toUpperCase()}
@@ -440,8 +556,9 @@ export function DispatchClient({
                             </span>
                           </div>
                           {Boolean(job.scheduled_at) && (
-                            <div className="text-[11px] text-[var(--muted)] mt-0.5">
-                              {String(job.scheduled_at).slice(0, 10)} {job.time_slot ? `· ${job.time_slot}` : ""}
+                            <div className="text-[11px] text-[var(--muted)] mt-0.5 font-mono">
+                              <Timestamp value={job.scheduled_at} mode="compact" />
+                              {job.time_slot ? ` · ${job.time_slot}` : ""}
                             </div>
                           )}
                         </td>
@@ -535,7 +652,7 @@ export function DispatchClient({
 
               {/* Mobile Job Card Stack (< md) */}
               <div className="md:hidden divide-y divide-[var(--border)]">
-                {displayJobs.map((job) => (
+                {pagedJobs.map((job) => (
                   <div key={job.id} className="p-3.5 space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -619,6 +736,15 @@ export function DispatchClient({
                     </button>
                   </div>
                 ))}
+              </div>
+
+              <div className="px-4 pb-3">
+                <PaginationFooter
+                  page={safePage}
+                  pageSize={prefs.pageSize}
+                  totalItems={displayJobs.length}
+                  onPageChange={setPage}
+                />
               </div>
             </>
           )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -18,6 +18,8 @@ import { PwaNotificationPrompt } from "@/components/shared/PwaNotificationPrompt
 import { SyncStatusPill } from "@/components/shared/SyncStatusPill";
 import { DashboardCostPulseCard } from "@/components/admin/finance/DashboardCostPulseCard";
 import { DualChannelFunnelCard } from "@/components/admin/DualChannelFunnelCard";
+import { SmartTimeFilter } from "@/components/shared/SmartTimeFilter";
+import { matchesTimeRange, resolveTimeRangeIST, type TimeRangeValue } from "@/lib/time-range-filter";
 import { useCachedSnapshot } from "@/hooks/useCachedSnapshot";
 import { DEFAULT_ADMIN_SNAPSHOT_TTL_MS } from "@/lib/client/snapshot-cache";
 import type { AdminOverviewSnapshotPayload } from "@/lib/admin/overview-loader";
@@ -49,12 +51,21 @@ export function OverviewSnapshotShell({ scopeKey }: OverviewSnapshotShellProps) 
     onUnauthorized: handleUnauthorized,
   });
 
+  const [timeRange, setTimeRange] = useState<TimeRangeValue>({ preset: "all" });
   const d = snapshot.data;
   const leadsCount = d?.leadsCount ?? 0;
   const bookedCount = d?.bookedCount ?? 0;
   const pendingReviewsCount = d?.pendingReviewsCount ?? 0;
   const grossRevenueGstPaid = d?.grossRevenueGstPaid ?? 0;
   const trend = d?.trend ?? [];
+  const filteredTrendLeads = useMemo(() => {
+    if (timeRange.preset === "all") return leadsCount;
+    return trend.reduce((sum, pt: any) => {
+      const dateKey = pt?.date || pt?.day || pt?.label;
+      return matchesTimeRange(dateKey, timeRange) ? sum + Number(pt?.total || 0) : sum;
+    }, 0);
+  }, [trend, timeRange, leadsCount]);
+  const activePeriodLabel = resolveTimeRangeIST(timeRange).label;
   const todayTotal = trend.length > 0 ? trend[trend.length - 1]?.total ?? 0 : 0;
   const conversionRate = leadsCount > 0 ? ((bookedCount / leadsCount) * 100).toFixed(1) : "0.0";
   const taxableBase = Math.round(grossRevenueGstPaid / 1.18);
@@ -65,20 +76,26 @@ export function OverviewSnapshotShell({ scopeKey }: OverviewSnapshotShellProps) 
     <div className="space-y-4 pb-8 animate-in fade-in duration-300">
       <PwaNotificationPrompt role="admin" userName="Super Admin" />
 
-      {/* Calm Sync Status Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] font-medium text-[var(--muted)]">
-          Executive Operations Snapshot · 18% GST-Paid Figures
-        </p>
-        <SyncStatusPill
-          isSyncing={snapshot.isSyncing}
-          isOffline={snapshot.isOffline}
-          isStale={snapshot.isStale}
-          isQuotaFallback={snapshot.isQuotaFallback}
-          lastSyncedAt={snapshot.lastSyncedAt}
-          error={snapshot.error}
-          onRefresh={() => void snapshot.refresh(true)}
-        />
+      {/* Calm Sync Status Strip + IST Period Filter */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] font-medium text-[var(--muted)]">
+            Executive Operations Snapshot · 18% GST-Paid Figures ·{" "}
+            <strong className="text-[var(--text)]">{activePeriodLabel}</strong>
+          </p>
+          <SyncStatusPill
+            isSyncing={snapshot.isSyncing}
+            isOffline={snapshot.isOffline}
+            isStale={snapshot.isStale}
+            isQuotaFallback={snapshot.isQuotaFallback}
+            lastSyncedAt={snapshot.lastSyncedAt}
+            error={snapshot.error}
+            onRefresh={() => void snapshot.refresh(true)}
+          />
+        </div>
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+          <SmartTimeFilter value={timeRange} onChange={setTimeRange} mode="analytics" />
+        </div>
       </div>
 
       {snapshot.isQuotaFallback && (
@@ -118,10 +135,10 @@ export function OverviewSnapshotShell({ scopeKey }: OverviewSnapshotShellProps) 
             </div>
             <div className="flex items-end justify-between gap-2 mt-3">
               <span className="text-2xl sm:text-[28px] font-bold font-mono tabular-nums text-[var(--text)] leading-none">
-                {leadsCount.toLocaleString("en-IN")}
+                {filteredTrendLeads.toLocaleString("en-IN")}
               </span>
               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/40 whitespace-nowrap">
-                +{todayTotal} today
+                {timeRange.preset === "all" ? `+${todayTotal} today` : activePeriodLabel}
               </span>
             </div>
           </Link>

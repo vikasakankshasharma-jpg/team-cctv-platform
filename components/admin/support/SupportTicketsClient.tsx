@@ -1,13 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ShieldAlert, ShieldCheck, Wrench, Clock, CheckCircle2, MoreVertical, Phone, HardHat } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Timestamp } from "@/components/shared/Timestamp";
+import { QuickSearchBar } from "@/components/shared/QuickSearchBar";
+import { SmartTimeFilter } from "@/components/shared/SmartTimeFilter";
+import { matchesTimeRange, type TimeRangeValue } from "@/lib/time-range-filter";
 
 export function SupportTicketsClient({ initialTickets, availableInstallers }: { initialTickets: any[], availableInstallers: any[] }) {
   const [tickets, setTickets] = useState(initialTickets);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [timeRange, setTimeRange] = useState<TimeRangeValue>({ preset: "all" });
   const [selectedTicket, setSelectedTicket] = useState<any>(undefined);
+
+  const filteredTickets = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return tickets.filter((tk) => {
+      if (timeRange.preset !== "all" && !matchesTimeRange(tk.created_at, timeRange)) return false;
+      if (!q) return true;
+      return `${tk.ticket_number || ""} ${tk.customer_name || ""} ${tk.customer_phone || ""} ${tk.issue_description || ""} ${tk.issue_category || ""}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [tickets, searchQuery, timeRange]);
   const [isUpdating, setIsUpdating] = useState(false);
   const [assigneeId, setAssigneeId] = useState("");
   const [isThirdParty, setIsThirdParty] = useState(false);
@@ -64,9 +81,27 @@ export function SupportTicketsClient({ initialTickets, availableInstallers }: { 
 
   return (
     <>
+      <div className="mb-4 rounded-xl border border-border bg-card p-3 space-y-2.5">
+        <QuickSearchBar
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search ticket #, customer, phone, issue..."
+          matchCount={filteredTickets.length}
+          enableSlashShortcut
+          className="max-w-md"
+        />
+        <SmartTimeFilter
+          value={timeRange}
+          onChange={setTimeRange}
+          mode="support"
+          shownCount={filteredTickets.length}
+          totalCount={tickets.length}
+        />
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
         {columns.map(col => {
-          const colTickets = tickets.filter(t => t.status === col.id);
+          const colTickets = filteredTickets.filter(t => t.status === col.id);
           return (
           <div key={col.id} className="bg-secondary/35 dark:bg-secondary/20 rounded-xl p-3.5 border border-border min-h-[260px] md:min-h-[460px]">
             <div className="flex items-center justify-between mb-3 px-1">
@@ -103,7 +138,7 @@ export function SupportTicketsClient({ initialTickets, availableInstallers }: { 
                   <div className="flex items-center justify-between pt-2.5 border-t border-border">
                     <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                       <Clock className="w-3 h-3" />
-                      {ticket.created_at ? new Date(ticket.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "Recent"}
+                      {ticket.created_at ? <Timestamp value={ticket.created_at} mode="compact" /> : "Recent"}
                     </div>
                     {ticket.assigned_installer_id && (
                        <div className="flex items-center gap-1 bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded text-[10px] font-semibold">
