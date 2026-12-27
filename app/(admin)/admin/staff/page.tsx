@@ -40,16 +40,25 @@ export default async function StaffManagementPage({
   let aiLedger: any[] = [];
 
   try {
-    const [auditSnap, priceSnap, aiSnap] = await Promise.all([
+    const [auditByTsSnap, auditByCreatedSnap, priceSnap, aiSnap] = await Promise.all([
       adminDb.collection("audit_logs").orderBy("timestamp", "desc").limit(50).get().catch(() => ({ docs: [] })),
+      adminDb.collection("audit_logs").orderBy("created_at", "desc").limit(50).get().catch(() => ({ docs: [] })),
       adminDb.collection("price_change_log").orderBy("created_at", "desc").limit(100).get().catch(() => ({ docs: [] })),
       adminDb.collection("ai_usage_ledger").orderBy("created_at", "desc").limit(100).get().catch(() => ({ docs: [] })),
     ]);
 
-    auditLogs = auditSnap.docs.map((doc: any) => ({
-      ...serializeDoc<any>(doc),
-      timestamp: safeIso(doc.data().timestamp),
-    }));
+    const mergedAudit = new Map<string, any>();
+    for (const doc of [...auditByTsSnap.docs, ...auditByCreatedSnap.docs]) {
+      if (mergedAudit.has(doc.id)) continue;
+      const data = doc.data() || {};
+      mergedAudit.set(doc.id, {
+        ...serializeDoc<any>(doc),
+        timestamp: safeIso(data.timestamp || data.created_at),
+      });
+    }
+    auditLogs = Array.from(mergedAudit.values())
+      .sort((a: any, b: any) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+      .slice(0, 50);
     priceLogs = priceSnap.docs.map((doc: any) => serializeDoc<any>(doc));
     aiLedger = aiSnap.docs.map((doc: any) => ({
       ...serializeDoc<any>(doc),

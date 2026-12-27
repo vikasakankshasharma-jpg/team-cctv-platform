@@ -336,25 +336,6 @@ export function ProfitabilityAnalyticsClient({
     document.body.removeChild(link);
   };
 
-  if (loading && !data) {
-    return (
-      <div className="p-16 flex flex-col items-center justify-center space-y-3">
-        <Loader2 className="w-9 h-9 animate-spin text-emerald-600" />
-        <p className="text-sm font-semibold text-muted-foreground">Calculating quotation profitability across leads...</p>
-      </div>
-    );
-  }
-
-  if (error && !data) {
-    return (
-      <div className="p-8 text-center bg-rose-50 dark:bg-rose-950/20 rounded-2xl border border-rose-200 text-rose-700">
-        <AlertTriangle className="w-8 h-8 mx-auto mb-2 text-rose-600" />
-        <p className="font-bold">Error loading profitability metrics: {error}</p>
-        <Button onClick={fetchData} variant="outline" className="mt-4 border-rose-300">Retry</Button>
-      </div>
-    );
-  }
-
   const summary = useMemo(() => {
     if (activeTimeRange.preset === "all" && !searchQuery.trim() && data?.summary) {
       return data.summary;
@@ -400,6 +381,25 @@ export function ProfitabilityAnalyticsClient({
       healthCounts,
     };
   }, [activeTimeRange.preset, searchQuery, data?.summary, filteredDeals]);
+
+  if (loading && !data) {
+    return (
+      <div className="p-16 flex flex-col items-center justify-center space-y-3">
+        <Loader2 className="w-9 h-9 animate-spin text-emerald-600" />
+        <p className="text-sm font-semibold text-muted-foreground">Calculating quotation profitability across leads...</p>
+      </div>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <div className="p-8 text-center bg-rose-50 dark:bg-rose-950/20 rounded-2xl border border-rose-200 text-rose-700">
+        <AlertTriangle className="w-8 h-8 mx-auto mb-2 text-rose-600" />
+        <p className="font-bold">Error loading profitability metrics: {error}</p>
+        <Button onClick={fetchData} variant="outline" className="mt-4 border-rose-300">Retry</Button>
+      </div>
+    );
+  }
 
   const totalRev = summary.totalRevenue || 1;
   const productShare = Math.min(100, Math.max(0, (summary.totalProductRevenue / totalRev) * 100));
