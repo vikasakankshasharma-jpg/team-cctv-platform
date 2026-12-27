@@ -32,6 +32,7 @@ import {
   buildAllIndiaHierarchyFromCentroids,
 } from "../lib/geo/quadrant-builder";
 import { normalizeShardRings, type ShardBoundaryEntry } from "../lib/geo/radius-pincodes";
+import { validateQuoteUnlockIdentity, isValidCustomerName, isValidIndianPincode } from "../lib/lead-gate";
 
 function centroid(pts: { lat: number; lng: number }[]) {
   return {
@@ -446,4 +447,60 @@ test("all-India deterministic 4-quadrants & 31-state hierarchy mirror Jaipur par
   const rajasthan = merged.find((st) => st.name === "Rajasthan");
   assert.ok(rajasthan && rajasthan.active_count === 22, "Rajasthan must preserve 22 core active Jaipur PINs");
   assert.equal(merged[0].name, "Rajasthan", "Active states must sort first");
+});
+
+test("quote unlock gate strictly enforces real Name + 10-digit Mobile + 6-digit PIN across Web, Server & WhatsApp", () => {
+  // Reject non-name filler words like "mobiles" caught in live leads
+  assert.equal(isValidCustomerName("mobiles"), false);
+  assert.equal(isValidCustomerName("rate"), false);
+  assert.equal(isValidCustomerName("12345"), false);
+  assert.equal(isValidCustomerName("Vikas Sharma"), true);
+  assert.equal(isValidCustomerName("विकास"), true);
+
+  // Reject missing/invalid PINs
+  assert.equal(isValidIndianPincode(""), false);
+  assert.equal(isValidIndianPincode("30201"), false);
+  assert.equal(isValidIndianPincode("000000"), false);
+  assert.equal(isValidIndianPincode("999999"), false);
+  assert.equal(isValidIndianPincode("302012"), true);
+  assert.equal(isValidIndianPincode("194101"), true);
+
+  const missingPin = validateQuoteUnlockIdentity({
+    customer_name: "Vikas Sharma",
+    mobile_number: "9876543210",
+    pincode: "",
+  });
+  assert.equal(missingPin.ok, false);
+  assert.deepEqual(missingPin.missing, ["pincode"]);
+
+  const okGate = validateQuoteUnlockIdentity({
+    customer_name: "Vikas Sharma",
+    mobile_number: "+91 9876543210",
+    pincode: "302012",
+  });
+  assert.equal(okGate.ok, true);
+  assert.equal(okGate.mobile, "9876543210");
+  assert.equal(okGate.pincode, "302012");
+
+  // Source guards: quote-dispatch.ts must NEVER silently fall back to "302012"
+  const dispatchSrc = fs.readFileSync(
+    path.join(process.cwd(), "lib", "whatsapp", "quote-dispatch.ts"),
+    "utf8"
+  );
+  assert.equal(dispatchSrc.includes('lead_pincode || "302012"'), false, "quote-dispatch must not default missing PIN to 302012");
+
+  // bot-engine.ts must sync all 4 PIN fields atomically
+  const botSrc = fs.readFileSync(
+    path.join(process.cwd(), "lib", "whatsapp", "bot-engine.ts"),
+    "utf8"
+  );
+  assert.ok(botSrc.includes("detected_pincode: pincode"), "bot-engine must sync detected_pincode");
+  assert.ok(botSrc.includes('"wizard_answers.customer_pincode": pincode'), "bot-engine must sync wizard_answers.customer_pincode");
+
+  // LeadPipelineTableClient must label PIN-missing rows clearly as Locked (No PIN)
+  const tableSrc = fs.readFileSync(
+    path.join(process.cwd(), "components", "admin", "leads", "LeadPipelineTableClient.tsx"),
+    "utf8"
+  );
+  assert.ok(tableSrc.includes("Locked (No PIN)"), "Leads table must distinguish Locked (No PIN) quotes from unlocked GST Incl. quotes");
 });

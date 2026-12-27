@@ -3,6 +3,7 @@
 import { adminDb, arrayUnion, serverTimestamp, increment } from "@/lib/firebase-admin";
 import { isPincodeActiveByDefault, resolveStaticHierarchy } from "@/lib/geo/geoHierarchy";
 import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
+import { validateQuoteUnlockIdentity } from "@/lib/lead-gate";
 import { resolveSafeServiceAreaDoc } from "@/lib/geo/geo-guards";
 import { CreateLeadSchema } from "@/lib/validators";
 import { calculateSlaDeadline } from "@/lib/sla-engine";
@@ -49,7 +50,20 @@ export async function createLeadAction(payload: {
     const { sendCustomerWhatsApp, sendAdminNotification } = await import("@/lib/notification-service");
 
     const wizardAnswers = (leadData.wizard_answers || {}) as Record<string, unknown>;
-    const pincode = String(wizardAnswers?.customer_pincode || wizardAnswers?.q_pincode || wizardAnswers?.pincode || wizardAnswers?.lead_pincode || "");
+    const pincode = String(wizardAnswers?.customer_pincode || wizardAnswers?.q_pincode || wizardAnswers?.pincode || wizardAnswers?.lead_pincode || "").replace(/\D/g, "").slice(0, 6);
+
+    // Hard server gate: real quotation unlock requires valid Name + 10-digit Mobile + 6-digit PINCODE.
+    // Partial OTP drop-off captures still go through upsertPartialOtpLeadAction() separately.
+    if (leadData.status !== "partial") {
+      const gate = validateQuoteUnlockIdentity({
+        customer_name: leadData.customer_name,
+        mobile_number: leadData.mobile_number,
+        pincode,
+      });
+      if (!gate.ok) {
+        return { error: gate.message, missing_fields: gate.missing };
+      }
+    }
     const city    = String(wizardAnswers?.q_city    || wizardAnswers?.city    || payload.detected_city || "");
     const state   = String(wizardAnswers?.q_state   || wizardAnswers?.state   || "");
 

@@ -1621,6 +1621,7 @@ async function processIncomingMessageInternal(
         const { pincode, autoDetectedName } = await resolvePincodeInput(incomingType, content, context?.locationCoords);
         if (pincode) {
           session.wizard_answers.lead_pincode = pincode;
+          session.wizard_answers.customer_pincode = pincode;
           if (context?.locationCoords) {
             session.wizard_answers.location_coords = context.locationCoords;
           }
@@ -1628,12 +1629,18 @@ async function processIncomingMessageInternal(
           if ((geo.isRecognized || context?.locationCoords) && leadId) {
             const leadGeoUpdate: Record<string, any> = {
               "address.pincode": pincode,
+              detected_pincode: pincode,
+              "wizard_answers.lead_pincode": pincode,
+              "wizard_answers.customer_pincode": pincode,
               updated_at: new Date(),
             };
             if (geo.isRecognized) {
               leadGeoUpdate["address.city"] = geo.city;
               leadGeoUpdate["address.district"] = geo.district;
               leadGeoUpdate["address.state"] = geo.state;
+              leadGeoUpdate.detected_city = geo.city;
+              leadGeoUpdate.detected_district = geo.district;
+              leadGeoUpdate.detected_state = geo.state;
             }
             if (context?.locationCoords?.latitude && context?.locationCoords?.longitude) {
               const lat = Number(context.locationCoords.latitude);
@@ -3174,6 +3181,7 @@ async function processIncomingMessageInternal(
         const { pincode, autoDetectedName } = await resolvePincodeInput(incomingType, content, context?.locationCoords);
         if (pincode) {
           session.wizard_answers.lead_pincode = pincode;
+          session.wizard_answers.customer_pincode = pincode;
           if (context?.locationCoords) {
             session.wizard_answers.location_coords = context.locationCoords;
           }
@@ -3181,12 +3189,18 @@ async function processIncomingMessageInternal(
           if ((geo.isRecognized || context?.locationCoords) && leadId) {
             const leadGeoUpdate: Record<string, any> = {
               "address.pincode": pincode,
+              detected_pincode: pincode,
+              "wizard_answers.lead_pincode": pincode,
+              "wizard_answers.customer_pincode": pincode,
               updated_at: new Date(),
             };
             if (geo.isRecognized) {
               leadGeoUpdate["address.city"] = geo.city;
               leadGeoUpdate["address.district"] = geo.district;
               leadGeoUpdate["address.state"] = geo.state;
+              leadGeoUpdate.detected_city = geo.city;
+              leadGeoUpdate.detected_district = geo.district;
+              leadGeoUpdate.detected_state = geo.state;
             }
             if (context?.locationCoords?.latitude && context?.locationCoords?.longitude) {
               const lat = Number(context.locationCoords.latitude);

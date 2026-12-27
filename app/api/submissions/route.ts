@@ -4,6 +4,7 @@ import { adminDb, arrayUnion, serverTimestamp, increment } from "@/lib/firebase-
 import { isPincodeActiveByDefault, resolveStaticHierarchy } from "@/lib/geo/geoHierarchy";
 import { resolvePincodeHierarchy } from "@/lib/geo/pincode-resolver";
 import { resolveSafeServiceAreaDoc } from "@/lib/geo/geo-guards";
+import { validateQuoteUnlockIdentity } from "@/lib/lead-gate";
 import { rateLimit } from "@/lib/rate-limit";
 import { ApiResponse } from "@/lib/api-response";
 import { calculateSlaDeadline, OperatingHours } from "@/lib/sla-engine";
@@ -61,7 +62,19 @@ export async function POST(request: NextRequest) {
 
     // 3. ENTERPRISE LOAD BALANCING & ROUTING
     const wizardAnswers = (leadData.wizard_answers || {}) as Record<string, unknown>;
-    const pincode = String(wizardAnswers?.q_pincode || wizardAnswers?.pincode || wizardAnswers?.lead_pincode || "");
+    const pincode = String(wizardAnswers?.customer_pincode || wizardAnswers?.q_pincode || wizardAnswers?.pincode || wizardAnswers?.lead_pincode || "").replace(/\D/g, "").slice(0, 6);
+
+    // Hard server gate: real quotation unlock requires valid Name + 10-digit Mobile + 6-digit PINCODE.
+    if (leadData.status !== "partial") {
+      const gate = validateQuoteUnlockIdentity({
+        customer_name: leadData.customer_name,
+        mobile_number: leadData.mobile_number,
+        pincode,
+      });
+      if (!gate.ok) {
+        return ApiResponse.badRequest(gate.message, { missing_fields: gate.missing });
+      }
+    }
     const city    = String(wizardAnswers?.q_city    || wizardAnswers?.city    || "");
     const state   = String(wizardAnswers?.q_state   || wizardAnswers?.state   || "");
 

@@ -614,7 +614,17 @@ export async function generateAndSendFastBallpark(phone: string, session: WhatsA
 
     const rawSelection = (session.wizard_answers || {}) as ConfiguratorSelection;
     const totalCams = Number(rawSelection.camera_count || (session.wizard_answers as any)?.fast_total_cams || 4);
-    const pin = String(session.wizard_answers?.lead_pincode || "302012");
+    const pin = String(session.wizard_answers?.lead_pincode || (session.wizard_answers as any)?.customer_pincode || "").replace(/\D/g, "").slice(0, 6);
+    // Hard gate: never silently default to "302012" or show prices before collecting a real 6-digit PINCODE.
+    if (!/^[1-8]\d{5}$/.test(pin) || pin === "000000" || pin === "999999") {
+      await adminDb.collection(COLLECTIONS.WHATSAPP_SESSIONS).doc(phone).update({
+        state: "ASK_FAST_PINCODE",
+      });
+      await sendMsg(
+        MessageBuilder.text(phone, `*${conv.fastPinHeader}*\n\n${conv.fastPinQuestion}`)
+      );
+      return;
+    }
     const cablingDone = session.wizard_answers?.cabling_done === true || session.wizard_answers?.cabling_status === "done";
     const { hydratedSelection: selection } = resolveDispatchTech({
       ...rawSelection,

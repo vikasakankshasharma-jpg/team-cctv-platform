@@ -435,10 +435,32 @@ export function LeadPipelineTableClient({
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="font-bold text-sm tabular-nums text-foreground">
-                          ₹{lead.total_payable.toLocaleString("en-IN")}
-                        </div>
-                        <div className="text-[10px] text-muted-foreground">GST Incl.</div>
+                        {lead.pin_pending && !lead.isPaid ? (
+                          lead.total_payable > 0 ? (
+                            <>
+                              <div className="font-bold text-sm tabular-nums text-muted-foreground">
+                                ₹{lead.total_payable.toLocaleString("en-IN")}
+                              </div>
+                              <div className="text-[10px] font-semibold text-[#B45309] dark:text-amber-300">
+                                Locked (No PIN)
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="font-bold text-sm text-muted-foreground">—</div>
+                              <div className="text-[10px] font-semibold text-[#B45309] dark:text-amber-300">
+                                Awaiting PIN
+                              </div>
+                            </>
+                          )
+                        ) : (
+                          <>
+                            <div className="font-bold text-sm tabular-nums text-foreground">
+                              ₹{lead.total_payable.toLocaleString("en-IN")}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground">GST Incl.</div>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -696,18 +718,40 @@ export function LeadPipelineTableClient({
                         </TableCell>
 
                         <TableCell className="px-3 py-3 align-top text-right whitespace-nowrap">
-                          <div className="font-bold text-sm tabular-nums text-foreground">
-                            ₹{lead.total_payable.toLocaleString("en-IN")}
-                          </div>
-                          {lead.selectedPlan &&
-                            !["standard", "value", "pro", "elite", "essential", "premium", "smart plus", "pro elite", "recommended"].includes(
-                              lead.selectedPlan.toLowerCase()
-                            ) && (
-                              <div className="text-[11px] text-muted-foreground truncate max-w-[120px] ml-auto" title={lead.selectedPlan}>
-                                {lead.selectedPlan}
+                          {lead.pin_pending && !lead.isPaid ? (
+                            lead.total_payable > 0 ? (
+                              <>
+                                <div className="font-bold text-sm tabular-nums text-muted-foreground">
+                                  ₹{lead.total_payable.toLocaleString("en-IN")}
+                                </div>
+                                <div className="inline-flex items-center px-1.5 py-0.5 mt-0.5 rounded text-[9px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-[#B45309] dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                  Locked (No PIN)
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="font-bold text-sm text-muted-foreground">—</div>
+                                <div className="text-[10px] font-semibold text-[#B45309] dark:text-amber-300">
+                                  Awaiting PIN
+                                </div>
+                              </>
+                            )
+                          ) : (
+                            <>
+                              <div className="font-bold text-sm tabular-nums text-foreground">
+                                ₹{lead.total_payable.toLocaleString("en-IN")}
                               </div>
-                            )}
-                          <div className="text-[10px] text-muted-foreground">GST Incl.</div>
+                              {lead.selectedPlan &&
+                                !["standard", "value", "pro", "elite", "essential", "premium", "smart plus", "pro elite", "recommended"].includes(
+                                  lead.selectedPlan.toLowerCase()
+                                ) && (
+                                  <div className="text-[11px] text-muted-foreground truncate max-w-[120px] ml-auto" title={lead.selectedPlan}>
+                                    {lead.selectedPlan}
+                                  </div>
+                                )}
+                              <div className="text-[10px] text-muted-foreground">GST Incl.</div>
+                            </>
+                          )}
                         </TableCell>
 
                         <TableCell className="px-3 py-3 align-top">

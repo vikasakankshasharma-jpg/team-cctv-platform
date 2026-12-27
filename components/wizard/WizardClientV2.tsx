@@ -21,6 +21,7 @@ import { buildMixedCameraRequirements } from "@/lib/camera-requirements";
 import { SmartAddressInput } from "@/components/shared/SmartAddressInput";
 import { WhatsAppOtpNotice } from "@/components/shared/WhatsAppOtpNotice";
 import { extractErrorMessage } from "@/lib/utils";
+import { validateQuoteUnlockIdentity, isValidIndianPincode, isValidCustomerName } from "@/lib/lead-gate";
 import { InteractivePageTour } from "@/components/tour/InteractivePageTour";
 import { cctvWizardTour } from "@/components/tour/tours/cctv-wizard-tour";
 import { trackTourEvent } from "@/lib/analytics/tour-analytics";
@@ -482,9 +483,21 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
       if (typeof window !== "undefined") {
         const urlParams = new URLSearchParams(window.location.search);
         city = urlParams.get("city") || "";
-        pincode = req.customer_pincode || urlParams.get("pincode") || "";
+        pincode = String(req.customer_pincode || urlParams.get("pincode") || "").replace(/\D/g, "").slice(0, 6);
         const paramSource = urlParams.get("source") || urlParams.get("utm_source");
         if (paramSource) sourceTag = paramSource;
+      }
+
+      const gate = validateQuoteUnlockIdentity({
+        customer_name: req.customer_name,
+        mobile_number: cleanMobile,
+        pincode,
+      });
+      if (!gate.ok) {
+        toast.error(gate.message);
+        setLoading(false);
+        setIsPreparingCatalog(false);
+        return;
       }
 
       const payload = {
@@ -577,14 +590,19 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
   };
 
   const handleFinishWizard = async () => {
-    if (!req.customer_mobile || req.customer_mobile.length < 10) {
-      toast.error(t("err_invalid_mobile", "Please enter a valid 10-digit mobile number."));
+    const gate = validateQuoteUnlockIdentity({
+      customer_name: req.customer_name,
+      mobile_number: req.customer_mobile,
+      pincode: req.customer_pincode,
+    });
+    if (!gate.ok) {
+      toast.error(gate.message);
       return;
     }
     
     setLoading(true);
     try {
-      const cleanMobile = req.customer_mobile.replace(/\s/g, "");
+      const cleanMobile = gate.mobile;
 
       // Fast-track: If mobile was verified via WhatsApp omnichannel referral, bypass OTP!
       if (isPhonePreVerified && cleanMobile === preVerifiedPhone) {
@@ -4138,7 +4156,13 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                 <Button 
                   data-tour="generate-quote"
                   onClick={handleFinishWizard} 
-                  disabled={loading || !req.customer_name || !req.customer_mobile || req.customer_mobile.length < 10} 
+                  disabled={
+                    loading ||
+                    !isValidCustomerName(req.customer_name) ||
+                    !req.customer_mobile ||
+                    req.customer_mobile.replace(/\D/g, "").length < 10 ||
+                    !isValidIndianPincode(req.customer_pincode)
+                  } 
                   size="lg" 
                   className={`flex-1 min-h-[44px] h-auto py-2.5 sm:py-3 text-[13px] sm:text-base font-bold text-white rounded-xl shadow-md whitespace-normal text-center leading-snug px-3 transition-all ${
                     isPhonePreVerified
@@ -4157,6 +4181,13 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                   )}
                 </Button>
               </div>
+              {(!isValidCustomerName(req.customer_name) || !isValidIndianPincode(req.customer_pincode)) && (
+                <p className="text-[11px] text-amber-700 dark:text-amber-300 text-center mt-1.5">
+                  {!isValidCustomerName(req.customer_name)
+                    ? "Enter your real name, 10-digit mobile & 6-digit PINCODE to unlock GST-paid prices."
+                    : "Enter a valid 6-digit PINCODE above to unlock actual GST-paid prices."}
+                </p>
+              )}
             </div>
           );
     }
