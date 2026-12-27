@@ -1,80 +1,19 @@
 import { redirect } from "next/navigation";
 import { verifyInstallerSession } from "@/lib/auth-installer";
-import { adminDb } from "@/lib/firebase-admin";
-import { COLLECTIONS } from "@/lib/constants";
-import { InstallerDashboardClient } from "@/components/installer/InstallerDashboardClient";
-import type { Lead, Installer } from "@/types";
+import { InstallerDashboardSnapshotShell } from "@/components/installer/InstallerDashboardSnapshotShell";
 
 export const dynamic = "force-dynamic";
 
 export default async function InstallerDashboardPage() {
   const session = await verifyInstallerSession();
-  if (!session.isAuthenticated) redirect("/installer/login");
-  const installerId = session.installerId!;
+  if (!session.isAuthenticated || !session.installerId) redirect("/installer/login");
 
-  // 1. Fetch Installer Stats (Wallet & SLA)
-  // 2. Fetch Active Leads (Assigned or Broadcasted to this installer)
-  // 3. Fetch Active Installation Jobs assigned to this installer
-  const [installerDoc, leadsSnap, jobsSnap] = await Promise.all([
-    adminDb.collection(COLLECTIONS.INSTALLERS).doc(installerId).get(),
-    adminDb
-      .collection(COLLECTIONS.LEADS)
-      .where("status", "in", ["new", "contacted", "site_visit", "negotiation", "quoted", "booked", "won", "in_progress"])
-      .orderBy("created_at", "desc")
-      .limit(100)
-      .get(),
-    adminDb
-      .collection("jobs")
-      .where("installer_id", "==", installerId)
-      .where("status", "in", ["PENDING_DISPATCH", "assigned", "en_route", "in_progress", "pending_customer_approval"])
-      .get()
-  ]);
-
-  const installerData = installerDoc.data() as Installer;
-
-  const activeLeads: Lead[] = [];
-  leadsSnap.docs.forEach((doc) => {
-    const data = doc.data();
-    const assignedId = data.assigned_to_installer_id || data.assigned_installer_id;
-    if (
-      assignedId === installerId ||
-      (data.broadcasted_to_installer_ids && data.broadcasted_to_installer_ids.includes(installerId))
-    ) {
-      activeLeads.push({ 
-        id: doc.id, 
-        ...data,
-        assigned_installer_id: assignedId,
-        assigned_to_installer_id: assignedId
-      } as unknown as Lead);
-    }
-  });
-  jobsSnap.docs.forEach((doc) => {
-    const j = doc.data();
-    activeLeads.push({
-      id: doc.id,
-      customer_name: j.customer?.name || "Installation Job",
-      customer_mobile: j.customer?.mobile || "",
-      address: {
-        pincode: j.address?.pincode,
-        city: j.address?.city,
-        full_address: j.address?.full_address,
-      },
-      status: "in_progress",
-      assigned_installer_id: installerId,
-      assigned_to_installer_id: installerId,
-      created_at: j.created_at || new Date().toISOString(),
-      job_status: j.status,
-    } as unknown as Lead);
-  });
-
+  const scopeKey = `installer:${session.installerId}`;
   return (
-    <InstallerDashboardClient
-      installerId={installerId}
+    <InstallerDashboardSnapshotShell
+      scopeKey={scopeKey}
+      installerId={session.installerId}
       installerName={session.installerName || "Installer"}
-      walletBalance={installerData?.wallet_balance || 0}
-      slaScore={installerData?.sla_score || 100}
-      jobsCompleted={installerData?.jobs_completed || 0}
-      activeLeads={activeLeads}
     />
   );
 }

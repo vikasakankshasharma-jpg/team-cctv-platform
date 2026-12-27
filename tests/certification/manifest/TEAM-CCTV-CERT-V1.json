@@ -32,7 +32,7 @@
     },
     "business_rules": {
       "path": "BUSINESS_RULES.md",
-      "sha256": "8f57765092d7b6f1e248ec980786d8a4d61ca0d566d1deafd62b4690b26d51b7"
+      "sha256": "8aecb0235ed7e99a851e6eee8ff3f87396e8ef11b51caa533d15080b08c2d5d7"
     },
     "oracle": {
       "path": "oracle",
@@ -78,6 +78,6 @@
   },
   "integrity": {
     "manifest_algorithm": "SHA-256",
-    "manifest_sha256": "c0cd0fed842614ddbc3a6db4453a1cbaac4d052135ea48e26fbf4a9985972a2e"
+    "manifest_sha256": "eef018b4e9898255b3f51cb86132fc957b3af9cb5910817fef03968294c7a844"
   }
 }

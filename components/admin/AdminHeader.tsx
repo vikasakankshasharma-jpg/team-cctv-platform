@@ -27,6 +27,7 @@ import { auth } from "@/lib/firebase-client";
 import { ADMIN_ROUTE_TITLE_MAP } from "@/lib/admin/admin-nav-config";
 import { emitAdminSync } from "@/lib/admin/sync-bus";
 import { useAdminBadges } from "@/lib/admin/use-admin-badges";
+import { clearAllSnapshots } from "@/lib/client/snapshot-cache";
 import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
 import { LiveZoneClock } from "@/components/shared/LiveZoneClock";
 
@@ -120,6 +121,7 @@ export function AdminHeader({ userEmail, userRole }: AdminHeaderProps) {
 
   const handleLogout = async () => {
     try {
+      await clearAllSnapshots();
       await auth?.signOut?.().catch(() => {});
       await fetch("/api/auth/session", { method: "DELETE" });
       window.location.replace("/admin/login");

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { verifySession } from "@/lib/auth-server";
+import { invalidateSessionRevocationCache, verifySession } from "@/lib/auth-server";
 import { adminDb } from "@/lib/firebase-admin";
 import { cookies } from "next/headers";
 import type { UserDeviceSession } from "@/types";
@@ -77,6 +77,7 @@ export async function POST(request: Request) {
             status: "revoked",
             revoked_at: new Date().toISOString(),
           });
+          invalidateSessionRevocationCache(doc.id);
           revokedCount++;
         }
       });
@@ -127,6 +128,7 @@ export async function POST(request: Request) {
       },
       { merge: true }
     );
+    invalidateSessionRevocationCache(sessionId);
 
     const isCurrentRevoked = Boolean(
       currentSessionId && sessionId === currentSessionId

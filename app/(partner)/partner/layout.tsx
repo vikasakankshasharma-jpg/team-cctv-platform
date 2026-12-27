@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { PartnerSidebar } from "@/components/partner/PartnerSidebar";
 import { RolePwaInstallPrompt } from "@/components/shared/RolePwaInstallPrompt";
+import { SnapshotScopeGuard } from "@/components/shared/SnapshotScopeGuard";
 
 import { headers } from "next/headers";
 
@@ -38,6 +39,7 @@ export default async function PartnerLayout({
 
   return (
     <div className="flex h-screen bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
+      <SnapshotScopeGuard scopeKey={`partner:${session.promoterId || session.uid || "partner"}`} />
       <RolePwaInstallPrompt role="partner" />
       <PartnerSidebar partnerName={session.promoterName || ""} />
       <div className="flex-1 flex flex-col h-full overflow-hidden relative">

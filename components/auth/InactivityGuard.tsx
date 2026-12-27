@@ -19,6 +19,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useTranslation } from "@/hooks/useTranslation";
 import { getLockPolicyForRole, formatIdleDuration, isStandaloneDisplayMode } from "@/lib/auth-lock-policy";
 import { verifyPlatformBiometric } from "@/lib/webauthn-client";
+import { clearAllSnapshots } from "@/lib/client/snapshot-cache";
 
 interface InactivityGuardProps {
   userEmail?: string;
@@ -367,6 +368,7 @@ export function InactivityGuard({
 
   const handleLogout = async () => {
     try {
+      await clearAllSnapshots();
       await fetch("/api/auth/session", { method: "DELETE" });
       if (auth.currentUser) {
         await auth.signOut();

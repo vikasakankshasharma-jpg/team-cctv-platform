@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { auth } from "@/lib/firebase-client";
 import { toast } from "sonner";
 import { useOmniSearchStore } from "@/store/omni-search";
@@ -62,7 +62,36 @@ function NavTooltip({ label, children }: { label: string; children: React.ReactN
 
 export function Sidebar({ userRole = "super_admin", userPermissions = null, userEmail = "Admin User" }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { t } = useTranslation();
+  const prefetchedHrefsRef = useRef<Set<string>>(new Set());
+  const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const schedulePrefetch = useCallback(
+    (href: string) => {
+      if (!href || href === pathname || prefetchedHrefsRef.current.has(href)) return;
+      if (prefetchTimerRef.current) clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = setTimeout(() => {
+        if (prefetchedHrefsRef.current.has(href)) return;
+        prefetchedHrefsRef.current.add(href);
+        try {
+          router.prefetch(href);
+        } catch {
+          // Non-blocking
+        }
+      }, 120);
+    },
+    [pathname, router]
+  );
+
+  const cancelPrefetch = useCallback(() => {
+    if (prefetchTimerRef.current) {
+      clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => cancelPrefetch, [cancelPrefetch]);
   const badges = useAdminBadges();
   const { setIsOpen: setOmniSearchOpen } = useOmniSearchStore();
 
@@ -249,6 +278,23 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
     [pinnedIds, allItems]
   );
 
+  // Warm only the user's top pinned routes (<= 5) once idle after mount for near-0ms switching.
+  useEffect(() => {
+    if (pinnedItems.length === 0) return;
+    const timer = setTimeout(() => {
+      for (const item of pinnedItems) {
+        if (!item?.href || item.href === pathname || prefetchedHrefsRef.current.has(item.href)) continue;
+        prefetchedHrefsRef.current.add(item.href);
+        try {
+          router.prefetch(item.href);
+        } catch {
+          // Non-blocking
+        }
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [pinnedItems, pathname, router]);
+
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
@@ -362,6 +408,10 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                     <div key={`pin-${item.id}`} className="group/pin flex items-center gap-0.5 mx-0.5">
                       <Link
                         href={item.href}
+                        prefetch={false}
+                        onMouseEnter={() => schedulePrefetch(item.href)}
+                        onMouseLeave={cancelPrefetch}
+                        onFocus={() => schedulePrefetch(item.href)}
                         className={`relative flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] transition-colors ${
                           active
                             ? "bg-[#EFF6FF] dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-400 font-semibold border border-[#0057D9]/20 dark:border-blue-500/30"
@@ -438,6 +488,10 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                   <NavTooltip key={`cpin-${item.id}`} label={count > 0 ? `${itemLabel} (${count})` : itemLabel}>
                     <Link
                       href={item.href}
+                      prefetch={false}
+                      onMouseEnter={() => schedulePrefetch(item.href)}
+                      onMouseLeave={cancelPrefetch}
+                      onFocus={() => schedulePrefetch(item.href)}
                       className={`relative flex items-center justify-center py-2 mx-1 rounded-lg transition-colors ${
                         active
                           ? "bg-[#EFF6FF] dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-400 border border-[#0057D9]/20 dark:border-blue-500/30"
@@ -511,6 +565,10 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                       <NavTooltip key={item.id} label={count > 0 ? `${itemLabel} (${count})` : itemLabel}>
                         <Link
                           href={item.href}
+                          prefetch={false}
+                          onMouseEnter={() => schedulePrefetch(item.href)}
+                          onMouseLeave={cancelPrefetch}
+                          onFocus={() => schedulePrefetch(item.href)}
                           className={`relative flex items-center justify-center py-2 mx-1 rounded-lg transition-colors ${
                             active && !isPinned
                               ? "bg-[#EFF6FF] dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-400 font-semibold border border-[#0057D9]/20 dark:border-blue-500/30"
@@ -547,6 +605,10 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                           <div key={item.id} className="group/nav flex items-center gap-0.5 mx-0.5">
                             <Link
                               href={item.href}
+                              prefetch={false}
+                              onMouseEnter={() => schedulePrefetch(item.href)}
+                              onMouseLeave={cancelPrefetch}
+                              onFocus={() => schedulePrefetch(item.href)}
                               tabIndex={isOpen ? undefined : -1}
                               className={`relative flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] transition-colors ${
                                 active && !isPinned

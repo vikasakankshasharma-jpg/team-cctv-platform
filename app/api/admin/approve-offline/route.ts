@@ -1,15 +1,24 @@
 import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
+import { requireAdminApi } from "@/lib/auth-server";
+import { invalidateAdminAlertCache } from "@/lib/admin/alert-cache";
 
 export async function POST(req: Request) {
   try {
-    const { id, action } = await req.json(); // action = "approve" | "reject"
+    // Always verify live revocation state in Firestore for payment approval mutations
+    await requireAdminApi({ strictRevocation: true });
+  } catch {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-    if (!id || !action) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  try {
+    const { id, action } = await req.json();
+
+    if (!id || (action !== "approve" && action !== "reject")) {
+      return NextResponse.json({ error: "Missing or invalid id / action" }, { status: 400 });
     }
 
-    const docRef = adminDb.collection("offline_verifications").doc(id);
+    const docRef = adminDb.collection("offline_verifications").doc(String(id));
     const docSnap = await docRef.get();
 
     if (!docSnap.exists) {
@@ -25,10 +34,9 @@ export async function POST(req: Request) {
           approved_at: serverTimestamp(),
           updated_at: serverTimestamp(),
         });
-        
-        // Also update the quote if quote_id exists
+
         if (data.quote_id) {
-          const quoteRef = adminDb.collection("quotes").doc(data.quote_id);
+          const quoteRef = adminDb.collection("quotes").doc(String(data.quote_id));
           const qSnap = await transaction.get(quoteRef);
           if (qSnap.exists) {
             transaction.update(quoteRef, {
@@ -49,6 +57,7 @@ export async function POST(req: Request) {
       });
     }
 
+    invalidateAdminAlertCache();
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error("Approve offline error:", error);

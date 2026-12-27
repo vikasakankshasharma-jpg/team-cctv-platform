@@ -999,3 +999,61 @@
 
 ---
 
+
+
+---
+
+### Milestone 78: Instant PWA Snapshot Cache (SWR), ETag/304 Delta Revalidation & N+1 Query Elimination
+- **Date:** December 23, 2026 | **Status:** `VERIFIED LOCALLY (PENDING COMMIT, PUSH & VERCEL DEPLOY)`
+- **Problem Observed:** Opening the installed `CCTVQuotation Admin` PWA (and field PWAs) displayed full blank gray `loading.tsx` skeletons until `force-dynamic` SSR Firestore queries completed (`41/68` admin, `7/7` installer, `6/6` partner, `6/6` salesperson, `2/2` delivery pages). On `/admin/leads`, the `50` sidebar badge loaded via client fetch before the table because `LeadsPage` blocked on an N+1 loop of up to 50 subcollection quote reads plus `getOrCreateLeadQuote()` synthesis inside the list render.
+- **Core SWR Snapshot Engine (Zero New Dependencies):**
+  - `lib/snapshot-etag.ts` — Universal weak ETag generator (`computeSnapshotEtag()`), `etagMatches()`, and Firestore-safe `toPlainJson()` serializer.
+  - `lib/client/snapshot-cache.ts` — L1 in-memory `Map` (0ms tab switches) + L2 IndexedDB (`team_cctv_snapshots_v1`, instant cold PWA launch), scoped strictly by `${role}:${uid}`, with `schemaVersion`, TTL (`24h` admin / `72h` field), cross-tab `BroadcastChannel` (`team_cctv_snapshot_sync`), automatic wipe on user switch, and `clearAllSnapshots()`.
+  - `hooks/useCachedSnapshot.ts` — Stale-While-Revalidate hook supporting `If-None-Match` (`304 Not Modified`), `401`/`403` immediate cache wipe, `online`/`visibilitychange`/Admin `sync-bus` revalidation, and Smart Update buffering (`pendingUpdate`) so tables never jump under the cursor while interacting.
+  - `components/shared/SnapshotScopeGuard.tsx` & `components/shared/SyncStatusPill.tsx` — Mounted scope guards across Admin, Installer, Partner, and Salesperson layouts; added calm status pill (`Showing X ago · Syncing…`, `Offline · Saved X ago`, `X updates ready · Apply`, `Synced X ago`).
+- **Optimized Server Loaders, Conditional APIs & Instant Shells:**
+  - **Customer Journeys:** `lib/admin/leads-loader.ts` (replaced N+1 subcollection quote reads with single `adminDb.getAll()`, removed `getOrCreateLeadQuote()` side-effects from list render), `app/api/admin/leads/route.ts`, `components/admin/leads/LeadsSnapshotShell.tsx`, `app/(admin)/admin/leads/page.tsx`.
+  - **Executive Overview & Action Center:** `lib/admin/overview-loader.ts`, `app/api/admin/overview/route.ts`, `components/admin/OverviewSnapshotShell.tsx`, `app/(admin)/admin/page.tsx`, upgraded `components/admin/ActionCenterWidget.tsx` (IndexedDB hydration + disables Settle/Approve/Reject while offline or prior to live server confirmation).
+  - **Site Visits & Dispatch:** `lib/admin/dispatch-loader.ts`, `app/api/admin/dispatch/snapshot/route.ts`, `components/admin/dispatch/DispatchSnapshotShell.tsx`, `app/(admin)/admin/dispatch/page.tsx`.
+  - **Admin Queue Badges:** `lib/admin/use-admin-badges.ts` upgraded with IndexedDB persistence so sidebar badges hydrate immediately on cold launch.
+  - **Field PWAs (Installer & Partner):** `lib/installer/dashboard-loader.ts`, `app/api/installer/dashboard/route.ts`, `components/installer/InstallerDashboardSnapshotShell.tsx`, `app/(installer)/installer/dashboard/page.tsx` (`72h` TTL for zero-signal basements); `lib/partner/dashboard-loader.ts` (batched `adminDb.getAll()` eliminating N+1 lead-name reads), `app/api/partner/dashboard/route.ts`, `components/partner/PartnerDashboardSnapshotShell.tsx`, `app/(partner)/partner/dashboard/page.tsx`.
+- **Security & Logout Wipes:** Kept `public/sw.js` bypassing `/admin` HTML and `/api/`; wired `clearAllSnapshots()` into `AdminHeader.tsx`, `components/admin/Sidebar.tsx`, `InactivityGuard.tsx`, `InstallerSidebar.tsx`, `PartnerSidebar.tsx`, and `components/salesperson/Sidebar.tsx`.
+- **Verification Gates (Dec 23, 2026):**
+  - `npx tsc --noEmit`: **0 errors**
+  - `npx eslint` (22 new/modified snapshot files): **0 errors**
+  - `lib/snapshot-etag.ts` assertions: **PASS**
+  - `npm run cert:manifest:verify`: **PASS** (`TEAM-CCTV-CERT-V1` untouched)
+  - `npm run cert:suites`: **213/213 PASS**
+  - `npm run build`: **243/243 routes compiled cleanly (`BUILD_EXIT=0`)**
+- **Deployment Status:** Live site (`https://cctvquotation.com`) is still serving `origin/master` commit `92be4292` until these local changes are committed, pushed, and deployed via Vercel.
+
+- **Approved `BUSINESS_RULES.md` Update & `TEAM-CCTV-CERT-V1` Hash Re-Seal (Dec 23, 2026):**
+  - Appended Sections **15–22** to `BUSINESS_RULES.md` so the canonical rules document matches all shipped features through Dec 23, 2026 without modifying historical Sections 1–14.
+  - Updated strictly `artifacts.business_rules.sha256` (`8f57765092d7b6f1...` → `8aecb0235ed7e99a...`) and recomputed `integrity.manifest_sha256` (`c0cd0fed842614dd...` → `eef018b4e9898255...`) inside `tests/certification/manifest/TEAM-CCTV-CERT-V1.json`; frozen `certification_snapshot_bundle`, `canonical_schema`, `oracle`, and baseline git provenance remained untouched.
+  - `npm run cert:manifest:verify`: **PASS** (all 5 SHA-256 checks matched).
+
+
+---
+
+### Milestone 79: Auth Speedup (`React.cache`), Critical Cash API Lockdown, Alert Micro-Cache, `Server-Timing` & Intent Prefetch
+- **Date:** December 27, 2026 | **Status:** `VERIFIED LOCALLY (₹0 COST — PENDING SELECTIVE COMMIT, PUSH & DEPLOY)`
+- **Auth Verification Speedup (`lib/auth-server.ts`, `app/api/auth/session/route.ts`, `app/api/auth/devices/route.ts`):**
+  - Wrapped `verifySession()` in per-request `React.cache()` (eliminates duplicate `AdminLayout` + `page.tsx` checks in the same RSC pass).
+  - Verified signed cookies **before** touching Firestore (rejects forged/missing cookies locally); ran cookie crypto check and `user_sessions` revocation check in parallel.
+  - Added bounded `20s` in-process revocation cache (max 500 entries) for read paths, with `{ strictRevocation: true }` bypass for financial/destructive mutations and immediate `invalidateSessionRevocationCache(sessionId)` on logout and remote device revocation.
+- **Critical Security Lockdown & Query Bounding:**
+  - Added missing `requireAdminApi()` + `.limit(100)` bounds on `app/api/admin/pending-cash/route.ts` (previously unauthenticated and unbounded!).
+  - Added missing `requireAdminApi({ strictRevocation: true })` + strict input validation + cache invalidation on `app/api/admin/settle-cash/route.ts` and `app/api/admin/approve-offline/route.ts`.
+- **₹0 Alert Micro-Cache & `Server-Timing` Telemetry:**
+  - Created `lib/admin/alert-cache.ts` (`15s` TTL RAM cache, cleared immediately on cash/offline mutations, bypassed on `?force=1` manual refresh from `use-admin-badges.ts` and `ActionCenterWidget.tsx`).
+  - Added `ETag`/`304`, `Cache-Control: private, no-store`, and `Server-Timing` (`auth`, `db`, `total`) headers across `action-center`, `pending-cash`, `/api/admin/leads`, `/api/admin/overview`, `/api/admin/dispatch/snapshot`, `/api/installer/dashboard`, and `/api/partner/dashboard`.
+- **Intent-Based Sidebar Prefetch (`components/admin/Sidebar.tsx`):**
+  - Warmed only the top pinned shortcuts (`<= 5`) after `1.5s` idle mount; disabled eager auto-prefetch (`prefetch={false}`) on all accordion items in favor of a `120ms` hover/focus intent debounce (zero wasted server/Firestore hits).
+- **Verification Gates (Dec 27, 2026):**
+  - `npx tsc --noEmit`: **0 errors**
+  - `npx eslint` (16 touched files): **0 errors**
+  - `lib/admin/alert-cache.ts` unit assertions: **PASS**
+  - `npm run cert:manifest:verify`: **PASS** (all 5 hashes intact)
+  - `npm run cert:suites`: **213/213 PASS**
+  - `npm run build`: **243/243 routes compiled cleanly (`BUILD_EXIT=0`)**
+- **Deployment Note:** Live `https://cctvquotation.com` is still on `origin/master` (`8dc1d611`). Commit & push selectively (without mixing unrelated local WIP files like `lib/emi.ts`, Razorpay, or vendor-sync) to ship both Dec 23 SWR snapshots and Dec 27 security/speed fixes live.

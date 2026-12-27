@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { InactivityGuard } from "@/components/auth/InactivityGuard";
 import { RolePwaInstallPrompt } from "@/components/shared/RolePwaInstallPrompt";
+import { SnapshotScopeGuard } from "@/components/shared/SnapshotScopeGuard";
 import { getDashboardPathForRole } from "@/lib/auth-lock-policy";
 
 const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], variable: "--font-space" });
@@ -58,10 +59,13 @@ export default async function AdminLayout({
     redirect("/admin/login");
   }
 
+  const snapshotScopeKey = `${session.role || "admin"}:${session.uid || session.user?.uid || "staff"}`;
+
   return (
     <div className={`admin-theme ${spaceGrotesk.variable} ${jetbrainsMono.variable} flex h-screen overflow-hidden font-sans bg-[var(--bg)] text-[var(--text)]`}
       style={adminThemeVars}
     >
+      <SnapshotScopeGuard scopeKey={snapshotScopeKey} />
       <InactivityGuard
         userEmail={session.user?.email || session.user?.phone_number || "Admin User"}
         userRole={session.role || "admin"}

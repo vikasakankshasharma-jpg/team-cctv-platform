@@ -4,6 +4,7 @@ import { InstallerSidebar } from "@/components/installer/InstallerSidebar";
 import { redirect } from "next/navigation";
 import { OfflineBanner } from "@/components/shared/OfflineBanner";
 import { RolePwaInstallPrompt } from "@/components/shared/RolePwaInstallPrompt";
+import { SnapshotScopeGuard } from "@/components/shared/SnapshotScopeGuard";
 
 import { headers } from "next/headers";
 
@@ -28,6 +29,7 @@ export default async function InstallerLayout({
 
   return (
     <div className="flex h-screen bg-zinc-50 dark:bg-zinc-950 overflow-hidden">
+      <SnapshotScopeGuard scopeKey={`installer:${session.installerId || session.uid || "field"}`} />
       <OfflineBanner />
       <RolePwaInstallPrompt role="installer" />
       <InstallerSidebar installerName={session.installerName || "Installer"} />

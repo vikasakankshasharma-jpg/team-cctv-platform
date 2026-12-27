@@ -166,3 +166,12 @@ This document tracks all API routes, their HTTP methods, the Firestore collectio
 | `/api/admin/products/export` | GET | products | BulkImportExport.tsx (includes `dealer_cost_gst_paid` & `retail_selling_gst_paid`) |
 | `/api/admin/finance/billing` | GET, POST | settings, service_usage_monthly | BillingDashboardClient.tsx |
 | `/api/cron/billing-guard` | GET, POST | settings, service_usage_monthly | Vercel Cron (6h) / BillingDashboardClient.tsx |
+| `/api/admin/leads` | GET | leads, quotes, whatsapp_sessions, hubs, channel_transitions | LeadsSnapshotShell.tsx (ETag/304, `requireAdminApi()`) |
+| `/api/admin/overview` | GET | leads, quotes, commission_records, whatsapp_sessions, channel_transitions | OverviewSnapshotShell.tsx (ETag/304, `requireAdminApi()`) |
+| `/api/admin/dispatch/snapshot` | GET | jobs, hubs, installers, site_visit_bookings, site_surveys | DispatchSnapshotShell.tsx (ETag/304, `requireAdminApi()`) |
+| `/api/installer/dashboard` | GET | installers, leads, jobs | InstallerDashboardSnapshotShell.tsx (ETag/304, `verifyInstallerSession()`) |
+| `/api/partner/dashboard` | GET | commission_records, leads, promoters, marketing_templates | PartnerDashboardSnapshotShell.tsx (ETag/304, `verifyPartnerSession()`) |
+| `/api/admin/action-center` | GET | offline_verifications, commission_records, inventory, quotes, price_match_requests, leads, pending_cash_settlements, jobs | ActionCenterWidget.tsx, `use-admin-badges.ts` (`15s` RAM cache, ETag/304, `?force=1`, `Server-Timing`, `requireAdminApi()`) |
+| `/api/admin/pending-cash` | GET | quotes | ActionCenterWidget.tsx, `use-admin-badges.ts` (`.limit(100)`, `15s` RAM cache, ETag/304, `?force=1`, `Server-Timing`, `requireAdminApi()`) |
+| `/api/admin/settle-cash` | POST | quotes | ActionCenterWidget.tsx (`requireAdminApi({ strictRevocation: true })`, invalidates `alert-cache`) |
+| `/api/admin/approve-offline` | POST | offline_verifications, quotes | ActionCenterWidget.tsx (`requireAdminApi({ strictRevocation: true })`, invalidates `alert-cache`) |

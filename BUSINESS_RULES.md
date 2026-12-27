@@ -739,3 +739,105 @@ A **Hybrid CCTV System** combines a central wired CCTV setup (Analog HD with DVR
 - **CRLF-Safe Runtime Env Parsing (`lib/env-utils.ts`):** All integration keys, provider selectors, webhook secrets, and sender phone numbers must be read through `cleanEnvVar()` / `cleanPhoneEnvVar()` (and digit-stripped where appropriate) so trailing `\r`/`\n`/whitespace never corrupt external HTTP headers, template payloads, or HMAC checks.
 - **Unified MSG91 OTP Pipeline (`lib/whatsapp/msg91-provider.ts`):** `/api/auth/otp/whatsapp`, `/api/auth/otp/sms`, and `/api/refer-and-earn/otp/send` route through `Msg91WhatsAppProvider.sendOtpTemplate()`, parsing upstream responses with non-JSON-safe `response.text()` handling and actionable diagnostics.
 - **Cross-Device WhatsApp App Deep-Linking (`lib/whatsapp.ts`, `components/shared/WhatsAppOtpNotice.tsx`):** The `"Open WhatsApp App"` launcher must use a native synchronous `<a href="whatsapp://send?phone=...">` anchor targeting the configured business/sender number (never bare `whatsapp://` or hidden `<iframe>` injection, which modern browsers block), detect touch-capable iPadOS devices (`MacIntel` with `maxTouchPoints > 1`), and present an adaptive fallback link (`https://wa.me/...` on mobile, `https://web.whatsapp.com` on desktop post-mount) with non-blocking fallback guidance after `1600ms`.
+
+
+---
+
+## 15. Live Browser Companion Vendor Sync, Catalog Sovereignty, Price Drift Governance & Smart Spec Brain
+
+### 15.1 Internal Catalog Sovereignty & Permanent Removal of Cloud Auto-Sync
+- **Catalog Ground Truth & Whitelist:** Active system inventory (`products` / `data/mega-products.generated.json`) is the sole, immutable ground truth for wholesale costs and GST-inclusive retail selling prices. Already-listed/approved SKUs (including `HDMI-10M`, `HDMI-15M`, `HDMI-20M`, `ACC-WIFI-EXTENDER`) are permanently whitelisted from heuristic rejection; rejection applies only to new, unlisted vendor items (consumer TVs, non-PoE desktop switches, PC SSDs, home Wi-Fi repeaters, PC peripherals, long AV fiber >10m).
+- **No Automated Cloud Cron:** Cloud/datacenter vendor auto-sync (`Daily`/`Weekly @ 03:00 IST`, `vercel.json` cron, `.github/workflows/vendor-live-sync.yml` schedule, and `static_snapshot` fallback overwrites) is permanently removed because Cloudflare blocks datacenter crawls. `/api/admin/vendor/sync-settings` always enforces `enabled: false, frequency: "manual"`. All live updates run exclusively via Admin **Live Browser Companion Sync** (`feed_source: "live_browser"`, 15-category discovery or Known PIDs Only) or **HTML/JSON Upload** (`sync-json`).
+- **Vendor PID Primary Truth & `vendor_product_url`:** `vendor_product_id` is the immutable matching key across live sync, HTML upload, staging (`pid_<PID>` zero-duplicate upsert), and `POST /api/admin/products` (`409` duplicate active PID guard). Direct `vendor_product_url` powers 1-click cache-busted (`_cb=<timestamp>`) **Check Live Price ↗** / **Live PID Check ↗** links.
+
+### 15.2 Dual Ex-GST + 18% GST-Paid Parity & Drift Threshold Gating
+- **Both Sides Always Visible:** Admin Product Master, Pricing Board, Vendor Staging, Execution History, and CSV Export (`dealer_cost_gst_paid`, `retail_selling_gst_paid`) display both Ex-GST and 18% GST-Paid figures for both Dealer Cost and Retail Selling Price.
+- **Canonical Storage Basis (`price_storage_basis: "ex_gst"`):** Product/staging/pricing writes stamp `price_storage_basis: "ex_gst"`, while `lib/pricing-engine.ts` runs an idempotent `normalizeExGstItemToGstPaid` boundary normalization so Guided Setup Wizard, Pro Builder, and live vendor retail rates reconcile to ₹0.00.
+- **Strict Drift Auto-Apply Gate & Missing-SKU Stock Protection:** Price changes exceeding `drift_threshold_percent` (`1..100%`, strict `&&` gate) divert to Staging for Admin review. Dismissed PIDs persist permanently in `dismissed_vendor_pids`. On full crawls, missing unlocked vendor SKUs with `stockInHand > 0` remain Active (`📦 Stock-Only`); those with `stockInHand <= 0` deactivate (`is_active: false`) only after **2 consecutive missing full syncs**. Per-SKU lock `include_in_auto_sync` protects manually priced items.
+
+### 15.3 Smart Specification Badges & Teachable System Knowledge Brain (`lib/vendor/spec-brain.ts`)
+- **Zero-Text-Fragility Badges (`SpecBadgePicker.tsx`):** Vendor Staging and Product Master use nature-grouped clickable/removable pills (`transmission`, `imaging`, `body_placement`, `audio`, `storage_power`, `analytics`, `physical`, `other`) backed by Firestore `specification_knowledge` (`maps_to_feature`, `where_used`, `aliases[]`, bilingual customer hints) for **₹0 LLM cost** auto-detection.
+
+---
+
+## 16. Zero-Cost Universal Indian Postal Hierarchy & IST Scheduling Rules
+
+### 16.1 In-Memory Postal Resolution & Zero `"Unknown"` Standard (`lib/geo/pincode-resolver.ts`)
+- **Zero-Cost Static Lookup:** All 6-digit Indian PIN codes resolve in memory via 2-digit postal sub-region (28 states / 8 UTs) and 3-digit division mappings, supplemented by `1,416` pre-fetched open-data Rajasthan, Delhi & Haryana pincodes (`data/rj-dl-hr-pincodes.generated.json`) at **₹0.00** external geocoding cost.
+- **Permanent Ban on `"Unknown"`:** Customer addresses, lead headers, tables, and quote PDFs must never display `"Unknown"` alongside or in place of a PIN code; legacy corrupted records self-heal at ingestion and CRM load boundaries.
+
+### 16.2 Indian Standard Time (`Asia/Kolkata`) & Anti-Past Scheduling (`lib/date-utils.ts`)
+- **IST Calendar Ground Truth:** All booking, survey, beat-plan, and follow-up dates evaluate against `getTodayIST()` / `getTomorrowIST()` (eliminating UTC day-boundary drift).
+- **Anti-Past & Intraday Slot Guard:** Server APIs and UI pickers block $Date < Today_{IST}$ (HTTP 400) and reject elapsed same-day slots via `isPastSlotIST()`.
+
+---
+
+## 17. Cloud Cost Control, Billing Safety Guard & ₹1,000 Monthly Hard Auto-Stopper
+
+- **Live Multi-Factor Telemetry (`lib/billing/`):** Tracks GCP Firestore reads/writes, Cloud Functions MTD, welcome credits, MSG91 prepaid wallet, Maps API, and Resend usage against Admin-editable monthly INR caps (default `₹1,000`).
+- **6-Hour Guard & OTP Exemption (`/api/cron/billing-guard`):** Alerts at `80%` threshold and automatically halts discretionary paid crons and marketing dispatches once the monthly limit is reached, while **always** exempting critical Customer Login / Auth OTPs (`msg91-provider.ts`).
+
+---
+
+## 18. Small-Order Visit Surcharge (Shortfall-Capped), Site Visit Policy & Storage Modes
+
+### 18.1 Transparent Small-Order Surcharge (`lib/pricing-engine.ts`)
+- **Admin-Controlled Policy Flags:** Governed by `min_amount_for_free_survey` (live default `₹15,000`), `visit_charge` (live default `₹500`), `small_order_surcharge_enabled` (default `true`), `cap_surcharge_at_shortfall` (default `true`), and `waive_surcharge_for_wireless_diy` (default `true`).
+- **Shortfall-Capped Math:** When `preSurchargeTotal < min_amount_for_free_survey` (and not a waived pure wireless DIY order), the surcharge applies as:
+  $$\text{shortfall} = \max(0, \text{minFreeThreshold} - \text{preSurchargeTotal})$$
+  $$\text{smallOrderFee} = \text{capAtShortfall} ? \min(\text{baseSmallOrderFee}, \text{shortfall}) : \text{baseSmallOrderFee}$$
+  Gated strictly on `min_amount_for_free_survey > 0` so frozen `TEAM-CCTV-CERT-V1` differential snapshots remain unaffected while 100% of live quotes match identically across Catalog, Review, and PDF. Technician payout share derives from `travel_fee_payout_percent` (default `85%`).
+- **Paid Visit Adjustment & Policy Modal:** Paid survey fees adjust on orders reaching `₹15,000+` (`discount_adjustment` / `refund_to_source`). Review and catalog views disclose `Free Engineer Site Visit Included (₹15,000+ Setup)` and 1-click upgrade waiver transparency without hiding charges.
+
+### 18.2 No-Storage (`Live View Only`), Hybrid Split-Storage & Return-State Parity
+- **Minimum Storage Default Preserved:** Catalog still opens on `500GB HDD / 32GB SD` lowest recording baseline, plus an explicit `0GB — No Storage (Live View Only)` switcher across HD Analog, IP, Wireless, and Hybrid.
+- **Hybrid Split-Storage (`hybrid_storage_mode`):** Supports `"both"` | `"wired_only"` | `"wireless_only"` | `"none"` independently.
+- **Dual Out-of-Choice Budget Cards & Exact Hours Precision:** When `15/30/60`-day retention is active, cards surface **Variation 1** (`No Storage · Live View Only`) and **Variation 2** (`Minimum Storage`: `500GB HDD` / `32GB SD` / both), displaying exact `< 24 घंटे` (hours) vs `दिन` (days) precision and technology-strict HDD vs SD labels.
+- **Pre-Review Snapshot Restoration:** Returning from quote review restores the exact technology tab, brand filter, storage tier, and prices (`preReviewSelectionRef`), normalizing `selectedStorageDays` into `[0, 7, 15, 30, 60]`.
+
+---
+
+## 19. 3-Tier Member-First Field Dispatch, Dynamic Capacity & Acceptance SLA (`lib/geo/field-dispatch.ts`)
+
+- **Sales vs. 3-Tier Installer Model:** Salespersons are always in-house (`ownership_type: "in_house"`). Installer / service teams follow strict priority ordering:
+  1. `owned` (priority `30`) — In-house salaried technicians (COD trusted).
+  2. `alliance` (priority `20`) — Tied-up CCTV dealers / partner teams.
+  3. `freelancer` (priority `10`) — Independent gig technicians (overflow / gap filler).
+- **2-Ring Travel Pricing & Working Hours (IST):** Default `09:30–18:30 IST` working hours, `30m` slot buffer, `10 km` free radius, `25 km` max radius, `₹10/km` round-trip charge beyond free ring (`85%` technician payout), `25 km/h` average field speed, and `4 km` cluster bonus.
+- **Overtime Consent & Next-Day Spillover:** Jobs exceeding remaining daytime shift default to next working day morning (`next_day_queued`) unless the assigned team explicitly accepts after-hours overtime (`overtime_consent_required: true`).
+- **Acceptance SLA & Backup Bench Escalation:** Default acceptance window `30m` (`20m` urgent, `60m` future-day; member override `5..240m`). Declined or timed-out jobs surface immediately in Admin Action Center (`unacknowledgedJobs`) for backup bench reassignment via `/api/admin/dispatch/recommend`.
+- **Resilient UnifiedMap (`sw v24`):** Auto-falls back to CartoDB/OSM tiles on async Google Maps `gm_authFailure` / `.gm-err-container`, renders crisp SVG pins, and keeps `public/sw.js` bypassing all cross-origin third-party map tiles.
+
+---
+
+## 20. 18-Hub Admin Console, Omnichannel Web ↔ WA Transfer & Phone Role Separation
+
+### 20.1 Strict Phone Number Role Separation
+- **`+91 99825 49315` (`919982549315`):** Reserved **exclusively** for **WhatsApp API integration** (MSG91 / Meta Cloud API bot, OTP templates, `/wa/[code]`, automated API messaging).
+- **`+91-9772699395` (`+91 97726 99395` / `919772699395`):** Reserved for **all non-API / manual phone & regular WhatsApp support** (helpline calls, legal/footer contact, tracking support, offline fallback, printed QR footer, admin fallback alerts).
+- Legacy number `+91 73576 12865` is permanently deleted and must never be reintroduced.
+
+### 20.2 Unified 18-Hub Admin & Dual-Channel Continuity
+- **18-Hub Navigation (`lib/admin/admin-nav-config.ts`):** 4 collapsible pillars (`Daily Ops`, `Catalog & Pricing`, `Field & Growth`, `Finance & System`), RBAC-filtered sidebar, tablet icon rail (`< 1024px`), 5-tab mobile bottom bars, and **Quiet Hardware Precision** tokens across Customer, Admin, Installer, Partner, and Salesperson portals.
+- **Omnichannel Sync Codes & Canonical Phone Merge (`lib/omnichannel/`):** 11-stage canonical step map (`step-map.ts`), HMAC-SHA256 6-char sync codes with 7-day TTL and immutable `channel_transitions` log (`journey-handoff.ts`), `/r/[code]` magic resume redirect, `ContinueOnWhatsAppSheet` (`QRCodeSVG` + native `whatsapp://send?phone=...`), progressive fast-track WhatsApp flow (`ASK_FAST_SETUP_TYPE` → `ASK_FAST_TOTAL_CAMS` → `ASK_FAST_PINCODE` → `SHOW_FAST_BALLPARK`), and canonical `91XXXXXXXXXX` CRM join.
+
+---
+
+## 21. Unified 4-Portal Login, Role-Aware Inactivity Lock & Multi-Device Session Security
+
+- **4-Portal Entry & Clean Logout (`/login`, `UnifiedLoginClient.tsx`):** Separate role-accurate cards for Customer, Partner, Installer, and Admin & Sales Staff (including Email OTP parity for active `salespeople`). Already-authenticated visits redirect to `getDashboardPathForRole(session.role)`. All portal logouts revoke `user_sessions`, clear session cookies + `cctv_pwa_app` + `cctv_session_id`, sign out Firebase Auth, wipe client snapshot caches, and hard-navigate cleanly.
+- **Role-Aware Idle Lock & PIN / WebAuthn (`lib/auth-lock-policy.ts`, `InactivityGuard.tsx`):** Idle lock timeouts vary by role & mode (`super_admin`/`admin` `20m` web / `4h` standalone; `internal_accountant` `15m`/`2h`; `external_ca` `15m` strict; `dispatch_coordinator`/`inventory_admin` `60m`/`12h`; `sales_staff` `30m`/`8h`; field/customer roles exempt). Preserves DOM drafts under a `document.body` portal overlay with 4-digit Staff PIN + WebAuthn quick unlock and remote per-device revocation (`ActiveSessionsCard.tsx`).
+- **14-Day Rolling PWA Persistence & Role Reopen:** Installed standalone PWAs use Firebase-compliant 14-day rolling cookies (`client_type: "pwa"`), `middleware.ts` `cctv_pwa_app=1` routing, and zero-PII 60-day customer booking tracking pointer (`team_last_tracking_v1`).
+
+---
+
+## 22. Instant PWA Snapshot Cache (SWR), Account Isolation & Offline Write Guard
+
+### 22.1 Zero-Dependency L1 + L2 IndexedDB Snapshot Engine (`lib/client/snapshot-cache.ts`, `hooks/useCachedSnapshot.ts`)
+- **Instant Open on Installed PWAs:** Admin Overview (`/admin`), Customer Journeys (`/admin/leads`), Site Visits & Dispatch (`/admin/dispatch`), Installer Dashboard (`/installer/dashboard`), Partner Dashboard (`/partner/dashboard`), Admin Queue Badges (`useAdminBadges()`), and `ActionCenterWidget` render last-known snapshots immediately from L1 memory (`0ms` tab switches) or L2 IndexedDB (`team_cctv_snapshots_v1`, cold PWA launch), revalidating silently against `ETag` / `If-None-Match` (`304 Not Modified`, `lib/snapshot-etag.ts`).
+- **Calm Non-Blocking UX (`SyncStatusPill.tsx`):** Surfaces live sync age, offline fallback (`Offline · Saved X ago · Retry`), and anti-jump Smart Update buffering (`X updates ready · Apply`) so rows never shift under a user's cursor while searching or scrolling.
+- **Service Worker & HTTP Boundary Hygiene:** `public/sw.js` MUST continue bypassing `/admin` HTML, `/api/`, `/_next/`, and `_rsc=`. All snapshot API routes return `Cache-Control: private, no-store` and `Vary: Cookie, Authorization`.
+
+### 22.2 Strict Account Isolation, Logout Wipe & Offline Financial Write Safety
+- **Scope-Keyed Cache & Mandatory Wipes:** Every entry is keyed `${role}:${uid}::${cacheKey}` with `schemaVersion` and TTL (`24h` admin, `72h` field). `SnapshotScopeGuard` wipes prior snapshots automatically if a different account logs in on the same browser; every logout handler (`AdminHeader`, `admin/Sidebar`, `InactivityGuard`, `InstallerSidebar`, `PartnerSidebar`, `salesperson/Sidebar`) and every `401`/`403` response calls `clearAllSnapshots()`. Zero tokens, OTPs, PINs, PAN/bank numbers, or secrets may be stored in snapshots.
+- **Read-Only Offline Guard & Batch List Reads:** High-risk financial actions (`Settle`, `Approve`, `Reject` in `ActionCenterWidget.tsx`) MUST remain disabled while offline or prior to fresh live server confirmation (`!isOffline && hasLiveConfirmation`). List snapshot loaders (`lib/admin/leads-loader.ts`, `lib/partner/dashboard-loader.ts`) batch related document reads via `adminDb.getAll()` and must NEVER execute write/synthesis helpers such as `getOrCreateLeadQuote()` during list renders.

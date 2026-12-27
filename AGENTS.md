@@ -526,6 +526,11 @@
 3. **Read-Only Offline Safety & No List-Render N+1 Synthesis:**
    - High-risk financial mutations (`Settle`, `Approve`, `Reject` in `ActionCenterWidget.tsx`) must remain disabled while offline or before fresh live server confirmation (`!isOffline && hasLiveConfirmation`).
    - List snapshot loaders (`lib/admin/leads-loader.ts`, `lib/partner/dashboard-loader.ts`) must batch document lookups via `adminDb.getAll()` and MUST NEVER invoke write/synthesis helpers like `getOrCreateLeadQuote()` inside a list render.
+4. **Auth Verification Speed, Cash API Lockdown & Alert Micro-Cache (Dec 27, 2026):**
+   - `lib/auth-server.ts` memoizes `verifySession()` per request via `React.cache()`, validates signed session cookies before querying Firestore, checks revocation in parallel using a bounded `20s` RAM cache for read paths, exposes `{ strictRevocation: true }` for financial/destructive mutations, and clears revoked IDs immediately via `invalidateSessionRevocationCache()` in `DELETE /api/auth/session` and `POST /api/auth/devices`.
+   - `GET /api/admin/pending-cash` (`.limit(100)` + `requireAdminApi()`), `POST /api/admin/settle-cash`, and `POST /api/admin/approve-offline` (`requireAdminApi({ strictRevocation: true })`) enforce strict admin auth and immediately call `invalidateAdminAlertCache()` (`lib/admin/alert-cache.ts`).
+   - `action-center` and `pending-cash` share a ₹0 `15s` RAM micro-cache with `ETag`/`304`, `?force=1` manual bypass, and `Server-Timing` (`auth`, `db`, `total`) headers (also emitted on all 5 snapshot APIs).
+   - `components/admin/Sidebar.tsx` warms only pinned hubs (`<= 5`) after `1.5s` idle mount and uses `prefetch={false}` + `120ms` hover/focus intent debounce on accordion items.
 
 ## 29. Permanent Geo, Lead & PINCODE Integrity Guardrails (`lib/geo/geo-guards.ts`, `tests/geo-integrity.test.ts`)
 

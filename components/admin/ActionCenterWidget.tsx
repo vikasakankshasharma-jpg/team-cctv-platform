@@ -4,6 +4,13 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { emitAdminSync, useAdminSyncListener } from "@/lib/admin/sync-bus";
 import {
+  DEFAULT_ADMIN_SNAPSHOT_TTL_MS,
+  readSnapshot,
+  readSnapshotSync,
+  subscribeSnapshotEvents,
+  writeSnapshot,
+} from "@/lib/client/snapshot-cache";
+import {
   Banknote,
   AlertTriangle,
   CheckCircle2,
@@ -15,45 +22,151 @@ import {
   Clock,
   Coins,
   ShieldCheck,
+  WifiOff,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 
-export default function ActionCenterWidget({ compact = false }: { compact?: boolean }) {
-  const [loading, setLoading] = useState(true);
+const ACTION_CENTER_CACHE_KEY = "admin:action-center:snapshot";
+const ACTION_CENTER_SCHEMA_VERSION = 1;
+
+interface ActionCenterCachedPayload {
+  pendingCash: any[];
+  data: any;
+}
+
+const EMPTY_ACTION_DATA = {
+  finance: { offline: [], commissions: [], pendingCash: [] },
+  operations: { lowStock: [], stalledDispatches: [], pendingDeliveries: [], unacknowledgedJobs: [] },
+  sales: { priceMatches: [], staleLeads: [], escalatedLeads: [] },
+};
+
+export default function ActionCenterWidget({
+  compact = false,
+  scopeKey,
+}: {
+  compact?: boolean;
+  scopeKey?: string;
+}) {
+  const initialHit =
+    typeof window !== "undefined"
+      ? readSnapshotSync<ActionCenterCachedPayload>(ACTION_CENTER_CACHE_KEY, {
+          scopeKey,
+          schemaVersion: ACTION_CENTER_SCHEMA_VERSION,
+        })
+      : null;
+
+  const [loading, setLoading] = useState(!initialHit);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [isOffline, setIsOffline] = useState(
+    () => (typeof navigator !== "undefined" ? !navigator.onLine : false)
+  );
+  const [hasLiveConfirmation, setHasLiveConfirmation] = useState(false);
   const [activeTab, setActiveTab] = useState<"finance" | "operations" | "sales">("finance");
 
-  const [pendingCash, setPendingCash] = useState<any[]>([]);
-  const [data, setData] = useState<any>({
-    finance: { offline: [], commissions: [], pendingCash: [] },
-    operations: { lowStock: [], stalledDispatches: [], pendingDeliveries: [], unacknowledgedJobs: [] },
-    sales: { priceMatches: [], staleLeads: [], escalatedLeads: [] },
-  });
+  const [pendingCash, setPendingCash] = useState<any[]>(initialHit?.data?.pendingCash ?? []);
+  const [data, setData] = useState<any>(initialHit?.data?.data ?? EMPTY_ACTION_DATA);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (force = false) => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setIsOffline(true);
+      setHasLiveConfirmation(false);
+      setLoading(false);
+      return;
+    }
+    setIsSyncing(true);
     try {
+      const qs = force ? "?force=1" : "";
       const [cashRes, actionRes] = await Promise.all([
-        fetch("/api/admin/pending-cash"),
-        fetch("/api/admin/action-center"),
+        fetch(`/api/admin/pending-cash${qs}`, { cache: "no-store" }),
+        fetch(`/api/admin/action-center${qs}`, { cache: "no-store" }),
       ]);
       const cashData = await cashRes.json().catch(() => ({}));
       const actionData = await actionRes.json().catch(() => ({}));
 
-      if (cashData?.success && cashData.pendingCashQuotes) setPendingCash(cashData.pendingCashQuotes);
-      if (actionData?.success) setData(actionData);
+      const nextCash = cashData?.success && cashData.pendingCashQuotes ? cashData.pendingCashQuotes : [];
+      const nextData = actionData?.success ? actionData : EMPTY_ACTION_DATA;
+
+      setPendingCash(nextCash);
+      setData(nextData);
+      setIsOffline(false);
+      setHasLiveConfirmation(Boolean(cashRes.ok && actionRes.ok));
+
+      void writeSnapshot<ActionCenterCachedPayload>(
+        ACTION_CENTER_CACHE_KEY,
+        { pendingCash: nextCash, data: nextData },
+        {
+          scopeKey,
+          schemaVersion: ACTION_CENTER_SCHEMA_VERSION,
+          ttlMs: DEFAULT_ADMIN_SNAPSHOT_TTL_MS,
+        }
+      );
     } catch (e) {
       console.error(e);
+      setIsOffline(typeof navigator !== "undefined" && !navigator.onLine);
+      setHasLiveConfirmation(false);
     } finally {
+      setIsSyncing(false);
       setLoading(false);
     }
-  }, []);
+  }, [scopeKey]);
 
   useEffect(() => {
-    fetchData();
+    let active = true;
+    void readSnapshot<ActionCenterCachedPayload>(ACTION_CENTER_CACHE_KEY, {
+      scopeKey,
+      schemaVersion: ACTION_CENTER_SCHEMA_VERSION,
+    }).then((hit) => {
+      if (active && hit?.data && !hasLiveConfirmation) {
+        setPendingCash(hit.data.pendingCash || []);
+        setData(hit.data.data || EMPTY_ACTION_DATA);
+        setLoading(false);
+      }
+    });
+    void fetchData();
+
+    const onOnline = () => {
+      setIsOffline(false);
+      void fetchData();
+    };
+    const onOffline = () => {
+      setIsOffline(true);
+      setHasLiveConfirmation(false);
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+
+    const unsubscribe = subscribeSnapshotEvents((evt) => {
+      if (evt.type === "CLEAR_ALL" && active) {
+        setPendingCash([]);
+        setData(EMPTY_ACTION_DATA);
+        setHasLiveConfirmation(false);
+      }
+    });
+
+    return () => {
+      active = false;
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fetchData, scopeKey]);
+
+  const handleSyncRefresh = useCallback(() => {
+    void fetchData(true);
   }, [fetchData]);
 
-  useAdminSyncListener(["all", "finance", "dispatch", "inventory", "sales"], fetchData);
+  useAdminSyncListener(["all", "finance", "dispatch", "inventory", "sales"], handleSyncRefresh);
+
+  // Guard high-risk financial mutations when viewing cached snapshot offline or prior to live confirmation
+  const financialActionsDisabled = isOffline || !hasLiveConfirmation;
 
   const handleSettleCash = async (quoteId: string, type: string) => {
+    if (financialActionsDisabled) {
+      toast.error("Sync with live server before settling cash holds.");
+      return;
+    }
     try {
       const res = await fetch("/api/admin/settle-cash", {
         method: "POST",
@@ -74,6 +187,10 @@ export default function ActionCenterWidget({ compact = false }: { compact?: bool
   };
 
   const handleApproveOffline = async (id: string, action: "approve" | "reject") => {
+    if (financialActionsDisabled) {
+      toast.error("Sync with live server before approving or rejecting payments.");
+      return;
+    }
     try {
       const res = await fetch("/api/admin/approve-offline", {
         method: "POST",
@@ -127,7 +244,17 @@ export default function ActionCenterWidget({ compact = false }: { compact?: bool
   return (
     <section className="rounded-xl bg-[var(--surface)] border border-[var(--border)] overflow-hidden">
       <div className="px-4 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
-        <h2 className="text-sm sm:text-[15px] font-bold text-[var(--text)]">Action Center</h2>
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="text-sm sm:text-[15px] font-bold text-[var(--text)]">Action Center</h2>
+          {isSyncing && !loading && (
+            <RefreshCw className="w-3 h-3 text-[#0057D9] animate-spin shrink-0" aria-label="Syncing" />
+          )}
+          {isOffline && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
+              <WifiOff className="w-2.5 h-2.5" /> Read-only
+            </span>
+          )}
+        </div>
         <span className="text-xs font-mono font-semibold text-[var(--muted)]">
           {loading ? "..." : `${totalCount} Pending`}
         </span>
@@ -195,7 +322,9 @@ export default function ActionCenterWidget({ compact = false }: { compact?: bool
                         <button
                           type="button"
                           onClick={() => handleSettleCash(h.quote_id, h.type)}
-                          className="min-h-[32px] px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                          disabled={financialActionsDisabled}
+                          title={financialActionsDisabled ? "Waiting for live server verification before financial approval" : "Settle cash hold"}
+                          className="min-h-[32px] px-3 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold cursor-pointer"
                         >
                           Settle
                         </button>
@@ -223,14 +352,18 @@ export default function ActionCenterWidget({ compact = false }: { compact?: bool
                       <button
                         type="button"
                         onClick={() => handleApproveOffline(payment.id, "reject")}
-                        className="min-h-[36px] rounded-lg border border-[var(--border2)] bg-[var(--surface)] hover:bg-red-500/10 hover:text-red-600 text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                        disabled={financialActionsDisabled}
+                        title={financialActionsDisabled ? "Waiting for live server verification before rejecting payment" : "Reject offline payment"}
+                        className="min-h-[36px] rounded-lg border border-[var(--border2)] bg-[var(--surface)] hover:bg-red-500/10 hover:text-red-600 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <XCircle className="w-3.5 h-3.5" /> Reject
                       </button>
                       <button
                         type="button"
                         onClick={() => handleApproveOffline(payment.id, "approve")}
-                        className="min-h-[36px] rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                        disabled={financialActionsDisabled}
+                        title={financialActionsDisabled ? "Waiting for live server verification before approving payment" : "Approve offline payment"}
+                        className="min-h-[36px] rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" /> Approve
                       </button>

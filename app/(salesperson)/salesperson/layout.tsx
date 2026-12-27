@@ -7,6 +7,7 @@ import { TranslatedText } from "@/components/shared/TranslatedText";
 import { InactivityGuard } from "@/components/auth/InactivityGuard";
 import { RolePwaInstallPrompt } from "@/components/shared/RolePwaInstallPrompt";
 import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
+import { SnapshotScopeGuard } from "@/components/shared/SnapshotScopeGuard";
 import { LiveZoneClock } from "@/components/shared/LiveZoneClock";
 
 export const metadata = {
@@ -28,6 +29,7 @@ export default async function SalespersonLayout({
 
   return (
     <div className="flex h-screen bg-[#F8F9FA] dark:bg-[#030303] overflow-hidden font-sans text-zinc-900 dark:text-white transition-colors duration-300">
+      <SnapshotScopeGuard scopeKey={`${session.role || "sales_staff"}:${session.uid || session.user?.uid || "sales"}`} />
       <InactivityGuard
         userEmail={session.user?.email || session.user?.phone_number || "Sales Agent"}
         userRole={session.role || "sales_staff"}

@@ -1,15 +1,45 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { requireAdminApi } from "@/lib/auth-server";
+import { computeSnapshotEtag, etagMatches } from "@/lib/snapshot-etag";
+import { getCachedActionCenter, setCachedActionCenter } from "@/lib/admin/alert-cache";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const tStart = performance.now();
   try {
     await requireAdminApi();
   } catch {
-    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { success: false, error: "Unauthorized" },
+      { status: 401, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+  const tAuth = performance.now();
+
+  const url = new URL(req.url);
+  const bypassCache = url.searchParams.get("force") === "1";
+  const ifNoneMatch = req.headers.get("if-none-match");
+
+  if (!bypassCache) {
+    const cached = getCachedActionCenter();
+    if (cached) {
+      const tEnd = performance.now();
+      const headers: Record<string, string> = {
+        ETag: cached.etag,
+        "Cache-Control": "private, no-store",
+        Vary: "Cookie, Authorization",
+        "X-Cache-Status": "HIT",
+        "Server-Timing": `auth;dur=${(tAuth - tStart).toFixed(1)}, db;dur=0.0, total;dur=${(tEnd - tStart).toFixed(1)}`,
+      };
+      if (etagMatches(ifNoneMatch, cached.etag)) {
+        return new NextResponse(null, { status: 304, headers });
+      }
+      return NextResponse.json(cached.payload, { status: 200, headers });
+    }
   }
 
   try {
+    const tDbStart = performance.now();
     const now = new Date();
     const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const fortyEightHoursAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000);
@@ -44,8 +74,8 @@ export async function GET() {
         .get()
         .catch(() => ({ docs: [] })),
         
-      // 5. Sales: Price Matches
-      adminDb.collection("price_match_requests").where("status", "==", "pending").limit(20).get().catch(() => ({ docs: [] })),
+      // 5. Sales: Price Matches (matches /admin/price-match subcollection convention without requiring composite index)
+      adminDb.collectionGroup("price_match_requests").limit(100).get().catch(() => ({ docs: [] })),
       
       // 6. Sales: Stale Leads (fetch 'new', limit 30)
       adminDb.collection("leads")
@@ -99,7 +129,21 @@ export async function GET() {
     });
 
     // Format Sales
-    const priceMatches = priceMatchesSnap.docs.map(serializeDoc);
+    const priceMatches = priceMatchesSnap.docs
+      .map((doc: any) => {
+        const serialized = serializeDoc(doc);
+        return {
+          ...serialized,
+          lead_id: serialized.lead_id || doc.ref?.parent?.parent?.id || null,
+        };
+      })
+      .filter((pm: any) => String(pm.status || "").toLowerCase() === "pending")
+      .sort((a: any, b: any) => {
+        const tA = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const tB = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return tB - tA;
+      })
+      .slice(0, 20);
     const escalatedLeads = escalatedLeadsSnap.docs.map(serializeDoc);
     
     let staleLeads = staleLeadsSnap.docs.map(serializeDoc);
@@ -124,7 +168,8 @@ export async function GET() {
       .map(serializeDoc)
       .filter((j: any) => !["completed", "audited", "cancelled"].includes(String(j.status || "")));
 
-    return NextResponse.json({
+    const tDbEnd = performance.now();
+    const payload = {
       success: true,
       finance: {
         offline: pendingOffline,
@@ -140,9 +185,26 @@ export async function GET() {
       sales: {
         priceMatches,
         staleLeads,
-        escalatedLeads
-      }
-    });
+        escalatedLeads,
+      },
+    };
+    const etag = computeSnapshotEtag(payload);
+    setCachedActionCenter(payload, etag);
+
+    const tEnd = performance.now();
+    const headers: Record<string, string> = {
+      ETag: etag,
+      "Cache-Control": "private, no-store",
+      Vary: "Cookie, Authorization",
+      "X-Cache-Status": "MISS",
+      "Server-Timing": `auth;dur=${(tAuth - tStart).toFixed(1)}, db;dur=${(tDbEnd - tDbStart).toFixed(1)}, total;dur=${(tEnd - tStart).toFixed(1)}`,
+    };
+
+    if (etagMatches(ifNoneMatch, etag)) {
+      return new NextResponse(null, { status: 304, headers });
+    }
+
+    return NextResponse.json(payload, { status: 200, headers });
 
   } catch (error: any) {
     console.error("Action Center API Error:", error);

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { auth } from "@/lib/firebase-client";
+import { clearAllSnapshots } from "@/lib/client/snapshot-cache";
 import { toast } from "sonner";
 import { useTranslation } from "@/hooks/useTranslation";
 import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
@@ -37,6 +38,7 @@ export function InstallerSidebar({ installerName }: { installerName: string }) {
 
   const handleLogout = async () => {
     try {
+      await clearAllSnapshots();
       await auth?.signOut?.().catch(() => {});
       await fetch("/api/installer/auth/session", { method: "DELETE" });
       window.location.replace("/installer/login");

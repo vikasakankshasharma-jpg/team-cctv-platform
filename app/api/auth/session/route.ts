@@ -4,6 +4,7 @@ import { parseUserAgent } from "@/lib/device-utils";
 import { verifySession } from "@/lib/auth-server";
 import { getDashboardPathForRole } from "@/lib/auth-lock-policy";
 import { cookies } from "next/headers";
+import { invalidateSessionRevocationCache } from "@/lib/auth-server";
 import type { UserDeviceSession } from "@/types";
 import crypto from "crypto";
 
@@ -236,6 +237,7 @@ export async function DELETE() {
   const sessionId = cookieStore.get("cctv_session_id")?.value;
 
   if (sessionId) {
+    invalidateSessionRevocationCache(sessionId);
     try {
       await adminDb.collection("user_sessions").doc(sessionId).set(
         {
