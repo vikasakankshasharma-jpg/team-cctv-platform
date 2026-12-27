@@ -381,6 +381,8 @@ export interface Product {
   price_storage_basis?: "ex_gst" | "gst_paid";
   previous_unit_price?: number;
   include_in_auto_sync?: boolean; // Default true; set false to lock price from automated vendor sync
+  vendor_sync_mode?: "full" | "price_only" | "manual_lock"; // 3-state per-product sync policy
+  manually_deactivated?: boolean; // True when admin explicitly toggled Inactive (blocks auto-reactivation)
   vendor_missing_streak?: number;
   vendor_status?: "active" | "delisted_in_stock" | "delisted_deactivated" | "missing_review_pending" | "out_of_stock";
 
