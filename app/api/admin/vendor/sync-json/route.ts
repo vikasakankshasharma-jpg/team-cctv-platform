@@ -17,6 +17,12 @@ import {
 } from "@/lib/vendor/pid-matcher";
 import { normalizeVendorUrl, resolveVendorSyncPricing } from "@/lib/vendor/vendor-url";
 import { extractPackSize } from "@/lib/vendor/pack-pricing";
+import {
+  hasEquivalentVendorOffer,
+  resolveVendorSyncMode,
+  shouldSyncVendorPrice,
+  shouldSyncVendorStock,
+} from "@/lib/vendor/sync-policy";
 
 
 export async function POST(request: NextRequest) {
@@ -168,7 +174,9 @@ export async function POST(request: NextRequest) {
         
         if (existingProduct) {
             if (syncMode === 'new_only') continue;
-            if (existingProduct.include_in_auto_sync === false) continue;
+            const prodSyncMode = resolveVendorSyncMode(existingProduct);
+            if (!shouldSyncVendorPrice(prodSyncMode)) continue;
+            const allowStockSync = shouldSyncVendorStock(prodSyncMode, existingProduct.manually_deactivated);
 
             let needsUpdate = false;
             const updatePayload: any = {};
@@ -189,10 +197,11 @@ export async function POST(request: NextRequest) {
             const nextOffers: Record<string, any> = { ...(existingProduct.vendor_offers || {}) };
             const legacyPid = normalizeVendorPid(existingProduct.vendor_product_id || existingProduct.vendor_pid);
             const legacyVendorKey = String(existingProduct.vendor_id || "default_mcw").trim();
-            if (legacyPid && !nextOffers[legacyVendorKey]) {
+            const legacyVendorName = existingProduct.vendor_name || (legacyVendorKey === "default_mcw" ? "Mega Compu World" : legacyVendorKey);
+            if (legacyPid && !nextOffers[legacyVendorKey] && !hasEquivalentVendorOffer(nextOffers, legacyVendorName, legacyPid)) {
                 nextOffers[legacyVendorKey] = {
                     vendor_id: legacyVendorKey,
-                    vendor_name: existingProduct.vendor_name || (legacyVendorKey === "default_mcw" ? "Mega Compu World" : legacyVendorKey),
+                    vendor_name: legacyVendorName,
                     vendor_pid: legacyPid,
                     ...(existingProduct.vendor_product_url ? { vendor_url: existingProduct.vendor_product_url } : {}),
                     base_cost: Number(existingProduct.base_cost || 0),
@@ -268,13 +277,13 @@ export async function POST(request: NextRequest) {
                     needsUpdate = true;
                 }
             }
-            if (existingProduct.is_active !== targetInStock || existingProduct.stock_status !== (targetInStock ? "in_stock" : "out_of_stock")) {
+            if (allowStockSync && (existingProduct.is_active !== targetInStock || existingProduct.stock_status !== (targetInStock ? "in_stock" : "out_of_stock"))) {
                 updatePayload.is_active = targetInStock;
                 updatePayload.stock_status = targetInStock ? "in_stock" : "out_of_stock";
                 updatePayload.vendor_status = targetInStock ? "active" : "out_of_stock";
                 needsUpdate = true;
             }
-            if (existingProduct.vendor_status === "delisted_deactivated" || Number(existingProduct.vendor_missing_streak || 0) > 0) {
+            if (allowStockSync && (existingProduct.vendor_status === "delisted_deactivated" || Number(existingProduct.vendor_missing_streak || 0) > 0)) {
                 updatePayload.vendor_status = targetInStock ? "active" : "out_of_stock";
                 updatePayload.vendor_missing_streak = 0;
                 needsUpdate = true;

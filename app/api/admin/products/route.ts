@@ -64,6 +64,7 @@ export async function GET(req: NextRequest) { console.log('GET /api/admin/produc
 import { createAuditLog, getRequestMetadata } from "@/lib/audit-logs";
 import { normalizeVendorPid, resolveActiveSupplierOffer } from "@/lib/vendor/pid-matcher";
 import { normalizeVendorUrl } from "@/lib/vendor/vendor-url";
+import { resolveVendorSyncMode, shouldSyncVendorStock } from "@/lib/vendor/sync-policy";
 
 /**
  * POST: Create a new product.
@@ -230,6 +231,40 @@ export async function PATCH(req: NextRequest) {
     if (prodDoc.exists) {
       const prev = prodDoc.data() || {};
 
+      // Synchronize 3-state vendor_sync_mode <-> legacy include_in_auto_sync
+      if (updates.vendor_sync_mode !== undefined) {
+        const modeRaw = String(updates.vendor_sync_mode).trim().toLowerCase();
+        if (modeRaw === "full" || modeRaw === "price_only" || modeRaw === "manual_lock") {
+          updates.vendor_sync_mode = modeRaw;
+          updates.include_in_auto_sync = modeRaw !== "manual_lock";
+        } else {
+          delete updates.vendor_sync_mode;
+        }
+      } else if (updates.include_in_auto_sync !== undefined) {
+        if (updates.include_in_auto_sync === false) {
+          updates.vendor_sync_mode = "manual_lock";
+        } else {
+          updates.vendor_sync_mode = prev.vendor_sync_mode === "price_only" ? "price_only" : "full";
+        }
+      }
+
+      // Protect intentional manual deactivation from auto-reactivation during vendor sync
+      if (updates.is_active !== undefined && updates.manually_deactivated === undefined) {
+        if (updates.is_active === false && updates.vendor_status !== "delisted_deactivated") {
+          updates.manually_deactivated = true;
+        } else if (updates.is_active === true) {
+          updates.manually_deactivated = false;
+          if (prev.vendor_status === "delisted_deactivated" || prev.vendor_status === "missing_review_pending") {
+            updates.vendor_status = "active";
+            updates.vendor_missing_streak = 0;
+          }
+        }
+      }
+
+      const effectiveSyncMode = resolveVendorSyncMode({ ...prev, ...updates });
+      const effectiveManualOff = updates.manually_deactivated ?? prev.manually_deactivated;
+      const allowStockMutation = shouldSyncVendorStock(effectiveSyncMode, effectiveManualOff);
+
       // Unlink a secondary/mistaken vendor offer cleanly
       if (updates.unlink_vendor_id) {
         const unlinkId = String(updates.unlink_vendor_id).trim();
@@ -261,8 +296,10 @@ export async function PATCH(req: NextRequest) {
             updates.sgst_9 = sgst_9;
             updates.total_gst = total_gst;
             updates.is_gst_reconciled = Math.abs(taxable_base + total_gst - retailGstPaid) < 0.01;
-            updates.is_active = chosen.in_stock !== false;
-            updates.stock_status = chosen.in_stock !== false ? "in_stock" : "out_of_stock";
+            if (allowStockMutation) {
+              updates.is_active = chosen.in_stock !== false;
+              updates.stock_status = chosen.in_stock !== false ? "in_stock" : "out_of_stock";
+            }
           }
         } else if (prev.active_supplier_vendor_id === unlinkId) {
           updates.active_supplier_vendor_id = null;
@@ -306,8 +343,10 @@ export async function PATCH(req: NextRequest) {
           updates.sgst_9 = sgst_9;
           updates.total_gst = total_gst;
           updates.is_gst_reconciled = Math.abs(taxable_base + total_gst - retailGstPaid) < 0.01;
-          updates.is_active = chosen.in_stock !== false;
-          updates.stock_status = chosen.in_stock !== false ? "in_stock" : "out_of_stock";
+          if (allowStockMutation) {
+            updates.is_active = chosen.in_stock !== false;
+            updates.stock_status = chosen.in_stock !== false ? "in_stock" : "out_of_stock";
+          }
           updates.price_update_source = nextMode === "manual_pinned" ? "Manual Supplier Pin" : "Auto Lowest Supplier";
         }
       }

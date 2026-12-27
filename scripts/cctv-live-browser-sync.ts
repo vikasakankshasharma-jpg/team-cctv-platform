@@ -20,6 +20,11 @@ import {
   calculateReverseGST,
   analyzePriceDrift,
 } from "../lib/vendor/cctv-domain-filter";
+import {
+  resolveVendorSyncMode,
+  shouldSyncVendorPrice,
+  shouldSyncVendorStock,
+} from "../lib/vendor/sync-policy";
 import type {
   CCTVFilterResult,
   PriceDriftAnalysis,
@@ -614,10 +619,12 @@ export async function runLiveCCTVBrowserSync(options: {
       );
 
       if (existing) {
-        if (existing.include_in_auto_sync === false) {
+        const prodSyncMode = resolveVendorSyncMode(existing);
+        if (!shouldSyncVendorPrice(prodSyncMode)) {
           fsLockedSkipped++;
           continue;
         }
+        const allowStockSync = shouldSyncVendorStock(prodSyncMode, existing.manually_deactivated);
         const currentPrice = Number(existing.unit_price || existing.base_cost || 0);
         const gstRate = existing.gst_rate !== undefined ? Number(existing.gst_rate) : 18;
         const margin = Number(existing.margin_percentage || 20);
@@ -635,18 +642,22 @@ export async function runLiveCCTVBrowserSync(options: {
           fsExactMatches++;
           const needsReactivationOrMeta =
             (vendorUrl && !existing.vendor_product_url) ||
-            existing.is_active !== item.in_stock ||
-            existing.vendor_status === "delisted_deactivated" ||
-            Number(existing.vendor_missing_streak || 0) > 0;
+            (allowStockSync && (
+              existing.is_active !== item.in_stock ||
+              existing.vendor_status === "delisted_deactivated" ||
+              Number(existing.vendor_missing_streak || 0) > 0
+            ));
           if (needsReactivationOrMeta) {
             productsToUpdate.push({
               id: existing.id,
               ...(vendorUrl && !existing.vendor_product_url ? { vendor_product_url: vendorUrl } : {}),
-              is_active: item.in_stock,
-              stock_status: item.in_stock ? "in_stock" : "out_of_stock",
-              vendor_missing_streak: 0,
-              vendor_status: item.in_stock ? "active" : "out_of_stock",
-              ...(existing.price_update_source === "Vendor Missing (0 Stock)" ? { price_update_source: "Vendor Live" } : {}),
+              ...(allowStockSync ? {
+                is_active: item.in_stock,
+                stock_status: item.in_stock ? "in_stock" : "out_of_stock",
+                vendor_missing_streak: 0,
+                vendor_status: item.in_stock ? "active" : "out_of_stock",
+                ...(existing.price_update_source === "Vendor Missing (0 Stock)" ? { price_update_source: "Vendor Live" } : {}),
+              } : {}),
               updated_at: serverTimestamp(),
             });
           }
@@ -686,9 +697,12 @@ export async function runLiveCCTVBrowserSync(options: {
               last_price_drift_percent: drift.drift_percent,
               has_significant_price_drift: drift.has_significant_drift,
               price_drift_alert: drift.alert_message || null,
-              is_active: item.in_stock,
-              vendor_status: item.in_stock ? "active" : "out_of_stock",
-              vendor_missing_streak: 0,
+              ...(allowStockSync ? {
+                is_active: item.in_stock,
+                stock_status: item.in_stock ? "in_stock" : "out_of_stock",
+                vendor_status: item.in_stock ? "active" : "out_of_stock",
+                vendor_missing_streak: 0,
+              } : {}),
               ...(pid && (!existing.vendor_product_id || !existing.vendor_pid)
                 ? { vendor_product_id: pid, vendor_pid: pid }
                 : {}),

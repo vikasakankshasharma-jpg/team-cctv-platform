@@ -595,6 +595,23 @@ export default function VendorImportClient() {
       }
 
       const isMcw = extractorPreset === "megajaipur";
+      const directUrlsByPid: Record<string, string> = {};
+      for (const p of prodJson.products || []) {
+        const offer = activeVendorId ? p.vendor_offers?.[activeVendorId] : null;
+        const pid = String(
+          offer?.vendor_pid ||
+            (!activeVendorId || isMcw || p.vendor_id === activeVendorId
+              ? p.vendor_product_id || p.vendor_pid || ""
+              : "")
+        )
+          .trim()
+          .toUpperCase();
+        const rawUrl = String(offer?.vendor_url || p.vendor_product_url || "").trim();
+        if (pid && /^https?:\/\//i.test(rawUrl) && !directUrlsByPid[pid]) {
+          directUrlsByPid[pid] = rawUrl;
+        }
+      }
+
       const pids: string[] = Array.from(
         new Set<string>([
           ...(prodJson.products || []).map((p: any) => {
@@ -778,30 +795,61 @@ export default function VendorImportClient() {
     }
   }
   const remainingPids = pids.filter(pid => !byKey.has('PID:' + pid));
+  const directUrlsByPid = ${JSON.stringify(directUrlsByPid)};
   let cursor = 0, completed = 0;
+  function extractDirectProductPage(doc, pid, pageUrl) {
+    const bodyTxt = doc.body?.innerText || '';
+    const pidRegex = new RegExp('(?:PID|Product\\\\s*ID)\\\\s*:?\\\\s*' + pid + '\\\\b', 'i');
+    if (!pidRegex.test(bodyTxt) && !String(pageUrl || '').toLowerCase().includes(pid.toLowerCase())) return null;
+    const title = doc.querySelector('h1, .product-title, .pcard-title')?.textContent?.trim() || '';
+    const priceCandidates = Array.from(doc.querySelectorAll('.price, .product-price, h2.price, .pcard-price, [class*="price"]'))
+      .filter(el => !el.closest('del, s, .old-price, .mrp, .strike'))
+      .map(el => (el.textContent || '').trim());
+    let price = 0;
+    for (const txt of priceCandidates) {
+      const m = txt.match(/₹\\s*([\\d,]+)/);
+      if (m) {
+        const val = parseFloat(m[1].replace(/,/g, ''));
+        if (val > 0) { price = val; break; }
+      }
+    }
+    if (!title || price <= 0) return null;
+    const stockBadgeTxt = (doc.querySelector('.stock, [class*="stock"], .availability')?.textContent || bodyTxt).toLowerCase();
+    const inStock = !(stockBadgeTxt.includes('out of stock') || stockBadgeTxt.includes('sold out'));
+    return { pid, vendor_product_id: pid, title, unit_price: price, in_stock: inStock, product_url: pageUrl, sourceUrl: pageUrl };
+  }
   async function worker() {
     while (cursor < remainingPids.length) {
       const pid = remainingPids[cursor++];
       try {
-        const r = await fetch('/search?q=' + encodeURIComponent(pid) + '&_cb=' + Date.now(), { credentials: 'same-origin' });
-        if (!r.ok) { failedRequests++; completed++; continue; }
-        const html = await r.text();
-        if (completed === 0 && !isFullDiscovery) vendorLoggedIn = !/You are not logged in/i.test(html);
-        const doc = new DOMParser().parseFromString(html, 'text/html');
-        const items = extractCards(doc, location.origin + '/search?q=' + encodeURIComponent(pid));
         let foundPid = false;
-        for (const it of items) {
-          if (it.pid === pid) { byKey.set('PID:' + pid, it); foundPid = true; break; }
+        const directUrl = directUrlsByPid[pid];
+        if (directUrl) {
+          try {
+            const sep = directUrl.includes('?') ? '&' : '?';
+            const dr = await fetch(directUrl + sep + '_cb=' + Date.now(), { credentials: 'same-origin' });
+            if (dr.ok) {
+              const dHtml = await dr.text();
+              if (completed === 0 && !isFullDiscovery) vendorLoggedIn = !/You are not logged in/i.test(dHtml);
+              const dDoc = new DOMParser().parseFromString(dHtml, 'text/html');
+              const directItem = extractDirectProductPage(dDoc, pid, directUrl);
+              if (directItem) { byKey.set('PID:' + pid, directItem); foundPid = true; }
+            }
+          } catch {}
         }
         if (!foundPid) {
-          const bodyTxt = doc.body?.innerText || '';
-          const hasPid = new RegExp('PID:\\\\s*' + pid + '\\\\b', 'i').test(bodyTxt);
-          const singlePriceMatch = (doc.querySelector('.price, .product-price, h2.price, .pcard-price')?.textContent || '').match(/₹\\s*([\\d,]+)/);
-          const singleTitle = doc.querySelector('h1, .product-title, .pcard-title')?.textContent?.trim() || '';
-          const singlePrice = singlePriceMatch ? parseFloat(singlePriceMatch[1].replace(/,/g, '')) : 0;
-          if (hasPid && singleTitle && singlePrice > 0) {
-            const inStockSingle = !/out of stock|sold out/i.test(bodyTxt);
-            byKey.set('PID:' + pid, { pid, vendor_product_id: pid, title: singleTitle, unit_price: singlePrice, in_stock: inStockSingle, product_url: r.url || undefined, sourceUrl: location.origin + '/search?q=' + encodeURIComponent(pid) });
+          const r = await fetch('/search?q=' + encodeURIComponent(pid) + '&_cb=' + Date.now(), { credentials: 'same-origin' });
+          if (!r.ok) { failedRequests++; completed++; continue; }
+          const html = await r.text();
+          if (completed === 0 && !isFullDiscovery) vendorLoggedIn = !/You are not logged in/i.test(html);
+          const doc = new DOMParser().parseFromString(html, 'text/html');
+          const items = extractCards(doc, location.origin + '/search?q=' + encodeURIComponent(pid));
+          for (const it of items) {
+            if (it.pid === pid) { byKey.set('PID:' + pid, it); foundPid = true; break; }
+          }
+          if (!foundPid) {
+            const directFromSearch = extractDirectProductPage(doc, pid, r.url || (location.origin + '/search?q=' + encodeURIComponent(pid)));
+            if (directFromSearch) byKey.set('PID:' + pid, directFromSearch);
           }
         }
       } catch (e) { failedRequests++; console.warn('Failed PID', pid, e); }

@@ -210,9 +210,12 @@ export default function AdminProductsPage() {
   const handleToggleActive = async (product: Product) => {
     const id = product.id!;
     const currentStatus = product.is_active;
+    const prevManualOff = product.manually_deactivated;
+    const nextStatus = !currentStatus;
+    const nextManualOff = !nextStatus;
     try {
-      // Optimistic update
-      setProducts(products.map(p => p.id === id ? { ...p, is_active: !currentStatus } : p));
+      // Optimistic update (marks manual deactivation so auto-sync will not revive)
+      setProducts(products.map(p => p.id === id ? { ...p, is_active: nextStatus, manually_deactivated: nextManualOff } : p));
       
       const authHeaders = await getAuthHeaders();
       const res = await fetch("/api/admin/products", {
@@ -221,20 +224,20 @@ export default function AdminProductsPage() {
           "Content-Type": "application/json",
           ...authHeaders
         },
-        body: JSON.stringify({ id, is_active: !currentStatus })
+        body: JSON.stringify({ id, is_active: nextStatus, manually_deactivated: nextManualOff })
       });
       
       if (res.status === 401 || res.status === 403) {
         // Revert optimistic update
-        setProducts(products.map(p => p.id === id ? { ...p, is_active: currentStatus } : p));
+        setProducts(products.map(p => p.id === id ? { ...p, is_active: currentStatus, manually_deactivated: prevManualOff } : p));
         showUnauthorizedToast();
         return;
       }
       if (!res.ok) throw new Error("Update failed");
-      toast.success(currentStatus ? "Marked Out of Stock" : "Marked In Stock");
+      toast.success(currentStatus ? "Marked Inactive (Protected from auto-sync)" : "Marked Active");
     } catch (error) {
       // Revert optimistic update
-      setProducts(products.map(p => p.id === id ? { ...p, is_active: currentStatus } : p));
+      setProducts(products.map(p => p.id === id ? { ...p, is_active: currentStatus, manually_deactivated: prevManualOff } : p));
       toast.error("Failed to update status");
     }
   };
@@ -1899,29 +1902,43 @@ export default function AdminProductsPage() {
                           <div>
                             <h3 className="text-sm font-bold text-foreground flex items-center gap-2 flex-wrap">
                               <span>Customer Selling Price</span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setEditingProduct({
-                                    ...editingProduct,
-                                    include_in_auto_sync: editingProduct.include_in_auto_sync === false,
-                                  })
-                                }
-                                title={
-                                  editingProduct.include_in_auto_sync === false
-                                    ? "Excluded from Auto-Sync (price is locked). Click to include in automated vendor sync."
-                                    : "Included in Auto-Sync. Click to exclude & lock this product from automated vendor sync."
-                                }
-                                className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2.5 py-0.5 rounded-full border transition-colors cursor-pointer ${
-                                  editingProduct.include_in_auto_sync === false
-                                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/25"
-                                    : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20"
-                                }`}
-                              >
-                                {editingProduct.include_in_auto_sync === false
-                                  ? "🔒 Excluded from Auto-Sync"
-                                  : "✓ Auto-Synchronized"}
-                              </button>
+                              <div className="inline-flex rounded-full border border-border overflow-hidden bg-background">
+                                {([
+                                  { id: "full", label: "Full Sync", title: "Sync price & stock from vendor (never auto-deactivates missing crawls)" },
+                                  { id: "price_only", label: "Price Only", title: "Sync price only; keep Active/Inactive manually controlled" },
+                                  { id: "manual_lock", label: "Manual Lock", title: "Exclude from vendor price & stock sync completely" },
+                                ] as const).map((opt) => {
+                                  const currentMode =
+                                    editingProduct.vendor_sync_mode ||
+                                    (editingProduct.include_in_auto_sync === false ? "manual_lock" : "full");
+                                  const selected = currentMode === opt.id;
+                                  return (
+                                    <button
+                                      key={opt.id}
+                                      type="button"
+                                      title={opt.title}
+                                      onClick={() =>
+                                        setEditingProduct({
+                                          ...editingProduct,
+                                          vendor_sync_mode: opt.id,
+                                          include_in_auto_sync: opt.id !== "manual_lock",
+                                        })
+                                      }
+                                      className={`px-2 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                                        selected
+                                          ? opt.id === "manual_lock"
+                                            ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                                            : opt.id === "price_only"
+                                            ? "bg-blue-500/20 text-blue-700 dark:text-blue-300"
+                                            : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                                          : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                                      }`}
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             </h3>
                             <p className="text-xs text-muted-foreground">Submit either Pre-GST Price or GST Paid Price — the system calculates and submits the other automatically.</p>
                           </div>

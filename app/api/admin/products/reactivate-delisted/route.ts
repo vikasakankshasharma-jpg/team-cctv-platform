@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
     snap.forEach((doc) => {
       const d = doc.data() || {};
       if (d.is_deleted === true) return;
+      if (d.manually_deactivated === true) return;
       if (targetIds && !targetIds.has(doc.id)) return;
       const isDelistedOrReview =
         d.vendor_status === "delisted_deactivated" ||
@@ -59,6 +60,7 @@ export async function POST(req: NextRequest) {
             stock_status: "in_stock",
             vendor_status: "active",
             vendor_missing_streak: 0,
+            manually_deactivated: false,
             ...(item.price_update_source === "Vendor Missing (0 Stock)" ||
             item.price_update_source === "Vendor Missing Review"
               ? { price_update_source: "Admin Reactivated" }

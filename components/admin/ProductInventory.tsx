@@ -10,6 +10,11 @@ import type { Product } from "@/types";
 import { formatPriceFreshness } from "@/lib/date-utils";
 import { buildVendorLiveCheckUrl, isDirectVendorProductUrl } from "@/lib/vendor/vendor-url";
 import { getCanonicalSupplierKey, getCanonicalSupplierLabel } from "@/lib/vendor/pid-matcher";
+import {
+  dedupeVendorOffers,
+  resolveVendorSyncMode,
+  type VendorSyncMode,
+} from "@/lib/vendor/sync-policy";
 import { extractPackSize, resolvePackLoosePricing } from "@/lib/vendor/pack-pricing";
 import { 
   getCanonicalBrandKey, 
@@ -147,6 +152,32 @@ function SubCategoryGroup({
   const [open, setOpen] = useState(true);
   const router = useRouter();
   const [switchingSupplierId, setSwitchingSupplierId] = useState<string | null>(null);
+  const [updatingSyncModeId, setUpdatingSyncModeId] = useState<string | null>(null);
+
+  const handleUpdateSyncMode = async (product: Product, mode: VendorSyncMode) => {
+    if (!product.id) return;
+    setUpdatingSyncModeId(product.id);
+    try {
+      const res = await fetch("/api/admin/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: product.id,
+          vendor_sync_mode: mode,
+          include_in_auto_sync: mode !== "manual_lock",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error || "Failed to update sync mode");
+      const label = mode === "price_only" ? "Price Only (manual listing)" : mode === "manual_lock" ? "Manual Lock (excluded)" : "Full Sync (price + stock)";
+      toast.success(`Sync mode set to ${label}`);
+      onRefresh?.();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update sync mode");
+    } finally {
+      setUpdatingSyncModeId(null);
+    }
+  };
 
   const handleSwitchSupplier = async (
     product: Product,
@@ -411,47 +442,53 @@ function SubCategoryGroup({
                               >
                                 ⚡ Auto-Lowest
                               </button>
-                              {Object.values(p.vendor_offers).map((offer) => {
-                                const isActiveOffer =
-                                  (p.active_supplier_vendor_id || p.vendor_id || "default_mcw") === offer.vendor_id;
-                                const canUnlink = Object.keys(p.vendor_offers || {}).length > 1;
-                                return (
-                                  <span key={offer.vendor_id} className="inline-flex items-center">
-                                    <button
-                                      type="button"
-                                      disabled={switchingSupplierId === p.id}
-                                      onClick={() => handleSwitchSupplier(p, "manual_pinned", offer.vendor_id)}
-                                      className={`inline-flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 border transition-colors ${
-                                        canUnlink ? "rounded-l border-r-0" : "rounded"
-                                      } ${
-                                        isActiveOffer
-                                          ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 font-bold"
-                                          : "bg-muted/40 text-muted-foreground border-border hover:text-foreground"
-                                      }`}
-                                      title={`Click to pin ${offer.vendor_name} (${offer.vendor_pid}) as active supplier`}
-                                    >
-                                      <span>{isActiveOffer ? "★" : "📌"} {offer.vendor_name}:</span>
-                                      <span>₹{Number(offer.base_cost || 0).toLocaleString("en-IN")}</span>
-                                      {!offer.in_stock && <span className="text-red-500 font-sans">OOS</span>}
-                                    </button>
-                                    {canUnlink && (
+                              {(() => {
+                                const uniqueOffers = dedupeVendorOffers(
+                                  p.vendor_offers,
+                                  p.active_supplier_vendor_id || p.vendor_id || "default_mcw"
+                                );
+                                const canUnlink = uniqueOffers.length > 1;
+                                return uniqueOffers.map((offer) => {
+                                  const isActiveOffer =
+                                    (p.active_supplier_vendor_id || p.vendor_id || "default_mcw") === offer.vendor_id;
+                                  return (
+                                    <span key={offer.vendor_id} className="inline-flex items-center">
                                       <button
                                         type="button"
                                         disabled={switchingSupplierId === p.id}
-                                        onClick={() => handleUnlinkSupplier(p, offer.vendor_id, offer.vendor_name)}
-                                        className={`text-[9px] px-1 py-0.5 rounded-r border transition-colors ${
+                                        onClick={() => handleSwitchSupplier(p, "manual_pinned", offer.vendor_id)}
+                                        className={`inline-flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 border transition-colors ${
+                                          canUnlink ? "rounded-l border-r-0" : "rounded"
+                                        } ${
                                           isActiveOffer
-                                            ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 hover:bg-red-500/20 hover:text-red-600"
-                                            : "bg-muted/40 text-muted-foreground border-border hover:bg-red-500/20 hover:text-red-600"
+                                            ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 font-bold"
+                                            : "bg-muted/40 text-muted-foreground border-border hover:text-foreground"
                                         }`}
-                                        title={`Unlink ${offer.vendor_name} (${offer.vendor_pid})`}
+                                        title={`Click to pin ${offer.vendor_name} (${offer.vendor_pid}) as active supplier`}
                                       >
-                                        ×
+                                        <span>{isActiveOffer ? "★" : "📌"} {offer.vendor_name}:</span>
+                                        <span>₹{Number(offer.base_cost || 0).toLocaleString("en-IN")}</span>
+                                        {!offer.in_stock && <span className="text-red-500 font-sans">OOS</span>}
                                       </button>
-                                    )}
-                                  </span>
-                                );
-                              })}
+                                      {canUnlink && (
+                                        <button
+                                          type="button"
+                                          disabled={switchingSupplierId === p.id}
+                                          onClick={() => handleUnlinkSupplier(p, offer.vendor_id, offer.vendor_name)}
+                                          className={`text-[9px] px-1 py-0.5 rounded-r border transition-colors ${
+                                            isActiveOffer
+                                              ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/40 hover:bg-red-500/20 hover:text-red-600"
+                                              : "bg-muted/40 text-muted-foreground border-border hover:bg-red-500/20 hover:text-red-600"
+                                          }`}
+                                          title={`Unlink ${offer.vendor_name} (${offer.vendor_pid})`}
+                                        >
+                                          ×
+                                        </button>
+                                      )}
+                                    </span>
+                                  );
+                                });
+                              })()}
                             </div>
                           )}
                         </div>
@@ -628,12 +665,36 @@ function SubCategoryGroup({
                                   {p.price_update_source}
                                 </span>
                               )}
-                              {p.include_in_auto_sync === false && (
+                              {(() => {
+                                const mode = resolveVendorSyncMode(p);
+                                if (mode === "manual_lock") {
+                                  return (
+                                    <span
+                                      className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                                      title="Excluded from automated vendor price & stock sync"
+                                    >
+                                      🔒 Manual Lock
+                                    </span>
+                                  );
+                                }
+                                if (mode === "price_only") {
+                                  return (
+                                    <span
+                                      className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/30"
+                                      title="Price syncs from vendor; Active/Inactive stays manually controlled"
+                                    >
+                                      Price Only
+                                    </span>
+                                  );
+                                }
+                                return null;
+                              })()}
+                              {p.manually_deactivated && !p.is_active && (
                                 <span
-                                  className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30"
-                                  title="Excluded from Automated Vendor Price Sync (Manually Locked)"
+                                  className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-zinc-500/10 text-zinc-700 dark:text-zinc-300 border border-zinc-500/30"
+                                  title="Manually deactivated by admin — auto-sync will not reactivate this product"
                                 >
-                                  🔒 Manual
+                                  Manually Off
                                 </span>
                               )}
                               {p.vendor_status === "delisted_in_stock" && p.is_active && (
@@ -713,6 +774,20 @@ function SubCategoryGroup({
                             </span>
                           )}
                         </button>
+
+                        {/* Inline 3-State Sync Policy Dropdown (Price vs Listing Decoupled) */}
+                        <select
+                          aria-label={`Sync mode for ${p.display_name || p.id}`}
+                          value={resolveVendorSyncMode(p)}
+                          disabled={updatingSyncModeId === p.id}
+                          onChange={(e) => handleUpdateSyncMode(p, e.target.value as VendorSyncMode)}
+                          className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md border border-border bg-background text-muted-foreground hover:text-foreground hover:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/40 cursor-pointer disabled:opacity-50"
+                          title="Full Sync: price + stock. Price Only: update price only, keep Active/Inactive manual. Manual Lock: skip sync completely."
+                        >
+                          <option value="full">Full Sync</option>
+                          <option value="price_only">Price Only</option>
+                          <option value="manual_lock">Manual Lock</option>
+                        </select>
 
                         {/* Stock status badge if out of stock */}
                         {(p.stock_status === "out_of_stock" || p.stock_status === "on_order" || p.stock_status === "discontinued") && (
@@ -1482,15 +1557,24 @@ export function ProductInventory({
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {vendorDelistedTotal > 0 && (
-              <button
-                type="button"
-                onClick={handleReactivateDelisted}
-                disabled={isReactivatingDelisted}
-                className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
-                title="Restore all products falsely marked Vendor Delisted / Missing Review back to Active"
-              >
-                {isReactivatingDelisted ? "Reactivating..." : `Reactivate All Vendor-Delisted (${vendorDelistedTotal})`}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleReactivateDelisted}
+                  disabled={isReactivatingDelisted}
+                  className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  title="Restore all products falsely marked Vendor Delisted / Missing Review back to Active (skips Manually Off items)"
+                >
+                  {isReactivatingDelisted ? "Reactivating..." : `Reactivate All Vendor-Delisted (${vendorDelistedTotal})`}
+                </button>
+                <a
+                  href="/admin/vendor-import"
+                  className="px-2.5 py-1 rounded-md bg-blue-600/10 hover:bg-blue-600/20 text-blue-700 dark:text-blue-300 border border-blue-500/30 text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                  title="Open Vendor Import & run Known PIDs Only to recheck direct product URLs for missing/delisted items"
+                >
+                  Recheck URLs →
+                </a>
+              </>
             )}
             {hasActiveFilters && (
               <button
@@ -1720,6 +1804,7 @@ export function ProductInventory({
                     onSelectAllGroup={onSelectAllGroup}
                     onDeselectAllGroup={onDeselectAllGroup}
                     onAddProduct={onAddProduct}
+                    onRefresh={onRefresh}
                     filterTech={filterTech}
                     sortField={sortField}
                     sortDirection={sortDirection}
