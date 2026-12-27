@@ -1,11 +1,20 @@
 import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
+import { cleanEnvVar } from "@/lib/env-utils";
+import { getCachedAdminSettings } from "@/lib/cached-settings";
+import {
+  resolveQuoteDocument,
+  isQuoteFullySettled,
+  resolveChargeAmountForPaymentType,
+  buildDiscountResetFields,
+  deleteField,
+} from "@/lib/server/quote-payment";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { quoteId, leadId, notes = {} } = body;
+    const { quoteId, leadId, notes = {}, paymentType = "full", billingDetails, emiTenureMonths } = body;
 
     if (!quoteId || typeof quoteId !== "string") {
       return NextResponse.json(
@@ -14,33 +23,29 @@ export async function POST(req: Request) {
       );
     }
 
-    let quoteRef = adminDb.collection("quotes").doc(quoteId);
-    let quoteSnap = await quoteRef.get();
-
-    if (!quoteSnap.exists && leadId) {
-       quoteRef = adminDb.collection("leads").doc(leadId).collection("quotes").doc(quoteId);
-       quoteSnap = await quoteRef.get();
-    }
-
-    if (!quoteSnap.exists) {
+    const resolvedQuote = await resolveQuoteDocument(quoteId, leadId);
+    if (!resolvedQuote) {
       return NextResponse.json(
         { success: false, error: "Quote not found" },
         { status: 404 }
       );
     }
 
-    const quoteData = quoteSnap.data() as any;
+    const { ref: quoteRef, data: quoteData } = resolvedQuote;
 
-    // 2. Prevent Double Payments
-    if (quoteData.status === "PAID" || quoteData.payment_status === "captured") {
+    // Prevent Double Payments
+    if (isQuoteFullySettled(quoteData)) {
       return NextResponse.json(
         { success: false, error: "Quote has already been paid" },
         { status: 400 }
       );
     }
 
-    // 3. Enforce Quote Expiration (e.g. 7 days)
-    if (quoteData.validUntil) {
+    // Enforce Quote Expiration (for quotes without prior booking payment)
+    const isBookedPartial =
+      String(quoteData.status || "").toUpperCase() === "BOOKED" ||
+      String(quoteData.payment_status || "").toLowerCase() === "advance_paid";
+    if (!isBookedPartial && quoteData.validUntil) {
       const expiry = new Date(quoteData.validUntil).getTime();
       if (!isNaN(expiry) && Date.now() > expiry) {
         return NextResponse.json(
@@ -50,43 +55,30 @@ export async function POST(req: Request) {
       }
     }
 
-    // 4. Compute Amount Authoritatively from Quote Snapshot
-    const serverAmount = Number(
-      quoteData.negotiated_final_price ??
-      quoteData.pricingSnapshot?.total_payable ??
-      quoteData.total_payable ??
-      quoteData.total ??
-      0
-    );
+    const effectiveLeadId = leadId || quoteData.lead_id || quoteData.leadId;
+    const leadSnap = effectiveLeadId
+      ? await adminDb.collection("leads").doc(effectiveLeadId).get().catch(() => null)
+      : null;
+    const leadData = leadSnap?.exists ? (leadSnap.data() as Record<string, any>) : null;
+    const settings = await getCachedAdminSettings();
 
-    if (isNaN(serverAmount) || serverAmount <= 0) {
+    const resolvedCharge = resolveChargeAmountForPaymentType({
+      paymentType,
+      quoteData,
+      leadData,
+      settings,
+      emiTenureMonths: emiTenureMonths ?? notes?.emi_tenure_months,
+    });
+
+    if (!resolvedCharge.ok) {
       return NextResponse.json(
-        { success: false, error: "Invalid commercial total on quote snapshot" },
-        { status: 400 }
+        { success: false, error: resolvedCharge.error || "Invalid charge amount computed" },
+        { status: resolvedCharge.status || 400 }
       );
     }
 
-    const { paymentType = "full", billingDetails } = body;
-    let chargeAmount = serverAmount;
-    let appliedDiscount = 0;
-
-    if (paymentType === "full_discount") {
-      appliedDiscount = Math.round(serverAmount * 0.02);
-      chargeAmount = serverAmount - appliedDiscount;
-    } else if (paymentType === "advance" || paymentType === "advance_500" || paymentType === "advance_500_cod") {
-      chargeAmount = 500;
-    }
-
-    if (isNaN(chargeAmount) || chargeAmount <= 0) {
-      return NextResponse.json(
-        { success: false, error: "Invalid charge amount computed" },
-        { status: 400 }
-      );
-    }
-
-    // 5. Initialize Razorpay Gateway
-    const key_id = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID;
-    const key_secret = process.env.RAZORPAY_KEY_SECRET;
+    const key_id = cleanEnvVar(process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID);
+    const key_secret = cleanEnvVar(process.env.RAZORPAY_KEY_SECRET);
 
     if (!key_id || !key_secret) {
       return NextResponse.json(
@@ -95,19 +87,20 @@ export async function POST(req: Request) {
       );
     }
 
-    const razorpay = new Razorpay({
-      key_id,
-      key_secret,
-    });
+    const razorpay = new Razorpay({ key_id, key_secret });
 
     const options = {
-      amount: Math.round(chargeAmount * 100), // Razorpay amount in paise
+      amount: Math.round(resolvedCharge.chargeAmount * 100), // integer paise
       currency: "INR",
-      receipt: quoteId,
+      receipt: quoteId.slice(0, 40),
       notes: {
         ...notes,
         quote_id: quoteId,
-        payment_type: paymentType,
+        lead_id: effectiveLeadId || "",
+        payment_type: resolvedCharge.effectivePaymentType,
+        ...(resolvedCharge.emiTenureMonths
+          ? { emi_tenure_months: String(resolvedCharge.emiTenureMonths) }
+          : {}),
         customer_name: billingDetails?.customer_name || quoteData.customer_name || "",
         customer_mobile: billingDetails?.phone || quoteData.customer_mobile || "",
         company_name: billingDetails?.company_name || "",
@@ -117,20 +110,24 @@ export async function POST(req: Request) {
 
     const order = await razorpay.orders.create(options);
 
-    // 6. Bind Order ID and Expected Amount Back to the Quote Document
-    const updatePayload: any = {
+    // Bind Order ID and clear stale discount fields if switching away from `full_discount`
+    const updatePayload: Record<string, any> = {
       razorpay_order_id: order.id,
-      razorpay_order_amount: chargeAmount,
-      payment_type: paymentType,
+      razorpay_order_amount: resolvedCharge.chargeAmount,
+      payment_type: resolvedCharge.effectivePaymentType,
       currency: "INR",
-      payment_status: "ORDER_CREATED",
+      payment_status: isBookedPartial ? quoteData.payment_status : "ORDER_CREATED",
+      ...buildDiscountResetFields(
+        resolvedCharge.effectivePaymentType,
+        resolvedCharge.appliedDiscount,
+        resolvedCharge.chargeAmount
+      ),
+      emi_tenure_months:
+        resolvedCharge.effectivePaymentType.startsWith("emi") && resolvedCharge.emiTenureMonths
+          ? resolvedCharge.emiTenureMonths
+          : deleteField(),
       updated_at: serverTimestamp(),
     };
-
-    if (appliedDiscount > 0) {
-      updatePayload.full_payment_discount = appliedDiscount;
-      updatePayload.total_payable_after_discount = chargeAmount;
-    }
 
     if (billingDetails) {
       updatePayload.billing_details = billingDetails;
@@ -144,7 +141,10 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       order,
-      key_id, // Return public key for client SDK invocation
+      key_id,
+      effectivePaymentType: resolvedCharge.effectivePaymentType,
+      chargeAmount: resolvedCharge.chargeAmount,
+      emiTenureMonths: resolvedCharge.emiTenureMonths,
     });
   } catch (error: any) {
     console.error("[Razorpay Order Error]:", error);
@@ -154,4 +154,3 @@ export async function POST(req: Request) {
     );
   }
 }
-

@@ -504,7 +504,11 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
     if (action === "booking") await handleBooking(activeLead);
   };
 
-  const handleSaveQuote = async (currentLead: Lead, status: "accepted" | "draft" = "draft") => {
+  const handleSaveQuote = async (
+    currentLead: Lead,
+    status: "accepted" | "draft" = "draft",
+    redirectOpts?: { openEmi?: boolean; emiTenure?: number }
+  ) => {
     if (!activePricing || !pricingCache.settings) return;
     setIsSaving(true);
     const isAccepted = status === "accepted";
@@ -600,7 +604,10 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
       if (isAccepted) toast.success(t("cfg_ok_accepted", "Quotation Accepted! We will contact you shortly."));
       else toast.success(t("cfg_ok_ready", "Detailed Quotation Ready!"));
 
-      router.push(`/quote/${currentLead.id}/review/${resData.data.id}`);
+      const emiQuery = redirectOpts?.openEmi
+        ? `?openEmi=1${redirectOpts.emiTenure ? `&emiTenure=${redirectOpts.emiTenure}` : ""}#emi`
+        : "";
+      router.push(`/quote/${currentLead.id}/review/${resData.data.id}${emiQuery}`);
     } catch (err: any) {
       console.error(err);
       toast.error(extractErrorMessage(err, t("cfg_err_saving_retry", "Error saving your quote. Please try again.")));
@@ -937,7 +944,7 @@ export function ConfiguratorView({ lead: initialLead, pricingCache, promoterDisc
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }
             }}
-            onProceedToActualQuotation={() => handleSaveQuote(lead, "draft")}
+            onProceedToActualQuotation={(opts) => handleSaveQuote(lead, "draft", opts)}
             isSaving={isSaving}
             onDownloadPdf={() => triggerActionWithAddress("download")}
             onShareWhatsApp={() => triggerActionWithAddress("whatsapp")}

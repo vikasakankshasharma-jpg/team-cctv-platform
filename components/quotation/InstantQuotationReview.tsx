@@ -10,6 +10,8 @@ import {
   Share2, ArrowRight, AlertTriangle, Info
 } from "lucide-react";
 import { EmiBreakdownModal } from "./EmiBreakdownModal";
+import { getHeadlineEmi } from "@/lib/emi";
+import { useRazorpayLiveEmi } from "@/hooks/useRazorpayLiveEmi";
 import { SiteVisitPolicyModal } from "./SiteVisitPolicyModal";
 import { calculateRemoteSetupBreakdown } from "@/lib/geo/site-visit-policy";
 import { calculatePricing } from "@/lib/pricing-engine";
@@ -33,7 +35,7 @@ interface InstantQuotationReviewProps {
   geoRules?: any[];
   locationParams?: { pincode?: string; city?: string; state?: string };
   onBack: () => void;
-  onProceedToActualQuotation: () => void;
+  onProceedToActualQuotation: (opts?: { openEmi?: boolean; emiTenure?: number }) => void;
   isSaving: boolean;
   onDownloadPdf?: () => void;
   onShareWhatsApp?: () => void;
@@ -214,7 +216,12 @@ export function InstantQuotationReview({
   const [showSiteVisitModal, setShowSiteVisitModal] = useState(false);
   const [preferredSurveyDate, setPreferredSurveyDate] = useState<string>("Tomorrow");
   const [preferredSurveySlot, setPreferredSurveySlot] = useState<string>("Morning (10 AM - 1 PM)");
-  const emiMonthlyAmount = Math.round((activePricing.total_payable * 1.06) / 12);
+  const liveEmi = useRazorpayLiveEmi();
+  const emiInfo = useMemo(
+    () => getHeadlineEmi(activePricing.total_payable, settings, liveEmi),
+    [activePricing.total_payable, settings, liveEmi]
+  );
+  const emiMonthlyAmount = emiInfo.monthly;
   const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({});
 
   const toggleCategory = (cat: string) => {
@@ -526,17 +533,23 @@ export function InstantQuotationReview({
               <span className="text-[10px] text-blue-200 font-medium sm:hidden">
                 {t("iqr_full_setup_inc")}
               </span>
-              <button
-                type="button"
-                onClick={() => setShowEmiModal(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] sm:text-xs shadow-md transition-all active:scale-95 cursor-pointer group"
-              >
-                <CreditCard className="w-3.5 h-3.5 text-slate-950 group-hover:scale-110 transition-transform" />
-                <span>{t("iqr_or_emi_mo", undefined, { amount: emiMonthlyAmount.toLocaleString("en-IN") })}</span>
-                <span className="bg-slate-950 text-amber-300 text-[9px] uppercase font-black px-1.5 py-0.2 rounded-full ml-0.5">
-                  {t("iqr_plans_info")}
+              {emiInfo.eligible ? (
+                <button
+                  type="button"
+                  onClick={() => setShowEmiModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] sm:text-xs shadow-md transition-all active:scale-95 cursor-pointer group"
+                >
+                  <CreditCard className="w-3.5 h-3.5 text-slate-950 group-hover:scale-110 transition-transform" />
+                  <span className="tabular-nums">{t("iqr_or_emi_mo", undefined, { amount: emiMonthlyAmount.toLocaleString("en-IN") })}</span>
+                  <span className="bg-slate-950 text-amber-300 text-[9px] uppercase font-black px-1.5 py-0.2 rounded-full ml-0.5">
+                    {t("iqr_plans_info")}
+                  </span>
+                </button>
+              ) : emiInfo.tier === "ineligible" ? (
+                <span className="text-[10px] text-blue-200/80 font-medium">
+                  {t("dvg_emi_min_note", "EMI on orders ₹{min}+", { min: emiInfo.limitedMinAmount.toLocaleString("en-IN") })}
                 </span>
-              </button>
+              ) : null}
             </div>
             <span className="text-[10px] text-blue-200 font-medium hidden sm:block">
               {isWireless ? t("iqr_zero_cabling_inc") : `✓ ${t("wz_includes_hardware_wiring_install")}`}
@@ -591,7 +604,7 @@ export function InstantQuotationReview({
             <button
               type="button"
               data-tour="review-book-survey"
-              onClick={onProceedToActualQuotation}
+              onClick={() => onProceedToActualQuotation()}
               disabled={isSaving}
               className="w-full mt-1.5 bg-emerald-500 hover:bg-emerald-400 text-white font-black text-xs sm:text-sm min-h-[44px] py-2 px-3.5 rounded-xl shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 cursor-pointer border border-emerald-400/30 text-center"
             >
@@ -786,8 +799,10 @@ export function InstantQuotationReview({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {/* Easy EMI Option */}
         <div 
-          onClick={() => setShowEmiModal(true)}
-          className="bg-white dark:bg-zinc-900 border border-blue-200 dark:border-blue-900/60 hover:border-blue-500 rounded-xl p-3 flex items-center justify-between gap-2.5 shadow-xs hover:shadow-md cursor-pointer transition-all group active:scale-[0.99]"
+          onClick={() => emiInfo.tier !== "disabled" && setShowEmiModal(true)}
+          className={`bg-white dark:bg-zinc-900 border border-blue-200 dark:border-blue-900/60 rounded-xl p-3 flex items-center justify-between gap-2.5 shadow-xs transition-all group ${
+            emiInfo.tier !== "disabled" ? "hover:border-blue-500 hover:shadow-md cursor-pointer active:scale-[0.99]" : "opacity-75"
+          }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -795,21 +810,36 @@ export function InstantQuotationReview({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs font-bold text-zinc-900 dark:text-white">
-                  {t("iqr_easy_emi_from", undefined, { amount: emiMonthlyAmount.toLocaleString("en-IN") })}
+                <span className="text-xs font-bold text-zinc-900 dark:text-white tabular-nums">
+                  {emiInfo.eligible
+                    ? t("iqr_easy_emi_from", undefined, { amount: emiMonthlyAmount.toLocaleString("en-IN") })
+                    : emiInfo.tier === "disabled"
+                    ? t("emi_disabled_title", "EMI is currently unavailable")
+                    : t("dvg_emi_min_note", "EMI on orders ₹{min}+", { min: emiInfo.limitedMinAmount.toLocaleString("en-IN") })}
                 </span>
-                <span className="text-[9px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 px-1.5 py-0.5 rounded shrink-0">
-                  {t("iqr_nocost_badge")}
-                </span>
+                {emiInfo.eligible && emiInfo.hasNoCostOffer && (
+                  <span className="text-[9px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 px-1.5 py-0.5 rounded shrink-0">
+                    {t("iqr_nocost_badge")}
+                  </span>
+                )}
+                {emiInfo.eligible && emiInfo.tier === "limited" && (
+                  <span className="text-[9px] font-black uppercase tracking-wider bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 px-1.5 py-0.5 rounded shrink-0">
+                    {t("emi_limited_badge", "Select Banks")}
+                  </span>
+                )}
               </div>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 whitespace-normal leading-snug">
-                {t("iqr_razorpay_banks")}
+                {emiInfo.eligible
+                  ? t("iqr_razorpay_banks")
+                  : t("emi_below_min_hint", "Pay via UPI/Card or book with ₹500 token advance")}
               </p>
             </div>
           </div>
-          <div className="text-[11px] font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform flex items-center shrink-0">
-            <span>{t("iqr_plans")}</span> <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
-          </div>
+          {emiInfo.eligible && (
+            <div className="text-[11px] font-bold text-blue-600 dark:text-blue-400 group-hover:translate-x-0.5 transition-transform flex items-center shrink-0">
+              <span>{t("iqr_plans")}</span> <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
+            </div>
+          )}
         </div>
 
         {/* Book with ₹500 Token Advance */}
@@ -1820,7 +1850,7 @@ export function InstantQuotationReview({
             </Button>
           )}
           <Button
-            onClick={onProceedToActualQuotation}
+            onClick={() => onProceedToActualQuotation()}
             disabled={isSaving}
             className="w-full sm:w-auto bg-white hover:bg-zinc-100 text-blue-700 font-extrabold text-sm px-6 py-3 rounded-full shadow-lg transition-transform active:scale-95"
           >
@@ -1837,7 +1867,9 @@ export function InstantQuotationReview({
         onClose={() => setShowEmiModal(false)}
         totalAmount={activePricing.total_payable}
         packageName={`${brandName} ${isWireless ? t("dvg_wireless_full") : techName === "HD" ? t("iqr_standard_hd") : t("iqr_digital_ip")} ${t("wz_setup")}`}
-        onProceed={onProceedToActualQuotation}
+        settings={settings}
+        liveEmi={liveEmi}
+        onProceed={(tenure) => onProceedToActualQuotation({ openEmi: true, emiTenure: tenure })}
       />
 
       {/* Free vs Paid Site Visit Policy Modal */}

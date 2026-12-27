@@ -848,6 +848,15 @@ export interface AppSettings {
   logistics_consumables_per_job?: number;  // Est. fasteners, tape, local porter/consumables per installation job (default 150)
   travel_fee_payout_percent?: number;      // % of travel_fee paid to technician for conveyance (default 85%)
 
+  // EMI & Financing Controls
+  emi_enabled?: boolean;                   // Show EMI financing options on quotes (default true)
+  emi_annual_interest_rate?: number;       // Indicative bank reducing-balance interest % p.a. (default 14)
+  emi_min_order_amount?: number;           // Multi-bank minimum order value for standard EMI (default 3000)
+  emi_limited_min_amount?: number;         // Lowest card/axio bank EMI minimum order value (default 1000)
+  no_cost_emi_enabled?: boolean;           // Enable ONLY when Razorpay Dashboard No-Cost EMI offers are live (default false)
+  no_cost_emi_tenures?: number[];          // Tenures with active No-Cost EMI subvention (default [3, 6])
+  no_cost_emi_min_amount?: number;         // Minimum order value for No-Cost EMI offer (default 5000)
+
   updated_at?: unknown;
   updated_by?: string | null;
   admin_notification_phone?: string;

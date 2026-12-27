@@ -108,38 +108,53 @@ export async function POST(request: Request) {
 
       const isAlreadyPaid = data?.status === "PAID" || data?.payment_status === "paid" || data?.payment_status === "captured";
 
-      // Calculate totals (accounting for any adjusted paid site visit fee credit)
-      const rawTotalAmount = Number(
-        data?.total_payable_after_discount ??
+      // Calculate totals (accounting for negotiated price, smart-pay discount, and paid site visit fee credit)
+      const isSmartPay =
+        data?.payment_type === "full_discount" || data?.payment_type === "full_discounted";
+      const rawTotalAmount = Math.round(Number(
+        (isSmartPay ? data?.total_payable_after_discount : null) ??
+        data?.negotiated_final_price ??
         data?.total_amount ??
         data?.pricingSnapshot?.total_payable ??
         data?.total_payable ??
         data?.total ??
         0
-      );
-      const visitCredit = Number(data?.visit_fee_credit_applied ?? 0);
+      ));
+      const visitCredit = Math.max(0, Math.round(Number(data?.visit_fee_credit_applied ?? 0)));
       const totalAmount =
-        visitCredit > 0 && !data?.total_payable_after_discount && data?.visit_fee_adjustment_mode !== "refund_to_source"
+        visitCredit > 0 && !(isSmartPay && data?.total_payable_after_discount) && data?.visit_fee_adjustment_mode !== "refund_to_source"
           ? Math.max(0, rawTotalAmount - visitCredit)
           : rawTotalAmount;
 
-      const isFullPayment = 
-        data?.payment_type === "full" || 
-        data?.payment_type === "full_discount" || 
-        (Number(data?.razorpay_order_amount) > 500);
+      const isRemainingSettlement =
+        data?.payment_type === "emi_remaining" ||
+        ((data?.status === "BOOKED" || data?.payment_status === "advance_paid") &&
+          Number(data?.amount_paid || 0) > 0 &&
+          (data?.payment_type === "emi" || data?.payment_type === "full" || isSmartPay));
 
-      const amountPaid = isFullPayment 
-        ? Number(data?.razorpay_order_amount || totalAmount) 
-        : 500;
+      const orderAmt = Math.round(Number(data?.razorpay_order_amount || 0));
+      const isEmiOrder = data?.payment_type === "emi" || data?.payment_type === "emi_remaining";
+      const isFullPayment =
+        isRemainingSettlement ||
+        data?.payment_type === "full" ||
+        isSmartPay ||
+        isEmiOrder ||
+        (orderAmt > 500 && totalAmount > 0 && orderAmt >= totalAmount - 1);
 
-      const amountDue = isFullPayment 
-        ? 0 
+      const amountPaid = isRemainingSettlement
+        ? Math.min(totalAmount, Math.round(Number(data?.amount_paid || 0)) + orderAmt)
+        : isFullPayment
+        ? (orderAmt > 0 ? orderAmt : totalAmount)
+        : Math.min(500, totalAmount || 500);
+
+      const amountDue = isFullPayment && (isRemainingSettlement ? amountPaid >= totalAmount - 1 : true)
+        ? 0
         : Math.max(0, totalAmount - amountPaid);
 
       if (!isAlreadyPaid) {
         const updateData: any = {
-          status: isFullPayment ? "PAID" : "BOOKED",
-          payment_status: isFullPayment ? "paid" : "advance_paid",
+          status: amountDue === 0 && isFullPayment ? "PAID" : "BOOKED",
+          payment_status: amountDue === 0 && isFullPayment ? "paid" : "advance_paid",
           is_advance: !isFullPayment,
           amount_paid: amountPaid,
           amount_due: amountDue,
@@ -149,7 +164,7 @@ export async function POST(request: Request) {
         };
 
         if (!isFullPayment) {
-          updateData.booking_amount = 500;
+          updateData.booking_amount = amountPaid;
         }
 
         await quoteRef.update(updateData);

@@ -875,6 +875,115 @@ export function PricingTab({
           </div>
         </div>
 
+        {/* Section: EMI & Financing Controls */}
+        <div className="lg:col-span-2 bg-card border border-border rounded-2xl p-4 md:p-8 shadow-sm">
+          <div className="flex items-center justify-between gap-4 flex-wrap mb-6">
+            <div>
+              <h2 className="text-lg font-semibold text-foreground tracking-tight">EMI &amp; Financing Controls</h2>
+              <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mt-0.5">
+                Single source of truth for Razorpay EMI eligibility, bank rates &amp; No-Cost offers
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={formData.emi_enabled !== false}
+                onChange={(e) => setFormData((prev) => ({ ...prev, emi_enabled: e.target.checked }))}
+                className="w-4 h-4 rounded border-border accent-primary"
+              />
+              <span>Show EMI Options</span>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="space-y-2">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Indicative Bank Rate (p.a.)</label>
+              <div className="relative">
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  max="36"
+                  name="emi_annual_interest_rate"
+                  value={formData.emi_annual_interest_rate ?? 14}
+                  onChange={handleChange}
+                  className="w-full bg-background border border-border text-foreground rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-primary/20 outline-none transition-all font-medium shadow-sm"
+                />
+                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">%</span>
+              </div>
+              <p className="text-[10px] text-muted-foreground">Reducing-balance rate used in estimates (default 14%)</p>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Limited EMI Min Order</label>
+              <div className="relative">
+                <input
+                  type="number"
+                  min="500"
+                  step="100"
+                  name="emi_limited_min_amount"
+                  value={formData.emi_limited_min_amount ?? 1000}
+                  onChange={handleChange}
+                  className="w-full bg-background border border-border text-foreground rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-primary/20 outline-none transition-all font-medium shadow-sm"
+                />
+                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">₹</span>
+              </div>
+              <p className="text-[10px] text-muted-foreground">HDFC/Axio minimum; orders below hide EMI (default ₹1,000)</p>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Standard EMI Min Order</label>
+              <div className="relative">
+                <input
+                  type="number"
+                  min="1000"
+                  step="500"
+                  name="emi_min_order_amount"
+                  value={formData.emi_min_order_amount ?? 3000}
+                  onChange={handleChange}
+                  className="w-full bg-background border border-border text-foreground rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-primary/20 outline-none transition-all font-medium shadow-sm"
+                />
+                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">₹</span>
+              </div>
+              <p className="text-[10px] text-muted-foreground">Multi-bank Axis/SBI/Kotak threshold (default ₹3,000)</p>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">No-Cost EMI Min Order</label>
+              <div className="relative">
+                <input
+                  type="number"
+                  min="1000"
+                  step="500"
+                  name="no_cost_emi_min_amount"
+                  value={formData.no_cost_emi_min_amount ?? 5000}
+                  onChange={handleChange}
+                  className="w-full bg-background border border-border text-foreground rounded-xl px-4 py-2.5 focus:ring-2 focus:ring-primary/20 outline-none transition-all font-medium shadow-sm"
+                />
+                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">₹</span>
+              </div>
+              <p className="text-[10px] text-muted-foreground">Matches Razorpay Offer min amount (default ₹5,000)</p>
+            </div>
+          </div>
+
+          <div className="mt-5 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <label className="inline-flex items-start gap-2.5 text-xs text-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={formData.no_cost_emi_enabled === true}
+                onChange={(e) => setFormData((prev) => ({ ...prev, no_cost_emi_enabled: e.target.checked }))}
+                className="w-4 h-4 mt-0.5 rounded border-border accent-amber-600 shrink-0"
+              />
+              <span>
+                <strong className="font-semibold">Advertise &ldquo;No-Cost EMI&rdquo; (3 &amp; 6 Months)</strong>
+                <span className="block text-[11px] text-muted-foreground mt-0.5">
+                  Enable ONLY after creating matching No-Cost EMI subvention offers in your Razorpay Dashboard. Merchant absorbs bank interest (~2.3%&ndash;5%) plus PG MDR.
+                </span>
+              </span>
+            </label>
+          </div>
+        </div>
+
         {/* Section: Component Margins & Hardware Markups (%) */}
         <div className="lg:col-span-2 bg-card border border-border rounded-2xl p-4 md:p-8 shadow-sm group hover:border-primary/20 transition-all">
           <div className="flex items-center justify-between mb-8">

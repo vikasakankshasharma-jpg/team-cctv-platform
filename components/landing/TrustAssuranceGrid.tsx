@@ -67,7 +67,7 @@ export function TrustAssuranceGrid() {
                 {t("tag_emi_title", "Easy Monthly EMI")}
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-400 mt-1 leading-relaxed">
-                {t("tag_emi_desc", "Flexible 3 to 18 month installment plans starting from ₹649/mo on your full setup.")}
+                {t("tag_emi_desc", "Flexible 3 to 18 month installment plans starting from ₹712/mo on your full setup (subject to bank approval).")}
               </p>
             </div>
           </div>

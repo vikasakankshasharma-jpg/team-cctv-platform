@@ -37,16 +37,36 @@ test.describe("Quote Review Page Optimization E2E", () => {
     await expect(page.locator("text=Certified Engineers")).toBeVisible();
     await expect(page.locator("h5:has-text('7-Day Price Lock')")).toBeVisible();
 
-    // 6. Click EMI button and verify modal opens
+    // 6. Click EMI button and verify modal opens with exact integer total & Escape/tenure flow
     await heroEmiBtn.click();
     await expect(page.locator("text=Flexible EMI Options")).toBeVisible();
     await expect(page.getByText("3 Months", { exact: true })).toBeVisible();
     await expect(page.getByText("12 Months", { exact: true })).toBeVisible();
+    await expect(page.getByText("18 Months", { exact: true })).toBeVisible();
+    await expect(page.locator("text=₹18,526.3")).toHaveCount(0);
+
+    // Select 12 Months and proceed to BillingOverviewModal — tenure MUST be preserved
+    await page.getByText("12 Months", { exact: true }).click();
+    await page.locator("button:has-text('Proceed (12m EMI)')").click();
+    await expect(page.locator("text=/Selected plan: 12 Months/i")).toBeVisible({ timeout: 5000 });
+    await expect(page.locator("button:has-text('Continue to Razorpay EMI')")).toBeVisible();
+    await page.locator("button:has-text('Back to Quote')").click();
+
+    // Re-open modal for screenshot & verify Escape closes it
+    await heroEmiBtn.click();
+    await expect(page.locator("text=Flexible EMI Options")).toBeVisible();
+    await page.waitForTimeout(350);
 
     // Take screenshot of desktop with modal open
     await page.screenshot({ path: "C:/Users/hp/.gemini/antigravity/brain/364e2189-1f4a-4ff7-95f4-8a3bfbcba3a9/optimized-review-desktop-modal.png", fullPage: false });
 
-    // Close modal
+    // Close modal via Escape key
+    await page.keyboard.press("Escape");
+    await expect(page.locator("text=Flexible EMI Options")).not.toBeVisible();
+
+    // Deep link `#emi` should auto-open modal
+    await page.goto("http://localhost:3000/quote/mock-lead/review/mock-quote#emi");
+    await expect(page.locator("text=Flexible EMI Options")).toBeVisible({ timeout: 15000 });
     await page.locator("button:has-text('Close')").click();
     await expect(page.locator("text=Flexible EMI Options")).not.toBeVisible();
 

@@ -19,6 +19,7 @@
  *   FIREBASE_STORAGE_BUCKET
  */
 
+import { createRequire } from "node:module";
 import admin from "firebase-admin";
 import type { App } from "firebase-admin/app";
 import { getApps, initializeApp, cert } from "firebase-admin/app";
@@ -209,3 +210,15 @@ export const arrayUnion = (...items: unknown[]) =>
  * Firestore increment helper for counters (e.g., total_leads_referred).
  */
 export const increment = (n: number) => admin.firestore.FieldValue.increment(n);
+
+/**
+ * Firestore field-delete sentinel helper.
+ */
+export const deleteField = () => {
+  const fn = admin?.firestore?.FieldValue?.delete;
+  if (typeof fn === "function") {
+    return fn();
+  }
+  const req = createRequire(import.meta.url);
+  return req("firebase-admin/firestore").FieldValue.delete();
+};

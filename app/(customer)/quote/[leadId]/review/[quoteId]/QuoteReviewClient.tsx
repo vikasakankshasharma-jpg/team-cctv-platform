@@ -11,8 +11,17 @@ import { RevisionBanner } from "@/components/quote/RevisionBanner";
 import { BillingOverviewModal, BillingFormData } from "@/components/checkout/BillingOverviewModal";
 import { SiteVisitBookingModal } from "@/components/checkout/SiteVisitBookingModal";
 import { EmiBreakdownModal } from "@/components/quotation/EmiBreakdownModal";
+import { RazorpayAffordabilityWidget } from "@/components/quotation/RazorpayAffordabilityWidget";
+import { useRazorpayLiveEmi } from "@/hooks/useRazorpayLiveEmi";
 import { dedupeAddressParts, extractErrorMessage } from "@/lib/utils";
 import { calculateVisitFeeAdjustment } from "@/lib/geo/site-visit-policy";
+import {
+  buildRazorpayEmiConfig,
+  calculateEmiPlans,
+  getHeadlineEmi,
+  normalizeEmiTenure,
+  type EmiConfig,
+} from "@/lib/emi";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -33,10 +42,15 @@ export interface QuoteData {
   version?: number;
   isRevision?: boolean;
   revisionNotes?: string;
-  status: "pending" | "accepted" | "expired" | "rejected" | "PARTIAL_PAID" | "PAID";
+  status: "pending" | "accepted" | "expired" | "rejected" | "PARTIAL_PAID" | "PAID" | "BOOKED" | "COMPLETED" | "CANCELLED" | "pending_customer_approval" | string;
+  payment_status?: string;
+  payment_type?: string;
+  emi_tenure_months?: number;
+  emiConfig?: EmiConfig;
+  razorpayKeyId?: string;
   issuedAt: string;
-    amount_paid?: number;
-    amount_due?: number;
+  amount_paid?: number;
+  amount_due?: number;
   validUntil: string;
   customer: {
     name: string;
@@ -100,21 +114,25 @@ function formatDate(dateStr: string, locale = "en") {
 
 function StatusBadge({ status }: { status: QuoteData["status"] | "pending_customer_approval" }) {
   const { t } = useTranslation();
-  const map = {
+  const normalized = String(status || "pending");
+  const map: Record<string, { label: string; classes: string }> = {
     pending:  { label: t("quote_awaiting", "Awaiting Approval"), classes: "bg-amber-100/50 text-amber-800 border-amber-200/50" },
     pending_customer_approval: { label: t("qrc_status_review", "Review Requested"), classes: "bg-amber-100/50 text-amber-800 border-amber-200/50" },
     accepted: { label: t("quote_accepted", "Accepted"),          classes: "bg-emerald-100/50 text-emerald-800 border-emerald-200/50" },
+    BOOKED:   { label: t("qrc_status_booked", "Booking Confirmed"), classes: "bg-emerald-100/50 text-emerald-800 border-emerald-200/50" },
+    COMPLETED:{ label: t("qrc_status_completed", "Completed"),     classes: "bg-emerald-100/50 text-emerald-800 border-emerald-200/50" },
+    CANCELLED:{ label: t("qrc_status_cancelled", "Cancelled"),     classes: "bg-rose-100/50 text-rose-800 border-rose-200/50" },
     expired:  { label: t("quote_expired", "Expired"),           classes: "bg-rose-100/50 text-rose-800 border-rose-200/50" },
     rejected: { label: t("quote_rejected", "Rejected"),          classes: "bg-zinc-100/50 text-zinc-600 border-zinc-200/50" },
-      PARTIAL_PAID: { label: t("qrc_status_partial", "Partially Paid"), classes: "bg-indigo-100/50 text-indigo-800 border-indigo-200/50" },
-      PAID: { label: t("track_fully_paid", "Fully Paid"), classes: "bg-emerald-100/50 text-emerald-800 border-emerald-200/50" },
+    PARTIAL_PAID: { label: t("qrc_status_partial", "Partially Paid"), classes: "bg-indigo-100/50 text-indigo-800 border-indigo-200/50" },
+    PAID: { label: t("track_fully_paid", "Fully Paid"), classes: "bg-emerald-100/50 text-emerald-800 border-emerald-200/50" },
   };
-  const s = map[status] || map.pending;
+  const s = map[normalized] || map[normalized.toUpperCase()] || map[normalized.toLowerCase()] || map.pending;
   
   return (
     <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold tracking-wide border backdrop-blur-sm ${s.classes}`}>
-      {status === 'accepted' && <CheckCircle2 className="w-3.5 h-3.5" />}
-      {(status === 'pending' || status === 'pending_customer_approval') && <Clock className="w-3.5 h-3.5" />}
+      {(normalized === 'accepted' || normalized === 'BOOKED' || normalized === 'PAID' || normalized === 'COMPLETED') && <CheckCircle2 className="w-3.5 h-3.5" />}
+      {(normalized === 'pending' || normalized === 'pending_customer_approval') && <Clock className="w-3.5 h-3.5" />}
       {s.label}
     </span>
   );
@@ -183,8 +201,20 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
     
     return s;
   };
-  const [accepted, setAccepted] = useState(quote.status === "accepted");
+  const statusUpper = String(quote.status || "").toUpperCase();
+  const payStatusLower = String(quote.payment_status || "").toLowerCase();
+  const isSettledPaidInitial =
+    statusUpper === "ACCEPTED" ||
+    statusUpper === "PAID" ||
+    statusUpper === "COMPLETED" ||
+    payStatusLower === "paid" ||
+    payStatusLower === "captured" ||
+    (quote.amount_due === 0 && (quote.amount_paid || 0) > 500);
+  const [accepted, setAccepted] = useState(isSettledPaidInitial);
   const [showEmiModal, setShowEmiModal] = useState(false);
+  const [selectedEmiTenure, setSelectedEmiTenure] = useState<number | null>(
+    normalizeEmiTenure(quote.emi_tenure_months)
+  );
   const [isPayingEMI, setIsPayingEMI] = useState(false);
   const [isPayingFull, setIsPayingFull] = useState(false);
   const [isPayingAdvance, setIsPayingAdvance] = useState(false);
@@ -216,18 +246,21 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
     (quote.priceBasis !== "ex_gst" &&
       Boolean(quote.storedTotalPayable && quote.storedTotalPayable > 0 && Math.abs(itemsSum - quote.storedTotalPayable) <= 5));
 
-  const total =
+  const total = Math.round(
     quote.storedTotalPayable && quote.storedTotalPayable > 0
       ? quote.storedTotalPayable
       : isGstInclusive
-      ? Math.round(itemsSum)
-      : Math.round(itemsSum * (1 + gstPct / 100));
+      ? itemsSum
+      : itemsSum * (1 + gstPct / 100)
+  );
 
-  const subtotal = isGstInclusive
-    ? (quote.storedNetTaxable && quote.storedNetTaxable > 0 && quote.storedNetTaxable < total
-        ? quote.storedNetTaxable
-        : Math.round(total / (1 + gstPct / 100)))
-    : itemsSum;
+  const subtotal = Math.round(
+    isGstInclusive
+      ? (quote.storedNetTaxable && quote.storedNetTaxable > 0 && quote.storedNetTaxable < total
+          ? quote.storedNetTaxable
+          : total / (1 + gstPct / 100))
+      : itemsSum
+  );
 
   const gstTotal = Math.max(0, total - subtotal);
   const visitAdjustment = calculateVisitFeeAdjustment({
@@ -237,15 +270,72 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
     adjustVisitFeeOnOrder: true,
     adjustmentMode: quote.visit_fee_adjustment_mode ?? "discount_adjustment",
   });
-  const effectiveAdjustedCredit = quote.visit_fee_credit_applied && quote.visit_fee_credit_applied > 0
-    ? quote.visit_fee_credit_applied
-    : visitAdjustment.adjusted_discount_amount;
-  const netPayableAfterVisit = Math.max(0, total - effectiveAdjustedCredit);
-  const emiMonthlyAmount = Math.round(netPayableAfterVisit / 12 * 1.06);
+  const effectiveAdjustedCredit =
+    quote.visit_fee_adjustment_mode === "refund_to_source"
+      ? 0
+      : quote.visit_fee_credit_applied && quote.visit_fee_credit_applied > 0
+      ? Math.round(quote.visit_fee_credit_applied)
+      : visitAdjustment.adjusted_discount_amount;
+  const netPayableAfterVisit = Math.max(0, Math.round(total - effectiveAdjustedCredit));
+  const amountPaidSoFar = Math.max(0, Math.round(quote.amount_paid || 0));
+  const isPartiallyPaid =
+    !accepted &&
+    amountPaidSoFar > 0 &&
+    (statusUpper === "BOOKED" ||
+      statusUpper === "PARTIAL_PAID" ||
+      payStatusLower === "advance_paid" ||
+      payStatusLower === "delivery_paid" ||
+      (typeof quote.amount_due === "number" && quote.amount_due > 0));
+  const remainingBalance = isPartiallyPaid
+    ? Math.max(
+        0,
+        Math.round(
+          typeof quote.amount_due === "number" && quote.amount_due >= 0
+            ? quote.amount_due
+            : Math.max(0, netPayableAfterVisit - amountPaidSoFar)
+        )
+      )
+    : netPayableAfterVisit;
+  const payableAmount = isPartiallyPaid ? remainingBalance : netPayableAfterVisit;
+  const isCancelledOrRejected = statusUpper === "CANCELLED" || statusUpper === "REJECTED";
+  const expiryMs = quote.validUntil ? new Date(quote.validUntil).getTime() : NaN;
+  const isExpiredQuote =
+    !accepted &&
+    !isPartiallyPaid &&
+    (statusUpper === "EXPIRED" || (!isNaN(expiryMs) && Date.now() > expiryMs));
+  const canPay = !accepted && !isCancelledOrRejected && !isExpiredQuote && payableAmount > 0;
+
+  const liveEmi = useRazorpayLiveEmi();
+  const emiSummary = calculateEmiPlans(payableAmount, quote.emiConfig, liveEmi);
+  const emiInfo = getHeadlineEmi(payableAmount, quote.emiConfig, liveEmi);
+  const emiMonthlyAmount = emiInfo.monthly;
+  const selectedEmiPlan =
+    (selectedEmiTenure
+      ? emiSummary.plans.find((p) => p.months === selectedEmiTenure && p.eligible)
+      : null) || emiSummary.headlinePlan;
   const halfGst = gstTotal / 2;
-  const isPartiallyPaid = (quote.amount_paid || 0) > 0 && (quote.amount_due || 0) > 0;
-  const advance = isPartiallyPaid && quote.amount_due ? quote.amount_due : 500;
+  const advance = isPartiallyPaid ? remainingBalance : Math.min(500, payableAmount);
   const daysLeft = daysUntil(quote.validUntil);
+
+  // Auto-open EMI modal when arriving via WhatsApp `#emi` link or configurator `?openEmi=1&emiTenure=X`
+  useEffect(() => {
+    if (typeof window === "undefined" || !canPay) return;
+    const params = new URLSearchParams(window.location.search);
+    const tenureParam = normalizeEmiTenure(params.get("emiTenure"));
+    if (tenureParam) {
+      setSelectedEmiTenure(tenureParam);
+    }
+    if ((window.location.hash === "#emi" || params.get("openEmi") === "1") && emiInfo.tier !== "disabled") {
+      setShowEmiModal(true);
+    }
+    const handleHashChange = () => {
+      if (window.location.hash === "#emi" && emiInfo.tier !== "disabled") {
+        setShowEmiModal(true);
+      }
+    };
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
+  }, [canPay, emiInfo.tier]);
 
   useEffect(() => {
     // Preload Razorpay checkout SDK on mount for instant mobile checkout
@@ -319,9 +409,15 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
   };
 
   
-  const redirectToPaymentLink = async (type: "advance" | "advance_500" | "advance_500_cod" | "full" | "full_discount" | "emi", method: "all" | "emi", returnUrlOnly = false) => {
+  const redirectToPaymentLink = async (
+    type: "advance" | "advance_500" | "advance_500_cod" | "full" | "full_discount" | "emi",
+    method: "all" | "emi",
+    returnUrlOnly = false,
+    emiTenureOverride?: number | null
+  ) => {
     try {
       const backendType = (type === "advance" || type === "advance_500" || type === "advance_500_cod") ? "booking" : type;
+      const tenureToSend = type === "emi" ? (emiTenureOverride ?? selectedEmiPlan?.months ?? null) : null;
       if (returnUrlOnly) {
         const toastId = toast.loading(t("qrc_gen_pay_link", "Generating secure payment link..."));
         const res = await fetch("/api/payment/razorpay-link", {
@@ -331,6 +427,7 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
             quoteId: quote.id,
             leadId: quote.leadId,
             paymentType: backendType,
+            emiTenureMonths: tenureToSend,
           }),
         });
         const data = await res.json();
@@ -350,31 +447,36 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
         body: JSON.stringify({
           quoteId: quote.id,
           leadId: quote.leadId,
-          paymentType: backendType
+          paymentType: backendType,
+          emiTenureMonths: tenureToSend,
         }),
       });
 
       const data = await res.json();
       if (!res.ok || !data.success) {
         toast.error(extractErrorMessage(data, t("qrc_err_init_pay", "Failed to initialize payment")), { id: toastId });
-        return;
+        return false;
       }
 
       const isLoaded = await loadRazorpayScript();
       if (!isLoaded) {
         toast.error(t("qrc_err_gateway_load", "Failed to load payment gateway. Please check your connection."), { id: toastId });
-        return;
+        return false;
       }
 
       toast.dismiss(toastId);
 
-      const options = {
+      const isEmiCheckout = method === "emi" || type === "emi";
+      const options: Record<string, any> = {
         key: data.keyId,
         amount: data.amount,
         currency: "INR",
         name: "TEAM CCTV",
-        description: t("qrc_secure_checkout", "Secure Checkout"),
+        description: isEmiCheckout
+          ? t("qrc_emi_checkout_desc", "CCTV System — EMI Checkout{t}", { t: tenureToSend ? ` (Est. ${tenureToSend}m)` : "" })
+          : t("qrc_secure_checkout", "Secure Checkout"),
         order_id: data.orderId,
+        ...(isEmiCheckout ? { config: buildRazorpayEmiConfig() } : {}),
         handler: function (response: any) {
           toast.success(t("qrc_pay_ok_verifying", "Payment Successful! Verifying..."));
           window.location.href = `/payment-success?quoteId=${quote.id}&paymentId=${response.razorpay_payment_id}`;
@@ -392,15 +494,17 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
          toast.error(response.error?.description || t("qrc_pay_failed", "Payment failed or cancelled."));
       });
       rzp.open();
+      return true;
 
     } catch (e: any) {
       toast.error(t("qrc_err_gateway_occurred", "An error occurred loading the payment gateway."));
       console.error(e);
+      return false;
     }
   };
 
   const openHostedPaymentLink = async (type: "advance" | "advance_500" | "advance_500_cod" | "full" | "full_discount" | "emi") => {
-    const url = await redirectToPaymentLink(type, "all", true);
+    const url = await redirectToPaymentLink(type, type === "emi" ? "emi" : "all", true);
     if (typeof url === "string") {
       window.location.href = url;
     }
@@ -439,6 +543,7 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
 
   const handleConfirmBilling = async (formData: BillingFormData, pType: "advance" | "advance_500" | "advance_500_cod" | "full" | "full_discount" | "emi") => {
     setIsSubmittingBilling(true);
+    const resolvedMethod: "all" | "emi" = pType === "emi" ? "emi" : "all";
     try {
       await fetch(`/api/quote/${quote.id}/billing`, {
         method: "POST",
@@ -447,36 +552,43 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
       });
       setBillingData(formData);
       setIsBillingModalOpen(false);
-      await handlePayment(pType, "all", formData);
+      await handlePayment(pType, resolvedMethod, formData, selectedEmiPlan?.months ?? null);
     } catch (e) {
       console.error("Billing submit error:", e);
       toast.error(t("qrc_err_save_billing", "Failed to save billing details. Proceeding with payment..."));
       setIsBillingModalOpen(false);
-      await handlePayment(pType, "all", formData);
+      await handlePayment(pType, resolvedMethod, formData, selectedEmiPlan?.months ?? null);
     } finally {
       setIsSubmittingBilling(false);
     }
   };
 
-  const handlePayment = async (type: "advance" | "advance_500" | "advance_500_cod" | "full" | "full_discount" | "emi", method: "all" | "emi", billingOverride?: BillingFormData) => {
-    if (method === "emi") setIsPayingEMI(true);
-    else if (type === "full") setIsPayingFull(true);
+  const handlePayment = async (
+    type: "advance" | "advance_500" | "advance_500_cod" | "full" | "full_discount" | "emi",
+    method: "all" | "emi",
+    billingOverride?: BillingFormData,
+    emiTenureOverride?: number | null
+  ) => {
+    const isEmiCheckout = method === "emi" || type === "emi";
+    if (isEmiCheckout) setIsPayingEMI(true);
+    else if (type === "full" || type === "full_discount") setIsPayingFull(true);
     else setIsPayingAdvance(true);
 
     const activeBilling = billingOverride || billingData;
+    const tenureToSend = isEmiCheckout ? (emiTenureOverride ?? selectedEmiPlan?.months ?? null) : null;
 
     try {
       const scriptLoaded = await loadRazorpayScript();
       if (!scriptLoaded) {
         toast.error(t("qrc_sdk_blocked", "Payment SDK blocked by your browser. Redirecting securely..."), { duration: 5000 });
         
-        const success = await redirectToPaymentLink(type, method);
-        // @ts-ignore`n        if (success) return;
+        const hostedUrl = await redirectToPaymentLink(type, isEmiCheckout ? "emi" : "all", true, tenureToSend);
+        if (typeof hostedUrl === "string") {
+          window.location.href = hostedUrl;
+          return;
+        }
 
         toast.error(t("qrc_adblocker_hint", "Could not load payment gateway. Please disable your ad-blocker or try a different browser."));
-        if (method === "emi") setIsPayingEMI(false);
-        else if (type === "full") setIsPayingFull(false);
-        else setIsPayingAdvance(false);
         return;
       }
 
@@ -487,6 +599,7 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
           quoteId: quote.id,
           leadId: quote.leadId,
           paymentType: type,
+          emiTenureMonths: tenureToSend,
           billingDetails: activeBilling,
           notes: {
             customer_name: activeBilling.customer_name || quote.customer.name,
@@ -494,7 +607,8 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
             company_name: activeBilling.company_name || "",
             gstin: activeBilling.gstin || "",
             payment_type: type,
-            payment_method: method
+            payment_method: isEmiCheckout ? "emi" : method,
+            ...(tenureToSend ? { emi_tenure_months: String(tenureToSend) } : {}),
           }
         }),
       });
@@ -504,15 +618,18 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
         throw new Error(extractErrorMessage(data, t("qrc_err_initiate_pay", "Failed to initiate payment")));
       }
 
-      const options = {
+      const options: Record<string, any> = {
         key: data.key_id,
         amount: data.order.amount,
         currency: data.order.currency || "INR",
         name: "TEAM CCTV",
-        description: t("qrc_pay_desc", "Security System Installation ({mode})", {
-          mode: type === "advance" ? t("bo_mode_adv", "Advance Booking") : t("bo_mode_full", "Full Payment"),
-        }),
+        description: isEmiCheckout
+          ? t("qrc_emi_checkout_desc", "CCTV System — EMI Checkout{t}", { t: tenureToSend ? ` (Est. ${tenureToSend}m)` : "" })
+          : t("qrc_pay_desc", "Security System Installation ({mode})", {
+              mode: type.includes("advance") ? t("bo_mode_adv", "Advance Booking") : t("bo_mode_full", "Full Payment"),
+            }),
         order_id: data.order.id,
+        ...(isEmiCheckout ? { config: buildRazorpayEmiConfig() } : {}),
         prefill: {
           name: activeBilling.customer_name || quote.customer.name,
           contact: activeBilling.phone || quote.customer.phone,
@@ -649,11 +766,15 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
 
               <div className="mt-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div className="flex-1">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-blue-200/80">{t("qrc_total_estimate")}</p>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-blue-200/80">
+                    {isPartiallyPaid
+                      ? t("qrc_remaining_balance_lbl", "REMAINING BALANCE DUE (₹{paid} PAID)", { paid: amountPaidSoFar.toLocaleString("en-IN") })
+                      : t("qrc_total_estimate")}
+                  </p>
                   <div className="flex items-baseline gap-2 mt-0.5 flex-wrap">
-                    <span className="text-3xl sm:text-4xl font-black tracking-tight text-white">{formatINR(netPayableAfterVisit)}</span>
-                    {effectiveAdjustedCredit > 0 && (
-                      <span className="text-xs line-through text-slate-300/80">{formatINR(total)}</span>
+                    <span className="text-3xl sm:text-4xl font-black tracking-tight text-white tabular-nums">{formatINR(payableAmount)}</span>
+                    {(isPartiallyPaid || effectiveAdjustedCredit > 0) && (
+                      <span className="text-xs line-through text-slate-300/80 tabular-nums">{formatINR(total)}</span>
                     )}
                     <span className="text-xs text-emerald-400 font-semibold">{t("qrc_incl_gst")}</span>
                   </div>
@@ -715,36 +836,52 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                   )}
 
                   {/* Golden EMI Pill Anchor */}
-                  <div className="flex items-center gap-2 mt-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowEmiModal(true)}
-                      className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] sm:text-xs shadow-md transition-all active:scale-95 cursor-pointer group whitespace-normal text-center leading-snug"
-                    >
-                      <CreditCard className="w-3.5 h-3.5 text-slate-950 group-hover:scale-110 transition-transform shrink-0" />
-                      <span>{t("qrc_or_emi_mo", "or ₹{amt}/mo (EMI)", { amt: emiMonthlyAmount.toLocaleString("en-IN") })}</span>
-                      <span className="bg-slate-950 text-amber-300 text-[9px] uppercase font-black px-1.5 py-0.2 rounded-full ml-0.5 shrink-0">
-                        {t("qrc_plans_info", "Plans ⓘ")}
-                      </span>
-                    </button>
-                  </div>
+                  {canPay && (
+                    <div className="flex items-center gap-2 mt-2">
+                      {emiInfo.eligible ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowEmiModal(true)}
+                          className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] sm:text-xs shadow-md transition-all active:scale-95 cursor-pointer group whitespace-normal text-center leading-snug"
+                        >
+                          <CreditCard className="w-3.5 h-3.5 text-slate-950 group-hover:scale-110 transition-transform shrink-0" />
+                          <span className="tabular-nums">{t("qrc_or_emi_mo", "or ₹{amt}/mo (EMI)", { amt: emiMonthlyAmount.toLocaleString("en-IN") })}</span>
+                          <span className="bg-slate-950 text-amber-300 text-[9px] uppercase font-black px-1.5 py-0.2 rounded-full ml-0.5 shrink-0">
+                            {t("qrc_plans_info", "Plans ⓘ")}
+                          </span>
+                        </button>
+                      ) : emiInfo.tier === "ineligible" ? (
+                        <span className="text-[10px] text-blue-200/80 font-medium">
+                          {t("dvg_emi_min_note", "EMI on orders ₹{min}+", { min: emiInfo.limitedMinAmount.toLocaleString("en-IN") })}
+                        </span>
+                      ) : null}
+                    </div>
+                  )}
 
                   {/* In-Hero Direct Booking CTA */}
-                  <div className="mt-2.5 max-w-sm">
-                    <button
-                      type="button"
-                      onClick={() => openBillingModal("advance_500")}
-                      disabled={isPayingAdvance || isPayingFull || isPayingEMI}
-                      className="w-full bg-emerald-500 hover:bg-emerald-400 text-white font-black text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 cursor-pointer border border-emerald-400/30 whitespace-normal text-center leading-snug"
-                    >
-                      <ShieldCheck className="w-4 h-4 text-emerald-200 shrink-0" />
-                      <span>{t("qrc_book_token_500", "Book with ₹500 Token Advance")}</span>
-                      <ChevronRight className="w-4 h-4 shrink-0" />
-                    </button>
-                    <p className="text-[10px] text-blue-200/80 mt-1 text-center sm:text-left">
-                      {t("qrc_full_setup_inc", "✓ Full Setup Included • Balance after live testing")}
-                    </p>
-                  </div>
+                  {canPay && (
+                    <div className="mt-2.5 max-w-sm">
+                      <button
+                        type="button"
+                        onClick={() => openBillingModal(isPartiallyPaid ? "full" : "advance_500")}
+                        disabled={isPayingAdvance || isPayingFull || isPayingEMI}
+                        className="w-full bg-emerald-500 hover:bg-emerald-400 text-white font-black text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 cursor-pointer border border-emerald-400/30 whitespace-normal text-center leading-snug"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-emerald-200 shrink-0" />
+                        <span>
+                          {isPartiallyPaid
+                            ? t("qrc_pay_balance_amt", "Pay Remaining {amt}", { amt: formatINR(payableAmount) })
+                            : t("qrc_book_token_500", "Book with ₹500 Token Advance")}
+                        </span>
+                        <ChevronRight className="w-4 h-4 shrink-0" />
+                      </button>
+                      <p className="text-[10px] text-blue-200/80 mt-1 text-center sm:text-left">
+                        {isPartiallyPaid
+                          ? t("qrc_token_already_paid", "✓ ₹{paid} already paid · Pay balance by Card/UPI/EMI", { paid: amountPaidSoFar.toLocaleString("en-IN") })
+                          : t("qrc_full_setup_inc", "✓ Full Setup Included • Balance after live testing")}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <div className="bg-white/10 backdrop-blur-md rounded-xl p-3.5 border border-white/10 text-xs min-w-[220px] shrink-0">
@@ -794,11 +931,14 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
           </motion.div>
 
           {/* Affordability & Flexibility Twin-Trust Strip */}
+          {canPay && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 px-4 sm:px-0">
             {/* Card 1: Easy EMI */}
             <div
-              onClick={() => setShowEmiModal(true)}
-              className="flex items-center justify-between p-3.5 rounded-xl bg-white border border-[#E2E6ED] hover:border-[#0057D9]/50 transition-colors cursor-pointer"
+              onClick={() => emiInfo.tier !== "disabled" && setShowEmiModal(true)}
+              className={`flex items-center justify-between p-3.5 rounded-xl bg-white border border-[#E2E6ED] transition-colors ${
+                emiInfo.tier !== "disabled" ? "hover:border-[#0057D9]/50 cursor-pointer" : "opacity-75"
+              }`}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-lg bg-[#EFF6FF] border border-[#0057D9]/20 text-[#0057D9] flex items-center justify-center shrink-0">
@@ -807,25 +947,40 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-xs font-bold text-[#111827] tabular-nums">
-                      {t("qrc_easy_emi_from", "Easy EMI from ₹{amt}/mo", { amt: emiMonthlyAmount.toLocaleString("en-IN") })}
+                      {emiInfo.eligible
+                        ? t("qrc_easy_emi_from", "Easy EMI from ₹{amt}/mo", { amt: emiMonthlyAmount.toLocaleString("en-IN") })
+                        : emiInfo.tier === "disabled"
+                        ? t("emi_disabled_title", "EMI is currently unavailable")
+                        : t("dvg_emi_min_note", "EMI on orders ₹{min}+", { min: emiInfo.limitedMinAmount.toLocaleString("en-IN") })}
                     </span>
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-[#0F7B4D] border border-emerald-200">
-                      {t("qrc_no_cost_avail", "No Cost Available")}
-                    </span>
+                    {emiInfo.eligible && emiInfo.hasNoCostOffer && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-[#0F7B4D] border border-emerald-200">
+                        {t("qrc_no_cost_avail", "No Cost Available")}
+                      </span>
+                    )}
+                    {emiInfo.eligible && emiInfo.tier === "limited" && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                        {t("emi_limited_badge", "Select Banks")}
+                      </span>
+                    )}
                   </div>
                   <p className="text-[11px] text-[#6B7280] leading-snug mt-0.5">
-                    {t("qrc_emi_banks_razorpay", "HDFC, ICICI, SBI, Axis, Bajaj Finserv & more • Powered by Razorpay")}
+                    {emiInfo.eligible
+                      ? t("qrc_emi_banks_razorpay", "HDFC, ICICI, SBI, Axis, Bajaj Finserv & more • Powered by Razorpay")
+                      : t("emi_below_min_hint", "Pay via UPI/Card or book with ₹500 token advance")}
                   </p>
                 </div>
               </div>
-              <div className="text-[11px] font-semibold text-[#0057D9] flex items-center shrink-0 ml-2">
-                <span>{t("qrc_plans_btn", "Plans")}</span> <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
-              </div>
+              {emiInfo.eligible && (
+                <div className="text-[11px] font-semibold text-[#0057D9] flex items-center shrink-0 ml-2">
+                  <span>{t("qrc_plans_btn", "Plans")}</span> <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
+                </div>
+              )}
             </div>
 
-            {/* Card 2: Zero Risk Advance */}
+            {/* Card 2: Zero Risk Advance / Remaining Balance */}
             <div
-              onClick={() => openBillingModal("advance_500")}
+              onClick={() => openBillingModal(isPartiallyPaid ? "full" : "advance_500")}
               className="flex items-center justify-between p-3.5 rounded-xl bg-white border border-[#E2E6ED] hover:border-[#0F7B4D]/50 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -835,22 +990,39 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-xs font-bold text-[#111827]">
-                      {t("qrc_pay_after_install", "Pay After Installation (Zero Risk)")}
+                      {isPartiallyPaid
+                        ? t("qrc_pay_balance_title", "Balance Due: {amt}", { amt: formatINR(payableAmount) })
+                        : t("qrc_pay_after_install", "Pay After Installation (Zero Risk)")}
                     </span>
                     <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-[#0F7B4D] border border-emerald-200">
-                      {t("qrc_token_badge_500", "₹500 Booking Token")}
+                      {isPartiallyPaid
+                        ? t("qrc_paid_badge", "₹{paid} Paid", { paid: amountPaidSoFar.toLocaleString("en-IN") })
+                        : t("qrc_token_badge_500", "₹500 Booking Token")}
                     </span>
                   </div>
                   <p className="text-[11px] text-[#6B7280] leading-snug mt-0.5">
-                    {t("qrc_token_desc", "Book your technician slot with ₹500 token, pay balance only after live camera testing")}
+                    {isPartiallyPaid
+                      ? t("qrc_pay_balance_desc", "Clear your remaining balance online via UPI, Card, or EMI.")
+                      : t("qrc_token_desc", "Book your technician slot with ₹500 token, pay balance only after live camera testing")}
                   </p>
                 </div>
               </div>
               <div className="text-[11px] font-semibold text-[#0F7B4D] flex items-center shrink-0 ml-2">
-                <span>{t("qrc_book_btn", "Book")}</span> <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
+                <span>{isPartiallyPaid ? t("qrc_pay_btn", "Pay") : t("qrc_book_btn", "Book")}</span> <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
               </div>
             </div>
           </div>
+          )}
+
+          {/* Official Razorpay Affordability Widget (finalized quote only; auto-hides if disabled or blocked) */}
+          {canPay && emiInfo.tier !== "disabled" && payableAmount >= 1000 && (
+            <div className="px-4 sm:px-0">
+              <RazorpayAffordabilityWidget
+                amountInRupees={payableAmount}
+                razorpayKeyId={quote.razorpayKeyId}
+              />
+            </div>
+          )}
 
           {/* Itemized Bill of Materials */}
           <motion.div variants={fadeIn} className="bg-white rounded-none sm:rounded-xl border-b sm:border border-[#E2E6ED] p-4 sm:p-6">
@@ -1070,7 +1242,33 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
 
 {/* Dual Action / Next Steps Section */}
           <motion.div variants={fadeIn} id="payment-section" className="pt-0 sm:pt-4">
-            {!accepted ? (
+            {accepted ? (
+              <motion.div 
+                initial={{ scale: 0.95, opacity: 0 }} 
+                animate={{ scale: 1, opacity: 1 }} 
+                className="bg-emerald-500 text-white rounded-3xl p-4 md:p-8 sm:p-10 text-center shadow-xl shadow-emerald-500/20"
+              >
+                <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4 backdrop-blur-md">
+                  <Check className="w-8 h-8 text-white" />
+                </div>
+                <h3 className="text-2xl font-bold mb-2">{t("qrc_accepted_title", "Quote Accepted & Paid!")}</h3>
+                <p className="text-emerald-50 font-medium text-sm">{t("qrc_accepted_desc", "Thank you for choosing TEAM CCTV. Our dispatch team will contact you shortly to schedule your installation.")}</p>
+              </motion.div>
+            ) : isCancelledOrRejected || isExpiredQuote ? (
+              <div className="bg-rose-50 border border-rose-200 rounded-3xl p-6 sm:p-8 text-center space-y-2">
+                <Clock className="w-10 h-10 text-rose-500 mx-auto" />
+                <h3 className="text-lg sm:text-xl font-bold text-rose-900">
+                  {isExpiredQuote
+                    ? t("qrc_expired_title", "This Quotation Has Expired")
+                    : t("qrc_cancelled_title", "This Quotation Is No Longer Active")}
+                </h3>
+                <p className="text-xs sm:text-sm text-rose-700 max-w-md mx-auto">
+                  {isExpiredQuote
+                    ? t("qrc_expired_desc", "Hardware prices change over time. Tap WhatsApp above or Modify Setup to request a fresh locked price.")
+                    : t("qrc_cancelled_desc", "Payments are closed for this quotation. Please contact support on WhatsApp for a revised quote.")}
+                </p>
+              </div>
+            ) : (
               <div className="space-y-4 sm:space-y-6">
                 
                 {/* Main Action Box (Edge-to-Edge on Mobile) */}
@@ -1092,46 +1290,75 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                       
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                         
-                        {/* Option 1: Standard Milestone (Lowest Upfront) */}
+                        {/* Option 1: Standard Milestone (Lowest Upfront) OR Remaining Balance */}
                         <div className="relative p-6 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 border-2 border-emerald-300 flex flex-col justify-between shadow-sm group hover:shadow-md transition-all">
                           <div className="absolute top-0 right-1/2 translate-x-1/2 -translate-y-1/2 w-max max-w-[90%]">
                             <span className="inline-block bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full shadow-sm text-center leading-tight">
-                              {t("qrc_lowest_advance_badge", "₹500 Token Start")}
+                              {isPartiallyPaid
+                                ? t("qrc_token_paid_badge", "Booking Token Paid")
+                                : t("qrc_lowest_advance_badge", "₹500 Token Start")}
                             </span>
                           </div>
                           
                           <div>
                             <div className="flex items-baseline justify-between mb-1">
-                              <h4 className="text-lg font-black text-emerald-950">{t("qrc_milestone_plan")}</h4>
-                              <span className="text-xs font-bold text-emerald-700">{t("qrc_today_badge").replace("{d}", "500")}</span>
+                              <h4 className="text-lg font-black text-emerald-950">
+                                {isPartiallyPaid ? t("qrc_remaining_plan", "Pay Balance") : t("qrc_milestone_plan")}
+                              </h4>
+                              <span className="text-xs font-bold text-emerald-700 tabular-nums">
+                                {isPartiallyPaid
+                                  ? formatINR(payableAmount)
+                                  : t("qrc_today_badge").replace("{d}", "500")}
+                              </span>
                             </div>
                             <p className="text-xs text-emerald-900/70 leading-relaxed mb-4">
-                              {t("qrc_lowest_upfront").replace("{d}", "500")}
+                              {isPartiallyPaid
+                                ? t("qrc_remaining_plan_desc", "You have already paid ₹{paid}. Clear the remaining balance online whenever ready.", { paid: amountPaidSoFar.toLocaleString("en-IN") })
+                                : t("qrc_lowest_upfront").replace("{d}", "500")}
                             </p>
                             
-                            <div className="space-y-2 text-xs text-zinc-700 bg-white/70 rounded-xl p-3 mb-5 border border-emerald-100">
-                              <div className="flex items-center justify-between border-b border-emerald-100/70 pb-1">
-                                <span className="font-medium">{t("qrc_booking_token")}</span>
-                                <span className="font-black text-emerald-700">₹500</span>
-                              </div>
-                              <div className="flex items-center justify-between border-b border-emerald-100/70 pb-1">
-                                <span className="font-medium">{t("qrc_at_delivery")}</span>
-                                <span className="font-bold text-zinc-900">₹{Math.round((total - 500) * 0.90).toLocaleString('en-IN')}</span>
-                              </div>
-                              <div className="flex items-center justify-between pt-0.5">
-                                <span className="font-medium">{t("qrc_post_setup")}</span>
-                                <span className="font-bold text-zinc-900">₹{Math.round((total - 500) * 0.10).toLocaleString('en-IN')}</span>
-                              </div>
+                            <div className="space-y-2 text-xs text-zinc-700 bg-white/70 rounded-xl p-3 mb-5 border border-emerald-100 tabular-nums">
+                              {isPartiallyPaid ? (
+                                <>
+                                  <div className="flex items-center justify-between border-b border-emerald-100/70 pb-1">
+                                    <span className="font-medium">{t("qrc_paid_so_far", "Paid so far")}</span>
+                                    <span className="font-black text-emerald-700">{formatINR(amountPaidSoFar)}</span>
+                                  </div>
+                                  <div className="flex items-center justify-between pt-0.5">
+                                    <span className="font-medium">{t("qrc_balance_due_now", "Remaining balance")}</span>
+                                    <span className="font-bold text-zinc-900">{formatINR(payableAmount)}</span>
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <div className="flex items-center justify-between border-b border-emerald-100/70 pb-1">
+                                    <span className="font-medium">{t("qrc_booking_token")}</span>
+                                    <span className="font-black text-emerald-700">₹500</span>
+                                  </div>
+                                  <div className="flex items-center justify-between border-b border-emerald-100/70 pb-1">
+                                    <span className="font-medium">{t("qrc_at_delivery")}</span>
+                                    <span className="font-bold text-zinc-900">₹{Math.round(Math.max(0, payableAmount - 500) * 0.90).toLocaleString('en-IN')}</span>
+                                  </div>
+                                  <div className="flex items-center justify-between pt-0.5">
+                                    <span className="font-medium">{t("qrc_post_setup")}</span>
+                                    <span className="font-bold text-zinc-900">₹{Math.round(Math.max(0, payableAmount - 500) * 0.10).toLocaleString('en-IN')}</span>
+                                  </div>
+                                </>
+                              )}
                             </div>
                           </div>
                           
                           <button
-                            onClick={() => openBillingModal("advance_500")}
+                            onClick={() => openBillingModal(isPartiallyPaid ? "full" : "advance_500")}
                             disabled={isPayingAdvance || isPayingFull || isPayingEMI}
                             className="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50 whitespace-normal text-center leading-snug"
                           >
                             <ShieldCheck className="w-4 h-4 text-emerald-200 shrink-0" />
-                            <span>{t("qrc_book_with_advance", "Book with ₹{d} Advance", { d: "500" })}</span>
+                            <span>
+                              {isPartiallyPaid
+                                ? t("qrc_pay_balance_amt", "Pay Remaining {amt}", { amt: formatINR(payableAmount) })
+                                : t("qrc_book_with_advance", "Book with ₹{d} Advance", { d: "500" })}
+                            </span>
                           </button>
                         </div>
 
@@ -1146,17 +1373,17 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                               {t("qrc_pay_100_upfront")}
                             </p>
                             
-                            <div className="bg-white rounded-xl p-3 mb-5 border border-zinc-200/80 space-y-1">
+                            <div className="bg-white rounded-xl p-3 mb-5 border border-zinc-200/80 space-y-1 tabular-nums">
                               <div className="flex justify-between items-center text-xs">
                                 <span className="text-zinc-500">{t("qrc_regular_total")}</span>
-                                <span className="text-zinc-400 line-through">₹{total.toLocaleString('en-IN')}</span>
+                                <span className="text-zinc-400 line-through">₹{payableAmount.toLocaleString('en-IN')}</span>
                               </div>
                               <div className="flex justify-between items-center text-xs">
                                 <span className="font-bold text-zinc-900">{t("qrc_discounted")}</span>
-                                <span className="text-sm font-black text-emerald-600">₹{Math.round(total * 0.98).toLocaleString('en-IN')}</span>
+                                <span className="text-sm font-black text-emerald-600">₹{Math.round(payableAmount * 0.98).toLocaleString('en-IN')}</span>
                               </div>
                               <div className="text-[10px] font-bold text-emerald-600 text-right">
-                                {t("qrc_instant_savings", "Instant Savings: ₹{d}", { d: Math.round(total * 0.02).toLocaleString('en-IN') })}
+                                {t("qrc_instant_savings", "Instant Savings: ₹{d}", { d: Math.round(payableAmount * 0.02).toLocaleString('en-IN') })}
                               </div>
                             </div>
                           </div>
@@ -1167,44 +1394,63 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                             className="w-full py-3.5 px-4 bg-zinc-900 hover:bg-zinc-800 text-white font-bold rounded-xl text-sm shadow-sm transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50 whitespace-normal text-center leading-snug"
                           >
                             <CreditCard className="w-4 h-4 text-zinc-300 shrink-0" />
-                            <span>{t("qrc_pay_amount", "Pay ₹{d}", { d: Math.round(total * 0.98).toLocaleString('en-IN') })}</span>
+                            <span>{t("qrc_pay_amount", "Pay ₹{d}", { d: Math.round(payableAmount * 0.98).toLocaleString('en-IN') })}</span>
                           </button>
                         </div>
                         
                         {/* Option 3: Flexi EMI */}
-                        <div className="p-6 rounded-2xl bg-gradient-to-br from-amber-50/50 to-orange-50/30 border border-amber-200 flex flex-col justify-between hover:border-amber-300 transition-all shadow-xs">
+                        <div className={`p-6 rounded-2xl bg-gradient-to-br from-amber-50/50 to-orange-50/30 border border-amber-200 flex flex-col justify-between transition-all shadow-xs ${emiInfo.eligible ? "hover:border-amber-300" : "opacity-70"}`}>
                           <div>
-                            <div className="flex items-baseline justify-between mb-1">
+                            <div className="flex items-baseline justify-between mb-1 gap-2 flex-wrap">
                               <h4 className="text-lg font-black text-zinc-900">{t("qrc_flexi_emi")}</h4>
-                              <span className="text-[10px] font-black text-slate-950 bg-amber-400 px-2 py-0.5 rounded-full">{t("qrc_from_emi_mo", "from ₹{amt}/mo", { amt: emiMonthlyAmount.toLocaleString('en-IN') })}</span>
+                              {emiInfo.eligible ? (
+                                <span className="text-[10px] font-black text-slate-950 bg-amber-400 px-2 py-0.5 rounded-full tabular-nums">
+                                  {t("qrc_from_emi_mo", "from ₹{amt}/mo", { amt: emiMonthlyAmount.toLocaleString('en-IN') })}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-bold text-zinc-600 bg-zinc-200 px-2 py-0.5 rounded-full">
+                                  ₹{emiInfo.limitedMinAmount.toLocaleString("en-IN")}+ min
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs text-zinc-600 leading-relaxed mb-4">
-                              {t("qrc_convert_emi")}
+                              {emiInfo.eligible
+                                ? t("qrc_convert_emi_std", "Split your payment into easy monthly installments via Razorpay. Final terms depend on your bank.")
+                                : t("emi_min_desc_short", "Bank EMI starts at ₹{lim}+ (most banks ₹{std}+). Use UPI/Card or ₹500 booking token for smaller amounts.", {
+                                    lim: emiInfo.limitedMinAmount.toLocaleString("en-IN"),
+                                    std: emiInfo.minOrderAmount.toLocaleString("en-IN"),
+                                  })}
                             </p>
                             
                             <div className="space-y-2 text-xs text-zinc-700 mb-5 bg-white/80 rounded-xl p-3 border border-amber-100">
                               <div className="flex items-center gap-2">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>{t("qrc_zero_foreclosure")}</span>
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <span>{t("qrc_zero_foreclosure", "Credit, debit & cardless EMI")}</span>
                               </div>
                               <div className="flex items-center gap-2">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>{t("qrc_instant_approval")}</span>
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <span>{t("qrc_instant_approval", "Paperless Razorpay checkout")}</span>
                               </div>
                               <div className="flex items-center gap-2">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>{t("qrc_12_months_tenure")}</span>
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                <span>
+                                  {t("qrc_tenure_up_to", "Up to {n} months tenure", { n: String(emiSummary.maxTenureMonths) })}
+                                </span>
                               </div>
                             </div>
                           </div>
                           
                           <button
                             onClick={() => setShowEmiModal(true)}
-                            disabled={isPayingAdvance || isPayingFull || isPayingEMI}
-                            className="w-full py-3.5 px-4 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50 cursor-pointer whitespace-normal text-center leading-snug"
+                            disabled={!emiInfo.eligible || isPayingAdvance || isPayingFull || isPayingEMI}
+                            className="w-full py-3.5 px-4 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-normal text-center leading-snug"
                           >
                             <CreditCard className="w-4 h-4 text-slate-950 shrink-0" />
-                            <span>{t("qrc_view_emi_banks", "View EMI Plans & Banks")}</span>
+                            <span>
+                              {emiInfo.eligible
+                                ? t("qrc_view_emi_banks", "View EMI Plans & Banks")
+                                : t("emi_unavailable_btn", "Not Eligible Below ₹{min}", { min: emiInfo.limitedMinAmount.toLocaleString("en-IN") })}
+                            </span>
                           </button>
                         </div>
 
@@ -1237,7 +1483,7 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
 
                     <div className="flex flex-col items-center justify-center gap-2 pt-2">
                     <button 
-                      onClick={() => openHostedPaymentLink("advance_500")}
+                      onClick={() => openHostedPaymentLink(isPartiallyPaid ? "full" : "advance_500")}
                       className="text-xs text-zinc-500 hover:text-blue-600 underline underline-offset-2 transition-colors text-center"
                     >
                       {t("qrc_trouble_payment", "Trouble with the payment window? Click here to pay securely.")}
@@ -1253,18 +1499,6 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                 </div>
 
               </div>
-            ) : (
-              <motion.div 
-                initial={{ scale: 0.95, opacity: 0 }} 
-                animate={{ scale: 1, opacity: 1 }} 
-                className="bg-emerald-500 text-white rounded-3xl p-4 md:p-8 sm:p-10 text-center shadow-xl shadow-emerald-500/20"
-              >
-                <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4 backdrop-blur-md">
-                  <Check className="w-8 h-8 text-white" />
-                </div>
-                <h3 className="text-2xl font-bold mb-2">{t("qrc_accepted_title", "Quote Accepted & Paid!")}</h3>
-                <p className="text-emerald-50 font-medium text-sm">{t("qrc_accepted_desc", "Thank you for choosing TEAM CCTV. Our dispatch team will contact you shortly to schedule your installation.")}</p>
-              </motion.div>
             )}
           </motion.div>
 
@@ -1272,14 +1506,16 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
       </div>
 
       {/* Mobile-Friendly Sticky Bottom Bar */}
-      {!accepted && !isBillingModalOpen && !isSurveyModalOpen && (
+      {canPay && !isBillingModalOpen && !isSurveyModalOpen && (
         <div className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-white/95 backdrop-blur-xl border-t border-zinc-200/80 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] pb-[max(0.4rem,env(safe-area-inset-bottom))]">
           <div className="px-2 py-2 max-w-lg mx-auto space-y-2.5">
             
             <div className="flex items-center justify-between px-1">
               <div className="flex flex-col">
-                <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">{t("qrc_sticky_total", "Total Estimate")}</span>
-                <span className="text-lg font-black text-zinc-900 leading-none">{formatINR(total)}</span>
+                <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+                  {isPartiallyPaid ? t("qrc_balance_due_now", "Remaining Balance") : t("qrc_sticky_total", "Total Estimate")}
+                </span>
+                <span className="text-lg font-black text-zinc-900 leading-none tabular-nums">{formatINR(payableAmount)}</span>
               </div>
               
               <button
@@ -1292,14 +1528,16 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
             </div>
 
             <div className="flex gap-1.5">
-              <button
-                onClick={() => setShowEmiModal(true)}
-                disabled={isPayingAdvance || isPayingFull || isPayingEMI}
-                className="flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2.5 px-1 text-center bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-xl transition-all active:scale-95 disabled:opacity-50 shadow-2xs"
-              >
-                <CreditCard className="w-3.5 h-3.5 text-slate-950 shrink-0" />
-                <span className="text-[10px] sm:text-[11px] font-black leading-tight">{t("qrc_sticky_emi", "EMI Plans")}</span>
-              </button>
+              {emiInfo.eligible && (
+                <button
+                  onClick={() => setShowEmiModal(true)}
+                  disabled={isPayingAdvance || isPayingFull || isPayingEMI}
+                  className="flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2.5 px-1 text-center bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-xl transition-all active:scale-95 disabled:opacity-50 shadow-2xs"
+                >
+                  <CreditCard className="w-3.5 h-3.5 text-slate-950 shrink-0" />
+                  <span className="text-[10px] sm:text-[11px] font-black leading-tight">{t("qrc_sticky_emi", "EMI Plans")}</span>
+                </button>
+              )}
 
               <button
                 onClick={() => openBillingModal("full_discount")}
@@ -1311,12 +1549,16 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
               </button>
 
               <button
-                onClick={() => openBillingModal("advance_500")}
+                onClick={() => openBillingModal(isPartiallyPaid ? "full" : "advance_500")}
                 disabled={isPayingAdvance || isPayingFull || isPayingEMI}
                 className="flex-[1.2] flex items-center justify-center gap-1 sm:gap-1.5 py-2.5 px-1 text-center bg-emerald-500 hover:bg-emerald-400 text-white rounded-xl shadow-md transition-all active:scale-95 disabled:opacity-50 font-black"
               >
                 <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-200 shrink-0" />
-                <span className="text-[10px] sm:text-[11px] font-black leading-tight">{t("qrc_sticky_book500", "Book ₹500")}</span>
+                <span className="text-[10px] sm:text-[11px] font-black leading-tight">
+                  {isPartiallyPaid
+                    ? t("qrc_sticky_pay_bal", "Pay {amt}", { amt: formatINR(payableAmount) })
+                    : t("qrc_sticky_book500", "Book ₹500")}
+                </span>
               </button>
             </div>
 
@@ -1330,19 +1572,27 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
         onClose={() => setIsBillingModalOpen(false)}
         onConfirmPayment={handleConfirmBilling}
         initialData={billingData}
-        quoteTotal={total}
+        quoteTotal={payableAmount}
         advanceAmount={advance}
         paymentType={selectedPaymentType}
         isSubmitting={isSubmittingBilling}
+        emiTenureMonths={selectedEmiPlan?.months ?? null}
+        emiMonthlyEstimate={selectedEmiPlan?.monthly ?? null}
+        isRemainingBalance={isPartiallyPaid}
       />
 
       {/* EMI Breakdown Modal */}
       <EmiBreakdownModal
         isOpen={showEmiModal}
         onClose={() => setShowEmiModal(false)}
-        totalAmount={total}
+        totalAmount={payableAmount}
         packageName={t("qrc_emi_pkg_name", "Confirmed Quotation #{num}", { num: quote.quoteNumber })}
-        onProceed={() => {
+        settings={quote.emiConfig}
+        liveEmi={liveEmi}
+        amountLabel={isPartiallyPaid ? t("bo_remaining_bal", "Remaining Balance:") : undefined}
+        defaultTenure={selectedEmiTenure}
+        onProceed={(tenure) => {
+          setSelectedEmiTenure(tenure);
           setShowEmiModal(false);
           openBillingModal("emi");
         }}

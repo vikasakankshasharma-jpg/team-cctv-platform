@@ -5,6 +5,8 @@ import { useConfiguratorStore } from "@/store/configurator";
 import { Camera, Calendar, HardDrive, Edit2, Cpu, Monitor, Download, Calendar as CalendarIcon, Check, Loader2, PlusCircle, Settings2 } from "lucide-react";
 import { DownloadQuoteButton } from "@/components/pdf/DownloadQuoteButton";
 import { useTranslation } from "@/hooks/useTranslation";
+import { getHeadlineEmi } from "@/lib/emi";
+import { useRazorpayLiveEmi } from "@/hooks/useRazorpayLiveEmi";
 
 import type { Lead, PricingResult, AppSettings } from "@/types";
 
@@ -24,6 +26,7 @@ interface SmartContextBarProps {
 export function SmartContextBar({ totalPrice, customizationDiff = 0, baseTierName, isCustomized, onAction, onProceedToFinalQuote, isSaving, lead, quote, settings }: SmartContextBarProps) {
   const { selection } = useConfiguratorStore();
   const { t } = useTranslation();
+  const liveEmi = useRazorpayLiveEmi();
 
   let storageText = selection.recording_days > 0 ? `${selection.recording_days} Days` : "No Storage";
   let storageTextMobile = selection.recording_days > 0 ? `${selection.recording_days}d` : "None";
@@ -125,9 +128,15 @@ export function SmartContextBar({ totalPrice, customizationDiff = 0, baseTierNam
               <span className="text-sm font-medium">₹</span>
               <span className="text-2xl font-semibold tracking-tight">{totalPrice.toLocaleString("en-IN")}</span>
             </div>
-            <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
-              {t('qrc_or_emi_mo', 'or ₹{amt}/mo (EMI)', { amt: Math.round((totalPrice * 1.06) / 12).toLocaleString("en-IN") })}
-            </span>
+            {(() => {
+              const emiInfo = getHeadlineEmi(totalPrice, settings, liveEmi);
+              if (!emiInfo.eligible) return null;
+              return (
+                <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                  {t('qrc_or_emi_mo', 'or ₹{amt}/mo (EMI)', { amt: emiInfo.monthly.toLocaleString("en-IN") })}
+                </span>
+              );
+            })()}
           </div>
           
           <div className="flex gap-2 shrink-0 items-center">

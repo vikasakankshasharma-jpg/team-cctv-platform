@@ -48,6 +48,9 @@ interface BillingOverviewModalProps {
   paymentType?: "advance" | "advance_500" | "advance_500_cod" | "full" | "full_discount" | "emi";
   isSubmitting?: boolean;
   mode?: "checkout" | "edit";
+  emiTenureMonths?: number | null;
+  emiMonthlyEstimate?: number | null;
+  isRemainingBalance?: boolean;
 }
 
 const sanitizeAddress = (val?: string) => {
@@ -88,6 +91,9 @@ export function BillingOverviewModal({
   paymentType = "advance",
   isSubmitting = false,
   mode = "checkout",
+  emiTenureMonths = null,
+  emiMonthlyEstimate = null,
+  isRemainingBalance = false,
 }: BillingOverviewModalProps) {
   const { t, locale } = useTranslation();
   const [isBusiness, setIsBusiness] = useState(initialData?.is_business ?? false);
@@ -169,12 +175,13 @@ export function BillingOverviewModal({
     }
   };
 
-  const gstSavings = quoteTotal > 0 ? Math.round(quoteTotal - (quoteTotal / 1.18)) : 0;
-  let amountToCharge = quoteTotal;
-  if (paymentType === "advance") amountToCharge = advanceAmount;
-  if (paymentType === "advance_500") amountToCharge = 500;
-  if (paymentType === "full_discount") amountToCharge = Math.round(quoteTotal * 0.98);
-  const balanceDue = Math.max(0, quoteTotal - amountToCharge);
+  const roundedQuoteTotal = Math.max(0, Math.round(Number(quoteTotal || 0)));
+  const gstSavings = roundedQuoteTotal > 0 ? Math.round(roundedQuoteTotal - (roundedQuoteTotal / 1.18)) : 0;
+  let amountToCharge = roundedQuoteTotal;
+  if (paymentType === "advance") amountToCharge = Math.round(advanceAmount);
+  if (paymentType === "advance_500" || paymentType === "advance_500_cod") amountToCharge = 500;
+  if (paymentType === "full_discount") amountToCharge = Math.round(roundedQuoteTotal * 0.98);
+  const balanceDue = Math.max(0, roundedQuoteTotal - amountToCharge);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -608,11 +615,11 @@ export function BillingOverviewModal({
             </div>
 
             {/* Commercial Summary Box */}
-            {quoteTotal > 0 && (
+            {roundedQuoteTotal > 0 && (
               <div className="p-4 rounded-2xl bg-slate-900 text-white space-y-2">
                 <div className="flex justify-between text-xs text-slate-300">
-                  <span>{t("modal_quote_total")}</span>
-                  <span className="font-semibold text-white">₹{quoteTotal.toLocaleString("en-IN")}</span>
+                  <span>{isRemainingBalance ? t("bo_remaining_bal", "Remaining Balance") : t("modal_quote_total")}</span>
+                  <span className="font-semibold text-white tabular-nums">₹{roundedQuoteTotal.toLocaleString("en-IN")}</span>
                 </div>
                 {mode === "checkout" ? (
                   <>
@@ -620,14 +627,29 @@ export function BillingOverviewModal({
                       <span>{t("bo_amt_now", "Amount to Pay Now ({mode}):", {
                         mode: paymentType.includes("advance") ? t("bo_mode_adv", "Advance Booking") :
                           paymentType === "full_discount" ? t("bo_mode_full2", "Full Payment (2% Off)") :
-                          paymentType === "emi" ? t("bo_mode_emi", "EMI Processing") : t("bo_mode_full", "Full Payment")
+                          paymentType === "emi" ? t("bo_mode_emi", "EMI Checkout") : t("bo_mode_full", "Full Payment")
                       })}</span>
-                      <span className="shrink-0">₹{amountToCharge.toLocaleString("en-IN")}</span>
+                      <span className="shrink-0 tabular-nums">₹{amountToCharge.toLocaleString("en-IN")}</span>
                     </div>
+                    {paymentType === "emi" && (
+                      <div className="rounded-xl bg-amber-400/15 border border-amber-400/30 px-3 py-2 text-[11px] text-amber-100 space-y-1">
+                        {emiTenureMonths && emiMonthlyEstimate ? (
+                          <div className="font-bold text-amber-300 tabular-nums">
+                            {t("bo_emi_selected", "Selected plan: {n} Months · Est. ₹{amt}/mo", {
+                              n: String(emiTenureMonths),
+                              amt: emiMonthlyEstimate.toLocaleString("en-IN"),
+                            })}
+                          </div>
+                        ) : null}
+                        <p className="leading-snug text-amber-100/90">
+                          {t("bo_emi_note", "Choose your exact bank & EMI tenure on the next Razorpay screen. 2% upfront discount does not apply with EMI.")}
+                        </p>
+                      </div>
+                    )}
                     {paymentType.includes("advance") && (
                       <div className="flex justify-between text-xs text-slate-400">
                         <span>{t("modal_balance_due")}</span>
-                        <span>₹{balanceDue.toLocaleString("en-IN")}</span>
+                        <span className="tabular-nums">₹{balanceDue.toLocaleString("en-IN")}</span>
                       </div>
                     )}
                   </>
@@ -665,6 +687,8 @@ export function BillingOverviewModal({
                         ? t("bo_save_btn", "Save Billing & GST Details")
                         : paymentType === "full_discount"
                         ? t("bo_pay_full2", "Pay ₹{amt} (2% Off Applied)", { amt: amountToCharge.toLocaleString("en-IN") })
+                        : paymentType === "emi"
+                        ? t("bo_continue_emi", "Continue to Razorpay EMI · ₹{amt}", { amt: amountToCharge.toLocaleString("en-IN") })
                         : paymentType.includes("advance")
                         ? t("bo_book_slot", "Book Slot for ₹{amt}", { amt: amountToCharge.toLocaleString("en-IN") })
                         : t("bo_confirm_pay", "Confirm & Pay ₹{amt}", { amt: amountToCharge.toLocaleString("en-IN") })}

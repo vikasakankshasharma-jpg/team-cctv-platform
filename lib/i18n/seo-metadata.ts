@@ -12,90 +12,90 @@ export const HOME_SEO_METADATA: Record<LocaleCode, HomeSeoCopy> = {
   en: {
     title: "Instant Free CCTV Quotation & CCTV Setup on EMI | Compare CP Plus, Hikvision & Prama",
     description:
-      "Get an instant free CCTV quotation online. Complete CCTV setup with installation on easy EMI starting ₹649/mo. Compare multiple brand variations for your home or business.",
+      "Get an instant free CCTV quotation online. Complete CCTV setup with installation on easy EMI starting ₹712/mo. Compare multiple brand variations for your home or business.",
     ogTitle: "Instant Free CCTV Quotation & CCTV Setup on EMI | Compare Brands",
     ogDescription:
-      "Instant CCTV quotation online. Complete setup with installation on EMI starting ₹649/month. Compare CP Plus, Hikvision, and Prama with transparent pricing.",
+      "Instant CCTV quotation online. Complete setup with installation on EMI starting ₹712/month. Compare CP Plus, Hikvision, and Prama with transparent pricing.",
   },
   hi: {
     title: "फ्री CCTV कोटेशन और आसान EMI पर पूरा सेटअप | CP Plus, Hikvision और Prama की तुलना करें",
     description:
-      "2 मिनट में ऑनलाइन फ्री CCTV कोटेशन पाएं। ₹649/माह से शुरू आसान EMI और फिटिंग के साथ। अपने घर या दुकान के लिए सभी ब्रांड का पक्का रेट देखें।",
+      "2 मिनट में ऑनलाइन फ्री CCTV कोटेशन पाएं। ₹712/माह से शुरू आसान EMI और फिटिंग के साथ। अपने घर या दुकान के लिए सभी ब्रांड का पक्का रेट देखें।",
     ogTitle: "फ्री CCTV कोटेशन और आसान EMI पर सेटअप | ब्रांड्स तुलना करें",
     ogDescription:
-      "ऑनलाइन पक्का CCTV कोटेशन पाएं। ₹649/माह से EMI और पूरी फिटिंग। 18% GST बिल के साथ।",
+      "ऑनलाइन पक्का CCTV कोटेशन पाएं। ₹712/माह से EMI और पूरी फिटिंग। 18% GST बिल के साथ।",
   },
   mr: {
     title: "मोफत CCTV कोटेशन आणि सोप्या EMI वर पूर्ण सेटअप | CP Plus, Hikvision व Prama तुलना",
     description:
-      "2 मिनिटांत ऑनलाइन मोफत CCTV कोटेशन मिळवा। ₹649/महिना पासून सोप्या EMI वर संपूर्ण फिटिंग. घर आणि दुकानासाठी अस्सल ब्रँड्सची तुलना करा.",
+      "2 मिनिटांत ऑनलाइन मोफत CCTV कोटेशन मिळवा। ₹712/महिना पासून सोप्या EMI वर संपूर्ण फिटिंग. घर आणि दुकानासाठी अस्सल ब्रँड्सची तुलना करा.",
     ogTitle: "मोफत CCTV कोटेशन आणि सोप्या EMI वर सेटअप",
     ogDescription:
-      "ऑनलाइन अचूक CCTV कोटेशन आणि ₹649/महिना पासून EMI. 18% GST बिलासह.",
+      "ऑनलाइन अचूक CCTV कोटेशन आणि ₹712/महिना पासून EMI. 18% GST बिलासह.",
   },
   gu: {
     title: "ફ્રી CCTV ક્વોટેશન અને સરળ EMI પર પૂરો સેટઅપ | CP Plus, Hikvision અને Prama સરખાવો",
     description:
-      "2 મિનિટમાં ઓનલાઇન ફ્રી CCTV ક્વોટેશન મેળવો. ₹649/મહિનાથી સરળ EMI અને ફિટિંગ સાથે. ઘર કે દુકાન માટે બ્રાન્ડ્સના પાક્કા ભાવ જુઓ.",
+      "2 મિનિટમાં ઓનલાઇન ફ્રી CCTV ક્વોટેશન મેળવો. ₹712/મહિનાથી સરળ EMI અને ફિટિંગ સાથે. ઘર કે દુકાન માટે બ્રાન્ડ્સના પાક્કા ભાવ જુઓ.",
     ogTitle: "ફ્રી CCTV ક્વોટેશન અને સરળ EMI પર સેટઅપ",
     ogDescription:
-      "ઓનલાઇન પાક્કું CCTV ક્વોટેશન મેળવો. ₹649/મહિનાથી EMI અને 18% GST બિલ સાથે.",
+      "ઓનલાઇન પાક્કું CCTV ક્વોટેશન મેળવો. ₹712/મહિનાથી EMI અને 18% GST બિલ સાથે.",
   },
   ta: {
     title: "இலவச CCTV கொட்டேஷன் & சுலப EMI-ல் முழு செட்டப் | CP Plus, Hikvision & Prama ஒப்பிடுங்கள்",
     description:
-      "2 நிமிடத்தில் ஆன்லைனில் இலவச CCTV கொட்டேஷன் பெறுங்கள். மாதம் ₹649 முதல் சுலப EMI மற்றும் ஃபிட்டிங். 18% GST பில்லுடன்.",
+      "2 நிமிடத்தில் ஆன்லைனில் இலவச CCTV கொட்டேஷன் பெறுங்கள். மாதம் ₹712 முதல் சுலப EMI மற்றும் ஃபிட்டிங். 18% GST பில்லுடன்.",
     ogTitle: "இலவச CCTV கொட்டேஷன் & சுலப EMI-ல் முழு செட்டப்",
     ogDescription:
-      "ஆன்லைனில் துல்லியமான CCTV கொட்டேஷன் பெறுங்கள். ₹649/மாதம் முதல் EMI.",
+      "ஆன்லைனில் துல்லியமான CCTV கொட்டேஷன் பெறுங்கள். ₹712/மாதம் முதல் EMI.",
   },
   te: {
     title: "ఉచిత CCTV కొటేషన్ & సులభ EMI పై పూర్తి సెటప్ | CP Plus, Hikvision & Prama పోల్చండి",
     description:
-      "2 నిమిషాల్లో ఆన్‌లైన్‌లో ఉచిత CCTV కొటేషన్ పొందండి. నెలకు ₹649 నుండి సులభ EMI మరియు ఫిట్టింగ్. 18% GST బిల్లుతో.",
+      "2 నిమిషాల్లో ఆన్‌లైన్‌లో ఉచిత CCTV కొటేషన్ పొందండి. నెలకు ₹712 నుండి సులభ EMI మరియు ఫిట్టింగ్. 18% GST బిల్లుతో.",
     ogTitle: "ఉచిత CCTV కొటేషన్ & సులభ EMI పై సెటప్",
     ogDescription:
-      "ఆన్‌లైన్‌లో ఖచ్చితమైన CCTV కొటేషన్. ₹649/నెల నుండి EMI మరియు పూర్తి ఫిట్టింగ్.",
+      "ఆన్‌లైన్‌లో ఖచ్చితమైన CCTV కొటేషన్. ₹712/నెల నుండి EMI మరియు పూర్తి ఫిట్టింగ్.",
   },
   kn: {
     title: "ಉಚಿತ CCTV ಕೊಟೇಶನ್ ಮತ್ತು ಸುಲಭ EMI ನಲ್ಲಿ ಪೂರ್ಣ ಸೆಟಪ್ | CP Plus, Hikvision & Prama ಹೋಲಿಸಿ",
     description:
-      "2 ನಿಮಿಷದಲ್ಲಿ ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಚಿತ CCTV ಕೊಟೇಶನ್ ಪಡೆಯಿರಿ. ತಿಂಗಳಿಗೆ ₹649 ರಿಂದ ಸುಲಭ EMI ಹಾಗೂ ಫಿಟ್ಟಿಂಗ್. 18% GST ಬಿಲ್‌ನೊಂದಿಗೆ.",
+      "2 ನಿಮಿಷದಲ್ಲಿ ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಉಚಿತ CCTV ಕೊಟೇಶನ್ ಪಡೆಯಿರಿ. ತಿಂಗಳಿಗೆ ₹712 ರಿಂದ ಸುಲಭ EMI ಹಾಗೂ ಫಿಟ್ಟಿಂಗ್. 18% GST ಬಿಲ್‌ನೊಂದಿಗೆ.",
     ogTitle: "ಉಚಿತ CCTV ಕೊಟೇಶನ್ ಮತ್ತು ಸುಲಭ EMI ನಲ್ಲಿ ಸೆಟಪ್",
     ogDescription:
-      "ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ನಿಖರ CCTV ಕೊಟೇಶನ್. ₹649/ತಿಂಗಳು ಇಂದ EMI.",
+      "ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ನಿಖರ CCTV ಕೊಟೇಶನ್. ₹712/ತಿಂಗಳು ಇಂದ EMI.",
   },
   bn: {
     title: "ফ্রি CCTV কোটেশন ও সহজ EMI-তে সম্পূর্ণ সেটআপ | CP Plus, Hikvision ও Prama তুলনা করুন",
     description:
-      "২ মিনিটে অনলাইনে ফ্রি CCTV কোটেশন পান। ₹649/মাস থেকে সহজ EMI ও ফিটিং সহ। ১৮% GST বিল এবং ওয়ারেন্টি অন্তর্ভুক্ত।",
+      "২ মিনিটে অনলাইনে ফ্রি CCTV কোটেশন পান। ₹712/মাস থেকে সহজ EMI ও ফিটিং সহ। ১৮% GST বিল এবং ওয়ারেন্টি অন্তর্ভুক্ত।",
     ogTitle: "ফ্রি CCTV কোটেশন ও সহজ EMI-তে সেটআপ",
     ogDescription:
-      "অনলাইনে সঠিক CCTV কোটেশন পান। ₹649/মাস থেকে EMI ও সম্পূর্ণ ফিটিং।",
+      "অনলাইনে সঠিক CCTV কোটেশন পান। ₹712/মাস থেকে EMI ও সম্পূর্ণ ফিটিং।",
   },
   ml: {
     title: "സൗജന്യ CCTV കൊട്ടേഷനും എളുപ്പ EMI-ൽ മുഴുവൻ സെറ്റപ്പും | CP Plus, Hikvision & Prama താരതമ്യം ചെയ്യുക",
     description:
-      "2 മിനിറ്റിൽ ഓൺലൈനിൽ സൗജന്യ CCTV കൊട്ടേഷൻ നേടൂ. മാസം ₹649 മുതൽ എളുപ്പ EMI-യും ഫിറ്റിംഗും. 18% GST ബില്ലിനൊപ്പം.",
+      "2 മിനിറ്റിൽ ഓൺലൈനിൽ സൗജന്യ CCTV കൊട്ടേഷൻ നേടൂ. മാസം ₹712 മുതൽ എളുപ്പ EMI-യും ഫിറ്റിംഗും. 18% GST ബില്ലിനൊപ്പം.",
     ogTitle: "സൗജന്യ CCTV കൊട്ടേഷനും എളുപ്പ EMI-ൽ സെറ്റപ്പും",
     ogDescription:
-      "ഓൺലൈനിൽ കൃത്യമായ CCTV കൊട്ടേഷൻ നേടൂ. മാസം ₹649 മുതൽ EMI.",
+      "ഓൺലൈനിൽ കൃത്യമായ CCTV കൊട്ടേഷൻ നേടൂ. മാസം ₹712 മുതൽ EMI.",
   },
   pa: {
     title: "ਮੁਫ਼ਤ CCTV ਕੋਟੇਸ਼ਨ ਤੇ ਆਸਾਨ EMI ਉੱਤੇ ਪੂਰਾ ਸੈੱਟਅੱਪ | CP Plus, Hikvision ਤੇ Prama ਦੀ ਤੁਲਨਾ ਕਰੋ",
     description:
-      "2 ਮਿੰਟਾਂ ਵਿੱਚ ਆਨਲਾਈਨ ਮੁਫ਼ਤ CCTV ਕੋਟੇਸ਼ਨ ਪਾਓ। ₹649/ਮਹੀਨਾ ਤੋਂ ਆਸਾਨ EMI ਤੇ ਫਿਟਿੰਗ ਸਮੇਤ। 18% GST ਬਿੱਲ ਨਾਲ।",
+      "2 ਮਿੰਟਾਂ ਵਿੱਚ ਆਨਲਾਈਨ ਮੁਫ਼ਤ CCTV ਕੋਟੇਸ਼ਨ ਪਾਓ। ₹712/ਮਹੀਨਾ ਤੋਂ ਆਸਾਨ EMI ਤੇ ਫਿਟਿੰਗ ਸਮੇਤ। 18% GST ਬਿੱਲ ਨਾਲ।",
     ogTitle: "ਮੁਫ਼ਤ CCTV ਕੋਟੇਸ਼ਨ ਤੇ ਆਸਾਨ EMI ਉੱਤੇ ਸੈੱਟਅੱਪ",
     ogDescription:
-      "ਆਨਲਾਈਨ ਪੱਕਾ CCTV ਕੋਟੇਸ਼ਨ ਪਾਓ। ₹649/ਮਹੀਨਾ ਤੋਂ EMI ਅਤੇ ਪੂਰੀ ਫਿਟਿੰਗ।",
+      "ਆਨਲਾਈਨ ਪੱਕਾ CCTV ਕੋਟੇਸ਼ਨ ਪਾਓ। ₹712/ਮਹੀਨਾ ਤੋਂ EMI ਅਤੇ ਪੂਰੀ ਫਿਟਿੰਗ।",
   },
   or: {
     title: "ମାଗଣା CCTV କୋଟେସନ୍ ଓ ସହଜ EMI ରେ ସମ୍ପୂର୍ଣ୍ଣ ସେଟଅପ୍ | CP Plus, Hikvision ଓ Prama ତୁଳନା କରନ୍ତୁ",
     description:
-      "2 ମିନିଟରେ ଅନଲାଇନରେ ମାଗଣା CCTV କୋଟେସନ୍ ପାଆନ୍ତୁ। ₹649/ମାସରୁ ସହଜ EMI ଓ ଫିଟିଂ ସହିତ। 18% GST ବିଲ୍ ସାମିଲ।",
+      "2 ମିନିଟରେ ଅନଲାଇନରେ ମାଗଣା CCTV କୋଟେସନ୍ ପାଆନ୍ତୁ। ₹712/ମାସରୁ ସହଜ EMI ଓ ଫିଟିଂ ସହିତ। 18% GST ବିଲ୍ ସାମିଲ।",
     ogTitle: "ମାଗଣା CCTV କୋଟେସନ୍ ଓ ସହଜ EMI ରେ ସେଟଅପ୍",
     ogDescription:
-      "ଅନଲାଇନରେ ସଠିକ୍ CCTV କୋଟେସନ୍ ପାଆନ୍ତୁ। ₹649/ମାସରୁ EMI।",
+      "ଅନଲାଇନରେ ସଠିକ୍ CCTV କୋଟେସନ୍ ପାଆନ୍ତୁ। ₹712/ମାସରୁ EMI।",
   },
 };
 

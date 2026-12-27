@@ -4,26 +4,34 @@ import { adminDb, serverTimestamp, arrayUnion } from "@/lib/firebase-admin";
 import { InventoryEngine } from "@/lib/inventory-engine";
 import { sendCustomerWhatsApp, sendAdminNotification } from "@/lib/notification-service";
 import { cleanEnvVar } from "@/lib/env-utils";
+import { resolveQuoteDocument, computeAuthoritativeQuoteTotals } from "@/lib/server/quote-payment";
 
 
 // ── Payment History Logger ──
 // Appends a structured payment record to the quote's payment_history array
 // This eliminates the need to open Razorpay Dashboard for payment tracking
 function buildPaymentRecord(paymentEntity: any, stage: string) {
+  const emiMeta = paymentEntity.emi || null;
+  const noteTenure = Number(paymentEntity.notes?.emi_tenure_months);
   return {
     payment_id: paymentEntity.id,
     order_id: paymentEntity.order_id || null,
     amount: paymentEntity.amount / 100,
     currency: paymentEntity.currency || "INR",
-    method: paymentEntity.method || "unknown",       // card, upi, netbanking, wallet
-    bank: paymentEntity.bank || null,
+    method: paymentEntity.method || "unknown",       // card, upi, netbanking, wallet, emi
+    bank: paymentEntity.bank || emiMeta?.issuer || null,
     wallet: paymentEntity.wallet || null,
     vpa: paymentEntity.vpa || null,                   // UPI VPA (e.g., user@paytm)
     email: paymentEntity.email || null,
     contact: paymentEntity.contact || null,
     card_last4: paymentEntity.card?.last4 || null,
     card_network: paymentEntity.card?.network || null, // Visa, Mastercard, etc.
-    stage,  // "booking" | "delivery_90" | "installation_final" | "full"
+    emi_tenure_months:
+      Number(emiMeta?.duration) || (Number.isFinite(noteTenure) && noteTenure > 0 ? noteTenure : null),
+    emi_issuer: emiMeta?.issuer || null,
+    emi_rate: typeof emiMeta?.rate === "number" ? emiMeta.rate : null,
+    emi_type: emiMeta?.type || null,
+    stage,  // "booking" | "delivery_90" | "installation_final" | "full" | "emi" | "emi_remaining"
     status: "captured",
     razorpay_fee: paymentEntity.fee ? paymentEntity.fee / 100 : null,
     razorpay_tax: paymentEntity.tax ? paymentEntity.tax / 100 : null,
@@ -82,16 +90,18 @@ export async function POST(req: Request) {
 
       // ── Route by payment_type ──
       const paymentType = paymentEntity.notes?.payment_type;
+      const hintLeadId = paymentEntity.notes?.lead_id || null;
 
       if (paymentType === "delivery_90") {
         // ──────────────────────────────────────────────────────
         // STAGE 2: 90% Delivery Payment
         // ──────────────────────────────────────────────────────
-        const dQuoteRef = adminDb.collection("quotes").doc(quoteId);
-        const dQuoteDoc = await dQuoteRef.get();
-        if (!dQuoteDoc.exists) {
+        const resolvedDQuote = await resolveQuoteDocument(quoteId, hintLeadId);
+        if (!resolvedDQuote) {
           return NextResponse.json({ error: `Quote ${quoteId} not found` }, { status: 404 });
         }
+        const dQuoteRef = resolvedDQuote.ref;
+        const dQuoteDoc = resolvedDQuote.snap;
 
         const dQuoteData = dQuoteDoc.data() as any;
 
@@ -166,11 +176,12 @@ export async function POST(req: Request) {
         // ──────────────────────────────────────────────────────
         // STAGE 3: Final 10% Installation Payment
         // ──────────────────────────────────────────────────────
-        const iQuoteRef = adminDb.collection("quotes").doc(quoteId);
-        const iQuoteDoc = await iQuoteRef.get();
-        if (!iQuoteDoc.exists) {
+        const resolvedIQuote = await resolveQuoteDocument(quoteId, hintLeadId);
+        if (!resolvedIQuote) {
           return NextResponse.json({ error: `Quote ${quoteId} not found` }, { status: 404 });
         }
+        const iQuoteRef = resolvedIQuote.ref;
+        const iQuoteDoc = resolvedIQuote.snap;
 
         const iQuoteData = iQuoteDoc.data() as any;
 
@@ -242,11 +253,16 @@ export async function POST(req: Request) {
       }
 
       // ──────────────────────────────────────────────────────
-      // STAGE 1: Initial Booking (advance_500_cod or full payment)
+      // STAGE 1: Initial Booking (advance_500_cod, full, emi) OR Remaining Balance Settlement (emi_remaining / full on BOOKED)
       // ──────────────────────────────────────────────────────
+      const resolvedStage1Quote = await resolveQuoteDocument(quoteId, hintLeadId);
+      if (!resolvedStage1Quote) {
+        throw new Error(`Quote ${quoteId} not found in database`);
+      }
+
       // 4. Run Transaction: Strict Binding Checks & Idempotent State Transition
       const txResult = await adminDb.runTransaction(async (transaction) => {
-        const quoteRef = adminDb.collection("quotes").doc(quoteId);
+        const quoteRef = resolvedStage1Quote.ref;
         const quoteDoc = await transaction.get(quoteRef);
 
         if (!quoteDoc.exists) {
@@ -254,9 +270,29 @@ export async function POST(req: Request) {
         }
 
         const quoteData = quoteDoc.data() as any;
+        const pType = String(paymentEntity.notes?.payment_type || quoteData.payment_type || "").toLowerCase();
+        const isEmiPayment = pType === "emi" || pType === "emi_remaining" || paymentEntity.method === "emi";
+        const isBalanceSettlement =
+          (pType === "emi_remaining" || pType === "emi" || pType === "full" || pType === "full_discount") &&
+          (quoteData.status === "BOOKED" || quoteData.payment_status === "advance_paid") &&
+          Number(quoteData.amount_due || 0) > 0;
 
-        // Idempotency check: Already processed
-        if (quoteData.status === "PAID" || quoteData.status === "BOOKED" || quoteData.payment_status === "captured" || quoteData.payment_status === "advance_paid") {
+        // Idempotency check on exact payment ID (always skip exact duplicate webhooks)
+        const alreadyRecorded = Array.isArray(quoteData.payment_history) &&
+          quoteData.payment_history.some((p: any) => p.payment_id === paymentId);
+        if (alreadyRecorded) {
+          console.log(`[Razorpay Webhook]: Duplicate payment ${paymentId} for Quote ${quoteId}. Skipping.`);
+          return { status: "already_paid" };
+        }
+
+        // Skip if fully paid, or if BOOKED and NOT a remaining-balance settlement
+        if (
+          quoteData.status === "PAID" ||
+          quoteData.status === "COMPLETED" ||
+          quoteData.payment_status === "captured" ||
+          quoteData.payment_status === "paid" ||
+          (!isBalanceSettlement && (quoteData.status === "BOOKED" || quoteData.payment_status === "advance_paid"))
+        ) {
           console.log(`[Razorpay Webhook]: Quote ${quoteId} is already processed. Skipping duplicate event.`);
           return { status: "already_paid" };
         }
@@ -271,18 +307,18 @@ export async function POST(req: Request) {
           throw new Error(`Order ID mismatch: quote expects ${quoteData.razorpay_order_id}, got ${orderId}`);
         }
 
+        // Authoritative totals (respects negotiated_final_price, visit_fee_credit_applied, and full_discount)
+        const totals = computeAuthoritativeQuoteTotals(quoteData, null);
+        const discountedTotal =
+          pType === "full_discount" && Number(quoteData.total_payable_after_discount || 0) > 0
+            ? Math.round(Number(quoteData.total_payable_after_discount))
+            : null;
+        const effectiveOrderTotal = discountedTotal ?? totals.serverAmount;
+
         // Binding Cross-Check 3: Amount match (within 1 rupee tolerance for rounding)
-        // IMPORTANT: compare against razorpay_order_amount (the amount actually
-        // ordered for THIS payment, set correctly at order-creation time for
-        // both full and "advance" partial payments) — not the quote's full
-        // total_payable. Comparing against the full total unconditionally
-        // rejects every legitimate advance/partial payment as a "mismatch".
         const expectedRupees = Number(
           quoteData.razorpay_order_amount ??
-          quoteData.pricingSnapshot?.total_payable ??
-          quoteData.total_payable ??
-          quoteData.total ??
-          0
+          (isBalanceSettlement ? totals.remainingDue : effectiveOrderTotal)
         );
         const paidPaise = Number(paymentEntity.amount);
         const expectedPaise = Math.round(expectedRupees * 100);
@@ -291,6 +327,63 @@ export async function POST(req: Request) {
           throw new Error(
             `Payment amount mismatch! Expected ₹${expectedRupees} (${expectedPaise} paise), but received ${paidPaise} paise.`
           );
+        }
+
+        // Handle Remaining-Balance Settlement (e.g., paid ₹500 token earlier, now cleared remaining via EMI/Full)
+        if (isBalanceSettlement) {
+          const paidNow = Math.round(paidPaise / 100);
+          const newTotalPaid = totals.amountPaid + paidNow;
+          const newDue = Math.max(0, effectiveOrderTotal - newTotalPaid);
+          const fullyCleared = newDue <= 1;
+          const stageLabel = isEmiPayment ? "emi_remaining" : "full";
+
+          transaction.update(quoteRef, {
+            status: fullyCleared ? "PAID" : quoteData.status,
+            payment_status: fullyCleared ? "paid" : "PARTIAL_PAID",
+            amount_paid: newTotalPaid,
+            amount_due: fullyCleared ? 0 : newDue,
+            delivery_amount: fullyCleared ? 0 : Math.round(newDue * 0.9),
+            installation_amount: fullyCleared ? 0 : Math.max(0, newDue - Math.round(newDue * 0.9)),
+            payment_preference: isEmiPayment ? "online_all" : quoteData.payment_preference,
+            payment_history: arrayUnion(buildPaymentRecord(paymentEntity, stageLabel)),
+            razorpay_payment_id: paymentId,
+            razorpay_order_id: orderId || quoteData.razorpay_order_id || null,
+            payment_method: paymentEntity.method || (isEmiPayment ? "emi" : "online"),
+            paid_at: new Date().toISOString(),
+            updated_at: serverTimestamp(),
+          });
+
+          const invRef = adminDb.collection("invoices").doc(quoteId);
+          transaction.set(invRef, {
+            status: fullyCleared ? "PAID" : "PARTIAL_PAID",
+            payment_status: fullyCleared ? "paid" : "PARTIAL_PAID",
+            amount_paid: newTotalPaid,
+            amount_due: fullyCleared ? 0 : newDue,
+            invoice_type: fullyCleared ? "tax_invoice" : "advance_receipt",
+            payment_id: paymentId,
+            payment_method: paymentEntity.method || (isEmiPayment ? "emi" : "online"),
+            updated_at: serverTimestamp(),
+          }, { merge: true });
+
+          const bLeadId = quoteData.lead_id || quoteData.leadId;
+          if (bLeadId) {
+            transaction.update(adminDb.collection("leads").doc(bLeadId), {
+              status: "won",
+              payment_status: fullyCleared ? "paid" : "PARTIAL_PAID",
+              amount_paid: newTotalPaid,
+              amount_due: fullyCleared ? 0 : newDue,
+              updated_at: serverTimestamp(),
+            });
+          }
+
+          return {
+            status: "processed",
+            jobId: quoteData.job_id || "EXISTING",
+            customerMobile: quoteData.customer_mobile,
+            quoteId,
+            leadId: bLeadId || null,
+            preferredLanguage: quoteData.preferred_language || null,
+          };
         }
 
         // 5. Deduct/Reserve Inventory
@@ -335,15 +428,12 @@ export async function POST(req: Request) {
           server_created_at: serverTimestamp(),
         };
         transaction.set(jobRef, newJob);
-        const fullTotal = Number(
-          quoteData.negotiated_final_price ??
-          quoteData.pricingSnapshot?.total_payable ??
-          quoteData.total_payable ??
-          quoteData.total ??
-          expectedRupees
-        );
-        const pType = String(paymentEntity.notes?.payment_type || quoteData.payment_type || "").toLowerCase();
-        const isAdvance = pType.includes("advance") || expectedRupees <= 1000 || (fullTotal > 1000 && expectedRupees < (fullTotal - 10));
+        const fullTotal = effectiveOrderTotal > 0 ? effectiveOrderTotal : expectedRupees;
+        const isAdvance =
+          pType.includes("advance") ||
+          pType === "booking" ||
+          (!isEmiPayment && expectedRupees <= 1000 && fullTotal > 1000) ||
+          (fullTotal > 1000 && expectedRupees < (fullTotal - 10));
         const quoteNewStatus = isAdvance ? "BOOKED" : "PAID";
         const quotePaymentStatus = isAdvance ? "advance_paid" : "paid";
         const actualPaid = expectedRupees;
@@ -365,7 +455,7 @@ export async function POST(req: Request) {
           invoice_type: isAdvance ? "advance_receipt" : "tax_invoice",
           payment_id: paymentId,
           order_id: orderId,
-          payment_method: paymentEntity.method,
+          payment_method: paymentEntity.method || (isEmiPayment ? "emi" : "online"),
           created_at: new Date().toISOString(),
           server_created_at: serverTimestamp(),
         });
@@ -380,11 +470,11 @@ export async function POST(req: Request) {
           delivery_amount: isAdvance ? Math.round(actualDue * 0.9) : 0,
           installation_amount: isAdvance ? Math.max(0, actualDue - Math.round(actualDue * 0.9)) : 0,
           payment_preference: isAdvance ? "cash_on_delivery" : "online_all",
-          payment_history: arrayUnion(buildPaymentRecord(paymentEntity, isAdvance ? "booking" : "full")),
+          payment_history: arrayUnion(buildPaymentRecord(paymentEntity, isAdvance ? "booking" : (isEmiPayment ? "emi" : "full"))),
           delivery_status: "PENDING",
           razorpay_payment_id: paymentId,
           razorpay_order_id: orderId,
-          payment_method: paymentEntity.method,
+          payment_method: paymentEntity.method || (isEmiPayment ? "emi" : "online"),
           paid_at: new Date().toISOString(),
           job_id: jobId,
           updated_at: serverTimestamp(),

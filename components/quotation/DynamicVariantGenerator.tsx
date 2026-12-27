@@ -8,6 +8,8 @@ import { TagGuideModal } from "./TagGuideModal";
 import { StorageAdvisoryModal } from "./StorageAdvisoryModal";
 import { SiteVisitPolicyModal } from "./SiteVisitPolicyModal";
 import { resolveSiteVisitPolicy } from "@/lib/geo/site-visit-policy";
+import { getHeadlineEmi } from "@/lib/emi";
+import { useRazorpayLiveEmi } from "@/hooks/useRazorpayLiveEmi";
 import { useTranslation } from "@/hooks/useTranslation";
 import { BookSurveyClient } from "@/components/public/BookSurveyClient";
 import { getCanonicalBrandKey, getCanonicalBrandName } from "@/lib/brand-utils";
@@ -87,6 +89,7 @@ export function DynamicVariantGenerator({
   onToggleSiteVisit
 }: DynamicVariantGeneratorProps) {
   const { t } = useTranslation();
+  const liveEmi = useRazorpayLiveEmi();
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [showStorageModal, setShowStorageModal] = useState(false);
   const [showSiteVisitModal, setShowSiteVisitModal] = useState(false);
@@ -2406,9 +2409,33 @@ export function DynamicVariantGenerator({
                       ₹{variant.total_payable.toLocaleString('en-IN')}
                     </span>
                   </div>
-                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium mt-1">
-                    {t("dvg_or_from")} <span className="text-blue-600 dark:text-blue-400 font-bold">{t("dvg_per_mo_emi", "{amt}/mo (EMI)", { amt: `₹${Math.round((variant.total_payable * 1.06) / 12).toLocaleString('en-IN')}` })}</span>
-                  </div>
+                  {(() => {
+                    const emiInfo = getHeadlineEmi(variant.total_payable, settings, liveEmi);
+                    if (!emiInfo.eligible) {
+                      return emiInfo.tier === "ineligible" ? (
+                        <div className="text-[10px] text-zinc-400 dark:text-zinc-500 font-medium mt-1">
+                          {t("dvg_emi_min_note", "EMI on orders ₹{min}+", { min: emiInfo.limitedMinAmount.toLocaleString("en-IN") })}
+                        </div>
+                      ) : null;
+                    }
+                    return (
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium mt-1">
+                        {t("dvg_or_from")}{" "}
+                        <span className="text-blue-600 dark:text-blue-400 font-bold tabular-nums">
+                          {t("dvg_per_mo_emi", "{amt}/mo (EMI)", { amt: `₹${emiInfo.monthly.toLocaleString('en-IN')}` })}
+                        </span>
+                        {emiInfo.tier === "limited" ? (
+                          <span className="ml-1 text-[9px] text-amber-700 dark:text-amber-400 font-semibold">
+                            ({t("emi_select_banks_short", "select banks")})
+                          </span>
+                        ) : emiInfo.dataSource === "razorpay_methods" ? (
+                          <span className="ml-1 text-[9px] text-zinc-400 dark:text-zinc-500 font-medium">
+                            · {emiInfo.tenureMonths}m
+                          </span>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
                   {(() => {
                     const minFree = minFreeSurveyAmount;
                     const smallOrderItem = variant.items?.find((i: any) => i.product_id === "small_order_surcharge");

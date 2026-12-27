@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import { getCachedProducts, getCachedAddons } from "./cached-catalog";
 import { getCachedAdminSettings } from "./cached-settings";
 import { calculatePricing } from "./pricing-engine";
+import { getHeadlineEmi } from "./emi";
 import type { ConfiguratorSelection } from "@/types";
 
 export interface PackagePricingItem {
@@ -35,7 +36,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 2,
         resolution: "2.4MP Full HD",
         price: 11499,
-        emi: 649,
+        emi: 712,
         desc: "Essential security for entry gates, porch, or living room with night vision.",
         features: ["2x Weatherproof Night-Vision Cameras", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
@@ -47,7 +48,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 2,
         resolution: "3K / 5MP Clarity",
         price: 13999,
-        emi: 799,
+        emi: 867,
         desc: "High clarity coverage for vehicle number plates and visitor face capture.",
         features: ["2x High-Clarity Smart IR Cameras", "4-Channel Smart Turbo DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"],
         recommended: true
@@ -60,7 +61,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 2,
         resolution: "24/7 Color Night",
         price: 14999,
-        emi: 849,
+        emi: 929,
         desc: "Vivid color imaging even in pitch-black night conditions. BIS-certified.",
         features: ["2x Full-Color Night Vision Cameras", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       }
@@ -74,7 +75,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 4,
         resolution: "2.4MP Full HD",
         price: 17999,
-        emi: 999,
+        emi: 1114,
         desc: "Complete perimeter coverage for front gate, backyard, staircase, and driveway.",
         features: ["4x Weatherproof Night-Vision Cameras", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
@@ -86,7 +87,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 4,
         resolution: "3K / 5MP Clarity",
         price: 20999,
-        emi: 1199,
+        emi: 1300,
         desc: "Crystal-clear recognition with smart motion alerts direct to your smartphone.",
         features: ["4x High-Clarity Smart IR / Audio Cams", "4-Channel Smart Turbo DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"],
         recommended: true
@@ -99,7 +100,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 4,
         resolution: "24/7 Color Night",
         price: 22999,
-        emi: 1299,
+        emi: 1424,
         desc: "Full vivid color recording 24/7 with domestic BIS compliance.",
         features: ["4x True-Color Night Vision Cameras", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       }
@@ -113,7 +114,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 8,
         resolution: "2.4MP Full HD",
         price: 31999,
-        emi: 1799,
+        emi: 1981,
         desc: "Complete boundary surveillance for large independent villas and duplexes.",
         features: ["8x Weatherproof Night-Vision Cameras", "8-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
@@ -125,7 +126,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 8,
         resolution: "3K / 5MP Clarity",
         price: 36999,
-        emi: 2099,
+        emi: 2291,
         desc: "Comprehensive 8-point smart surveillance with audio & night clarity.",
         features: ["8x High Clarity Smart IR Cameras", "8-Channel Smart Turbo DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"],
         recommended: true
@@ -138,7 +139,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 8,
         resolution: "24/7 Color Night",
         price: 39999,
-        emi: 2299,
+        emi: 2477,
         desc: "Zero dark spots. Daytime color clarity preserved even under pitch black.",
         features: ["8x True-Color 24/7 Night Cameras", "8-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       }
@@ -152,7 +153,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 16,
         resolution: "2.4MP Full HD",
         price: 62999,
-        emi: 3499,
+        emi: 3901,
         desc: "Multi-story building coverage with centralized multi-channel DVR monitoring.",
         features: ["16x Night-Vision Weatherproof Cams", "16-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
@@ -164,7 +165,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 16,
         resolution: "3K / 5MP Clarity",
         price: 71999,
-        emi: 3999,
+        emi: 4458,
         desc: "Heavy-duty 16-channel coverage for estates, factories, and commercial spaces.",
         features: ["16x High Clarity Smart IR Cameras", "16-Channel Smart Turbo DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"],
         recommended: true
@@ -177,7 +178,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 16,
         resolution: "24/7 Color Night",
         price: 76999,
-        emi: 4299,
+        emi: 4767,
         desc: "Industrial-grade BIS-certified 16-camera full perimeter security setup.",
         features: ["16x Full-Color 24/7 Night Cameras", "16-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       }
@@ -193,7 +194,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 2,
         resolution: "2.4MP Full HD",
         price: 11999,
-        emi: 679,
+        emi: 743,
         desc: "Cash drawer & customer entrance monitoring for small retail shops and booths.",
         features: ["2x Indoor/Outdoor HD Cameras", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
@@ -205,7 +206,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 2,
         resolution: "3K / 5MP Clarity",
         price: 14499,
-        emi: 829,
+        emi: 898,
         desc: "Sharp cash counter and billing screen capture with audio recording.",
         features: ["2x High Clarity Audio Cameras", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"],
         recommended: true
@@ -218,7 +219,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 2,
         resolution: "24/7 Color Night",
         price: 15499,
-        emi: 879,
+        emi: 960,
         desc: "24/7 color recording for shop shutters, entrance, and cash registers.",
         features: ["2x 24/7 Full Color Cameras", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       }
@@ -232,7 +233,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 4,
         resolution: "2.4MP Full HD",
         price: 18499,
-        emi: 1029,
+        emi: 1145,
         desc: "Complete 4-point coverage for billing counter, aisles, stockroom, and shopfront.",
         features: ["4x Indoor Dome + Outdoor Bullet Cams", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
@@ -244,7 +245,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 4,
         resolution: "3K / 5MP Clarity",
         price: 21499,
-        emi: 1229,
+        emi: 1331,
         desc: "High clarity billing and customer face detection with instant smartphone alerts.",
         features: ["4x 3K High-Clarity Audio Cams", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"],
         recommended: true
@@ -257,7 +258,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 4,
         resolution: "24/7 Color Night",
         price: 23499,
-        emi: 1329,
+        emi: 1455,
         desc: "Night-shutter illumination and full-color evidence even in pitch-black storefronts.",
         features: ["4x True-Color 24/7 Night Cams", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       }
@@ -271,7 +272,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 8,
         resolution: "2.4MP Full HD",
         price: 32999,
-        emi: 1849,
+        emi: 2043,
         desc: "Multi-aisle, inventory rack, and entrance tracking for supermarkets and restaurants.",
         features: ["8x HD Surveillance Cameras", "8-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
@@ -283,7 +284,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 8,
         resolution: "3K / 5MP Clarity",
         price: 37999,
-        emi: 2149,
+        emi: 2353,
         desc: "High-resolution retail loss-prevention setup with multi-camera smartphone view.",
         features: ["8x 3K High-Clarity Audio Cams", "8-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"],
         recommended: true
@@ -296,7 +297,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 8,
         resolution: "24/7 Color Night",
         price: 40999,
-        emi: 2349,
+        emi: 2538,
         desc: "Zero-blindspot commercial color surveillance for showrooms and restaurants.",
         features: ["8x 24/7 Full Color Cameras", "8-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       }
@@ -310,7 +311,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 16,
         resolution: "2.4MP Full HD",
         price: 64999,
-        emi: 3599,
+        emi: 4024,
         desc: "Comprehensive retail department store setup with central display monitoring.",
         features: ["16x Weatherproof HD Cameras", "16-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
@@ -322,7 +323,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 16,
         resolution: "3K / 5MP Clarity",
         price: 73999,
-        emi: 4099,
+        emi: 4582,
         desc: "Enterprise 16-channel surveillance for jewelry showrooms and shopping complexes.",
         features: ["16x 3K Ultra Clarity Cameras", "16-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"],
         recommended: true
@@ -335,7 +336,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 16,
         resolution: "24/7 Color Night",
         price: 78999,
-        emi: 4399,
+        emi: 4891,
         desc: "Full-color 24/7 recording across 16 commercial points with BIS compliance.",
         features: ["16x True-Color 24/7 Cameras", "16-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       }
@@ -351,7 +352,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 2,
         resolution: "2.4MP Full HD",
         price: 11999,
-        emi: 679,
+        emi: 743,
         desc: "Reception lobby and staff entrance monitoring for small offices and clinics.",
         features: ["2x Indoor Ceiling Dome Cameras", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
@@ -363,7 +364,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 2,
         resolution: "3K / 5MP Clarity",
         price: 14499,
-        emi: 829,
+        emi: 898,
         desc: "Clear face recognition and staff entry timestamps with audio recording.",
         features: ["2x High Clarity Audio Domes", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"],
         recommended: true
@@ -376,7 +377,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 2,
         resolution: "24/7 Color Night",
         price: 15499,
-        emi: 879,
+        emi: 960,
         desc: "Professional color video for modern office interiors and reception desks.",
         features: ["2x 24/7 Full Color Domes", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       }
@@ -390,7 +391,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 4,
         resolution: "2.4MP Full HD",
         price: 18499,
-        emi: 1029,
+        emi: 1145,
         desc: "Complete 4-point setup: Reception, main floor, server corner, and manager cabin.",
         features: ["4x HD Indoor Ceiling Domes", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
@@ -402,7 +403,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 4,
         resolution: "3K / 5MP Clarity",
         price: 21499,
-        emi: 1229,
+        emi: 1331,
         desc: "High clarity office surveillance with built-in voice and smartphone live access.",
         features: ["4x 3K Audio Ceiling Domes", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"],
         recommended: true
@@ -415,7 +416,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 4,
         resolution: "24/7 Color Night",
         price: 23499,
-        emi: 1329,
+        emi: 1455,
         desc: "24/7 full color office monitoring with multi-user access for founders and HR.",
         features: ["4x True-Color Ceiling Domes", "4-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       }
@@ -429,7 +430,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 8,
         resolution: "2.4MP Full HD",
         price: 32999,
-        emi: 1849,
+        emi: 2043,
         desc: "Complete floor coverage for cubicles, meeting rooms, corridors, and entrance.",
         features: ["8x HD Indoor Ceiling Domes", "8-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
@@ -441,7 +442,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 8,
         resolution: "3K / 5MP Clarity",
         price: 37999,
-        emi: 2149,
+        emi: 2353,
         desc: "High-resolution corporate security with real-time employee attendance view.",
         features: ["8x 3K High-Clarity Audio Domes", "8-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"],
         recommended: true
@@ -454,7 +455,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 8,
         resolution: "24/7 Color Night",
         price: 40999,
-        emi: 2349,
+        emi: 2538,
         desc: "True-color office floor security with secure multi-admin remote logins.",
         features: ["8x 24/7 Color Ceiling Domes", "8-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       }
@@ -468,7 +469,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 16,
         resolution: "2.4MP Full HD",
         price: 64999,
-        emi: 3599,
+        emi: 4024,
         desc: "Multi-floor corporate office security with centralized security guard display.",
         features: ["16x HD Ceiling Dome Cams", "16-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       },
@@ -480,7 +481,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 16,
         resolution: "3K / 5MP Clarity",
         price: 73999,
-        emi: 4099,
+        emi: 4582,
         desc: "High clarity multi-department surveillance with centralized DVR recording.",
         features: ["16x 3K Audio Ceiling Domes", "16-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"],
         recommended: true
@@ -493,7 +494,7 @@ const FALLBACK_PACKAGES: DynamicPackageMap = {
         cameraCount: 16,
         resolution: "24/7 Color Night",
         price: 78999,
-        emi: 4399,
+        emi: 4891,
         desc: "Domestic BIS-certified 16-channel corporate video security system.",
         features: ["16x 24/7 Full Color Domes", "16-Channel Smart DVR", "CCTV Cabling (15m Free Labor/Cam)", "Complete Fitting & Mobile Live App"]
       }
@@ -565,7 +566,7 @@ export const getDynamicPackageCatalog = unstable_cache(
 
               if (calc && calc.total_payable && calc.total_payable > 0) {
                 const targetPrice = Math.round(calc.total_payable);
-                const targetEmi = Math.round((targetPrice / 12) * 0.42);
+                const targetEmi = getHeadlineEmi(targetPrice, settings).monthly;
 
                 if (result[prop]?.[count]?.[b.key]) {
                   result[prop][count][b.key].price = targetPrice;
@@ -584,11 +585,11 @@ export const getDynamicPackageCatalog = unstable_cache(
             const basePrice = pkg.cpplus.price;
             if (pkg.prama && pkg.prama.price <= basePrice) {
               pkg.prama.price = Math.round(basePrice * 1.06);
-              pkg.prama.emi = Math.round((pkg.prama.price / 12) * 0.42);
+              pkg.prama.emi = getHeadlineEmi(pkg.prama.price, settings).monthly;
             }
             if (pkg.hik && pkg.hik.price <= pkg.prama.price) {
               pkg.hik.price = Math.round(Math.max(pkg.prama.price * 1.12, basePrice * 1.20));
-              pkg.hik.emi = Math.round((pkg.hik.price / 12) * 0.42);
+              pkg.hik.emi = getHeadlineEmi(pkg.hik.price, settings).monthly;
             }
           }
         }

@@ -103,7 +103,7 @@ export default async function LandingPage({
                 <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">|</span>
                 <span className="hidden sm:inline-flex items-center gap-1 text-blue-700 dark:text-blue-400">
                   <CreditCard className="w-3.5 h-3.5 shrink-0" />
-                  <span><TranslatedText tKey="land_pill_emi" defaultText="Easy EMI from ₹649/mo" /></span>
+                  <span><TranslatedText tKey="land_pill_emi" defaultText="Easy EMI from ₹712/mo" /></span>
                 </span>
               </>
             )}

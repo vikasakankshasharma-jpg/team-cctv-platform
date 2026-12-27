@@ -1,11 +1,20 @@
 import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
+import { cleanEnvVar } from "@/lib/env-utils";
+import { getCachedAdminSettings } from "@/lib/cached-settings";
+import {
+  resolveQuoteDocument,
+  isQuoteFullySettled,
+  resolveChargeAmountForPaymentType,
+  buildDiscountResetFields,
+  deleteField,
+} from "@/lib/server/quote-payment";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { quoteId, leadId, notes = {} } = body;
+    const { quoteId, leadId, notes = {}, emiTenureMonths } = body;
 
     if (!quoteId || typeof quoteId !== "string") {
       return NextResponse.json(
@@ -14,52 +23,40 @@ export async function POST(req: Request) {
       );
     }
 
-    // Resolve Quote OR Lead directly (needed when customer pays site visit fee before quote exists)
-    let quoteRef: any = null;
-    let quoteSnap: any = null;
-    let quoteData: any = {};
+    const resolvedQuote = await resolveQuoteDocument(quoteId, leadId);
+    let quoteRef: FirebaseFirestore.DocumentReference | null = resolvedQuote?.ref ?? null;
+    let quoteData: Record<string, any> = resolvedQuote?.data ?? {};
 
-    const directQuoteRef = adminDb.collection("quotes").doc(quoteId);
-    const directQuoteSnap = await directQuoteRef.get();
-    if (directQuoteSnap.exists) {
-      quoteRef = directQuoteRef;
-      quoteSnap = directQuoteSnap;
-    } else if (leadId) {
-      const subQuoteRef = adminDb.collection("leads").doc(leadId).collection("quotes").doc(quoteId);
-      const subQuoteSnap = await subQuoteRef.get();
-      if (subQuoteSnap.exists) {
-        quoteRef = subQuoteRef;
-        quoteSnap = subQuoteSnap;
+    const effectiveLeadId = leadId || quoteData?.lead_id || quoteData?.leadId || quoteId;
+    const leadDocSnap = effectiveLeadId
+      ? await adminDb.collection("leads").doc(effectiveLeadId).get().catch(() => null)
+      : null;
+    const leadData = leadDocSnap?.exists ? (leadDocSnap.data() as Record<string, any>) : {};
+
+    let paymentType = body.paymentType;
+    if (!resolvedQuote) {
+      if (paymentType === "site_visit_fee" && leadDocSnap?.exists) {
+        quoteRef = leadDocSnap.ref;
+        quoteData = leadData;
+      } else {
+        return NextResponse.json(
+          { success: false, error: "Quote not found" },
+          { status: 404 }
+        );
       }
     }
 
-    const effectiveLeadId = leadId || (quoteSnap?.data() as any)?.lead_id || (quoteSnap?.data() as any)?.leadId || quoteId;
-    const leadDocSnap = await adminDb.collection("leads").doc(effectiveLeadId).get();
-    const leadData = leadDocSnap.exists ? (leadDocSnap.data() as any) : {};
-
-    let paymentType = body.paymentType;
-    if (quoteSnap?.exists) {
-      quoteData = quoteSnap.data() as any;
-    } else if (paymentType === "site_visit_fee" && leadDocSnap.exists) {
-      quoteRef = leadDocSnap.ref;
-      quoteData = leadData;
-    } else {
-      return NextResponse.json(
-        { success: false, error: "Quote not found" },
-        { status: 404 }
-      );
-    }
-
-    // 2. Prevent Double Payments (but allow BOOKED quotes to pay delivery/installation stages)
-    if (quoteData.status === "PAID" || quoteData.payment_status === "captured" || quoteData.payment_status === "paid") {
+    if (paymentType !== "site_visit_fee" && isQuoteFullySettled(quoteData)) {
       return NextResponse.json(
         { success: false, error: "Quote has already been fully paid" },
         { status: 400 }
       );
     }
 
-    // 3. Enforce Quote Expiration (e.g. 7 days)
-    if (quoteData.validUntil) {
+    const isBookedPartial =
+      String(quoteData.status || "").toUpperCase() === "BOOKED" ||
+      String(quoteData.payment_status || "").toLowerCase() === "advance_paid";
+    if (!isBookedPartial && paymentType !== "site_visit_fee" && quoteData.validUntil) {
       const expiry = new Date(quoteData.validUntil).getTime();
       if (!isNaN(expiry) && Date.now() > expiry) {
         return NextResponse.json(
@@ -68,20 +65,6 @@ export async function POST(req: Request) {
         );
       }
     }
-
-    // 4. Compute Amount Authoritatively from Quote Snapshot (accounting for any Paid Visit Fee Adjustment)
-    const rawServerAmount = Number(
-      quoteData.pricingSnapshot?.total_payable ??
-      quoteData.total_payable ??
-      quoteData.total ??
-      0
-    );
-    const visitCreditApplied = Number(quoteData.visit_fee_credit_applied ?? 0);
-    const visitAdjMode = quoteData.visit_fee_adjustment_mode || leadData?.visit_adjustment_mode || "discount_adjustment";
-    const serverAmount =
-      visitCreditApplied > 0 && visitAdjMode !== "refund_to_source"
-        ? Math.max(500, rawServerAmount - visitCreditApplied)
-        : rawServerAmount;
 
     if (!paymentType) {
       if (body.applyUpfrontDiscount === true) {
@@ -93,42 +76,24 @@ export async function POST(req: Request) {
       }
     }
 
-    let chargeAmount = serverAmount;
-    if (paymentType === "site_visit_fee") {
-      chargeAmount = Number(quoteData.visit_charge ?? leadData?.visit_charge ?? 500);
-    } else {
-      if (isNaN(serverAmount) || serverAmount <= 0) {
-        return NextResponse.json(
-          { success: false, error: "Invalid commercial total on quote snapshot" },
-          { status: 400 }
-        );
-      }
-      if (paymentType === "full_discount" || paymentType === "full_discounted") {
-        // 2% discount on full upfront payment
-        chargeAmount = Math.round(serverAmount * 0.98);
-      } else if (paymentType === "advance" || paymentType === "advance_500" || paymentType === "advance_500_cod") {
-        chargeAmount = 500;
-      } else if (paymentType === "delivery_90") {
-        // 90% of remaining balance after ₹500 booking
-        const remaining = Math.max(0, serverAmount - 500);
-        chargeAmount = Math.round(remaining * 0.90);
-      } else if (paymentType === "installation_final") {
-        // Final 10% of remaining balance after ₹500 booking
-        const remaining = Math.max(0, serverAmount - 500);
-        chargeAmount = Math.round(remaining * 0.10);
-      }
-    }
+    const settings = await getCachedAdminSettings();
+    const resolvedCharge = resolveChargeAmountForPaymentType({
+      paymentType,
+      quoteData,
+      leadData,
+      settings,
+      emiTenureMonths: emiTenureMonths ?? notes?.emi_tenure_months,
+    });
 
-    if (isNaN(chargeAmount) || chargeAmount <= 0) {
+    if (!resolvedCharge.ok) {
       return NextResponse.json(
-        { success: false, error: "Invalid charge amount computed" },
-        { status: 400 }
+        { success: false, error: resolvedCharge.error || "Invalid charge amount computed" },
+        { status: resolvedCharge.status || 400 }
       );
     }
 
-    // 5. Initialize Razorpay Gateway
-    const key_id = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID;
-    const key_secret = process.env.RAZORPAY_KEY_SECRET;
+    const key_id = cleanEnvVar(process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID);
+    const key_secret = cleanEnvVar(process.env.RAZORPAY_KEY_SECRET);
 
     if (!key_id || !key_secret) {
       return NextResponse.json(
@@ -137,10 +102,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const razorpay = new Razorpay({
-      key_id,
-      key_secret,
-    });
+    const razorpay = new Razorpay({ key_id, key_secret });
 
     let customerMobile = notes.customer_phone || quoteData.customer_mobile || quoteData.customer?.phone || "+919876543210";
     const cleanMobile = customerMobile.replace(/[^0-9+]/g, "");
@@ -148,66 +110,88 @@ export async function POST(req: Request) {
       customerMobile = `+91${cleanMobile}`;
     }
 
+    const effType = resolvedCharge.effectivePaymentType;
+    const description =
+      effType === "site_visit_fee"
+        ? "TEAM CCTV Site Survey & Technician Travel Fee"
+        : effType === "emi" || effType === "emi_remaining"
+        ? `Security System Installation (EMI Checkout${resolvedCharge.emiTenureMonths ? ` • Est. ${resolvedCharge.emiTenureMonths}m` : ""})`
+        : effType === "full_discount"
+        ? "Security System Installation (Full Payment • 2% Off)"
+        : effType === "delivery_90"
+        ? "Security System Installation (Delivery Milestone 90%)"
+        : effType === "installation_final"
+        ? "Security System Installation (Final Milestone 10%)"
+        : effType.includes("advance") || effType === "booking"
+        ? "Security System Installation (Advance Booking)"
+        : "Security System Installation (Full Payment)";
+
     const paymentLinkOptions = {
-      amount: Math.round(chargeAmount * 100), // paise
+      amount: Math.round(resolvedCharge.chargeAmount * 100), // integer paise
       currency: "INR",
       accept_partial: false,
-      description:
-        paymentType === "site_visit_fee"
-          ? "TEAM CCTV Site Survey & Technician Travel Fee"
-          : `Security System Installation (${paymentType === "advance" ? "Advance Booking" : "Full Payment"})`,
+      description,
       customer: {
         name: quoteData.customer_name || quoteData.customer?.name || "Customer",
         contact: customerMobile,
-        email: quoteData.customer_email || quoteData.customer?.email || "customer@example.com"
+        email: quoteData.customer_email || quoteData.customer?.email || "customer@example.com",
       },
       notify: {
         sms: true,
-        email: true
+        email: true,
       },
       reminder_enable: true,
       notes: {
         ...notes,
         quote_id: quoteId,
-        payment_type: paymentType,
+        payment_type: effType,
         lead_id: effectiveLeadId,
+        ...(resolvedCharge.emiTenureMonths
+          ? { emi_tenure_months: String(resolvedCharge.emiTenureMonths) }
+          : {}),
       },
       callback_url:
-        paymentType === "site_visit_fee"
+        effType === "site_visit_fee"
           ? `${process.env.NEXT_PUBLIC_BASE_URL || "https://cctvquotation.com"}/track/${effectiveLeadId}?visitPaid=1`
           : `${process.env.NEXT_PUBLIC_BASE_URL || "https://cctvquotation.com"}/payment-success?quoteId=${quoteId}`,
-      callback_method: "get"
+      callback_method: "get",
     };
 
     const paymentLink = await razorpay.paymentLink.create(paymentLinkOptions);
 
-    const updatePayload: any = {
-      razorpay_payment_link_id: paymentLink.id,
-      razorpay_order_amount: chargeAmount,
-      payment_type: paymentType,
-      currency: "INR",
-      payment_status: "PAYMENT_LINK_CREATED",
-      updated_at: serverTimestamp(),
-    };
-
-    if (paymentType === "full_discount" || paymentType === "full_discounted") {
-      updatePayload.full_payment_discount = serverAmount - chargeAmount;
-      updatePayload.total_payable_after_discount = chargeAmount;
+    if (quoteRef) {
+      const updatePayload: Record<string, any> = {
+        razorpay_payment_link_id: paymentLink.id,
+        razorpay_order_amount: resolvedCharge.chargeAmount,
+        payment_type: effType,
+        currency: "INR",
+        payment_status: isBookedPartial ? quoteData.payment_status : "PAYMENT_LINK_CREATED",
+        ...buildDiscountResetFields(
+          effType,
+          resolvedCharge.appliedDiscount,
+          resolvedCharge.chargeAmount
+        ),
+        emi_tenure_months:
+          effType.startsWith("emi") && resolvedCharge.emiTenureMonths
+            ? resolvedCharge.emiTenureMonths
+            : deleteField(),
+        updated_at: serverTimestamp(),
+      };
+      await quoteRef.update(updatePayload);
     }
-
-    await quoteRef.update(updatePayload);
 
     return NextResponse.json({
       success: true,
       payment_url: paymentLink.short_url,
       short_url: paymentLink.short_url,
+      effectivePaymentType: effType,
+      chargeAmount: resolvedCharge.chargeAmount,
     });
   } catch (error: any) {
-    console.error("[Razorpay Order Error]:", error);
+    console.error("[Razorpay Link Error]:", error);
     return NextResponse.json(
-      { success: false, error: error.message || "Failed to create payment order", razorpayError: error },
+      { success: false, error: error.message || "Failed to create payment link", razorpayError: error },
       { status: 500 }
     );
   }
 }
-

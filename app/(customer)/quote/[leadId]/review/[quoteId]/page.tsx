@@ -8,6 +8,8 @@ import { getServerLocale, getServerTranslations } from "@/lib/i18n/server-locale
 import { getQuoteValidityNote } from "@/lib/pdf/pdf-i18n";
 import { buildQuotePageMetadata } from "@/lib/i18n/seo-metadata";
 import { dedupeAddressParts } from "@/lib/utils";
+import { resolveEmiConfig } from "@/lib/emi";
+import { cleanEnvVar } from "@/lib/env-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +50,11 @@ export default async function QuoteReviewPage({
   const settings = await getCachedAdminSettings();
   const locale = await getServerLocale();
   const { t } = await getServerTranslations();
+  const rawRzpKey = cleanEnvVar(process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID);
+  const publicRazorpayKeyId =
+    rawRzpKey && (rawRzpKey.startsWith("rzp_test_") || rawRzpKey.startsWith("rzp_live_"))
+      ? rawRzpKey
+      : undefined;
 
   let quoteData: QuoteData | null = null;
 
@@ -79,6 +86,10 @@ export default async function QuoteReviewPage({
         version: 1,
         isRevision: false,
         notes: "Mock quotation for testing.",
+        emiConfig: resolveEmiConfig(settings),
+        razorpayKeyId: publicRazorpayKeyId,
+        amount_paid: 0,
+        amount_due: 0,
       };
     } else {
       // 1. Fetch Quote Document (Check Root Collection FIRST, then Subcollection)
@@ -196,13 +207,14 @@ export default async function QuoteReviewPage({
       const rawLine1 = quote?.billing_details?.address_line1 || lead?.address?.street || lead?.address?.full_address || "";
       const cleanLine1 = (rawLine1.toLowerCase().includes("address pending") || rawLine1.toLowerCase() === "pending") ? "" : rawLine1;
 
-      const totalPayable = Number(
+      const totalPayable = Math.round(Number(
+        quote?.negotiated_final_price ??
         quote?.pricingSnapshot?.total_payable ??
         quote?.total_payable ??
         quote?.total ??
         lead?.total_payable ??
         0
-      );
+      ));
       const storedNetTaxable = Number(
         quote?.pricingSnapshot?.net_taxable_amount ??
         quote?.net_taxable_amount ??
@@ -215,12 +227,24 @@ export default async function QuoteReviewPage({
       );
       const isProBuilderQuote = quote?.source === "pro_builder" || quote?.price_storage_basis === "ex_gst";
       const priceBasis: "ex_gst" | "gst_paid" = isProBuilderQuote ? "ex_gst" : "gst_paid";
+      const quoteAmountPaid = Math.max(0, Math.round(Number(quote?.amount_paid ?? quote?.paid_amount ?? 0)));
+      const rawAmountDue =
+        typeof quote?.amount_due === "number" && Number.isFinite(quote.amount_due)
+          ? Math.max(0, Math.round(quote.amount_due))
+          : (quoteAmountPaid > 0 && totalPayable > 0 ? Math.max(0, totalPayable - quoteAmountPaid) : 0);
 
       quoteData = {
         id: quoteSnap.id,
         leadId: trueLeadId || quoteSnap.id,
         quoteNumber: quote?.quote_number || quote?.quote_id || quoteSnap.id.slice(0, 10).toUpperCase(),
         status: quote?.status || "pending",
+        payment_status: quote?.payment_status || undefined,
+        payment_type: quote?.payment_type || undefined,
+        amount_paid: quoteAmountPaid,
+        amount_due: rawAmountDue,
+        emi_tenure_months: typeof quote?.emi_tenure_months === "number" ? quote.emi_tenure_months : undefined,
+        emiConfig: resolveEmiConfig(settings),
+        razorpayKeyId: publicRazorpayKeyId,
         issuedAt: quote?.createdAt || quote?.created_at?.toDate?.().toISOString() || new Date().toISOString(),
         validUntil: quote?.validUntil || quote?.valid_until || new Date(Date.now() + (settings.quote_validity_days || 7) * 24 * 60 * 60 * 1000).toISOString(),
         customer: {
