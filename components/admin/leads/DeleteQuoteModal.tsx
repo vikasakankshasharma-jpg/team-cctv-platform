@@ -174,7 +174,7 @@ export function DeleteQuoteModal({
                     </span>
                   </div>
                   <p className="text-muted-foreground text-[11px] mt-0.5 leading-relaxed">
-                    {t("adm_qm_del_perm_d", "Completely erases the quotation and lead documents from Firestore. Cannot be recovered.")}
+                    {t("adm_qm_del_perm_d", "Permanently deletes this quotation and lead from the database. This cannot be undone.")}
                   </p>
                 </div>
               </div>

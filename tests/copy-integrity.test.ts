@@ -100,12 +100,35 @@ test("tracked admin & WhatsApp Hub screens stay free of stiff developer jargon",
     { rel: "components/admin/ProfitabilityAnalyticsClient.tsx", banned: [/Firestore Free Spark Quota/i] },
     { rel: "components/admin/finance/BillingDashboardClient.tsx", banned: [/GCP Telemetry/i, /cloud telemetry/i, /Database Telemetry/i] },
     { rel: "components/admin/finance/DashboardCostPulseCard.tsx", banned: [/billing telemetry/i] },
+    { rel: "components/admin/leads/DeleteQuoteModal.tsx", banned: [/documents from Firestore/i] },
   ];
 
   for (const g of guardedFiles) {
     const src = fs.readFileSync(path.join(ROOT, g.rel), "utf8");
     for (const re of g.banned) {
       assert.equal(re.test(src), false, `${g.rel} still contains disallowed jargon matching ${re}`);
+    }
+  }
+});
+
+test("admin locale keys stay free of dev jargon, scrape claims & false AI wording", () => {
+  const adminKeyGuards: Array<{ key: string; banned: RegExp[] }> = [
+    { key: "adm_dash_quota_t", banned: [/Cached Telemetry/i, /Spark Quota/i, /Firestore/i] },
+    { key: "adm_dash_quota_d", banned: [/Google Cloud Firestore/i, /Spark Plan/i, /operational metrics/i] },
+    { key: "adm_leads_live_sync", banned: [/Firestore Pipeline/i] },
+    { key: "adm_qm_del_perm_d", banned: [/from Firestore/i] },
+    { key: "adm_vi_empty_stag", banned: [/\bScrape\b/i, /ஸ்க்ரேப்|স্ক্র্যাপ|ସ୍କ୍ରାପ୍|ಸ್ಕ್ರೇಪ್|സ്ക്രേപ്പ്|స్క్రేప్/] },
+    { key: "adm_vi_sub", banned: [/\bScrape\b/i, /normalization/i, /ஸ்க்ரேப்பிங்|স্ক্র্যাপ|ସ୍କ୍ରାପିଂ|ಸ್ಕ್ರೇಪಿಂಗ್|സ്ക്രേപ്പിംഗ്|స్క్రేపింగ్/, /AI\s*(?:न|से|नर|नो|स|क्र|नॉ|ନ|ਸ|சீ|న)/] },
+  ];
+
+  for (const code of LOCALE_CODES) {
+    const map = parseLocaleEntries(path.join(LOCALES_DIR, `${code}.ts`));
+    for (const g of adminKeyGuards) {
+      const val = map.get(g.key);
+      assert.ok(val !== undefined, `${code}.ts missing guarded key "${g.key}"`);
+      for (const re of g.banned) {
+        assert.equal(re.test(val), false, `${code}.ts key "${g.key}" matched disallowed pattern ${re}: ${val}`);
+      }
     }
   }
 });
