@@ -326,6 +326,46 @@ export function isAdminNavHrefActive(pathname: string, item: AdminNavItem): bool
 
 export const ADMIN_MOBILE_PRIMARY_IDS = ["overview", "leads", "dispatch", "whatsapp"];
 
+export const MAX_ADMIN_SIDEBAR_PINS = 5;
+
+export const DEFAULT_ADMIN_SIDEBAR_PINS_BY_ROLE: Record<string, string[]> = {
+  super_admin: ["overview", "leads", "whatsapp"],
+  admin: ["overview", "leads", "whatsapp"],
+  sales_manager: ["overview", "leads", "whatsapp"],
+  sales_staff: ["overview", "leads", "whatsapp"],
+  dispatch_coordinator: ["overview", "dispatch", "team"],
+  inventory_admin: ["overview", "products", "inventory"],
+  internal_accountant: ["overview", "finance", "analytics"],
+  external_ca: ["overview", "finance", "analytics"],
+};
+
+export function sanitizeAdminSidebarPins(raw: unknown, allowedIds: Set<string>): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "string") continue;
+    const id = entry.trim();
+    if (!id || seen.has(id) || !allowedIds.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= MAX_ADMIN_SIDEBAR_PINS) break;
+  }
+  return out;
+}
+
+export function getDefaultAdminSidebarPins(
+  role?: string | null,
+  allowedItems: AdminNavItem[] = ALL_ADMIN_NAV_ITEMS
+): string[] {
+  const allowedIds = new Set(allowedItems.map((i) => i.id));
+  const r = String(role || "super_admin").toLowerCase().trim();
+  const preferred = DEFAULT_ADMIN_SIDEBAR_PINS_BY_ROLE[r] || DEFAULT_ADMIN_SIDEBAR_PINS_BY_ROLE.admin;
+  const filtered = sanitizeAdminSidebarPins(preferred, allowedIds);
+  if (filtered.length > 0) return filtered;
+  return allowedItems.slice(0, 3).map((i) => i.id);
+}
+
 export const ADMIN_ROUTE_TITLE_MAP: Record<string, [string, string]> = {
   "/admin": ["adm_hdr_dashboard", "Executive Overview"],
   "/admin/leads": ["adm_nav_leads", "Customer Journeys"],

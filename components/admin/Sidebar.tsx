@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { auth } from "@/lib/firebase-client";
@@ -11,11 +11,15 @@ import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { useTranslation } from "@/hooks/useTranslation";
 import {
   ADMIN_MOBILE_PRIMARY_IDS,
+  MAX_ADMIN_SIDEBAR_PINS,
+  getDefaultAdminSidebarPins,
   getFilteredAdminNavGroups,
   isAdminNavHrefActive,
+  sanitizeAdminSidebarPins,
   type AdminNavItem,
 } from "@/lib/admin/admin-nav-config";
 import { useAdminBadges } from "@/lib/admin/use-admin-badges";
+import { clearAllSnapshots } from "@/lib/client/snapshot-cache";
 import { RoleHelpDrawer } from "@/components/help/RoleHelpDrawer";
 import { LiveZoneClock } from "@/components/shared/LiveZoneClock";
 import {
@@ -30,9 +34,14 @@ import {
   ChevronDown,
   MoreHorizontal,
   Bell,
+  Pin,
+  PinOff,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 
-const SIDEBAR_GROUPS_KEY = "team_admin_sidebar_groups_v3";
+const SIDEBAR_ACTIVE_GROUP_KEY = "team_admin_sidebar_active_group_v4";
+const SIDEBAR_PINS_KEY_PREFIX = "team_admin_sidebar_pins_v1";
 
 interface SidebarProps {
   userRole?: string | null;
@@ -92,45 +101,158 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
 
   const activeGroupId = useMemo(
     () =>
-      navGroups.find((g) => g.items.some((itm) => isAdminNavHrefActive(pathname, itm)))?.id,
+      navGroups.find((g) => g.items.some((itm) => isAdminNavHrefActive(pathname, itm)))?.id ?? null,
     [navGroups, pathname]
   );
 
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
-    const base: Record<string, boolean> = {
-      daily_ops: true,
-      catalog_pricing: true,
-      field_partners: false,
-      finance_system: false,
-    };
-    if (typeof window !== "undefined") {
-      try {
-        const saved = localStorage.getItem(SIDEBAR_GROUPS_KEY);
-        if (saved) Object.assign(base, JSON.parse(saved) as Record<string, boolean>);
-      } catch {}
-    }
-    return base;
-  });
-
-  // Always keep the active pillar expanded without triggering synchronous effect state updates
-  const resolvedOpenGroups = useMemo(
-    () => (activeGroupId ? { ...openGroups, [activeGroupId]: true } : openGroups),
-    [openGroups, activeGroupId]
+  const allowedIdSet = useMemo(() => new Set(allItems.map((i) => i.id)), [allItems]);
+  const pinsStorageKey = useMemo(
+    () =>
+      `${SIDEBAR_PINS_KEY_PREFIX}:${String(userRole || "admin").toLowerCase().trim()}:${String(
+        userEmail || "anon"
+      )
+        .toLowerCase()
+        .trim()}`,
+    [userRole, userEmail]
   );
 
+  // Strict single-open accordion: null = all collapsed, string = sole expanded pillar ID
+  const [expandedGroupId, setExpandedGroupId] = useState<string | null>(
+    () => activeGroupId || navGroups[0]?.id || null
+  );
+  const prevPathnameRef = useRef<string>(pathname);
+
+  // Sync accordion cleanly when navigating to a route inside a different pillar
+  useEffect(() => {
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      if (activeGroupId) {
+        Promise.resolve().then(() => {
+          setExpandedGroupId(activeGroupId);
+          try {
+            localStorage.setItem(SIDEBAR_ACTIVE_GROUP_KEY, activeGroupId);
+          } catch {}
+        });
+      }
+    }
+  }, [pathname, activeGroupId]);
+
   const toggleGroup = (id: string) => {
-    setOpenGroups((prev) => {
-      const next = { ...prev, [id]: !prev[id] };
+    setExpandedGroupId((prev) => {
+      const next = prev === id ? null : id;
       try {
-        localStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(next));
+        localStorage.setItem(SIDEBAR_ACTIVE_GROUP_KEY, next ?? "__none__");
       } catch {}
       return next;
     });
   };
 
+  // Customizable pinned shortcuts (max 5, role-aware defaults, RBAC-filtered, cross-device synced)
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() =>
+    getDefaultAdminSidebarPins(userRole, allItems)
+  );
+  const [isEditingPins, setIsEditingPins] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      try {
+        const saved = localStorage.getItem(pinsStorageKey);
+        if (saved !== null) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            setPinnedIds(sanitizeAdminSidebarPins(parsed, allowedIdSet));
+          }
+        }
+      } catch {}
+    });
+
+    fetch("/api/user/sidebar-preferences", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !data.authenticated || !Array.isArray(data.pinned_ids)) return;
+        const clean = sanitizeAdminSidebarPins(data.pinned_ids, allowedIdSet);
+        setPinnedIds(clean);
+        try {
+          localStorage.setItem(pinsStorageKey, JSON.stringify(clean));
+        } catch {}
+      })
+      .catch(() => {
+        // Offline / non-blocking fallback keeps local pins intact
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pinsStorageKey, allowedIdSet]);
+
+  const persistPins = useCallback(
+    (nextIds: string[]) => {
+      const clean = sanitizeAdminSidebarPins(nextIds, allowedIdSet);
+      setPinnedIds(clean);
+      try {
+        localStorage.setItem(pinsStorageKey, JSON.stringify(clean));
+      } catch {}
+      fetch("/api/user/sidebar-preferences", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pinned_ids: clean }),
+      }).catch(() => {
+        // Non-blocking sync; localStorage retains user's latest state
+      });
+    },
+    [allowedIdSet, pinsStorageKey]
+  );
+
+  const togglePin = useCallback(
+    (itemId: string) => {
+      if (pinnedIds.includes(itemId)) {
+        persistPins(pinnedIds.filter((id) => id !== itemId));
+        return;
+      }
+      if (pinnedIds.length >= MAX_ADMIN_SIDEBAR_PINS) {
+        toast.info(
+          t(
+            "adm_sb_pin_limit",
+            `Max ${MAX_ADMIN_SIDEBAR_PINS} pinned shortcuts. Unpin one first.`
+          )
+        );
+        return;
+      }
+      persistPins([...pinnedIds, itemId]);
+    },
+    [pinnedIds, persistPins, t]
+  );
+
+  const movePin = useCallback(
+    (itemId: string, direction: -1 | 1) => {
+      const idx = pinnedIds.indexOf(itemId);
+      const target = idx + direction;
+      if (idx === -1 || target < 0 || target >= pinnedIds.length) return;
+      const next = [...pinnedIds];
+      const temp = next[idx];
+      next[idx] = next[target];
+      next[target] = temp;
+      persistPins(next);
+    },
+    [pinnedIds, persistPins]
+  );
+
+  const pinnedIdSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
+  const pinnedItems = useMemo(
+    () =>
+      pinnedIds
+        .map((id) => allItems.find((itm) => itm.id === id))
+        .filter(Boolean) as AdminNavItem[],
+    [pinnedIds, allItems]
+  );
+
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
+      await clearAllSnapshots();
       await auth?.signOut?.().catch(() => {});
       await fetch("/api/auth/session", { method: "DELETE" });
       window.location.replace("/admin/login");
@@ -206,11 +328,138 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
         )}
       </div>
 
-      {/* ── 4-PILLAR RBAC-FILTERED HUB NAVIGATION (18 HUBS MAX) ───────────── */}
+      {/* ── PINNED SHORTCUTS + STRICT 1-OPEN ACCORDION (18 HUBS MAX) ──────── */}
       <nav className="flex-1 min-h-0 overflow-y-auto py-2.5 px-1.5 scrollbar-none space-y-2">
+        {/* Pinned Shortcuts (Role-aware defaults, customizable max 5) */}
+        {!isCollapsed ? (
+          <div className="space-y-0.5 pb-1.5 mb-1 border-b border-[var(--border)]/80">
+            <div className="flex items-center justify-between px-2.5 py-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)] flex items-center gap-1">
+                <Pin className="w-2.5 h-2.5" />
+                <span>{t("adm_sb_pinned", "Pinned")}</span>
+                {pinnedItems.length > 0 && (
+                  <span className="text-[9.5px] font-mono opacity-75">
+                    {pinnedItems.length}/{MAX_ADMIN_SIDEBAR_PINS}
+                  </span>
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsEditingPins((prev) => !prev)}
+                className="text-[10px] font-semibold text-[#0057D9] dark:text-blue-400 hover:underline cursor-pointer"
+              >
+                {isEditingPins ? t("adm_sb_done", "Done") : t("adm_sb_edit", "Edit")}
+              </button>
+            </div>
+            {pinnedItems.length > 0 ? (
+              <div className="space-y-0.5">
+                {pinnedItems.map((item, idx) => {
+                  const active = isAdminNavHrefActive(pathname, item);
+                  const Icon = item.icon;
+                  const itemLabel = t(item.nameKey, item.defaultName);
+                  const count = getBadgeCount(item);
+                  return (
+                    <div key={`pin-${item.id}`} className="group/pin flex items-center gap-0.5 mx-0.5">
+                      <Link
+                        href={item.href}
+                        className={`relative flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] transition-colors ${
+                          active
+                            ? "bg-[#EFF6FF] dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-400 font-semibold border border-[#0057D9]/20 dark:border-blue-500/30"
+                            : "text-[var(--text)]/90 hover:text-[var(--text)] hover:bg-[var(--surface2)] font-medium border border-transparent"
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 shrink-0 ${active ? "text-[#0057D9] dark:text-blue-400" : "text-[var(--muted)]"}`} />
+                        <span className="truncate leading-snug text-left flex-1">{itemLabel}</span>
+                        {!isEditingPins && count > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-red-600/10 text-red-700 dark:bg-red-500/20 dark:text-red-300 text-[10px] font-mono font-semibold tabular-nums leading-none">
+                            {count > 99 ? "99+" : count}
+                          </span>
+                        )}
+                      </Link>
+                      {isEditingPins ? (
+                        <div className="flex items-center shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => movePin(item.id, -1)}
+                            disabled={idx === 0}
+                            className="p-1 rounded hover:bg-[var(--surface2)] text-[var(--muted)] disabled:opacity-30 cursor-pointer"
+                            aria-label={`Move ${itemLabel} up`}
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => movePin(item.id, 1)}
+                            disabled={idx === pinnedItems.length - 1}
+                            className="p-1 rounded hover:bg-[var(--surface2)] text-[var(--muted)] disabled:opacity-30 cursor-pointer"
+                            aria-label={`Move ${itemLabel} down`}
+                          >
+                            <ArrowDown className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => togglePin(item.id)}
+                            className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-950/30 text-[var(--muted)] hover:text-red-600 cursor-pointer"
+                            aria-label={`Unpin ${itemLabel}`}
+                          >
+                            <PinOff className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => togglePin(item.id)}
+                          className="opacity-0 group-hover/pin:opacity-100 focus:opacity-100 p-1 rounded hover:bg-[var(--surface2)] text-[var(--muted)] hover:text-[var(--text)] transition-opacity shrink-0 cursor-pointer"
+                          title={`Unpin ${itemLabel}`}
+                          aria-label={`Unpin ${itemLabel}`}
+                        >
+                          <PinOff className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="px-2.5 py-1 text-[11px] text-[var(--muted)] leading-snug">
+                {t("adm_sb_no_pins", "Hover any item below to pin")}
+              </p>
+            )}
+          </div>
+        ) : (
+          pinnedItems.length > 0 && (
+            <div className="space-y-0.5 pb-1.5 mb-1 border-b border-[var(--border)]">
+              {pinnedItems.map((item) => {
+                const active = isAdminNavHrefActive(pathname, item);
+                const Icon = item.icon;
+                const itemLabel = t(item.nameKey, item.defaultName);
+                const count = getBadgeCount(item);
+                return (
+                  <NavTooltip key={`cpin-${item.id}`} label={count > 0 ? `${itemLabel} (${count})` : itemLabel}>
+                    <Link
+                      href={item.href}
+                      className={`relative flex items-center justify-center py-2 mx-1 rounded-lg transition-colors ${
+                        active
+                          ? "bg-[#EFF6FF] dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-400 border border-[#0057D9]/20 dark:border-blue-500/30"
+                          : "text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)] border border-transparent"
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      {count > 0 && (
+                        <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-600 ring-2 ring-[var(--surface)]" />
+                      )}
+                    </Link>
+                  </NavTooltip>
+                );
+              })}
+            </div>
+          )
+        )}
+
         {navGroups.map((group) => {
           const groupLabel = t(group.labelKey, group.defaultLabel);
-          const isOpen = !!resolvedOpenGroups[group.id];
+          const isOpen = expandedGroupId === group.id;
+          const isActiveGroup = group.id === activeGroupId;
           const groupBadge = group.items.reduce((acc, itm) => acc + getBadgeCount(itm), 0);
 
           return (
@@ -218,10 +467,21 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
               {!isCollapsed ? (
                 <button
                   type="button"
+                  aria-expanded={isOpen}
                   onClick={() => toggleGroup(group.id)}
-                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[10.5px] font-semibold uppercase tracking-wider text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)]/60 transition-colors cursor-pointer"
+                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[10.5px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                    !isOpen && isActiveGroup
+                      ? "text-[#0057D9] dark:text-blue-400 hover:bg-[#EFF6FF]/60 dark:hover:bg-blue-950/30"
+                      : "text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)]/60"
+                  }`}
                 >
                   <span className="truncate flex items-center gap-1.5">
+                    {!isOpen && isActiveGroup && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-[#0057D9] dark:bg-blue-400 shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
                     <span>{groupLabel}</span>
                     {!isOpen && groupBadge > 0 && (
                       <span className="px-1.5 py-0.2 rounded bg-red-600 text-white text-[9.5px] font-mono tabular-nums leading-tight">
@@ -230,7 +490,7 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                     )}
                   </span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+                    className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none ${
                       isOpen ? "rotate-180" : ""
                     }`}
                   />
@@ -239,48 +499,97 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                 group.id !== navGroups[0]?.id && <div className="h-px bg-[var(--border)] my-2 mx-2.5" />
               )}
 
-              {(isCollapsed || isOpen) && (
+              {isCollapsed ? (
                 <div className="space-y-0.5 pt-0.5">
                   {group.items.map((item) => {
                     const active = isAdminNavHrefActive(pathname, item);
                     const Icon = item.icon;
                     const itemLabel = t(item.nameKey, item.defaultName);
                     const count = getBadgeCount(item);
-
-                    const linkContent = (
-                      <Link
-                        href={item.href}
-                        className={`relative flex items-center gap-2.5 px-2.5 py-2 mx-0.5 rounded-lg text-[12.5px] transition-colors ${
-                          active
-                            ? "bg-[#EFF6FF] dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-400 font-semibold border border-[#0057D9]/20 dark:border-blue-500/30"
-                            : "text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)] font-medium border border-transparent"
-                        } ${isCollapsed ? "justify-center px-0 mx-1" : ""}`}
-                      >
-                        <Icon className={`w-4 h-4 shrink-0 ${active ? "text-[#0057D9] dark:text-blue-400" : ""}`} />
-                        {!isCollapsed && (
-                          <>
-                            <span className="truncate leading-snug text-left flex-1">{itemLabel}</span>
-                            {count > 0 && (
-                              <span className="px-1.5 py-0.5 rounded bg-red-600/10 text-red-700 dark:bg-red-500/20 dark:text-red-300 text-[10px] font-mono font-semibold tabular-nums leading-none">
-                                {count > 99 ? "99+" : count}
-                              </span>
-                            )}
-                          </>
-                        )}
-                        {isCollapsed && count > 0 && (
-                          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-600 ring-2 ring-[var(--surface)]" />
-                        )}
-                      </Link>
-                    );
-
-                    return isCollapsed ? (
+                    const isPinned = pinnedIdSet.has(item.id);
+                    return (
                       <NavTooltip key={item.id} label={count > 0 ? `${itemLabel} (${count})` : itemLabel}>
-                        {linkContent}
+                        <Link
+                          href={item.href}
+                          className={`relative flex items-center justify-center py-2 mx-1 rounded-lg transition-colors ${
+                            active && !isPinned
+                              ? "bg-[#EFF6FF] dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-400 font-semibold border border-[#0057D9]/20 dark:border-blue-500/30"
+                              : active && isPinned
+                              ? "text-[#0057D9] dark:text-blue-400 font-semibold border border-transparent hover:bg-[var(--surface2)]"
+                              : "text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)] font-medium border border-transparent"
+                          }`}
+                        >
+                          <Icon className="w-4 h-4 shrink-0" />
+                          {count > 0 && (
+                            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-600 ring-2 ring-[var(--surface)]" />
+                          )}
+                        </Link>
                       </NavTooltip>
-                    ) : (
-                      <div key={item.id}>{linkContent}</div>
                     );
                   })}
+                </div>
+              ) : (
+                <div
+                  className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${
+                    isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                  }`}
+                  aria-hidden={!isOpen}
+                >
+                  <div className="overflow-hidden">
+                    <div className="space-y-0.5 pt-0.5">
+                      {group.items.map((item) => {
+                        const active = isAdminNavHrefActive(pathname, item);
+                        const Icon = item.icon;
+                        const itemLabel = t(item.nameKey, item.defaultName);
+                        const count = getBadgeCount(item);
+                        const isPinned = pinnedIdSet.has(item.id);
+                        return (
+                          <div key={item.id} className="group/nav flex items-center gap-0.5 mx-0.5">
+                            <Link
+                              href={item.href}
+                              tabIndex={isOpen ? undefined : -1}
+                              className={`relative flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] transition-colors ${
+                                active && !isPinned
+                                  ? "bg-[#EFF6FF] dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-400 font-semibold border border-[#0057D9]/20 dark:border-blue-500/30"
+                                  : active && isPinned
+                                  ? "text-[#0057D9] dark:text-blue-400 font-semibold hover:bg-[var(--surface2)] border border-transparent"
+                                  : "text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface2)] font-medium border border-transparent"
+                              }`}
+                            >
+                              <Icon className={`w-4 h-4 shrink-0 ${active ? "text-[#0057D9] dark:text-blue-400" : ""}`} />
+                              <span className="truncate leading-snug text-left flex-1">{itemLabel}</span>
+                              {active && isPinned && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#0057D9] dark:bg-blue-400 shrink-0" />
+                              )}
+                              {count > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-red-600/10 text-red-700 dark:bg-red-500/20 dark:text-red-300 text-[10px] font-mono font-semibold tabular-nums leading-none">
+                                  {count > 99 ? "99+" : count}
+                                </span>
+                              )}
+                            </Link>
+                            <button
+                              type="button"
+                              tabIndex={isOpen ? undefined : -1}
+                              onClick={() => togglePin(item.id)}
+                              className={`${
+                                isEditingPins || isPinned
+                                  ? "opacity-100"
+                                  : "opacity-0 group-hover/nav:opacity-100 focus:opacity-100"
+                              } p-1 rounded hover:bg-[var(--surface2)] transition-opacity shrink-0 cursor-pointer ${
+                                isPinned
+                                  ? "text-[#0057D9] dark:text-blue-400"
+                                  : "text-[var(--muted)] hover:text-[var(--text)]"
+                              }`}
+                              title={isPinned ? `Unpin ${itemLabel}` : `Pin ${itemLabel}`}
+                              aria-label={isPinned ? `Unpin ${itemLabel}` : `Pin ${itemLabel}`}
+                            >
+                              <Pin className={`w-3 h-3 ${isPinned ? "fill-current" : ""}`} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -467,53 +776,195 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
             </div>
 
             <nav className="flex-1 overflow-y-auto p-2.5 space-y-2.5">
+              {/* Mobile Pinned Shortcuts */}
+              <div className="space-y-1 pb-2 border-b border-[var(--border)]">
+                <div className="flex items-center justify-between px-3 py-1">
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--muted)] flex items-center gap-1.5">
+                    <Pin className="w-3 h-3" />
+                    <span>{t("adm_sb_pinned", "Pinned")}</span>
+                    {pinnedItems.length > 0 && (
+                      <span className="text-[10px] font-mono opacity-75">
+                        {pinnedItems.length}/{MAX_ADMIN_SIDEBAR_PINS}
+                      </span>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingPins((prev) => !prev)}
+                    className="text-xs font-semibold text-[#0057D9] dark:text-blue-400 px-2 py-1 rounded-md hover:bg-[var(--surface2)] cursor-pointer"
+                  >
+                    {isEditingPins ? t("adm_sb_done", "Done") : t("adm_sb_edit", "Edit")}
+                  </button>
+                </div>
+                {pinnedItems.length > 0 ? (
+                  <div className="space-y-0.5">
+                    {pinnedItems.map((item, idx) => {
+                      const active = isAdminNavHrefActive(pathname, item);
+                      const Icon = item.icon;
+                      const count = getBadgeCount(item);
+                      const itemLabel = t(item.nameKey, item.defaultName);
+                      return (
+                        <div key={`mpin-${item.id}`} className="flex items-center gap-1">
+                          <Link
+                            href={item.href}
+                            onClick={() => setMobileOpen(false)}
+                            className={`flex-1 min-w-0 flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-[13px] transition-colors ${
+                              active
+                                ? "bg-[#0057D9] text-white font-semibold"
+                                : "text-[var(--text)] hover:bg-[var(--surface2)] font-medium"
+                            }`}
+                          >
+                            <Icon className={`w-4 h-4 shrink-0 ${active ? "text-white" : "text-[var(--muted)]"}`} />
+                            <span className="truncate flex-1 text-left">{itemLabel}</span>
+                            {!isEditingPins && count > 0 && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold tabular-nums leading-none ${
+                                  active ? "bg-white/20 text-white" : "bg-red-600/10 text-red-700"
+                                }`}
+                              >
+                                {count > 99 ? "99+" : count}
+                              </span>
+                            )}
+                          </Link>
+                          {isEditingPins && (
+                            <div className="flex items-center shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => movePin(item.id, -1)}
+                                disabled={idx === 0}
+                                className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-[var(--surface2)] text-[var(--muted)] disabled:opacity-30 cursor-pointer"
+                                aria-label={`Move ${itemLabel} up`}
+                              >
+                                <ArrowUp className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => movePin(item.id, 1)}
+                                disabled={idx === pinnedItems.length - 1}
+                                className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-[var(--surface2)] text-[var(--muted)] disabled:opacity-30 cursor-pointer"
+                                aria-label={`Move ${itemLabel} down`}
+                              >
+                                <ArrowDown className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => togglePin(item.id)}
+                                className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-red-50 dark:hover:bg-red-950/30 text-[var(--muted)] hover:text-red-600 cursor-pointer"
+                                aria-label={`Unpin ${itemLabel}`}
+                              >
+                                <PinOff className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="px-3 py-1 text-xs text-[var(--muted)]">
+                    {t("adm_sb_no_pins_mobile", "Tap Edit to pin shortcuts from below.")}
+                  </p>
+                )}
+              </div>
+
               {navGroups.map((group) => {
-                const isOpen = !!resolvedOpenGroups[group.id];
+                const isOpen = expandedGroupId === group.id;
+                const isActiveGroup = group.id === activeGroupId;
+                const groupBadge = group.items.reduce((acc, itm) => acc + getBadgeCount(itm), 0);
                 return (
                   <div key={group.id} className="space-y-0.5">
                     <button
                       type="button"
+                      aria-expanded={isOpen}
                       onClick={() => toggleGroup(group.id)}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-[10.5px] font-semibold uppercase tracking-wider text-[var(--muted)] hover:bg-[var(--surface2)] cursor-pointer"
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-[10.5px] font-semibold uppercase tracking-wider cursor-pointer ${
+                        !isOpen && isActiveGroup
+                          ? "text-[#0057D9] dark:text-blue-400 hover:bg-[#EFF6FF]/60 dark:hover:bg-blue-950/30"
+                          : "text-[var(--muted)] hover:bg-[var(--surface2)]"
+                      }`}
                     >
-                      <span>{t(group.labelKey, group.defaultLabel)}</span>
-                      <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                      <span className="flex items-center gap-1.5">
+                        {!isOpen && isActiveGroup && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#0057D9] dark:bg-blue-400 shrink-0" />
+                        )}
+                        <span>{t(group.labelKey, group.defaultLabel)}</span>
+                        {!isOpen && groupBadge > 0 && (
+                          <span className="px-1.5 py-0.2 rounded bg-red-600 text-white text-[9.5px] font-mono tabular-nums leading-tight">
+                            {groupBadge > 99 ? "99+" : groupBadge}
+                          </span>
+                        )}
+                      </span>
+                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`} />
                     </button>
-                    {isOpen && (
-                      <div className="space-y-0.5 pt-0.5">
-                        {group.items.map((item) => {
-                          const active = isAdminNavHrefActive(pathname, item);
-                          const Icon = item.icon;
-                          const count = getBadgeCount(item);
-                          return (
-                            <Link
-                              key={item.id}
-                              href={item.href}
-                              onClick={() => setMobileOpen(false)}
-                              className={`flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-[13px] transition-colors ${
-                                active
-                                  ? "bg-[#0057D9] text-white font-semibold"
-                                  : "text-[var(--text)] hover:bg-[var(--surface2)] font-medium"
-                              }`}
-                            >
-                              <Icon className={`w-4 h-4 shrink-0 ${active ? "text-white" : "text-[var(--muted)]"}`} />
-                              <span className="truncate flex-1 text-left">
-                                {t(item.nameKey, item.defaultName)}
-                              </span>
-                              {count > 0 && (
-                                <span
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold tabular-nums leading-none ${
-                                    active ? "bg-white/20 text-white" : "bg-red-600/10 text-red-700"
+                    <div
+                      className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${
+                        isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                      }`}
+                      aria-hidden={!isOpen}
+                    >
+                      <div className="overflow-hidden">
+                        <div className="space-y-0.5 pt-0.5">
+                          {group.items.map((item) => {
+                            const active = isAdminNavHrefActive(pathname, item);
+                            const Icon = item.icon;
+                            const count = getBadgeCount(item);
+                            const isPinned = pinnedIdSet.has(item.id);
+                            const itemLabel = t(item.nameKey, item.defaultName);
+                            return (
+                              <div key={item.id} className="flex items-center gap-1">
+                                <Link
+                                  href={item.href}
+                                  tabIndex={isOpen ? undefined : -1}
+                                  onClick={() => setMobileOpen(false)}
+                                  className={`flex-1 min-w-0 flex items-center gap-3 px-3 min-h-[44px] rounded-lg text-[13px] transition-colors ${
+                                    active && !isPinned
+                                      ? "bg-[#0057D9] text-white font-semibold"
+                                      : active && isPinned
+                                      ? "text-[#0057D9] dark:text-blue-400 font-semibold hover:bg-[var(--surface2)]"
+                                      : "text-[var(--text)] hover:bg-[var(--surface2)] font-medium"
                                   }`}
                                 >
-                                  {count > 99 ? "99+" : count}
-                                </span>
-                              )}
-                            </Link>
-                          );
-                        })}
+                                  <Icon
+                                    className={`w-4 h-4 shrink-0 ${
+                                      active && !isPinned
+                                        ? "text-white"
+                                        : active && isPinned
+                                        ? "text-[#0057D9] dark:text-blue-400"
+                                        : "text-[var(--muted)]"
+                                    }`}
+                                  />
+                                  <span className="truncate flex-1 text-left">{itemLabel}</span>
+                                  {count > 0 && (
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold tabular-nums leading-none ${
+                                        active && !isPinned
+                                          ? "bg-white/20 text-white"
+                                          : "bg-red-600/10 text-red-700"
+                                      }`}
+                                    >
+                                      {count > 99 ? "99+" : count}
+                                    </span>
+                                  )}
+                                </Link>
+                                {isEditingPins && (
+                                  <button
+                                    type="button"
+                                    tabIndex={isOpen ? undefined : -1}
+                                    onClick={() => togglePin(item.id)}
+                                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 cursor-pointer hover:bg-[var(--surface2)] ${
+                                      isPinned ? "text-[#0057D9] dark:text-blue-400" : "text-[var(--muted)]"
+                                    }`}
+                                    aria-label={isPinned ? `Unpin ${itemLabel}` : `Pin ${itemLabel}`}
+                                  >
+                                    <Pin className={`w-4 h-4 ${isPinned ? "fill-current" : ""}`} />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    )}
+                    </div>
                   </div>
                 );
               })}
