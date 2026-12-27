@@ -182,3 +182,4 @@ This document tracks all API routes, their HTTP methods, the Firestore collectio
 | `/api/admin/installers/snapshot` | GET | installers, installer_applications | InstallersSnapshotShell.tsx (ETag/304, `Server-Timing`, `requireAdminApi()`) |
 | `/api/admin/promoters/snapshot` | GET | promoters, comparison_card_layouts | PromotersSnapshotShell.tsx (ETag/304, `Server-Timing`, `requireAdminApi()`) |
 | `/api/admin/reports/snapshot` | GET | leads, products, promoters, quotes | ReportsSnapshotShell.tsx (ETag/304, `Server-Timing`, batched `getAll()`, `requireAdminApi()`) |
+| `/api/salesperson/dashboard` | GET | salespeople, leads | SalespersonDashboardSnapshotShell.tsx (ETag/304, `Server-Timing`, `verifySession()` role guard) |

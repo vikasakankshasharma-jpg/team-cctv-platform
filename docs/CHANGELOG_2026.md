@@ -1083,3 +1083,14 @@
   - **Promoters (`/admin/promoters`):** `lib/admin/promoters-loader.ts` (parallelized `promoters` + `comparison_card_layouts` with limits), `/api/admin/promoters/snapshot`, `components/admin/PromotersSnapshotShell.tsx`, `app/(admin)/admin/promoters/page.tsx`.
   - **Reports (`/admin/reports`):** `lib/admin/reports-loader.ts` (replaced 3 sequential queries + up to **30** N+1 subcollection quote reads with parallel `Promise.all` + single `adminDb.getAll()` batch), `/api/admin/reports/snapshot`, `components/admin/ReportsSnapshotShell.tsx`, `app/(admin)/admin/reports/page.tsx`.
 - **Verification Gates (Dec 27, 2026):** `npx tsc --noEmit` (**0 errors**), `npx eslint` (**0 errors on 16 files**), `npm run build` (**BUILD_EXIT=0**), plus pre-commit gates on commit.
+
+
+---
+
+### Milestone 82: Mumbai `bom1` Region Alignment (`asia-south1` Colocation) & Salesperson Dashboard SWR
+- **Date:** December 27, 2026 | **Status:** `DEPLOYING (a78f86aa) + PUSHING (₹0 COST)`
+- **Confirmed Database Location (`gcloud firestore databases list`):** `projects/team-cctv-prod/databases/(default)` is in **`asia-south1` (Mumbai, India)**.
+- **Pre-Fix Live Benchmark (`x-vercel-id: bom1::iad1::`):** Even a zero-DB `HTTP 401` on `/api/admin/leads` took `246ms` warm (`495ms` cold) crossing Mumbai → US-East (`iad1`) → Mumbai. Every uncached Firestore hop also crossed ~13,000 km twice.
+- **₹0 Region Colocation Fix (`vercel.json`, commit `a78f86aa`):** Added `"regions": ["bom1"]` (keeping all 8 crons intact) so Vercel Serverless Functions run in Mumbai right beside Firestore `asia-south1` and Indian customers. *(Note: `firebase.json` still lists a legacy `us-central1` Cloud Run rewrite, unused because Vercel serves `cctvquotation.com`.)*
+- **Salesperson Dashboard SWR (`/salesperson/dashboard`):** Added `lib/salesperson/dashboard-loader.ts` (`.limit(150)`/`.limit(100)` bounds, `Promise.all`, `toPlainJson`), `/api/salesperson/dashboard` (`verifySession()` role guard, `ETag`/`304`, `Server-Timing`), `components/salesperson/SalespersonDashboardSnapshotShell.tsx` (`72h` field TTL + `SyncStatusPill`), and thin instant `app/(salesperson)/salesperson/dashboard/page.tsx`.
+- **Verification:** `a78f86aa` passed all 5 pre-commit quality gates (`cert:manifest:verify`, `cert:regression`, `cert:suites 213/213`, `test:geo 13/13`, `test:copy 6/6`); Salesperson files verified via `tsc --noEmit` (`0` errors) and `eslint`.
