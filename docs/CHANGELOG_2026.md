@@ -1069,3 +1069,17 @@
   - **Finance & Payouts (`/admin/finance`):** Added `lib/admin/finance-loader.ts` (fixed server import from `@/lib/firebase-client` to `@/lib/constants`), `/api/admin/finance/snapshot`, `components/admin/finance/FinanceSnapshotShell.tsx`, and instant auth-gated `app/(admin)/admin/finance/page.tsx` keeping `canExportTax` strictly server-computed.
   - **Support, Warranty & AMC (`/admin/support`):** Added `lib/admin/support-loader.ts`, `/api/admin/support/snapshot`, `components/admin/support/SupportSnapshotShell.tsx`, and instant auth-gated `app/(admin)/admin/support/page.tsx`.
 - **Verification Gates (Dec 27, 2026):** `npx tsc --noEmit` (**0 errors**), `npx eslint` (**0 errors on 12 files**), `npm run build` (**BUILD_EXIT=0**), plus pre-commit gates on commit.
+
+
+---
+
+### Milestone 81: Phase 3 Instant PWA Snapshots — Inventory, Installers, Promoters & Reports N+1 Elimination + Live Region Audit
+- **Date:** December 27, 2026 | **Status:** `VERIFIED & PUSHING (₹0 COST)`
+- **Live Phase 2 Verification (`8f7c5a0e`):** Confirmed `prod-20261227-8f7c5a0` live on `https://cctvquotation.com/api/release`; all 3 Phase 2 snapshot APIs return `HTTP 401` unauthenticated.
+- **Smoking-Gun Latency Discovery (`x-vercel-id`):** Live requests show `x-vercel-id: bom1::iad1::` (India Mumbai edge forwarding every dynamic call to US-East `iad1`!). Even a zero-DB `401` takes `514–533ms` warm / `1,365–2,404ms` cold. Before pinning `"regions": ["bom1"]` in `vercel.json`, confirm Firestore database location in Firebase Console so compute stays colocated with Firestore.
+- **4 Additional Hubs Upgraded (11 Total Now on Instant SWR):**
+  - **Inventory (`/admin/inventory`):** `lib/admin/inventory-loader.ts`, `/api/admin/inventory/snapshot`, `components/admin/inventory/InventorySnapshotShell.tsx`, `app/(admin)/admin/inventory/page.tsx`.
+  - **Installers (`/admin/installers`):** `lib/admin/installers-loader.ts` (parallelized `installers` + `installer_applications` with limits), `/api/admin/installers/snapshot`, `components/admin/InstallersSnapshotShell.tsx`, `app/(admin)/admin/installers/page.tsx`.
+  - **Promoters (`/admin/promoters`):** `lib/admin/promoters-loader.ts` (parallelized `promoters` + `comparison_card_layouts` with limits), `/api/admin/promoters/snapshot`, `components/admin/PromotersSnapshotShell.tsx`, `app/(admin)/admin/promoters/page.tsx`.
+  - **Reports (`/admin/reports`):** `lib/admin/reports-loader.ts` (replaced 3 sequential queries + up to **30** N+1 subcollection quote reads with parallel `Promise.all` + single `adminDb.getAll()` batch), `/api/admin/reports/snapshot`, `components/admin/ReportsSnapshotShell.tsx`, `app/(admin)/admin/reports/page.tsx`.
+- **Verification Gates (Dec 27, 2026):** `npx tsc --noEmit` (**0 errors**), `npx eslint` (**0 errors on 16 files**), `npm run build` (**BUILD_EXIT=0**), plus pre-commit gates on commit.

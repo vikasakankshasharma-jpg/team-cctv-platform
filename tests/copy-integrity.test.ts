@@ -132,3 +132,20 @@ test("admin locale keys stay free of dev jargon, scrape claims & false AI wordin
     }
   }
 });
+
+test("all 11 languages keep unified ₹712 EMI copy without stale ₹649 or unverified EMI promises", () => {
+  const STALE_649_RE = /(?:₹|Rs\.?\s*)(?:649|৬৪৯|୬୪୯|६४९|૬૪૯|௬௪௯|౬౪౯|೬೪೯|൬൪൯|੬੪੯)/;
+  const FALSE_EMI_RE = /(No[- ]Cost EMI|Zero foreclosure|Instant bank approval|नो कॉस्ट EMI|নো কস্ট EMI|નો કોસ્ટ EMI|నో కాస్ట్ EMI|நோ-காஸ்ட் EMI|നോ കോസ്റ്റ് EMI|नो कॉस्ट|ନୋ କଷ୍ଟ|ਨੋ ਕੌਸਟ|फोरक्लोज़र|ফোরক্লোজার|ફોરક્લોઝર|ஃபோர்குளோஷர்|ఫోర్‌క్లోజర్|ഫോർക്ലോഷർ|फोरक्लोजर|ଫୋରକ୍ଲୋଜର|ਫੋਰਕਲੋਜ਼ਰ|ಫೋರ್‌ಕ್ಲೋಸರ್)/i;
+
+  for (const code of LOCALE_CODES) {
+    const map = parseLocaleEntries(path.join(LOCALES_DIR, `${code}.ts`));
+    for (const key of ["land_pill_emi", "tag_emi_desc", "faq_3_a"]) {
+      const val = map.get(key) || "";
+      assert.equal(STALE_649_RE.test(val), false, `${code}.ts key "${key}" still has stale ₹649: ${val}`);
+    }
+    for (const key of ["emi_zero_title", "qrc_convert_emi", "qrc_instant_approval", "qrc_zero_foreclosure"]) {
+      const val = map.get(key) || "";
+      assert.equal(FALSE_EMI_RE.test(val), false, `${code}.ts key "${key}" has unverified EMI promise: ${val}`);
+    }
+  }
+});

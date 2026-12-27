@@ -178,3 +178,7 @@ This document tracks all API routes, their HTTP methods, the Firestore collectio
 | `/api/admin/support/snapshot` | GET | support_tickets, installers | SupportSnapshotShell.tsx (ETag/304, `Server-Timing`, `requireAdminApi()`) |
 | `/api/admin/finance/snapshot` | GET | commission_records, offline_verifications, promoters, salespeople | FinanceSnapshotShell.tsx (ETag/304, `Server-Timing`, `requireAdminApi()`) |
 | `/api/admin/whatsapp/inbox-snapshot` | GET | whatsapp_sessions, leads, quotes | WhatsAppSnapshotShell.tsx (ETag/304, `Server-Timing`, `requireAdminApi()`) |
+| `/api/admin/inventory/snapshot` | GET | hubs | InventorySnapshotShell.tsx (ETag/304, `Server-Timing`, `requireAdminApi()`) |
+| `/api/admin/installers/snapshot` | GET | installers, installer_applications | InstallersSnapshotShell.tsx (ETag/304, `Server-Timing`, `requireAdminApi()`) |
+| `/api/admin/promoters/snapshot` | GET | promoters, comparison_card_layouts | PromotersSnapshotShell.tsx (ETag/304, `Server-Timing`, `requireAdminApi()`) |
+| `/api/admin/reports/snapshot` | GET | leads, products, promoters, quotes | ReportsSnapshotShell.tsx (ETag/304, `Server-Timing`, batched `getAll()`, `requireAdminApi()`) |
