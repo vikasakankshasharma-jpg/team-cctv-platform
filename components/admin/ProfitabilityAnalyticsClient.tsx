@@ -339,9 +339,9 @@ export function ProfitabilityAnalyticsClient() {
         <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold text-sm">Firestore Free Spark Quota Active — Showing Cached Operational Deals</p>
+            <p className="font-semibold text-sm">Daily Free Read Limit Reached — Showing Saved Deals</p>
             <p className="text-xs text-amber-800 dark:text-amber-300 mt-1">
-              Google Cloud Firestore daily read quota (50,000 reads/day on Spark Free Plan) is currently throttling live queries. Displaying persistent cached portfolio metrics so you can analyze gross margins and service profit without interruption. To enable unmetered real-time Firestore sync, upgrade to the Firebase Blaze (Pay-as-you-go) plan.
+              Today&apos;s free database read limit (50,000 reads/day) is temporarily reached. Showing saved profit metrics so you can keep reviewing margins and service profit without interruption. To remove the daily cap, upgrade to the pay-as-you-go Blaze plan.
             </p>
           </div>
         </div>

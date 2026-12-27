@@ -391,7 +391,7 @@ export function ProductModal({ isOpen, onClose, product, onSave }: ProductModalP
 
               {category === "cctv_camera" && (
                 <div className="space-y-2">
-                  <label className="text-[11px] font-semibold text-success uppercase tracking-wider ml-1">Resolution Payload</label>
+                  <label className="text-[11px] font-semibold text-success uppercase tracking-wider ml-1">Camera Clarity (MP)</label>
                   <select
                     {...register("resolution_tier")}
                     className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-success/20 transition-all appearance-none cursor-pointer shadow-sm"

@@ -233,7 +233,7 @@ export function DashboardCostPulseCard({ compact = false }: { compact?: boolean 
             onClick={() => loadPulse(true)}
             disabled={refreshing}
             className="p-1.5 rounded-lg border border-border/70 bg-background hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-            title="Refresh live billing telemetry"
+            title="Refresh live billing usage"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
           </button>

@@ -39,14 +39,14 @@ export function CommunicationsTab({
             <MessageSquare className="w-5 h-5" />
           </div>
           <div className="flex-1">
-            <h2 className="text-xl font-semibold text-foreground tracking-tight">WhatsApp Orchestration</h2>
-            <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mt-0.5">Automated Lead Communication Template</p>
+            <h2 className="text-xl font-semibold text-foreground tracking-tight">WhatsApp Message Settings</h2>
+            <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider mt-0.5">Automated Lead Message Format</p>
           </div>
         </div>
 
         <div className="grid lg:grid-cols-5 gap-8 items-start">
           <div className="lg:col-span-3 space-y-2">
-            <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Dynamic Message Payload</label>
+            <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider ml-1">Message Template</label>
             <textarea 
               required
               name="whatsapp_template"

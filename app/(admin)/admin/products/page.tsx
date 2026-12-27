@@ -1270,7 +1270,7 @@ export default function AdminProductsPage() {
                                   className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs appearance-none"
                                 >
                                   <option value={1}>1 Channel (App Split-View / Stitched)</option>
-                                  <option value={2}>2 Channels (Dual IP ONVIF Streams)</option>
+                                  <option value={2}>2 Channels (Dual IP Video Streams)</option>
                                   <option value={3}>3 Channels (Triple IP Streams)</option>
                                   <option value={4}>4 Channels (Quad IP Streams)</option>
                                 </select>

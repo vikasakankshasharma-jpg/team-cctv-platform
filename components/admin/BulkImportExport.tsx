@@ -363,7 +363,7 @@ export function BulkImportExport({ activeFilters, onImportSuccess }: BulkImportE
                   <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mt-0.5">
                     {modalState === "preview" && fileName}
                     {modalState === "upload" && "Upload a .csv file to add or update products in bulk"}
-                    {modalState === "done" && "Firestore has been updated successfully"}
+                    {modalState === "done" && "Products updated successfully"}
                   </p>
                 </div>
               </div>
@@ -546,7 +546,7 @@ export function BulkImportExport({ activeFilters, onImportSuccess }: BulkImportE
                   </div>
                 </div>
                 <div className="text-center">
-                  <p className="text-sm font-black text-zinc-800 dark:text-white">Writing to Firestore…</p>
+                  <p className="text-sm font-black text-zinc-800 dark:text-white">Saving product updates…</p>
                   <p className="text-xs text-zinc-400 mt-1">This may take a moment for large catalogs</p>
                 </div>
               </div>

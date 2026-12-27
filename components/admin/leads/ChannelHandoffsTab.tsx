@@ -260,7 +260,7 @@ export function ChannelHandoffsTab({
                   <th className="px-3 py-2.5">Direction</th>
                   <th className="px-3 py-2.5">Departure → Landing Step</th>
                   <th className="px-3 py-2.5">State Preserved</th>
-                  <th className="px-3 py-2.5">Latency</th>
+                  <th className="px-3 py-2.5">Response Time</th>
                   <th className="px-3 py-2.5">Outcome</th>
                   <th className="px-4 py-2.5 text-right">Actions</th>
                 </tr>

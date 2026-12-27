@@ -86,7 +86,7 @@ export function SystemTab({
                 />
                 <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">Seconds</span>
               </div>
-              <p className="text-[10px] text-muted-foreground">Time cached prices remain in memory before re-querying Firestore.</p>
+              <p className="text-[10px] text-muted-foreground">How long saved prices stay ready before refreshing from the database.</p>
             </div>
 
             <div className="space-y-1.5">

@@ -402,7 +402,7 @@ export function BillingDashboardClient() {
     return (
       <div className="flex flex-col items-center justify-center p-16 space-y-4">
         <RefreshCw className="w-8 h-8 animate-spin text-primary" />
-        <p className="text-sm text-muted-foreground font-medium">Loading Live Cost Observatory &amp; GCP Telemetry...</p>
+        <p className="text-sm text-muted-foreground font-medium">Loading Live Cost Observatory &amp; Cloud Usage...</p>
       </div>
     );
   }
@@ -436,7 +436,7 @@ export function BillingDashboardClient() {
                       ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
                       : "bg-secondary text-muted-foreground border-border"
                   }`}
-                  title="Toggle real-time Firestore stream & 30s live cloud telemetry sync"
+                  title="Toggle real-time updates & 30s live usage sync"
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
@@ -459,7 +459,7 @@ export function BillingDashboardClient() {
             onClick={() => fetchData(false)}
             disabled={refreshing}
             className="px-3 py-2 rounded-xl text-xs font-semibold bg-secondary hover:bg-secondary/80 text-foreground transition-all flex items-center gap-1.5"
-            title="Sync Live Cloud Telemetry Now"
+            title="Sync Live Cloud Usage Now"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
             {refreshing ? "Syncing..." : "Sync Live"}
@@ -552,7 +552,7 @@ export function BillingDashboardClient() {
               </span>
             </div>
             <div className="flex justify-between text-xs">
-              <span className="text-muted-foreground font-medium">GCP Telemetry Feed:</span>
+              <span className="text-muted-foreground font-medium">Live Cloud Feed:</span>
               <span className={`font-bold ${live_gcp?.status === "connected" ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600"}`}>
                 {live_gcp?.status === "connected" ? "Connected (Live API)" : "Local Fallback"}
               </span>
@@ -808,7 +808,7 @@ export function BillingDashboardClient() {
         <div className="flex items-center justify-between flex-wrap gap-2">
           <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
             <Radio className="w-4 h-4 text-emerald-500 animate-pulse" />
-            Real-Time Google Cloud &amp; Database Telemetry ({live_gcp?.project_id || "team-cctv-prod"})
+            Real-Time Google Cloud &amp; Database Usage ({live_gcp?.project_id || "team-cctv-prod"})
           </h3>
           <span className="text-[11px] text-muted-foreground">
             {live_gcp?.status === "connected"

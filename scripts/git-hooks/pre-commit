@@ -32,7 +32,7 @@ if [ $SUITES_EXIT -ne 0 ]; then
   exit 1
 fi
 
-echo "\n[Step 4/4] Running Permanent Geo, Lead & PINCODE Integrity Guard..."
+echo "\n[Step 4/5] Running Permanent Geo, Lead & PINCODE Integrity Guard..."
 npm run test:geo
 GEO_EXIT=$?
 if [ $GEO_EXIT -ne 0 ]; then
@@ -40,5 +40,13 @@ if [ $GEO_EXIT -ne 0 ]; then
   exit 1
 fi
 
-echo "\n✅ All certification & geo integrity gates passed cleanly. Proceeding with commit.\n"
+echo "\n[Step 5/5] Running Layman Copy & 11-Language Integrity Guard..."
+npm run test:copy
+COPY_EXIT=$?
+if [ $COPY_EXIT -ne 0 ]; then
+  echo "\n❌ COMMIT REJECTED: Copy/i18n integrity check failed."
+  exit 1
+fi
+
+echo "\n✅ All certification, geo & copy integrity gates passed cleanly. Proceeding with commit.\n"
 exit 0

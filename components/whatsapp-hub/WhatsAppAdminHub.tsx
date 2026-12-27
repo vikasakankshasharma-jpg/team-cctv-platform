@@ -185,7 +185,7 @@ export function WhatsAppAdminHub({
               </span>
             </div>
             {analytics.stateFunnel.length === 0 ? (
-              <p className="text-xs text-zinc-500">No session telemetry yet.</p>
+              <p className="text-xs text-zinc-500">No chat activity yet.</p>
             ) : (
               <div className="space-y-2.5">
                 {analytics.stateFunnel.map((row) => (

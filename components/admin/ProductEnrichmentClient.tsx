@@ -612,7 +612,7 @@ export function ProductEnrichmentClient({ products, settings }: ProductEnrichmen
         </div>
         <div className="text-center">
           <h3 className="text-xl font-bold text-foreground">Saving to database…</h3>
-          <p className="text-sm text-muted-foreground mt-2">Writing {selectedCount} spec updates to Firestore.</p>
+          <p className="text-sm text-muted-foreground mt-2">Saving {selectedCount} spec updates…</p>
         </div>
       </div>
     );

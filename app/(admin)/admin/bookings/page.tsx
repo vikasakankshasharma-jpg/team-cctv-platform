@@ -141,9 +141,9 @@ export default async function BookingsPage() {
         <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold text-sm">Firestore Free Spark Quota Active — Showing Cached Site Visits</p>
+            <p className="font-semibold text-sm">Daily Free Read Limit Reached — Showing Saved Site Visits</p>
             <p className="text-xs text-amber-800 dark:text-amber-300 mt-1">
-              Google Cloud Firestore daily read limit is currently throttling live queries. Showing scheduled technician site visits from the cached pipeline so assignments can proceed without disruption.
+              Today&apos;s free database read limit is reached, so live refresh is paused. Showing saved technician site visits so assignments can continue smoothly.
             </p>
           </div>
         </div>

@@ -19,7 +19,7 @@ export default async function FunnelAnalyticsPage() {
       <PipelineSubNav />
       <PageHeader
         title="Conversion & Tour Funnels"
-        description="Analyze customer quotation conversion stages and guided tour engagement & drop-off telemetry."
+        description="Analyze customer quotation conversion stages and where users finish or exit the guided tour."
         icon={Filter}
       />
       
@@ -29,7 +29,7 @@ export default async function FunnelAnalyticsPage() {
         <FunnelAnalyticsClient />
       </div>
 
-      {/* 2. Guided Tour Telemetry & Drop-Off Performance */}
+      {/* 2. Guided Tour Drop-Off & Completion Report */}
       <div className="max-w-5xl pt-4 border-t border-border/40">
         <TourPerformanceWidget />
       </div>

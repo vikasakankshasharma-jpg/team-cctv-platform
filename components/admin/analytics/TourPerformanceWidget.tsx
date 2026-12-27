@@ -181,7 +181,7 @@ export function TourPerformanceWidget({ initialData }: TourPerformanceWidgetProp
     return (
       <div className="p-8 flex items-center justify-center gap-3 text-muted-foreground">
         <Loader2 className="w-5 h-5 animate-spin text-primary" />
-        <span className="text-sm">Loading guided tour funnel telemetry...</span>
+        <span className="text-sm">Loading guided tour drop-off report...</span>
       </div>
     );
   }
@@ -190,7 +190,7 @@ export function TourPerformanceWidget({ initialData }: TourPerformanceWidgetProp
     return (
       <div className="p-6 rounded-xl border border-destructive/20 bg-destructive/10 text-destructive text-sm flex items-center gap-2">
         <AlertCircle className="w-5 h-5 shrink-0" />
-        <span>Error loading tour telemetry: {error}</span>
+        <span>Error loading tour report: {error}</span>
       </div>
     );
   }
@@ -201,7 +201,7 @@ export function TourPerformanceWidget({ initialData }: TourPerformanceWidgetProp
         <div>
           <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
             <Compass className="w-5 h-5 text-primary" />
-            Tour Drop-off & Funnel Telemetry
+            Tour Drop-off & Funnel Report
           </h2>
           <p className="text-xs text-muted-foreground">
             Measures customer, installer, admin and partner engagement across all 9 guided tours with zero PII leakage.
