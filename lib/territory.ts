@@ -225,7 +225,7 @@ export async function rankEligiblePartners(
   }
 
   for (const partner of partners) {
-    if (!partner.is_active || !partner.id) continue;
+    if (!partner.is_active || !partner.id || (partner as any).is_demo === true) continue;
 
     let bestReason: string | null = null;
     let bestPriority = -1;

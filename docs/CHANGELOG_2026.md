@@ -1114,7 +1114,7 @@
 ---
 
 ### Milestone 84: Wireless Baseline Fix, ₹15k+ Visit-Fee Waiver & Technical Advisories Consent System
-- **Date:** December 28, 2026 | **Status:** `VERIFIED & DEPLOYING`
+- **Date:** December 28, 2026 | **Status:** `LIVE (1dbd8eeb)`
 - **Root-Cause Audit (`1zVEUhTIGVI0fYAbnL2D`, Pune `412101` Waitlist):**
   - `lib/baseline-quote.ts` coerced `"Wireless"` → `"HD"`, causing the pricing engine to inject a phantom `₹11,429` 2TB SATA HDD (with zero DVR/NVR alongside 8× 128GB MicroSD cards), wrong `₹200` HD fitting labor, and a spurious `₹500` `labor_visit_charge` on a `₹61,620` quote.
   - Fixed `lib/baseline-quote.ts` to preserve `"Wireless"` (for Wi-Fi/4G/Solar/pure-wireless counts) and forward `installation_preference` / power-wiring flags.
@@ -1126,3 +1126,24 @@
   - Covers `out_of_coverage_waitlist`, `wifi_high_density_outdoor`, `mixed_brand_standalone_apps`, `storage_days_shortfall`, `wireless_power_points_required`, and `existing_cabling_condition`.
   - Rendered as a **non-blocking inline banner** + single combined consent checkbox before Advance/Smart Pay/EMI checkout in `QuoteReviewClient.tsx` (persisted via `/api/quote/[quoteId]/billing` as `acknowledged_advisories`), honest waitlist copy replacing `"100% Free Physical Site Survey"`, and a matching compact disclosure strip in `lib/pdf/quote-pdf.tsx`.
 - **Verification:** `33/33` unit tests (`technical-advisories`, `field-dispatch`, `site-visit-policy`), `eslint` (`0` errors), `tsc --noEmit` (`0` errors), `npm run cert:regression` (**PASS**, 7/7 gates: `27/27`, `25/25`, `50/50`, `pricing:0 gst:0 bom:0 line_item:0`, manifest SHA-256 match).
+
+
+---
+
+### Milestone 85: 20-Scenario Live Catalog Audit Fixes, Margin Floor Guard, IGST PDF & Demo Routing Lockdown
+- **Date:** December 28, 2026 | **Status:** `LIVE (11dbad4e)` + `is_demo` routing guard
+- **Batch 1 (P0 Quotation Fixes — `11dbad4e`):**
+  - `lib/pricing-engine.ts`: Fixed Hybrid double-subtraction (`S10` restored `+₹782` missing cable/BNC/DC/junction boxes), Hybrid recorder-capacity `isIndustrial` check (counts wired cameras only), and explicit zero-storage (`storage_days: 0` / `recording_days: 0` / `recording_mode: "live_only"`) skipping HDD/SD (`S12`/`S21`).
+  - `lib/quotation/variant-generator.ts` & `lib/whatsapp/quote-dispatch.ts`: Added `geoRules`/`locationParams` forwarding, `mergeAppSettings()` across all 4 WhatsApp dispatch paths, and `technology_preference` + `4G`/`SOLAR` fallback in `resolveDispatchTech()`.
+  - `app/api/admin/quotes/complete/route.ts` & `components/admin/leads/CompleteQuoteModal.tsx`: Added `"Wireless"` support (`cablingDone: true`, `wifi_camera_count`) alongside `"HD"` and `"IP"`.
+  - `lib/gst-state-codes.ts`, `lib/pdf/pdf-helpers.ts`, `lib/pdf/quote-pdf.tsx`, `app/(customer)/quote/[leadId]/review/[quoteId]/page.tsx`: Inter-state **`IGST @ 18%`** Quotation PDF + dynamic buyer state-code resolution (replacing hardcoded `"08"` fallback and healing stale `"08"` paired with non-Rajasthan states).
+- **Batch 2 (P1 Loss-Prevention, Advisories & Routing Hygiene):**
+  - `lib/quotation/margin-guard.ts`, `lib/server/quote-payment.ts`, `QuoteReviewClient.tsx`: Blocks stacking Smart Pay `2%` discount when net pocket profit falls below **`5%` or `₹500`** (UI shows `"Best Price Locked"` + `"Pay Full Online"`).
+  - `lib/quotation/technical-advisories.ts`: Added `wifi_no_broadband_needs_4g` (`critical`, consent), `commercial_project_advisory` (`critical`, consent, 16+ cameras), `brownfield_3plus1_hd_only` (`info`), and outstation courier-at-actuals note (`< ₹15k`).
+  - `app/api/leads/[id]/route.ts` & `app/api/submissions/[id]/route.ts`: Stopped false `is_hot_lead: true` on `waitlist`/`research`/pure-Wireless partial-lead completions.
+  - `lib/territory.ts`: Added permanent `(partner as any).is_demo === true` exclusion so demo records can never intercept real customer leads.
+- **Live Firestore Cleanup (Dec 28, 2026):**
+  - `settings/app_config`: Aligned `visit_charge: 500`, `min_amount_for_free_survey: 15000`, `paid_service_visit_charge: 500`, `paid_service_min_free_amount: 15000`, surcharge flags `true`; left `company_gstin: ""` untouched while GST registration is under process.
+  - `installers`: Soft-deactivated 4 active `[DEMO]` docs (preserving linked demo history), deleted orphan `test_installer_123`; verified only real `Vikas Kumar Sharma` (`1viB2o5ejTETUwIkTbM1`, 18 Jaipur PINs) remains active.
+  - `salespeople`: Soft-deactivated `DEMO_SP_NORTH` (`Priya Sharma [DEMO]` was outranking real Jaipur salesperson `105 > 95`!) & `DEMO_SP_SOUTH`; verified only real `Vikas Kumar Sharma` (`i8YdrIHWwmFKqO2vximn`) routes live Jaipur `302012` leads.
+  - `products/CAM-PRA-IP-4MP-143D3-WNM-2.8`: Confirmed accurately tagged (`form_factor: "dome"`, `ip_rating: "IP67"`, `0/76` camera mismatches).
