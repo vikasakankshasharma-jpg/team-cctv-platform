@@ -1131,7 +1131,7 @@
 ---
 
 ### Milestone 85: 20-Scenario Live Catalog Audit Fixes, Margin Floor Guard, IGST PDF & Demo Routing Lockdown
-- **Date:** December 28, 2026 | **Status:** `LIVE (11dbad4e)` + `is_demo` routing guard
+- **Date:** December 28, 2026 | **Status:** `LIVE (11dbad4e / 7c790301)`
 - **Batch 1 (P0 Quotation Fixes — `11dbad4e`):**
   - `lib/pricing-engine.ts`: Fixed Hybrid double-subtraction (`S10` restored `+₹782` missing cable/BNC/DC/junction boxes), Hybrid recorder-capacity `isIndustrial` check (counts wired cameras only), and explicit zero-storage (`storage_days: 0` / `recording_days: 0` / `recording_mode: "live_only"`) skipping HDD/SD (`S12`/`S21`).
   - `lib/quotation/variant-generator.ts` & `lib/whatsapp/quote-dispatch.ts`: Added `geoRules`/`locationParams` forwarding, `mergeAppSettings()` across all 4 WhatsApp dispatch paths, and `technology_preference` + `4G`/`SOLAR` fallback in `resolveDispatchTech()`.
@@ -1147,3 +1147,15 @@
   - `installers`: Soft-deactivated 4 active `[DEMO]` docs (preserving linked demo history), deleted orphan `test_installer_123`; verified only real `Vikas Kumar Sharma` (`1viB2o5ejTETUwIkTbM1`, 18 Jaipur PINs) remains active.
   - `salespeople`: Soft-deactivated `DEMO_SP_NORTH` (`Priya Sharma [DEMO]` was outranking real Jaipur salesperson `105 > 95`!) & `DEMO_SP_SOUTH`; verified only real `Vikas Kumar Sharma` (`i8YdrIHWwmFKqO2vximn`) routes live Jaipur `302012` leads.
   - `products/CAM-PRA-IP-4MP-143D3-WNM-2.8`: Confirmed accurately tagged (`form_factor: "dome"`, `ip_rating: "IP67"`, `0/76` camera mismatches).
+
+
+---
+
+### Milestone 86: Zero-Day Storage Preservation, Waitlist PDF Context & Indic PDF Header Spacing
+- **Date:** December 28, 2026 | **Status:** `LIVE (7184ba37 / prod-20261228-7184ba3)`
+- **Forensic Lead Audit (`pc21rkxrKAbThCtymhcV` — `791 Sahaptheen.s`, Kovilpatti/Thoothukudi `628501`, Tamil `ta`):**
+  - **Zero-day storage fix (`lib/baseline-quote.ts`, `app/api/admin/quotes/complete/route.ts`, `components/admin/leads/CompleteQuoteModal.tsx`):** Eliminated falsy `||` coercion (`0 || 7`, `0 || 15`) so explicit `recording_days: 0` ("No Recording / Live View Only") stays `0`, forwards `recording_mode: "live_only"`, and skips HDD/SD items (prevents `₹11,429` HDD over-quote on Live-Only selections). Added `0 (Live)` selector in Admin Complete Quote modal.
+  - **PDF download context merge (`app/api/quote/[quoteId]/download/route.ts`, `lib/pdf/quote-pdf.tsx`):** Merged `leadData` `service_status`, `is_reference_quote`, `detected_city`, `detected_state`, and `detected_pincode` into `QuotePDFDocument` so waitlisted out-of-coverage leads always display the critical `Waitlist / Remote Location` advisory alongside `IGST @ 18%`.
+  - **Indic table header layout (`lib/pdf/quote-pdf.tsx`):** Rebalanced columns (`48% / 14% / 18% / 20%`) with cell padding and `fontSize: 7.5` for non-English headers to eliminate Tamil `"எண்ணிக்கைஒன்றின் விலை"` collision.
+- **Verification:** Live `prod-20261228-7184ba3` Tamil PDF confirmed `STATUS 200`, `HAS_WAITLIST: true`, `HAS_THOOTHUKUDI: true`, `HAS_IGST: true`, `HAS_EXISTING_CAB: true`; `13/13` unit tests, `eslint` (`0` errors), all 5 pre-commit gates (`cert:manifest:verify`, `cert:regression` 7/7, `cert:suites` 213/213, `test:geo` 13/13, `test:copy` 6/6).
+- **Open Optional Follow-Ups:** Saved quote doc `quotes/pc21rkxrKAbThCtymhcV` kept at original `₹25,411` pending founder confirmation to regenerate Live-Only (`₹14,482`); PDF advisory box copy is currently English-only inside Indic PDFs; real installer `1viB2o5ejTETUwIkTbM1` `team_type` unset (defaults to `"freelancer"` until set to `"owned"` in Admin); `company_gstin` remains `""` until active GST certificate is issued.

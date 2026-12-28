@@ -368,4 +368,14 @@
 
 ### 37. Technical Advisories, Visit-Fee Waiver & App-Config Consistency (Dec 28, 2026)
 - **Pure Technical Advisories & Consent Audit Trail (`lib/quotation/technical-advisories.ts`, `/api/quote/[quoteId]/billing`):** Persists `acknowledged_advisories` and `advisories_acknowledged_at` onto quotes and parent leads when customers proceed past critical/warning disclosures (waitlist PIN, high-density outdoor Wi-Fi, standalone mixed-brand apps, storage shortfall). Wired DVR/NVR mixed-brand quotes never emit multi-app warnings.
-- **Live Admin Config Action Required (`settings/app_config`):** Confirm/save `min_amount_for_free_survey: 15000` and unify `visit_charge: 500` with `labor_no_cabling_visit_charge: 500` in Admin Settings so the ₹15k+ waiver and `< ₹15k` shortfall cap run consistently on production.
+- **Live Admin Config Action Required (`settings/app_config`):** Confirm/save `min_amount_for_free_survey: 15000` and unify `visit_charge: 500` with `labor_no_cabling_visit_charge: 500` in Admin Settings so the ₹15k+ waiver and `< ₹15k` shortfall cap run consistently on production. *(COMPLETED Dec 28, 2026 — see Section 38.)*
+
+### 38. Live Audit Hardening, Margin Floor Guard, Demo Routing Lockdown & PDF Truth (Dec 28, 2026)
+- **Live Release Verified:** `prod-20261228-7184ba3` (`7184ba37` on `origin/master`; includes `11dbad4e` + `7c790301`).
+- **Live Firestore State (Verified Dec 28, 2026):**
+  - `settings/app_config`: `visit_charge: 500`, `labor_no_cabling_visit_charge: 500`, `min_amount_for_free_survey: 15000`, `paid_service_visit_charge: 500`, `paid_service_min_free_amount: 15000`, `small_order_surcharge_enabled: true`, `cap_surcharge_at_shortfall: true`, `waive_surcharge_for_wireless_diy: true`. **`company_gstin: ""` intentionally kept empty** while live PDFs display `"GST Registration Under Process"` — fill only after active GSTIN issuance.
+  - `installers`: Only real **`Vikas Kumar Sharma`** (`1viB2o5ejTETUwIkTbM1`, 18 Jaipur PINs) is active. `4` `[DEMO]` installers soft-deactivated (`is_active: false`, linked history preserved); orphan empty `test_installer_123` deleted. *(Optional: set `team_type: "owned"` in Admin if in-house.)*
+  - `salespeople`: Only real **`Vikas Kumar Sharma`** (`i8YdrIHWwmFKqO2vximn`) is active. `DEMO_SP_NORTH` (previously outranking real staff `105 > 95` on `302012`!) & `DEMO_SP_SOUTH` soft-deactivated. Permanent `(partner as any).is_demo === true` exclusion added to `lib/territory.ts`.
+  - `products`: `0/76` camera form-factor mismatches (`CAM-PRA-IP-4MP-143D3-WNM-2.8` accurately tagged `form_factor: "dome"`, `ip_rating: "IP67"`).
+- **Verified Live PDF Proof (`pc21rkxrKAbThCtymhcV`, Tamil Nadu `628501`):** `STATUS 200`, `HAS_WAITLIST: true`, `HAS_THOOTHUKUDI: true`, `HAS_IGST: true`, `HAS_EXISTING_CAB: true`.
+- **Remaining Real-World Actions (Founder Input):** Onboard real Pune/other-city installers & in-house salespersons, enter GSTIN once issued, and confirm whether to regenerate existing saved quote `quotes/pc21rkxrKAbThCtymhcV` without the HDD (`₹14,482` Live-Only vs `₹25,411` saved).

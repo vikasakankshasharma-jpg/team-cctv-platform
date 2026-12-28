@@ -558,3 +558,25 @@
    - Never charge `labor_visit_charge` on pure Wireless quotes or live quotes meeting `min_amount_for_free_survey` (`pricing-engine.ts` gates the waiver on `min_amount_for_free_survey > 0` to keep frozen `TEAM-CCTV-CERT-V1` snapshots drift-free).
    - Never mark `waitlist`, `research`, or pure Wireless leads as `is_hot_lead: true` solely because `cabling_done === true` (`app/api/submissions/route.ts`, `app/actions/lead.ts`).
    - Quote PDF terms must clarify the `₹500` booking token is 100% adjusted in the final bill (never presented as an extra fee).
+
+## 31. Quotation Integrity, Margin Floor Guard, IGST PDF, Zero-Day Storage & `is_demo` Routing Lockdown (Dec 28, 2026)
+
+1. **Hybrid Camera Count & Capacity Guard (`lib/pricing-engine.ts`):**
+   - On non-Wireless systems, synchronize `selection.camera_count` to include `wifi_camera_count` so `calculateCabling()` and `calculateAccessories()` never subtract Wi-Fi cameras twice.
+   - Compute `isIndustrial` recorder capacity against `wiredCameras` only (excluding standalone Wi-Fi cameras) while keeping certified pure `HD > 16` / `IP > 32` boundaries intact (`TEAM-CCTV-CERT-V1`).
+2. **Explicit Zero-Storage (`Live View Only`) Preservation:**
+   - Never coerce `0` recording days via falsy `||` (`0 || 7`, `0 || 15`) across `lib/baseline-quote.ts`, `app/api/admin/quotes/complete/route.ts`, or `CompleteQuoteModal.tsx`. Explicit `recording_days: 0`, `storage_days: 0`, or `recording_mode: "live_only"` must skip ALL HDD and MicroSD items.
+3. **WhatsApp Parity & Admin Wireless Support:**
+   - All 4 dispatch paths in `lib/whatsapp/quote-dispatch.ts` must run `mergeAppSettings()`, forward `geoRules` + `locationParams: { pincode }`, and read `technology_preference` / `4G` / `SOLAR` in `resolveDispatchTech()`.
+   - Admin Complete Quote supports `"HD" | "IP" | "Wireless"` (`cablingDone: true` + `wifi_camera_count` for Wireless).
+4. **Margin Floor Guard (`lib/quotation/margin-guard.ts`, `lib/server/quote-payment.ts`):**
+   - Block stacking Smart Pay `2%` discount whenever net pocket profit (after commission, PG MDR, warranty reserve, and consumables) falls below **`5%` or `₹500`** (when `total_purchase_cost > 0`). Quote Review switches cleanly to `"Best Price Locked"` + `"Pay Full Online"` instead of failing at Razorpay.
+5. **Inter-State `IGST @ 18%` Quotation PDF, Lead Context Merge & Indic Table Spacing:**
+   - Use zero-dependency `getIndianStateCode()` (`lib/gst-state-codes.ts`, re-exported by `lib/pdf/pdf-helpers.ts`) to print `IGST @ 18%` on inter-state Quotation PDFs (healing legacy stale `"08"` paired with non-Rajasthan states).
+   - `app/api/quote/[quoteId]/download/route.ts` must merge `leadData` `service_status`, `is_reference_quote`, `detected_city`, `detected_state`, and `detected_pincode` so waitlisted PDFs always display `out_of_coverage_waitlist`.
+   - Maintain padded non-colliding table widths (`48% / 14% / 18% / 20%`, `fontSize: 7.5` for non-English headers) in `lib/pdf/quote-pdf.tsx`.
+6. **Additional Advisories, `is_hot_lead` PATCH Guard & `is_demo` Routing Exclusion:**
+   - `lib/quotation/technical-advisories.ts` also enforces `wifi_no_broadband_needs_4g` (`critical`), `commercial_project_advisory` (`critical`, 16+ cameras), `brownfield_3plus1_hd_only` (`info`), and outstation `< ₹15k` courier-at-actuals guidance.
+   - `app/api/leads/[id]/route.ts` and `app/api/submissions/[id]/route.ts` read existing lead state first and never mark `waitlist`, `research`, or pure-Wireless leads `is_hot_lead: true` solely from `cabling_done`.
+   - `lib/territory.ts` permanently skips `(partner as any).is_demo === true` so demo accounts can never intercept live customer leads.
+   - Keep `company_gstin: ""` untouched until active GSTIN registration completes (`"GST Registration Under Process"`).
