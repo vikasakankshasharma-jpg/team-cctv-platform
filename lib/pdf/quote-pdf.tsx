@@ -137,10 +137,10 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#cbd5e1',
   },
-  colDesc: { width: '56%', fontWeight: 'bold' },
-  colQty: { width: '10%', textAlign: 'center', fontWeight: 'bold' },
-  colUnit: { width: '16%', textAlign: 'right', fontWeight: 'bold' },
-  colTotal: { width: '18%', textAlign: 'right', fontWeight: 'bold' },
+  colDesc: { width: '48%', fontWeight: 'bold', paddingRight: 6 },
+  colQty: { width: '14%', textAlign: 'center', fontWeight: 'bold', paddingHorizontal: 4 },
+  colUnit: { width: '18%', textAlign: 'right', fontWeight: 'bold', paddingHorizontal: 4 },
+  colTotal: { width: '20%', textAlign: 'right', fontWeight: 'bold', paddingLeft: 4 },
   tableRow: {
     flexDirection: 'row',
     paddingVertical: 3.5,
@@ -364,6 +364,7 @@ export const QuotePDFDocument = ({ quote, settings, locale }: { quote: QuoteSnap
     quote?.billing_details?.state ||
     quote?.requirementSnapshot?.state ||
     quote?.requirementSnapshot?.customer_state ||
+    quote?.detected_state ||
     quote?.state ||
     sellerState;
   const explicitBuyerCode = quote?.billing_details?.state_code;
@@ -387,8 +388,8 @@ export const QuotePDFDocument = ({ quote, settings, locale }: { quote: QuoteSnap
     cablingDone: Boolean(quote?.requirementSnapshot?.cabling_done ?? false),
     existingCabling: quote?.requirementSnapshot?.existing_cabling || quote?.requirementSnapshot?.cabling_type || null,
     serviceStatus: quote?.service_status || (quote?.is_reference_quote ? 'waitlist' : null),
-    cityLabel: quote?.billing_details?.city || quote?.requirementSnapshot?.customer_city || null,
-    pincode: quote?.billing_details?.pincode || quote?.requirementSnapshot?.pincode || null,
+    cityLabel: quote?.billing_details?.city || quote?.detected_city || quote?.requirementSnapshot?.customer_city || null,
+    pincode: quote?.billing_details?.pincode || quote?.detected_pincode || quote?.requirementSnapshot?.pincode || null,
   });
 
   const resolvedLogo = resolvePdfImageSrc(settings?.pdf_logo_url || settings?.company_logo_url, '/logo-horizontal.jpg');
@@ -450,7 +451,7 @@ export const QuotePDFDocument = ({ quote, settings, locale }: { quote: QuoteSnap
 
         {/* Table */}
         <View style={styles.table}>
-          <View style={styles.tableHeader}>
+          <View style={[styles.tableHeader, isEn ? {} : { fontSize: 7.5 }]}>
             <Text style={styles.colDesc}>{L.itemDescription}</Text>
             <Text style={styles.colQty}>{L.qty}</Text>
             <Text style={styles.colUnit}>{L.unitPrice}</Text>

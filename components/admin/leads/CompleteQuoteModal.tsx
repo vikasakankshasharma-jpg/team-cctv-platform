@@ -51,7 +51,11 @@ export function CompleteQuoteModal({
       : "HD";
   const [cameraCount, setCameraCount] = useState<number>(initialRequirement?.camera_count || 4);
   const [technology, setTechnology] = useState<"HD" | "IP" | "Wireless">(initialTech);
-  const [recordingDays, setRecordingDays] = useState<number>(initialRequirement?.recording_days || 15);
+  const [recordingDays, setRecordingDays] = useState<number>(
+    initialRequirement?.recording_days !== undefined && initialRequirement?.recording_days !== null
+      ? Number(initialRequirement.recording_days)
+      : 15
+  );
   const [planType, setPlanType] = useState<"recommended" | "budget" | "premium">("recommended");
   const [brandPreference, setBrandPreference] = useState<string>("Mixed (Best Price)");
   const [discountAmount, setDiscountAmount] = useState<number>(0);
@@ -225,16 +229,18 @@ export function CompleteQuoteModal({
               <label className="font-bold uppercase tracking-wider text-muted-foreground text-[10px] block mb-1.5 leading-snug">
                 {t("adm_qm_comp_rec_days", "Recording Days (Surveillance HDD):")}
               </label>
-              <div className="grid grid-cols-3 gap-2">
-                {[7, 15, 30].map((days) => (
+              <div className="grid grid-cols-4 gap-1.5">
+                {[0, 7, 15, 30].map((days) => (
                   <Button
                     key={days}
                     type="button"
                     variant={recordingDays === days ? "default" : "outline"}
                     onClick={() => setRecordingDays(days)}
-                    className="min-h-[2.25rem] h-auto py-1.5 px-2 text-xs font-bold whitespace-normal leading-snug"
+                    className="min-h-[2.25rem] h-auto py-1.5 px-1.5 text-xs font-bold whitespace-normal leading-snug"
                   >
-                    {t("adm_qm_days_suffix", "{days} Days", { days: String(days) })}
+                    {days === 0
+                      ? t("adm_qm_days_live_only", "0 (Live)")
+                      : t("adm_qm_days_suffix", "{days} Days", { days: String(days) })}
                   </Button>
                 ))}
               </div>

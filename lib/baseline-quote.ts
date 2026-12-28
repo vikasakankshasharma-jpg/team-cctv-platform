@@ -194,7 +194,16 @@ export async function getOrCreateLeadQuote(leadOrQuoteId: string): Promise<Basel
       : rawTechUpper === "IP"
       ? "IP"
       : "HD";
-  const recDays = Number(answers.recording_days || answers.q_storage_days || answers.q_storage || quoteData?.recording_days || 7);
+  const rawRecDays =
+    answers.recording_days !== undefined && answers.recording_days !== null && answers.recording_days !== ""
+      ? answers.recording_days
+      : answers.q_storage_days !== undefined && answers.q_storage_days !== null && answers.q_storage_days !== ""
+      ? answers.q_storage_days
+      : answers.q_storage !== undefined && answers.q_storage !== null && answers.q_storage !== ""
+      ? answers.q_storage
+      : quoteData?.recording_days;
+  const parsedRecDays = rawRecDays !== undefined && rawRecDays !== null && rawRecDays !== "" ? Number(rawRecDays) : NaN;
+  const recDays = Number.isFinite(parsedRecDays) && parsedRecDays >= 0 ? parsedRecDays : 7;
   const brandPref = answers.brand_preference || answers.q_brand || "Mixed (Best Price)";
   const planType = leadData?.selectedPlan || answers.plan_type || "recommended";
   const targetLeadId = leadId || leadOrQuoteId;
@@ -223,6 +232,8 @@ export async function getOrCreateLeadQuote(leadOrQuoteId: string): Promise<Basel
       total_power_cable_meters: answers.total_power_cable_meters,
       existing_cabling: answers.existing_cabling || answers.existing_cabling_type || leadData?.existing_cabling,
       storage_days: recDays,
+      recording_days: recDays,
+      ...(recDays === 0 ? { recording_mode: "live_only" } : answers.recording_mode ? { recording_mode: answers.recording_mode } : {}),
       brand_preference: brandPref,
       picture_quality: answers.picture_quality || "good",
       resolution_preference: answers.resolution_preference || answers.q_resolution || "2MP",

@@ -90,12 +90,20 @@ export async function POST(request: NextRequest) {
         ? "IP"
         : "HD";
     const camCount = Math.max(1, Math.min(64, Number(camera_count)));
+    const parsedRecDays =
+      recording_days !== undefined && recording_days !== null && recording_days !== ""
+        ? Number(recording_days)
+        : NaN;
+    const resolvedRecordingDays =
+      Number.isFinite(parsedRecDays) && parsedRecDays >= 0 ? parsedRecDays : 15;
     const selection: any = {
       plan_type,
       technology: resolvedTech,
       camera_count: camCount,
       ...(resolvedTech === "Wireless" ? { wifi_camera_count: camCount } : {}),
-      storage_days: Number(recording_days) || 15,
+      storage_days: resolvedRecordingDays,
+      recording_days: resolvedRecordingDays,
+      ...(resolvedRecordingDays === 0 ? { recording_mode: "live_only" } : {}),
       brand_preference: brand_preference || "Mixed (Best Price)",
       picture_quality: picture_quality || "good",
       resolution_preference: resolution,

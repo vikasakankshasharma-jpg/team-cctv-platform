@@ -38,7 +38,12 @@ export async function GET(
       id: quoteData.id || quoteId,
       customer_name: quoteData.customer_name || quoteData.billing_details?.customer_name || leadData.customer_name || "Valued Client",
       customer_mobile: quoteData.customer_mobile || quoteData.billing_details?.phone || leadData.mobile_number || "N/A",
-      ...quoteData
+      ...quoteData,
+      service_status: quoteData.service_status || leadData.service_status || null,
+      is_reference_quote: quoteData.is_reference_quote ?? leadData.is_reference_quote ?? false,
+      detected_city: quoteData.detected_city || leadData.address?.city || leadData.detected_city || null,
+      detected_state: quoteData.detected_state || leadData.address?.state || leadData.detected_state || null,
+      detected_pincode: quoteData.detected_pincode || leadData.address?.pincode || leadData.detected_pincode || null,
     };
 
     const settings = await getCachedAdminSettings();

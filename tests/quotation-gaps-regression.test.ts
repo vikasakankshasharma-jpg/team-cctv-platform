@@ -335,4 +335,63 @@ describe("Batch 1 & Batch 2 Quotation Gap Regression Suite", () => {
     assert.equal(buyerCode, "27");
     assert.notEqual(buyerCode, sellerCode);
   });
+
+  it("Sahaptheen 6-cam HD existing-CAT6 + recording_days=0 skips HDD and resolves Tamil Nadu (33) inter-state", () => {
+    const res = calculatePricing({
+      selection: {
+        plan_type: "recommended",
+        technology: "HD",
+        camera_count: 6,
+        indoor_camera_count: 3,
+        outdoor_camera_count: 3,
+        storage_days: 0,
+        recording_days: 0,
+        recording_mode: "live_only",
+        existing_cabling: "cat6",
+        brand_preference: "CP PLUS",
+      } as any,
+      products: [
+        ...BASE_PRODUCTS,
+        {
+          id: "dvr_cp_8ch",
+          display_name: "CP Plus 8-Ch HD DVR",
+          brand: "CP PLUS",
+          category: "recorder",
+          technology: "HD",
+          technologies: ["HD"],
+          channels: 8,
+          max_cameras: 8,
+          unit_price: 4660,
+          base_cost: 4052,
+          is_active: true,
+          is_quotation_eligible: true,
+          stock_status: "in_stock",
+        } as any,
+        {
+          id: "smps_8ch",
+          display_name: "CP Plus 8-Ch 12V SMPS",
+          brand: "CP PLUS",
+          category: "power_device",
+          technology: "HD",
+          technologies: ["HD"],
+          max_cameras: 8,
+          unit_price: 730,
+          base_cost: 609,
+          is_active: true,
+          is_quotation_eligible: true,
+          stock_status: "in_stock",
+        } as any,
+      ],
+      addons: [],
+      settings: BASE_SETTINGS,
+      cablingDone: true,
+    });
+
+    assert.equal(res.error, false, res.error_message);
+    const storageItems = res.items.filter(
+      (i) => i.category === "storage" || /\b(hdd|hard disk|microsd|sd card)\b/i.test(i.display_name)
+    );
+    assert.equal(storageItems.length, 0);
+    assert.equal(getIndianStateCode("Tamil Nadu", "", "08"), "33");
+  });
 });
