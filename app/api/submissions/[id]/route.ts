@@ -23,6 +23,21 @@ export async function PATCH(
 
     const body = await request.json();
 
+    const leadRef = adminDb.collection("leads").doc(id);
+    const leadDoc = await leadRef.get();
+    
+    if (!leadDoc.exists) {
+      return ApiResponse.error("Lead not found", "NOT_FOUND", 404);
+    }
+
+    const existingLead = leadDoc.data() || {};
+
+    // Security: Only allow updating leads that are currently 'partial'
+    const currentStatus = existingLead.status;
+    if (currentStatus !== "partial") {
+      return ApiResponse.error("Only partial leads can be updated from this endpoint", "FORBIDDEN", 403);
+    }
+
     // Ensure we are only updating safe fields from the wizard flow
     const updateData: any = {
       updated_at: serverTimestamp(),
@@ -41,21 +56,29 @@ export async function PATCH(
       if (body.technology_choice) updateData.technology_choice = body.technology_choice;
       if (typeof body.cabling_done === "boolean") {
         updateData.cabling_done = body.cabling_done;
-        updateData.is_hot_lead = body.cabling_done;
+        const mergedAnswers = (body.wizard_answers || existingLead.wizard_answers || {}) as Record<string, any>;
+        const timelineVal = body.timeline || existingLead.timeline || mergedAnswers.installation_timeline || mergedAnswers.q_timeline || mergedAnswers.timeline || "";
+        const techUpper = String(body.technology_choice || existingLead.technology_choice || mergedAnswers.technology_preference || "").toUpperCase();
+        const isPureWirelessLead =
+          techUpper === "WIRELESS" ||
+          techUpper === "WIFI" ||
+          techUpper === "4G" ||
+          techUpper === "4G_SOLAR" ||
+          Boolean(mergedAnswers.is_4g) ||
+          (Number(mergedAnswers.wifi_camera_count || 0) > 0 &&
+            Number(mergedAnswers.wifi_camera_count || 0) >= Number(mergedAnswers.camera_count || existingLead.camera_count || 0));
+        const isWaitlistLead =
+          Boolean(existingLead.is_waitlist) ||
+          String(body.service_status || existingLead.service_status || "").toLowerCase() === "waitlist" ||
+          (Array.isArray(existingLead.eligible_installers) &&
+            existingLead.eligible_installers.length === 0 &&
+            Array.isArray(existingLead.eligible_salespersons) &&
+            existingLead.eligible_salespersons.length === 0);
+        const isPriorityHot = existingLead.priority === "HOT" || body.priority === "HOT";
+        updateData.is_hot_lead =
+          isPriorityHot ||
+          (body.cabling_done === true && !isPureWirelessLead && !isWaitlistLead && timelineVal !== "research");
       }
-    }
-
-    const leadRef = adminDb.collection("leads").doc(id);
-    const leadDoc = await leadRef.get();
-    
-    if (!leadDoc.exists) {
-      return ApiResponse.error("Lead not found", "NOT_FOUND", 404);
-    }
-
-    // Security: Only allow updating leads that are currently 'partial'
-    const currentStatus = leadDoc.data()?.status;
-    if (currentStatus !== "partial") {
-      return ApiResponse.error("Only partial leads can be updated from this endpoint", "FORBIDDEN", 403);
     }
 
     await leadRef.update(updateData);

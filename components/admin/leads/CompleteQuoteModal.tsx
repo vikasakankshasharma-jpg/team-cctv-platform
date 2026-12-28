@@ -42,8 +42,15 @@ export function CompleteQuoteModal({
   onSuccess
 }: CompleteQuoteModalProps) {
   const { t } = useTranslation();
+  const rawInitTech = String(initialRequirement?.technology_preference || "").trim().toUpperCase();
+  const initialTech: "HD" | "IP" | "Wireless" =
+    rawInitTech === "WIRELESS" || rawInitTech === "WIFI" || rawInitTech === "WI-FI" || rawInitTech === "4G" || rawInitTech === "4G_SOLAR" || rawInitTech === "SOLAR"
+      ? "Wireless"
+      : rawInitTech === "IP"
+      ? "IP"
+      : "HD";
   const [cameraCount, setCameraCount] = useState<number>(initialRequirement?.camera_count || 4);
-  const [technology, setTechnology] = useState<"HD" | "IP">(initialRequirement?.technology_preference === "IP" ? "IP" : "HD");
+  const [technology, setTechnology] = useState<"HD" | "IP" | "Wireless">(initialTech);
   const [recordingDays, setRecordingDays] = useState<number>(initialRequirement?.recording_days || 15);
   const [planType, setPlanType] = useState<"recommended" | "budget" | "premium">("recommended");
   const [brandPreference, setBrandPreference] = useState<string>("Mixed (Best Price)");
@@ -183,7 +190,7 @@ export function CompleteQuoteModal({
               <label className="font-bold uppercase tracking-wider text-muted-foreground text-[10px] block mb-1.5 leading-snug">
                 {t("adm_qm_comp_tech_lbl", "Camera Technology:")}
               </label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <Button
                   type="button"
                   variant={technology === "HD" ? "default" : "outline"}
@@ -199,6 +206,14 @@ export function CompleteQuoteModal({
                   className={`min-h-[2.5rem] h-auto py-2 px-2 text-xs font-bold whitespace-normal leading-snug ${technology === "IP" ? "bg-indigo-600 hover:bg-indigo-700" : ""}`}
                 >
                   {t("adm_qm_comp_ip_poe", "IP (Digital / PoE)")}
+                </Button>
+                <Button
+                  type="button"
+                  variant={technology === "Wireless" ? "default" : "outline"}
+                  onClick={() => setTechnology("Wireless")}
+                  className={`min-h-[2.5rem] h-auto py-2 px-2 text-xs font-bold whitespace-normal leading-snug ${technology === "Wireless" ? "bg-emerald-600 hover:bg-emerald-700" : ""}`}
+                >
+                  {t("adm_qm_comp_wifi_4g", "Wi-Fi / 4G")}
                 </Button>
               </div>
             </div>

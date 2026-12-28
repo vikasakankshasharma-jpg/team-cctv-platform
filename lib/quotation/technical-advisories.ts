@@ -16,9 +16,12 @@ export type AdvisorySeverity = "critical" | "warning" | "info";
 
 export type AdvisoryId =
   | "out_of_coverage_waitlist"
+  | "wifi_no_broadband_needs_4g"
   | "wifi_high_density_outdoor"
   | "mixed_brand_standalone_apps"
+  | "commercial_project_advisory"
   | "storage_days_shortfall"
+  | "brownfield_3plus1_hd_only"
   | "wireless_power_points_required"
   | "existing_cabling_condition";
 
@@ -46,11 +49,13 @@ export interface AdvisoryLineItem {
 export interface TechnicalAdvisoryInput {
   items: AdvisoryLineItem[];
   technologyPreference?: string | null;
+  requestedTechnologyPreference?: string | null;
   broadbandStatus?: string | null;
   requestedRecordingDays?: number | null;
   deliveredStorageDays?: number | null;
   powerWiringOption?: string | null;
   cablingDone?: boolean;
+  existingCabling?: string | null;
   serviceStatus?: string | null;
   cityLabel?: string | null;
   pincode?: string | null;
@@ -149,6 +154,15 @@ export function buildTechnicalAdvisories(input: TechnicalAdvisoryInput): Technic
       wifiCamItems.reduce((s, c) => s + Number(c.qty ?? c.quantity ?? 1), 0)
   );
   const wifiCamCount = wifiCamItems.reduce((s, c) => s + Number(c.qty ?? c.quantity ?? 1), 0);
+  const totalCamCount = wiredCamCount + wifiCamCount;
+  const sim4gCamCount = wifiCamItems
+    .filter((c) => {
+      const id = String(c.product_id || c.id || "").toUpperCase();
+      const nm = String(c.display_name || c.name || "").toLowerCase();
+      return id.includes("4G") || /\b(4g|sim|solar)\b/.test(nm);
+    })
+    .reduce((s, c) => s + Number(c.qty ?? c.quantity ?? 1), 0);
+  const pureWifiNon4gCount = Math.max(0, wifiCamCount - sim4gCamCount);
   const outdoorWifiCount = wifiCamItems
     .filter(isOutdoorCameraItem)
     .reduce((s, c) => s + Number(c.qty ?? c.quantity ?? 1), 0);
@@ -163,13 +177,43 @@ export function buildTechnicalAdvisories(input: TechnicalAdvisoryInput): Technic
       description:
         "We do not currently have an active in-house team stationed at this location. Do not expect a ₹500 local site visit or 24-hour on-site dispatch until our backend confirms a local alliance partner.",
       recommendation:
-        "Best options: (a) Hardware-only insured courier delivery for local/DIY setup, or (b) Wait for our backend team to confirm a local partner visit & installation rate on actuals.",
+        "Best options: (a) Hardware-only insured courier delivery for local/DIY setup (insured courier charges apply at actuals on orders under ₹15,000), or (b) Wait for our backend team to confirm a local partner visit & installation rate on actuals.",
+      requires_consent: true,
+    });
+  }
+
+  // 1b. Non-4G Wi-Fi cameras selected with NO broadband / Wi-Fi on site
+  const broadband = String(input.broadbandStatus || "").toLowerCase().trim();
+  const hasNoBroadband =
+    broadband === "no" || broadband === "none" || broadband === "no_wifi" || broadband === "no broadband";
+  if (pureWifiNon4gCount > 0 && hasNoBroadband) {
+    advisories.push({
+      id: "wifi_no_broadband_needs_4g",
+      severity: "critical",
+      title: `${pureWifiNon4gCount} Wi-Fi Camera(s) Selected Without Broadband`,
+      description:
+        "Standard Wi-Fi cameras require an active home/office broadband Wi-Fi router for mobile viewing and notifications. Without Wi-Fi or a 4G SIM router, you will NOT get remote live-view alerts.",
+      recommendation:
+        "Switch to 4G SIM / Solar standalone cameras (built-in SIM slot), add a 4G Wi-Fi SIM router, or install broadband before setup.",
+      requires_consent: true,
+    });
+  }
+
+  // 1c. Commercial / Large-Scale Project Advisory (16+ cameras)
+  if (totalCamCount >= 16) {
+    advisories.push({
+      id: "commercial_project_advisory",
+      severity: "critical",
+      title: `Commercial-Scale Setup (${totalCamCount} Cameras) — Engineer Review Recommended`,
+      description:
+        "Installations with 16+ cameras require careful verification of NVR recording bay/RAID capacity, PoE power budget, online UPS/surge protection, 19\" rack cooling, and long-run cable distances.",
+      recommendation:
+        "Request a free engineer site/plan review before checkout to confirm multi-bay storage (if you need 15–30 days backup), UPS backup, and commercial cabling layout.",
       requires_consent: true,
     });
   }
 
   // 2. High-density / outdoor Wi-Fi on home router or extender
-  const broadband = String(input.broadbandStatus || "").toLowerCase();
   const usingExtender = broadband.includes("extender");
   if (wifiCamCount >= 4 || outdoorWifiCount >= 3) {
     advisories.push({
@@ -243,7 +287,26 @@ export function buildTechnicalAdvisories(input: TechnicalAdvisoryInput): Technic
     });
   }
 
-  // 6. Existing cabling health disclaimer (wired setups only)
+  // 6. Brownfield 3+1 coaxial cable requested with IP (auto-switched to HD Analog)
+  const existingCablingNorm = String(input.existingCabling || "").toLowerCase();
+  const requestedTechNorm = String(input.requestedTechnologyPreference || "").toUpperCase();
+  if (
+    (existingCablingNorm.includes("3+1") || existingCablingNorm.includes("coax")) &&
+    requestedTechNorm === "IP"
+  ) {
+    advisories.push({
+      id: "brownfield_3plus1_hd_only",
+      severity: "info",
+      title: "Existing 3+1 Cable Supports HD Analog Only (Auto-Matched)",
+      description:
+        "Your site has existing 3+1 coaxial CCTV cabling, which cannot carry Digital IP PoE signals. This quotation has been matched with HD Analog cameras so you can reuse your existing wiring without breaking walls.",
+      recommendation:
+        "Keep HD Analog to save rewiring cost, or choose fresh CAT6 pure copper cabling if you strictly want Digital IP cameras.",
+      requires_consent: false,
+    });
+  }
+
+  // 7. Existing cabling health disclaimer (wired setups only)
   if (wiredCamCount > 0 && input.cablingDone) {
     advisories.push({
       id: "existing_cabling_condition",

@@ -113,4 +113,75 @@ describe("Technical Advisories & Recorder-vs-Standalone App Rule", () => {
     assert.equal(advisories[0].requires_consent, false);
     assert.equal(hasConsentRequiredAdvisories(advisories), false);
   });
+
+  it("warns with critical consent when non-4G Wi-Fi cameras are quoted with NO broadband, and mentions courier at actuals on waitlist", () => {
+    const advisories = buildTechnicalAdvisories({
+      items: [
+        { product_id: "CAM-TV-WIFI-1", display_name: "Trueview 3MP Wi-Fi Bullet", brand: "TRUEVIEW", category: "camera", qty: 2 },
+      ],
+      technologyPreference: "Wireless",
+      broadbandStatus: "no",
+      serviceStatus: "waitlist",
+      cityLabel: "Nagpur",
+      pincode: "440001",
+    });
+
+    const ids = advisories.map((a) => a.id);
+    assert.ok(ids.includes("wifi_no_broadband_needs_4g"));
+    assert.ok(ids.includes("out_of_coverage_waitlist"));
+    const noBb = advisories.find((a) => a.id === "wifi_no_broadband_needs_4g")!;
+    assert.equal(noBb.severity, "critical");
+    assert.equal(noBb.requires_consent, true);
+    const wl = advisories.find((a) => a.id === "out_of_coverage_waitlist")!;
+    assert.match(wl.recommendation, /actuals/i);
+  });
+
+  it("does NOT trigger wifi_no_broadband_needs_4g for built-in 4G SIM cameras", () => {
+    const advisories = buildTechnicalAdvisories({
+      items: [
+        { product_id: "CAM-TV-4G-1", display_name: "Trueview 3MP 4G SIM Solar Camera", brand: "TRUEVIEW", category: "camera", qty: 2 },
+      ],
+      technologyPreference: "Wireless",
+      broadbandStatus: "no",
+      serviceStatus: "active",
+    });
+
+    assert.ok(!advisories.some((a) => a.id === "wifi_no_broadband_needs_4g"));
+  });
+
+  it("adds informational brownfield_3plus1_hd_only advisory when IP was requested on existing 3+1 coax", () => {
+    const advisories = buildTechnicalAdvisories({
+      items: [
+        { product_id: "CAM-CP-2MP", display_name: "CP Plus 2MP HD Bullet Camera", brand: "CP PLUS", category: "camera", qty: 4 },
+        { product_id: "DVR-CP-4CH", display_name: "CP Plus 4-Ch HD DVR", brand: "CP PLUS", category: "recorder", qty: 1 },
+      ],
+      technologyPreference: "HD",
+      requestedTechnologyPreference: "IP",
+      existingCabling: "3+1",
+      cablingDone: true,
+      serviceStatus: "active",
+    });
+
+    const adv = advisories.find((a) => a.id === "brownfield_3plus1_hd_only");
+    assert.ok(adv);
+    assert.equal(adv.severity, "info");
+    assert.equal(adv.requires_consent, false);
+  });
+
+  it("adds critical commercial_project_advisory requiring consent for 16+ cameras", () => {
+    const advisories = buildTechnicalAdvisories({
+      items: [
+        { product_id: "CAM-HK-IP-4MP", display_name: "Hikvision 4MP IP Bullet Camera", brand: "HIKVISION", category: "camera", qty: 24 },
+        { product_id: "NVR-HK-32CH", display_name: "Hikvision 32-Ch NVR", brand: "HIKVISION", category: "recorder", qty: 1 },
+      ],
+      technologyPreference: "IP",
+      serviceStatus: "active",
+    });
+
+    const adv = advisories.find((a) => a.id === "commercial_project_advisory");
+    assert.ok(adv);
+    assert.equal(adv.severity, "critical");
+    assert.equal(adv.requires_consent, true);
+    assert.equal(hasConsentRequiredAdvisories(advisories), true);
+  });
 });

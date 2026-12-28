@@ -11,6 +11,7 @@ import {
   formatDocNumber,
   formatPdfDate,
   formatPdfINR,
+  getIndianStateCode,
   parsePdfDate,
 } from '@/lib/pdf/pdf-helpers';
 import { SPEECH_LOCALE_MAP } from '@/lib/i18n/mapping';
@@ -355,13 +356,36 @@ export const QuotePDFDocument = ({ quote, settings, locale }: { quote: QuoteSnap
 
   const formatCurrency = (amount: number) => formatPdfINR(amount);
 
+  const sellerGstin = settings?.company_gstin && settings.company_gstin.trim().length > 0 ? settings.company_gstin.trim() : "";
+  const sellerState = settings?.company_state || "Rajasthan";
+  const sellerStateCode = getIndianStateCode(settings?.company_state_code || sellerState, sellerGstin, "08");
+  const buyerGstin = quote?.billing_details?.gstin || quote?.gstin || quote?.gst_number || "";
+  const buyerState =
+    quote?.billing_details?.state ||
+    quote?.requirementSnapshot?.state ||
+    quote?.requirementSnapshot?.customer_state ||
+    quote?.state ||
+    sellerState;
+  const explicitBuyerCode = quote?.billing_details?.state_code;
+  const mappedBuyerStateCode = getIndianStateCode(buyerState, "", "");
+  const buyerStateCode = getIndianStateCode(
+    mappedBuyerStateCode && explicitBuyerCode === "08" && mappedBuyerStateCode !== "08"
+      ? mappedBuyerStateCode
+      : (explicitBuyerCode || buyerState),
+    buyerGstin,
+    sellerStateCode
+  );
+  const isInterState = buyerStateCode !== sellerStateCode;
+
   const pdfAdvisories = buildTechnicalAdvisories({
     items: rawItems,
     technologyPreference: quote?.requirementSnapshot?.technology_preference || quote?.selection?.technology || quote?.technology || null,
+    requestedTechnologyPreference: quote?.requirementSnapshot?.requested_technology_preference || quote?.requirementSnapshot?.technology_preference || null,
     broadbandStatus: quote?.requirementSnapshot?.broadband_status || quote?.requirementSnapshot?.q_broadband || null,
     requestedRecordingDays: Number(quote?.requirementSnapshot?.recording_days || quote?.selection?.storage_days || 0) || null,
     powerWiringOption: quote?.requirementSnapshot?.power_wiring_option || null,
     cablingDone: Boolean(quote?.requirementSnapshot?.cabling_done ?? false),
+    existingCabling: quote?.requirementSnapshot?.existing_cabling || quote?.requirementSnapshot?.cabling_type || null,
     serviceStatus: quote?.service_status || (quote?.is_reference_quote ? 'waitlist' : null),
     cityLabel: quote?.billing_details?.city || quote?.requirementSnapshot?.customer_city || null,
     pincode: quote?.billing_details?.pincode || quote?.requirementSnapshot?.pincode || null,
@@ -537,14 +561,23 @@ export const QuotePDFDocument = ({ quote, settings, locale }: { quote: QuoteSnap
                 <Text style={[styles.totalValue, { color: '#16a34a' }]}>-{formatCurrency(pricing.discount_amount)}</Text>
               </View>
             ) : null}
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>{`CGST @ ${pricing.gst_rate / 2}%:`}</Text>
-              <Text style={styles.totalValue}>{formatCurrency(pricing.cgst_amount)}</Text>
-            </View>
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>{`SGST @ ${pricing.gst_rate / 2}%:`}</Text>
-              <Text style={styles.totalValue}>{formatCurrency(pricing.sgst_amount)}</Text>
-            </View>
+            {isInterState ? (
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>{`IGST @ ${pricing.gst_rate}%:`}</Text>
+                <Text style={styles.totalValue}>{formatCurrency(pricing.gst_amount)}</Text>
+              </View>
+            ) : (
+              <>
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>{`CGST @ ${pricing.gst_rate / 2}%:`}</Text>
+                  <Text style={styles.totalValue}>{formatCurrency(pricing.cgst_amount)}</Text>
+                </View>
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>{`SGST @ ${pricing.gst_rate / 2}%:`}</Text>
+                  <Text style={styles.totalValue}>{formatCurrency(pricing.sgst_amount)}</Text>
+                </View>
+              </>
+            )}
             
             <View style={styles.grandTotalRow}>
               <Text style={styles.grandTotalLabel}>{L.totalPayable}:</Text>

@@ -5,7 +5,7 @@
  * Used across Web API, Server Components, and WhatsApp Bot.
  */
 
-import { Product, Addon, AppSettings, ConfiguratorSelection, PricingResult } from "../../types";
+import { Product, Addon, AppSettings, ConfiguratorSelection, PricingResult, GeoPricingRule } from "../../types";
 import { calculatePricing } from "../pricing-engine";
 import { getCanonicalBrandKey, getCanonicalBrandName } from "../brand-utils";
 import { buildMixedCameraRequirements } from "../camera-requirements";
@@ -58,6 +58,8 @@ export function generateAllCatalogVariations(params: {
   promoterDiscount?: { percent: number; flat: number };
   evaluatedAddonRules?: any;
   activeOffer?: any;
+  geoRules?: GeoPricingRule[];
+  locationParams?: { pincode?: string; city?: string; state?: string };
 }): CatalogGenerationResult {
   const {
     selection,
@@ -69,6 +71,8 @@ export function generateAllCatalogVariations(params: {
     promoterDiscount,
     evaluatedAddonRules,
     activeOffer,
+    geoRules = [],
+    locationParams,
   } = params;
 
   const rawTech = String(selection.technology || "HD").toLowerCase();
@@ -216,6 +220,8 @@ export function generateAllCatalogVariations(params: {
       referralDiscountFlat: promoterDiscount?.flat || 0,
       evaluatedAddonRules,
       activeOffer,
+      geoRules,
+      locationParams,
     });
 
     if (!rawStandardPricing.error) {
@@ -254,6 +260,8 @@ export function generateAllCatalogVariations(params: {
       referralDiscountFlat: promoterDiscount?.flat || 0,
       evaluatedAddonRules,
       activeOffer,
+      geoRules,
+      locationParams,
     });
 
     if (!rawColorNightPricing.error && rawColorNightPricing.total_payable !== rawStandardPricing.total_payable) {
@@ -288,6 +296,8 @@ export function generateAllCatalogVariations(params: {
         referralDiscountFlat: promoterDiscount?.flat || 0,
         evaluatedAddonRules,
         activeOffer,
+        geoRules,
+        locationParams,
       });
 
       if (!rawEconomyPricing.error && rawEconomyPricing.total_payable < (rawStandardPricing.total_payable || Infinity)) {

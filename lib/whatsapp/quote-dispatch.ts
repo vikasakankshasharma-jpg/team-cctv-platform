@@ -5,7 +5,8 @@
 
 import { adminDb } from "../firebase-admin";
 import { COLLECTIONS, SUBCOLLECTIONS } from "../constants";
-import { getCachedAdminSettings } from "../cached-settings";
+import { getCachedAdminSettings, mergeAppSettings } from "../cached-settings";
+import { getCachedGeoRules } from "../cached-catalog";
 import { WhatsAppSession } from "../../types/whatsapp";
 import { ConfiguratorSelection, PricingResult } from "../../types";
 import { generateAllCatalogVariations, BrandPriceSummary } from "../quotation/variant-generator";
@@ -23,11 +24,14 @@ export function resolveDispatchTech(rawSelection: any): {
   hydratedSelection: ConfiguratorSelection;
 } {
   const selection = { ...(rawSelection || {}) } as any;
-  const rawTechUpper = String(selection.technology || "").toUpperCase();
+  const rawTechUpper = String(selection.technology || selection.technology_preference || "").toUpperCase();
   const isPureWireless =
     (rawTechUpper === "WIRELESS" ||
       rawTechUpper === "4G_SOLAR" ||
+      rawTechUpper === "4G" ||
+      rawTechUpper === "SOLAR" ||
       rawTechUpper === "WIFI" ||
+      Boolean(selection.is_4g) ||
       selection.installation_type === "wireless" ||
       selection.installation_type === "solar_4g") &&
     !selection.is_hybrid;
@@ -90,21 +94,29 @@ export function resolveDispatchTech(rawSelection: any): {
 export async function generateAndSendPriceRanges(phone: string, session: WhatsAppSession) {
   const conv = getConversationalStrings(session.language);
   try {
-    const [productsSnap, addonsSnap, settingsSnap] = await Promise.all([
+    const [productsSnap, addonsSnap, settingsSnap, geoRules] = await Promise.all([
       adminDb.collection(COLLECTIONS.PRODUCTS).where("is_active", "==", true).get(),
       adminDb.collection(COLLECTIONS.ADDONS).where("is_active", "==", true).get(),
-      adminDb.collection(COLLECTIONS.SETTINGS).doc("app_config").get()
+      adminDb.collection(COLLECTIONS.SETTINGS).doc("app_config").get(),
+      getCachedGeoRules().catch(() => [])
     ]);
 
     const products = productsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
     const addons = addonsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
-    const settings = settingsSnap.data() as any;
+    const settings = mergeAppSettings(settingsSnap.exists ? (settingsSnap.data() as any) : null);
 
-    if (!settings) throw new Error("Settings not found");
+    if (!settingsSnap.exists) throw new Error("Settings not found");
 
     const rawSelection = (session.wizard_answers || {}) as ConfiguratorSelection;
     const cablingDone = session.wizard_answers?.cabling_done === true || session.wizard_answers?.cabling_status === "done";
     const totalCams = rawSelection.camera_count || 4;
+    const leadPincode = String(
+      session.wizard_answers?.lead_pincode ||
+      (session.wizard_answers as any)?.customer_pincode ||
+      (session.wizard_answers as any)?.pincode ||
+      ""
+    ).replace(/\D/g, "").slice(0, 6);
+    const locationParams = leadPincode ? { pincode: leadPincode } : undefined;
     
     // Explicit technology resolution (supports Pure Wireless, HD, IP, and Hybrid HD/IP backbones)
     const { isHybrid, tech, hydratedSelection: selection } = resolveDispatchTech(rawSelection);
@@ -148,6 +160,8 @@ export async function generateAndSendPriceRanges(phone: string, session: WhatsAp
           settings,
           cablingDone,
           promoterDiscount,
+          geoRules,
+          locationParams,
         }),
       { requestId, source: "whatsapp" }
     );
@@ -185,6 +199,8 @@ export async function generateAndSendPriceRanges(phone: string, session: WhatsAp
           settings,
           cablingDone,
           promoterDiscount,
+          geoRules,
+          locationParams,
         });
         if (ipCatalogResult.lowestOverallQuote) {
           proIpLowestPrice = ipCatalogResult.lowestOverallQuote.total_payable;
@@ -205,6 +221,8 @@ export async function generateAndSendPriceRanges(phone: string, session: WhatsAp
           settings,
           cablingDone,
           promoterDiscount,
+          geoRules,
+          locationParams,
         });
         if (hdCatalogResult.lowestOverallQuote) {
           valueHdLowestPrice = hdCatalogResult.lowestOverallQuote.total_payable;
@@ -381,18 +399,26 @@ export async function generateAndSendPriceRanges(phone: string, session: WhatsAp
 export async function sendBrandVariations(phone: string, session: WhatsAppSession, brandKey: string) {
   const conv = getConversationalStrings(session.language);
   try {
-    const [productsSnap, addonsSnap, settingsSnap] = await Promise.all([
+    const [productsSnap, addonsSnap, settingsSnap, geoRules] = await Promise.all([
       adminDb.collection(COLLECTIONS.PRODUCTS).where("is_active", "==", true).get(),
       adminDb.collection(COLLECTIONS.ADDONS).where("is_active", "==", true).get(),
-      adminDb.collection(COLLECTIONS.SETTINGS).doc("app_config").get()
+      adminDb.collection(COLLECTIONS.SETTINGS).doc("app_config").get(),
+      getCachedGeoRules().catch(() => [])
     ]);
 
     const products = productsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
     const addons = addonsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
-    const settings = settingsSnap.data() as any;
+    const settings = mergeAppSettings(settingsSnap.exists ? (settingsSnap.data() as any) : null);
 
     const rawSelection = (session.wizard_answers || {}) as ConfiguratorSelection;
     const cablingDone = session.wizard_answers?.cabling_done === true || session.wizard_answers?.cabling_status === "done";
+    const leadPincode = String(
+      session.wizard_answers?.lead_pincode ||
+      (session.wizard_answers as any)?.customer_pincode ||
+      (session.wizard_answers as any)?.pincode ||
+      ""
+    ).replace(/\D/g, "").slice(0, 6);
+    const locationParams = leadPincode ? { pincode: leadPincode } : undefined;
     const { hydratedSelection: selection } = resolveDispatchTech(rawSelection);
     const reqDays = selection.recording_days !== undefined ? selection.recording_days : 7;
 
@@ -431,6 +457,8 @@ export async function sendBrandVariations(phone: string, session: WhatsAppSessio
           settings,
           cablingDone,
           promoterDiscount,
+          geoRules,
+          locationParams,
         }),
       { requestId, source: "whatsapp" }
     );
@@ -551,18 +579,26 @@ export async function lockBrandVariationByKey(
 ) {
   const conv = getConversationalStrings(session.language);
   try {
-    const [productsSnap, addonsSnap, settingsSnap] = await Promise.all([
+    const [productsSnap, addonsSnap, settingsSnap, geoRules] = await Promise.all([
       adminDb.collection(COLLECTIONS.PRODUCTS).where("is_active", "==", true).get(),
       adminDb.collection(COLLECTIONS.ADDONS).where("is_active", "==", true).get(),
       adminDb.collection(COLLECTIONS.SETTINGS).doc("app_config").get(),
+      getCachedGeoRules().catch(() => [])
     ]);
     const products = productsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
     const addons = addonsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
-    const settings = settingsSnap.data() as any;
-    if (!settings) throw new Error("Settings not found");
+    const settings = mergeAppSettings(settingsSnap.exists ? (settingsSnap.data() as any) : null);
+    if (!settingsSnap.exists) throw new Error("Settings not found");
 
     const rawSelection = (session.wizard_answers || {}) as ConfiguratorSelection;
     const cablingDone = session.wizard_answers?.cabling_done === true || session.wizard_answers?.cabling_status === "done";
+    const leadPincode = String(
+      session.wizard_answers?.lead_pincode ||
+      (session.wizard_answers as any)?.customer_pincode ||
+      (session.wizard_answers as any)?.pincode ||
+      ""
+    ).replace(/\D/g, "").slice(0, 6);
+    const locationParams = leadPincode ? { pincode: leadPincode } : undefined;
     const { hydratedSelection: selection } = resolveDispatchTech(rawSelection);
 
     const requestId = `wa_lock_${session.lead_id || session.id || phone}_${brandKey}_${variantType}_${Date.now()}`;
@@ -574,6 +610,8 @@ export async function lockBrandVariationByKey(
           addons,
           settings,
           cablingDone,
+          geoRules,
+          locationParams,
         }),
       { requestId, source: "whatsapp" }
     );
@@ -602,15 +640,16 @@ export async function lockBrandVariationByKey(
 export async function generateAndSendFastBallpark(phone: string, session: WhatsAppSession) {
   const conv = getConversationalStrings(session.language);
   try {
-    const [productsSnap, addonsSnap, settingsSnap] = await Promise.all([
+    const [productsSnap, addonsSnap, settingsSnap, geoRules] = await Promise.all([
       adminDb.collection(COLLECTIONS.PRODUCTS).where("is_active", "==", true).get(),
       adminDb.collection(COLLECTIONS.ADDONS).where("is_active", "==", true).get(),
       adminDb.collection(COLLECTIONS.SETTINGS).doc("app_config").get(),
+      getCachedGeoRules().catch(() => [])
     ]);
     const products = productsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
     const addons = addonsSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
-    const settings = settingsSnap.data() as any;
-    if (!settings) throw new Error("Settings not found");
+    const settings = mergeAppSettings(settingsSnap.exists ? (settingsSnap.data() as any) : null);
+    if (!settingsSnap.exists) throw new Error("Settings not found");
 
     const rawSelection = (session.wizard_answers || {}) as ConfiguratorSelection;
     const totalCams = Number(rawSelection.camera_count || (session.wizard_answers as any)?.fast_total_cams || 4);
@@ -641,6 +680,8 @@ export async function generateAndSendFastBallpark(phone: string, session: WhatsA
           addons,
           settings,
           cablingDone,
+          geoRules,
+          locationParams: { pincode: pin },
         }),
       { requestId, source: "whatsapp" }
     );

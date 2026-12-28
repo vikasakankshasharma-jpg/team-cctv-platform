@@ -1,5 +1,6 @@
 import { adminDb, deleteField as adminDeleteField } from "@/lib/firebase-admin";
 import { resolveEmiConfig, normalizeEmiTenure } from "@/lib/emi";
+import { evaluateDiscountStackSafety } from "@/lib/quotation/margin-guard";
 import type { AppSettings } from "@/types";
 
 export interface ResolvedQuoteDoc {
@@ -180,6 +181,50 @@ export function resolveChargeAmountForPaymentType(params: {
   const baseOrderAmount = totals.isPartiallyPaid ? totals.remainingDue : totals.serverAmount;
 
   if (paymentType === "full_discount" || paymentType === "full_discounted") {
+    const totalCost = Number(
+      quoteData.pricingSnapshot?.total_purchase_cost ??
+        quoteData.total_purchase_cost ??
+        0
+    );
+    const existingDiscountAmount = Number(
+      quoteData.pricingSnapshot?.referral_discount ??
+        quoteData.negotiated_discount ??
+        quoteData.discount_amount ??
+        0
+    );
+    const storedCommCost = Number(
+      quoteData.pricingSnapshot?.margin_breakup?.services?.referral_commission_cost ?? 0
+    );
+    const hasReferral = Boolean(leadData?.referral_code || quoteData.referral_code || quoteData.promoter_id || leadData?.promoter_id);
+    const inferredCommCost =
+      storedCommCost > 0
+        ? storedCommCost
+        : hasReferral
+        ? Math.round(totals.serverAmount * ((settings?.promoter_commission_percent ?? 2) / 100))
+        : 0;
+    const safety = evaluateDiscountStackSafety({
+      totalPayable: totals.serverAmount,
+      totalCost,
+      existingDiscountAmount,
+      referralCommissionAmount: inferredCommCost,
+      settings,
+    });
+    if (!safety.allowSmartPayDiscount) {
+      return {
+        ok: false,
+        error:
+          safety.reason ||
+          "The extra 2% Smart Pay discount cannot be stacked on this quote. Please pay the regular balance or book with ₹500 advance.",
+        status: 400,
+        chargeAmount: 0,
+        appliedDiscount: 0,
+        serverAmount: totals.serverAmount,
+        effectivePaymentType: "full",
+        isRemainingBalance: totals.isPartiallyPaid,
+        emiTenureMonths: null,
+      };
+    }
+
     const appliedDiscount = Math.round(baseOrderAmount * 0.02);
     const chargeAmount = Math.max(0, baseOrderAmount - appliedDiscount);
     return {

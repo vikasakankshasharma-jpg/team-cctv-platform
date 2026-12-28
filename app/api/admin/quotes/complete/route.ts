@@ -82,10 +82,19 @@ export async function POST(request: NextRequest) {
     if (picture_quality === "crystal_clear") resolution = "8MP";
 
     // 3. Compute Authoritative Pricing
+    const rawTech = String(technology || "HD").trim().toUpperCase();
+    const resolvedTech: "HD" | "IP" | "Wireless" =
+      rawTech === "WIRELESS" || rawTech === "WIFI" || rawTech === "WI-FI" || rawTech === "4G" || rawTech === "4G_SOLAR" || rawTech === "SOLAR"
+        ? "Wireless"
+        : rawTech === "IP"
+        ? "IP"
+        : "HD";
+    const camCount = Math.max(1, Math.min(64, Number(camera_count)));
     const selection: any = {
       plan_type,
-      technology: technology === "IP" ? "IP" : "HD",
-      camera_count: Math.max(1, Math.min(64, Number(camera_count))),
+      technology: resolvedTech,
+      camera_count: camCount,
+      ...(resolvedTech === "Wireless" ? { wifi_camera_count: camCount } : {}),
       storage_days: Number(recording_days) || 15,
       brand_preference: brand_preference || "Mixed (Best Price)",
       picture_quality: picture_quality || "good",
@@ -103,7 +112,7 @@ export async function POST(request: NextRequest) {
       products,
       addons,
       settings,
-      cablingDone: false,
+      cablingDone: resolvedTech === "Wireless",
       site_surcharge_flags: site_surcharge_flags || {},
       referralDiscountPercent: appliedReferralDiscount,
       referralDiscountFlat: Math.max(0, Number(discount_amount) || 0),

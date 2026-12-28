@@ -166,7 +166,8 @@ export function calculatePricing(params: PricingEngineParams): PricingResult {
   } else if (!selection.selected_camera_id && (selection.indoor_camera_count !== undefined || selection.outdoor_camera_count !== undefined)) {
     const sum = (Number(selection.indoor_camera_count) || 0) + (Number(selection.outdoor_camera_count) || 0);
     if (sum > 0) {
-      selection.camera_count = sum;
+      const wifiExtra = selection.technology !== "Wireless" ? (Number(selection.wifi_camera_count) || 0) : 0;
+      selection.camera_count = sum + wifiExtra;
     }
   }
 
@@ -205,7 +206,20 @@ export function calculatePricing(params: PricingEngineParams): PricingResult {
   const catalogCapacity = getCatalogCapacity(products);
   const techKey = selection.technology as "HD" | "IP" | "Wireless";
   const maxQuotableForTech = catalogCapacity[techKey] ?? (settings.max_supported_cameras || 16);
-  const isIndustrial = selection.camera_count > maxQuotableForTech;
+  const hybridWifiDemand =
+    techKey !== "Wireless"
+      ? Array.isArray(selection.mixed_camera_requirements) && selection.mixed_camera_requirements.length > 0
+        ? selection.mixed_camera_requirements
+            .filter((req) => {
+              const t = `${req.type || ""} ${req.technology || ""}`.toLowerCase();
+              return t.includes("wifi") || t.includes("wi-fi") || t.includes("wireless") || t.includes("4g") || t.includes("solar");
+            })
+            .reduce((s, req) => s + (Number(req.count) || 0), 0)
+        : (Number(selection.wifi_camera_count) || 0)
+      : 0;
+  const effectiveCapacityDemand =
+    techKey === "Wireless" ? selection.camera_count : Math.max(0, selection.camera_count - hybridWifiDemand);
+  const isIndustrial = effectiveCapacityDemand > maxQuotableForTech;
 
   // Initialize accumulators
   let baseHardwareCost = 0;
@@ -920,9 +934,13 @@ function calculateHardware(
 
   // 3. Storage (HDD / SD Card)
   const retainStorage = Boolean(selection.retain_existing_storage ?? (selection as any).retain_storage ?? false);
+  const isExplicitZeroStorage =
+    (selection as any).storage_days === 0 ||
+    (selection as any).recording_days === 0 ||
+    String(selection.recording_mode || "").toLowerCase() === "live_only";
   const hybridStorageMode = String((selection as any).hybrid_storage_mode || "both").toLowerCase();
-  const skipWiredHdd = retainStorage || hybridStorageMode === "wireless_only" || hybridStorageMode === "none";
-  const skipWirelessSd = hybridStorageMode === "wired_only" || hybridStorageMode === "none";
+  const skipWiredHdd = retainStorage || isExplicitZeroStorage || hybridStorageMode === "wireless_only" || hybridStorageMode === "none";
+  const skipWirelessSd = isExplicitZeroStorage || hybridStorageMode === "wired_only" || hybridStorageMode === "none";
 
   const hddSelection = {
     ...selection,

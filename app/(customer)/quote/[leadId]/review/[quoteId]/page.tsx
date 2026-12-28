@@ -11,6 +11,8 @@ import { dedupeAddressParts } from "@/lib/utils";
 import { resolveEmiConfig } from "@/lib/emi";
 import { cleanEnvVar } from "@/lib/env-utils";
 import { buildTechnicalAdvisories } from "@/lib/quotation/technical-advisories";
+import { evaluateDiscountStackSafety } from "@/lib/quotation/margin-guard";
+import { getIndianStateCode } from "@/lib/pdf/pdf-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -244,14 +246,53 @@ export default async function QuoteReviewPage({
       const technicalAdvisories = buildTechnicalAdvisories({
         items: rawItems,
         technologyPreference: rawReq.technology_preference || lead?.technology_choice || quote?.selection?.technology || null,
+        requestedTechnologyPreference: rawReq.requested_technology_preference || rawReq.technology_preference || lead?.technology_choice || null,
         broadbandStatus: rawReq.broadband_status || rawReq.q_broadband || null,
         requestedRecordingDays: Number(rawReq.recording_days || rawReq.q_storage_days || quote?.selection?.storage_days || 0) || null,
         powerWiringOption: rawReq.power_wiring_option || null,
         cablingDone: Boolean(lead?.cabling_done ?? rawReq.cabling_done ?? false),
+        existingCabling: rawReq.existing_cabling || rawReq.cabling_type || quote?.requirementSnapshot?.existing_cabling || null,
         serviceStatus: lead?.service_status || quote?.service_status || null,
         cityLabel: lead?.address?.city || lead?.detected_city || rawReq.customer_city || null,
         pincode: lead?.address?.pincode || lead?.detected_pincode || rawReq.pincode || null,
       });
+
+      const quoteTotalCost = Number(quote?.pricingSnapshot?.total_purchase_cost ?? quote?.total_purchase_cost ?? 0);
+      const quoteExistingDisc = Number(quote?.pricingSnapshot?.referral_discount ?? quote?.negotiated_discount ?? quote?.discount_amount ?? 0);
+      const storedCommCost = Number(quote?.pricingSnapshot?.margin_breakup?.services?.referral_commission_cost ?? 0);
+      const hasReferralForMargin = Boolean(lead?.referral_code || quote?.referral_code || quote?.promoter_id || lead?.promoter_id);
+      const inferredCommCost =
+        storedCommCost > 0
+          ? storedCommCost
+          : hasReferralForMargin
+          ? Math.round(totalPayable * ((settings.promoter_commission_percent ?? 2) / 100))
+          : 0;
+      const smartPaySafety = evaluateDiscountStackSafety({
+        totalPayable,
+        totalCost: quoteTotalCost,
+        existingDiscountAmount: quoteExistingDisc,
+        referralCommissionAmount: inferredCommCost,
+        settings,
+      });
+
+      const resolvedBuyerState =
+        quote?.billing_details?.state ||
+        lead?.address?.state ||
+        lead?.detected_state ||
+        lead?.wizard_answers?.state ||
+        lead?.wizard_answers?.q_state ||
+        "Rajasthan";
+      const resolvedBuyerGstin = quote?.billing_details?.gstin || quote?.gst_number || lead?.gst_number || "";
+      const sellerStateCode = getIndianStateCode(settings.company_state_code || settings.company_state || "Rajasthan", settings.company_gstin, "08");
+      const explicitBuyerStateCode = quote?.billing_details?.state_code;
+      const mappedBuyerStateCode = getIndianStateCode(resolvedBuyerState, "", "");
+      const resolvedBuyerStateCode = getIndianStateCode(
+        mappedBuyerStateCode && explicitBuyerStateCode === "08" && mappedBuyerStateCode !== "08"
+          ? mappedBuyerStateCode
+          : (explicitBuyerStateCode || resolvedBuyerState),
+        resolvedBuyerGstin,
+        sellerStateCode
+      );
 
       quoteData = {
         id: quoteSnap.id,
@@ -260,6 +301,10 @@ export default async function QuoteReviewPage({
         status: quote?.status || "pending",
         serviceStatus: lead?.service_status || quote?.service_status || undefined,
         technicalAdvisories,
+        smartPayEligibility: {
+          allowed: smartPaySafety.allowSmartPayDiscount,
+          reason: smartPaySafety.reason,
+        },
         acknowledgedAdvisories: Array.isArray(quote?.acknowledged_advisories)
           ? quote.acknowledged_advisories
           : Array.isArray(lead?.acknowledged_advisories)
@@ -301,8 +346,8 @@ export default async function QuoteReviewPage({
           address_line1: cleanLine1,
           address_line2: quote?.billing_details?.address_line2 || lead?.address?.landmark1 || "",
           city: quote?.billing_details?.city || lead?.address?.city || lead?.detected_city || lead?.wizard_answers?.city || lead?.wizard_answers?.q_city || "Jaipur",
-          state: quote?.billing_details?.state || lead?.address?.state || lead?.detected_state || lead?.wizard_answers?.state || lead?.wizard_answers?.q_state || "Rajasthan",
-          state_code: quote?.billing_details?.state_code || "08",
+          state: resolvedBuyerState,
+          state_code: resolvedBuyerStateCode,
           pincode: quote?.billing_details?.pincode || lead?.address?.pincode || lead?.detected_pincode || lead?.wizard_answers?.pincode || lead?.wizard_answers?.q_pincode || "",
           coordinates: quote?.billing_details?.coordinates || lead?.address?.coordinates || null,
           google_maps_link: quote?.billing_details?.google_maps_link || lead?.address?.map_url || "",

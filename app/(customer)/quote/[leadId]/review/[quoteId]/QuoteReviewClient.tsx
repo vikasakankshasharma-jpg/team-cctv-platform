@@ -87,6 +87,7 @@ export interface QuoteData {
   remote_install_travel_surcharge?: number;
   serviceStatus?: string;
   technicalAdvisories?: TechnicalAdvisory[];
+  smartPayEligibility?: { allowed: boolean; reason?: string };
   acknowledgedAdvisories?: Array<{ id: string; severity: string; title: string; accepted_at?: string }>;
 }
 
@@ -314,6 +315,7 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
     !isPartiallyPaid &&
     (statusUpper === "EXPIRED" || (!isNaN(expiryMs) && Date.now() > expiryMs));
   const canPay = !accepted && !isCancelledOrRejected && !isExpiredQuote && payableAmount > 0;
+  const smartPayAllowed = quote.smartPayEligibility?.allowed !== false;
 
   const liveEmi = useRazorpayLiveEmi();
   const emiSummary = calculateEmiPlans(payableAmount, quote.emiConfig, liveEmi);
@@ -1461,39 +1463,62 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                           </button>
                         </div>
 
-                        {/* Option 2: Smart Pay (Full Discount) */}
+                        {/* Option 2: Smart Pay (Full Discount / Regular Full Payment when floor-protected) */}
                         <div className="p-6 rounded-2xl bg-zinc-50 border border-zinc-200 flex flex-col justify-between hover:border-zinc-300 transition-all">
                           <div>
-                            <div className="flex items-baseline justify-between mb-1">
-                              <h4 className="text-lg font-black text-zinc-900">{t("qrc_smart_pay")}</h4>
-                              <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">{t("qrc_save_2pct")}</span>
+                            <div className="flex items-baseline justify-between mb-1 gap-2 flex-wrap">
+                              <h4 className="text-lg font-black text-zinc-900">
+                                {smartPayAllowed ? t("qrc_smart_pay") : t("qrc_pay_full_title", "Pay Full Online")}
+                              </h4>
+                              {smartPayAllowed ? (
+                                <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">{t("qrc_save_2pct")}</span>
+                              ) : (
+                                <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                                  {t("qrc_best_price_locked", "Best Price Locked")}
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs text-zinc-500 leading-relaxed mb-4">
-                              {t("qrc_pay_100_upfront")}
+                              {smartPayAllowed
+                                ? t("qrc_pay_100_upfront")
+                                : (quote.smartPayEligibility?.reason || t("qrc_no_stack_desc", "Extra 2% discount is not stackable on this discounted or floor-priced quote."))}
                             </p>
                             
                             <div className="bg-white rounded-xl p-3 mb-5 border border-zinc-200/80 space-y-1 tabular-nums">
-                              <div className="flex justify-between items-center text-xs">
-                                <span className="text-zinc-500">{t("qrc_regular_total")}</span>
-                                <span className="text-zinc-400 line-through">₹{payableAmount.toLocaleString('en-IN')}</span>
-                              </div>
-                              <div className="flex justify-between items-center text-xs">
-                                <span className="font-bold text-zinc-900">{t("qrc_discounted")}</span>
-                                <span className="text-sm font-black text-emerald-600">₹{Math.round(payableAmount * 0.98).toLocaleString('en-IN')}</span>
-                              </div>
-                              <div className="text-[10px] font-bold text-emerald-600 text-right">
-                                {t("qrc_instant_savings", "Instant Savings: ₹{d}", { d: Math.round(payableAmount * 0.02).toLocaleString('en-IN') })}
-                              </div>
+                              {smartPayAllowed ? (
+                                <>
+                                  <div className="flex justify-between items-center text-xs">
+                                    <span className="text-zinc-500">{t("qrc_regular_total")}</span>
+                                    <span className="text-zinc-400 line-through">₹{payableAmount.toLocaleString('en-IN')}</span>
+                                  </div>
+                                  <div className="flex justify-between items-center text-xs">
+                                    <span className="font-bold text-zinc-900">{t("qrc_discounted")}</span>
+                                    <span className="text-sm font-black text-emerald-600">₹{Math.round(payableAmount * 0.98).toLocaleString('en-IN')}</span>
+                                  </div>
+                                  <div className="text-[10px] font-bold text-emerald-600 text-right">
+                                    {t("qrc_instant_savings", "Instant Savings: ₹{d}", { d: Math.round(payableAmount * 0.02).toLocaleString('en-IN') })}
+                                  </div>
+                                </>
+                              ) : (
+                                <div className="flex justify-between items-center text-xs">
+                                  <span className="font-bold text-zinc-900">{t("qrc_regular_total")}</span>
+                                  <span className="text-sm font-black text-zinc-900">₹{payableAmount.toLocaleString('en-IN')}</span>
+                                </div>
+                              )}
                             </div>
                           </div>
                           
                           <button
-                            onClick={() => openBillingModal("full_discount")}
+                            onClick={() => openBillingModal(smartPayAllowed ? "full_discount" : "full")}
                             disabled={isPayingAdvance || isPayingFull || isPayingEMI}
                             className="w-full py-3.5 px-4 bg-zinc-900 hover:bg-zinc-800 text-white font-bold rounded-xl text-sm shadow-sm transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50 whitespace-normal text-center leading-snug"
                           >
                             <CreditCard className="w-4 h-4 text-zinc-300 shrink-0" />
-                            <span>{t("qrc_pay_amount", "Pay ₹{d}", { d: Math.round(payableAmount * 0.98).toLocaleString('en-IN') })}</span>
+                            <span>
+                              {t("qrc_pay_amount", "Pay ₹{d}", {
+                                d: (smartPayAllowed ? Math.round(payableAmount * 0.98) : payableAmount).toLocaleString('en-IN'),
+                              })}
+                            </span>
                           </button>
                         </div>
                         
@@ -1653,12 +1678,14 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
               )}
 
               <button
-                onClick={() => openBillingModal("full_discount")}
+                onClick={() => openBillingModal(smartPayAllowed ? "full_discount" : "full")}
                 disabled={isPayingAdvance || isPayingFull || isPayingEMI}
                 className="flex-1 flex items-center justify-center gap-1 sm:gap-1.5 py-2.5 px-1 text-center bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl transition-all active:scale-95 disabled:opacity-50"
               >
                 <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-blue-600" />
-                <span className="text-[10px] sm:text-[11px] font-bold leading-tight">{t("qrc_sticky_full2", "2% Off Full")}</span>
+                <span className="text-[10px] sm:text-[11px] font-bold leading-tight">
+                  {smartPayAllowed ? t("qrc_sticky_full2", "2% Off Full") : t("qrc_sticky_pay_full", "Pay Full")}
+                </span>
               </button>
 
               <button
