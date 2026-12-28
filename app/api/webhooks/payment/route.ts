@@ -1,14 +1,24 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { cleanEnvVar } from "@/lib/env-utils";
 import { adminDb } from "@/lib/firebase-admin";
 import { Invoice, Job, ChangeOrder } from "@/types";
 import { InventoryEngine } from "@/lib/inventory-engine";
 import { isPaymentsDisabled } from "@/lib/kill-switch";
 
-function verifyWebhookSignature(payload: any, signature: string | null) {
-  if (process.env.NODE_ENV === "test" || process.env.FIRESTORE_EMULATOR_HOST) {
+function verifyWebhookSignature(signature: string | null): boolean {
+  if (!signature) return false;
+  if (
+    process.env.VERCEL_ENV !== "production" &&
+    (process.env.NODE_ENV === "test" || process.env.FIRESTORE_EMULATOR_HOST)
+  ) {
     return signature === "test_signature_valid";
   }
-  return signature === process.env.PAYMENT_WEBHOOK_SECRET;
+  const secret = cleanEnvVar(process.env.PAYMENT_WEBHOOK_SECRET);
+  if (!secret) return false;
+  const sigBuf = Buffer.from(signature);
+  const secBuf = Buffer.from(secret);
+  return sigBuf.length === secBuf.length && crypto.timingSafeEqual(sigBuf, secBuf);
 }
 
 export async function POST(request: Request) {
@@ -17,7 +27,7 @@ export async function POST(request: Request) {
     const payload = await request.json();
     const { order_id, transaction_id, status, amount, reference_entity_id, reference_entity_type } = payload;
 
-    if (!verifyWebhookSignature(payload, signature)) {
+    if (!verifyWebhookSignature(signature)) {
       return NextResponse.json({ success: false, message: "Invalid signature" }, { status: 401 });
     }
 

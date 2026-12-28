@@ -1,4 +1,6 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { cleanEnvVar } from "@/lib/env-utils";
 import { adminDb } from "@/lib/firebase-admin";
 import { sendAdminNotification } from "@/lib/notification-service";
 import { verifyCronRequest } from "@/lib/automation/cron-auth";
@@ -20,9 +22,16 @@ async function handleDailyBriefingCron(request: Request) {
     const auth = await verifyCronRequest(request);
     if (!auth.authorized) {
       const url = new URL(request.url);
-      const queryToken = url.searchParams.get("token");
-      const cronSecret = process.env.CRON_SECRET || "test_cron_secret";
-      if (queryToken !== cronSecret && queryToken !== "team-briefing-manual") {
+      const queryToken = url.searchParams.get("token")?.trim() || "";
+      const cronSecret = cleanEnvVar(process.env.CRON_SECRET);
+      const tokenMatch =
+        Boolean(cronSecret && queryToken) &&
+        (() => {
+          const a = Buffer.from(queryToken);
+          const b = Buffer.from(cronSecret);
+          return a.length === b.length && crypto.timingSafeEqual(a, b);
+        })();
+      if (!tokenMatch) {
         return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
       }
     }

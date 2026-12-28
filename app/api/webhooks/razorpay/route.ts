@@ -59,13 +59,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Missing signature header" }, { status: 400 });
     }
 
-    // 2. Strict HMAC SHA-256 Signature Verification
+    // 2. Strict Constant-Time HMAC SHA-256 Signature Verification
     const expectedSignature = crypto
       .createHmac("sha256", secret)
       .update(bodyText)
       .digest("hex");
 
-    if (expectedSignature !== signature) {
+    const sigBuf = Buffer.from(signature);
+    const expBuf = Buffer.from(expectedSignature);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
       console.error("[Razorpay Webhook Error]: Invalid signature verification failed.");
       return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
     }
