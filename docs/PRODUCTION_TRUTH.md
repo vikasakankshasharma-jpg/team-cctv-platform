@@ -1,6 +1,6 @@
 # Production Truth & Credential Tracking
 
-> **Last Updated:** December 20, 2026  
+> **Last Updated:** December 28, 2026  
 > **Production Domain:** `https://cctvquotation.com`  
 > **Vercel Project:** `secure-easy` / `team-cctv-platform`  
 > **Rule:** Never mark a credential as `ROTATED` or `VERIFIED` based solely on local files. Evidence from the actual deployment/environment is mandatory.
@@ -361,3 +361,11 @@
 ### 35. Retail & Dealer 18% GST-Paid Parity Across Vendor Sync, Product Master, Pricing Board & CSV Exports (Dec 6–7, 2026)
 - **End-to-End GST Transparency (`VendorImportClient.tsx`, `ProductInventory.tsx`, `PricingBoard.tsx`, `app/api/cron/vendor-cctv-sync/route.ts`):** Surfaces both Ex-GST and `18%` GST-Paid values for **Dealer Cost** and **Retail Selling Price** across Staging cards (with dynamic **`Live Match (...)`** pill, inline synced **Margin %** editing, 1-click **`Copy PID`**, and quick-filter pills `Margin < 20%` / `Price Drift` / `Missing Brand`), Auto-Sync Live Math Preview, Execution History delta/recommendation logs, Product Master, Pricing Board inline inputs, and `/api/admin/products/export` CSVs (`/api/admin/products/import` strips computed GST columns on re-import).
 - **Sync Mode vs Browser Session Guard:** Flags `dealer_b2b` vs `retail_public` mode on Vendor Staging cards and Execution History because unauthenticated `Live PID ↗` tabs on `megajaipur.com` display public Retail GST-Paid pricing rather than logged-in Dealer portal pricing.
+
+### 36. 3-Tier Member-First Dispatch, Dynamic Effort Capacity & Acceptance SLA (Dec 23, 2026)
+- **Live on `92be4292`:** In-house-only salespersons, 3-tier service teams (`owned > alliance > freelancer`), dynamic person-minutes capacity (`estimateJobEffort()`), full distance-ranked Backup Bench with 1-click Reassign, mandatory `20/30/60m` acceptance handshake, and multi-recipient WhatsApp escalation (`ADMIN_WHATSAPP_NUMBER` + optional `BACKEND_WHATSAPP_NUMBER`).
+- **Operational Note:** Set `BACKEND_WHATSAPP_NUMBER` in Vercel for backend alerts and tighten `sla_escalation` to `every_30m` in Admin Automation Hub for fast timeout escalation.
+
+### 37. Technical Advisories, Visit-Fee Waiver & App-Config Consistency (Dec 28, 2026)
+- **Pure Technical Advisories & Consent Audit Trail (`lib/quotation/technical-advisories.ts`, `/api/quote/[quoteId]/billing`):** Persists `acknowledged_advisories` and `advisories_acknowledged_at` onto quotes and parent leads when customers proceed past critical/warning disclosures (waitlist PIN, high-density outdoor Wi-Fi, standalone mixed-brand apps, storage shortfall). Wired DVR/NVR mixed-brand quotes never emit multi-app warnings.
+- **Live Admin Config Action Required (`settings/app_config`):** Confirm/save `min_amount_for_free_survey: 15000` and unify `visit_charge: 500` with `labor_no_cabling_visit_charge: 500` in Admin Settings so the ₹15k+ waiver and `< ₹15k` shortfall cap run consistently on production.

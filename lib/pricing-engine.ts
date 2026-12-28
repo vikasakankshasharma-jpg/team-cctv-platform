@@ -381,14 +381,32 @@ export function calculatePricing(params: PricingEngineParams): PricingResult {
   if (effectiveSurchargeFlags.requiresFurnishedSurcharge) addSurcharge("surcharge_furnished", "Furnished Site Care & Cleanup Premium", prepCfg.furnishedSiteSurcharge ?? 300);
   if (effectiveSurchargeFlags.requiresHeavyDrillingSurcharge) addSurcharge("surcharge_wall_drilling", "Heavy Wall/Floor Penetration Surcharge", prepCfg.heavyWallDrillingSurcharge ?? 600);
 
-  // 4c. Small-Order Visit & Dispatch Surcharge (orders below settings.min_amount_for_free_survey)
+  // 4c. Visit-Fee Waiver on ₹minFree+ Live Quotes + Small-Order Surcharge
   // Gated on min_amount_for_free_survey > 0 so frozen TEAM-CCTV-CERT-V1 snapshots remain unaffected
-  // (zero differential drift), while 100% of live quotes apply admin-controlled surcharge & cap rules.
+  // (zero differential drift), while 100% of live quotes apply admin-controlled waiver & cap rules.
   const surchargeEnabled = (settings as any).small_order_surcharge_enabled !== false;
   const capAtShortfall = (settings as any).cap_surcharge_at_shortfall !== false;
   const waiveForWirelessDiy = (settings as any).waive_surcharge_for_wireless_diy !== false;
   const minFreeThreshold = Math.round(Number((settings as any).min_amount_for_free_survey ?? 0));
   const baseSmallOrderFee = Math.round(Number(settings.visit_charge ?? 0));
+
+  // Waive pre-cabled mobilization visit fee when live quote already meets free-visit threshold OR is pure Wireless
+  const visitChargeIdx = lineItems.findIndex((item) => item.product_id === "labor_visit_charge");
+  if (visitChargeIdx !== -1) {
+    const visitItem = lineItems[visitChargeIdx];
+    const preVisitGross = roundCurrency(baseHardwareCost + addonsTotal - visitItem.line_total);
+    const isPureWirelessEffective =
+      effectiveTech.toUpperCase() === "WIRELESS" || effectiveTech.toUpperCase() === "WIFI";
+    if (isPureWirelessEffective || (minFreeThreshold > 0 && preVisitGross >= minFreeThreshold)) {
+      baseHardwareCost = Math.max(0, roundCurrency(baseHardwareCost - visitItem.line_total));
+      actualLaborCost = Math.max(0, roundCurrency(actualLaborCost - visitItem.line_total));
+      totalPurchaseCost = Math.max(0, roundCurrency(totalPurchaseCost - Number(visitItem.base_cost_at_quote ?? 0)));
+      lineItems.splice(visitChargeIdx, 1);
+    }
+  }
+  const stillHasVisitCharge = lineItems.some(
+    (item) => item.product_id === "labor_visit_charge" || item.product_id === "labor_small_job_minimum"
+  );
   const preSurchargeTotal = roundCurrency(baseHardwareCost + addonsTotal);
   const isPureWirelessDiy =
     waiveForWirelessDiy &&
@@ -403,7 +421,7 @@ export function calculatePricing(params: PricingEngineParams): PricingResult {
     baseSmallOrderFee > 0 &&
     preSurchargeTotal > 0 &&
     preSurchargeTotal < minFreeThreshold &&
-    !alreadyHasVisitCharge &&
+    !stillHasVisitCharge &&
     effectiveTravelFee === 0;
 
   if (shouldApplySmallOrderSurcharge) {
@@ -3498,7 +3516,9 @@ export function generatePricingSnapshot(
         laborCost += laborTotal;
         totalPurchaseCost += baseRate * wiredCameraCount;
 
-        if (visitCharge > 0) {
+        const minFreeV2 = Math.round(Number((settings as any).min_amount_for_free_survey ?? 0));
+        const preVisitSubtotalV2 = baseHardwareCost + laborCost;
+        if (visitCharge > 0 && !(minFreeV2 > 0 && preVisitSubtotalV2 >= minFreeV2)) {
           const visitPrice = Math.round(visitCharge);
           lineItems.push({
             product_id: "labor_visit_charge",

@@ -1094,3 +1094,35 @@
 - **₹0 Region Colocation Fix (`vercel.json`, commit `a78f86aa`):** Added `"regions": ["bom1"]` (keeping all 8 crons intact) so Vercel Serverless Functions run in Mumbai right beside Firestore `asia-south1` and Indian customers. *(Note: `firebase.json` still lists a legacy `us-central1` Cloud Run rewrite, unused because Vercel serves `cctvquotation.com`.)*
 - **Salesperson Dashboard SWR (`/salesperson/dashboard`):** Added `lib/salesperson/dashboard-loader.ts` (`.limit(150)`/`.limit(100)` bounds, `Promise.all`, `toPlainJson`), `/api/salesperson/dashboard` (`verifySession()` role guard, `ETag`/`304`, `Server-Timing`), `components/salesperson/SalespersonDashboardSnapshotShell.tsx` (`72h` field TTL + `SyncStatusPill`), and thin instant `app/(salesperson)/salesperson/dashboard/page.tsx`.
 - **Verification:** `a78f86aa` passed all 5 pre-commit quality gates (`cert:manifest:verify`, `cert:regression`, `cert:suites 213/213`, `test:geo 13/13`, `test:copy 6/6`); Salesperson files verified via `tsc --noEmit` (`0` errors) and `eslint`.
+
+
+---
+
+### Milestone 83: 3-Tier Member-First Coverage, Dynamic Effort Capacity, Backup Bench & Acceptance SLA
+- **Date:** December 23, 2026 | **Status:** `LIVE (92be4292)`
+- **Architecture (`lib/geo/field-dispatch.ts`, `lib/territory.ts`, `FieldTerritoryEditor.tsx`, `TeamCoverageOverviewMap.tsx`):**
+  - Enforced **in-house-only salespersons** (`ownership_type: "in_house"`) and **3-tier service teams** (`owned > alliance > freelancer`), separated from `entity_type` (Sec 194C TDS).
+  - Implemented 2-ring travel surcharge (`free_radius_km` / `max_radius_km`, 85% tech payout), live shift GPS override (≤ 30 min), optimal paired Stock Hub, and IST daytime working hours (`09:30–18:30 IST`, weekly offs, next-day spillover unless overtime accepted).
+  - Replaced fixed `crew × 2` daily job caps with dynamic **`estimateJobEffort()`** + crew person-minutes budget (`team_size × remainingDaytimeMinutes`), keeping `daily_capacity` as an optional blank-for-Auto hard cap.
+- **Backup Bench & Mandatory Acceptance Handshake:**
+  - `/api/admin/dispatch/recommend` hydrates `jobId` scope (`site_survey` cable/ladder) and returns the complete distance-ranked `backup_bench` excluding the assigned primary.
+  - `DispatchClient.tsx` shows live acceptance pills (`Pending · HH:MM IST`, `Accepted`, `Declined`, `Expired`) and 1-click **Reassign** from Backup Bench; `SiteVisitControlPanel.tsx` expands past Top 3.
+  - `app/actions/dispatch.ts`, `app/api/installer/route/route.ts`, `InstallerDashboardClient.tsx`, `app/api/cron/sla-escalation/route.ts`, `app/api/admin/action-center/route.ts`, `ActionCenterWidget.tsx`, and `lib/notification-service.ts` implement the `20m/30m/60m` acceptance SLA handshake, decline/timeout escalation, and multi-recipient WhatsApp alerts (`ADMIN_WHATSAPP_NUMBER` + `BACKEND_WHATSAPP_NUMBER`).
+- **Verification:** `25/25` unit tests, `eslint` (`0` errors), `tsc --noEmit` (`0` errors), `npm run build` (`243/243` pages), `TEAM-CCTV-CERT-V1` manifest + `213/213` cert tests, live Vercel `prod-20261222-92be429` (`401` guard verified on `/api/admin/dispatch/recommend`).
+
+
+---
+
+### Milestone 84: Wireless Baseline Fix, ₹15k+ Visit-Fee Waiver & Technical Advisories Consent System
+- **Date:** December 28, 2026 | **Status:** `VERIFIED & DEPLOYING`
+- **Root-Cause Audit (`1zVEUhTIGVI0fYAbnL2D`, Pune `412101` Waitlist):**
+  - `lib/baseline-quote.ts` coerced `"Wireless"` → `"HD"`, causing the pricing engine to inject a phantom `₹11,429` 2TB SATA HDD (with zero DVR/NVR alongside 8× 128GB MicroSD cards), wrong `₹200` HD fitting labor, and a spurious `₹500` `labor_visit_charge` on a `₹61,620` quote.
+  - Fixed `lib/baseline-quote.ts` to preserve `"Wireless"` (for Wi-Fi/4G/Solar/pure-wireless counts) and forward `installation_preference` / power-wiring flags.
+  - Waived `labor_visit_charge` in `lib/pricing-engine.ts` (gated on `min_amount_for_free_survey > 0` for zero `TEAM-CCTV-CERT-V1` drift) and `app/api/quote/save/route.ts` when pure Wireless or pre-visit total meets `min_amount_for_free_survey`.
+  - Fixed `is_hot_lead` & wired `site_survey` defaults in `app/api/submissions/route.ts` and `app/actions/lead.ts` for `waitlist`, `research`, and pure-Wireless leads.
+  - Clarified `₹500` booking token wording (`en`/`hi`) in `lib/pdf/pdf-i18n.ts` as **100% adjusted in final bill (not an extra fee)**.
+- **Technical Advisories & Informed Consent (`lib/quotation/technical-advisories.ts`):**
+  - Pure module enforcing **Recorder-vs-Standalone App Rule** (wired DVR/NVR mixed brands = 1 recorder app, never flagged; standalone Wi-Fi/4G without recorder + mixed brands = consent-required warning).
+  - Covers `out_of_coverage_waitlist`, `wifi_high_density_outdoor`, `mixed_brand_standalone_apps`, `storage_days_shortfall`, `wireless_power_points_required`, and `existing_cabling_condition`.
+  - Rendered as a **non-blocking inline banner** + single combined consent checkbox before Advance/Smart Pay/EMI checkout in `QuoteReviewClient.tsx` (persisted via `/api/quote/[quoteId]/billing` as `acknowledged_advisories`), honest waitlist copy replacing `"100% Free Physical Site Survey"`, and a matching compact disclosure strip in `lib/pdf/quote-pdf.tsx`.
+- **Verification:** `33/33` unit tests (`technical-advisories`, `field-dispatch`, `site-visit-policy`), `eslint` (`0` errors), `tsc --noEmit` (`0` errors), `npm run cert:regression` (**PASS**, 7/7 gates: `27/27`, `25/25`, `50/50`, `pricing:0 gst:0 bom:0 line_item:0`, manifest SHA-256 match).

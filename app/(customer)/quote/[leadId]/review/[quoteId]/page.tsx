@@ -10,6 +10,7 @@ import { buildQuotePageMetadata } from "@/lib/i18n/seo-metadata";
 import { dedupeAddressParts } from "@/lib/utils";
 import { resolveEmiConfig } from "@/lib/emi";
 import { cleanEnvVar } from "@/lib/env-utils";
+import { buildTechnicalAdvisories } from "@/lib/quotation/technical-advisories";
 
 export const dynamic = "force-dynamic";
 
@@ -239,11 +240,31 @@ export default async function QuoteReviewPage({
           ? Math.max(0, Math.round(quote.amount_due))
           : (quoteAmountPaid > 0 && totalPayable > 0 ? Math.max(0, totalPayable - quoteAmountPaid) : 0);
 
+      const rawReq = (lead?.wizard_answers || quote?.requirementSnapshot || {}) as Record<string, any>;
+      const technicalAdvisories = buildTechnicalAdvisories({
+        items: rawItems,
+        technologyPreference: rawReq.technology_preference || lead?.technology_choice || quote?.selection?.technology || null,
+        broadbandStatus: rawReq.broadband_status || rawReq.q_broadband || null,
+        requestedRecordingDays: Number(rawReq.recording_days || rawReq.q_storage_days || quote?.selection?.storage_days || 0) || null,
+        powerWiringOption: rawReq.power_wiring_option || null,
+        cablingDone: Boolean(lead?.cabling_done ?? rawReq.cabling_done ?? false),
+        serviceStatus: lead?.service_status || quote?.service_status || null,
+        cityLabel: lead?.address?.city || lead?.detected_city || rawReq.customer_city || null,
+        pincode: lead?.address?.pincode || lead?.detected_pincode || rawReq.pincode || null,
+      });
+
       quoteData = {
         id: quoteSnap.id,
         leadId: trueLeadId || quoteSnap.id,
         quoteNumber: quote?.quote_number || quote?.quote_id || quoteSnap.id.slice(0, 10).toUpperCase(),
         status: quote?.status || "pending",
+        serviceStatus: lead?.service_status || quote?.service_status || undefined,
+        technicalAdvisories,
+        acknowledgedAdvisories: Array.isArray(quote?.acknowledged_advisories)
+          ? quote.acknowledged_advisories
+          : Array.isArray(lead?.acknowledged_advisories)
+          ? lead.acknowledged_advisories
+          : undefined,
         payment_status: quote?.payment_status || undefined,
         payment_type: quote?.payment_type || undefined,
         amount_paid: quoteAmountPaid,

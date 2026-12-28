@@ -185,7 +185,16 @@ export async function POST(request: NextRequest) {
     const newLeadRef = adminDb.collection("leads").doc();
     const timelineVal = (leadData as any).timeline || (wizardAnswers?.installation_timeline as string) || (wizardAnswers?.q_timeline as string) || (wizardAnswers?.timeline as string) || "asap";
     const priority: LeadPriority = (leadData as any).priority || CRMEngine.mapTimelineToPriority(timelineVal);
-    const isHotLead = leadData.cabling_done === true || priority === "HOT";
+    const techUpperForHot = String(leadData.technology_choice || wizardAnswers?.technology_preference || "").toUpperCase();
+    const isPureWirelessLead =
+      techUpperForHot === "WIRELESS" ||
+      techUpperForHot === "WIFI" ||
+      Boolean(wizardAnswers?.is_4g) ||
+      (Number(wizardAnswers?.wifi_camera_count || 0) > 0 && Number(wizardAnswers?.wifi_camera_count || 0) >= Number(wizardAnswers?.camera_count || leadData.camera_count || 0));
+    const isWaitlistLead = eligibleInstallers.length === 0 && eligibleSalespersons.length === 0;
+    const isHotLead =
+      priority === "HOT" ||
+      (leadData.cabling_done === true && !isPureWirelessLead && !isWaitlistLead && timelineVal !== "research");
     
     // Dynamic SLA Timeout Logic:
     // If it's a hot lead (ready for install/cabling done or ASAP), SLA is tighter (e.g. 15 mins)
@@ -206,10 +215,15 @@ export async function POST(request: NextRequest) {
       ladder_arrangement: (wizardAnswers?.ladder_arrangement as any) || "customer",
       outdoor_camera_count: outdoorCount,
       indoor_camera_count: indoorCount,
-      wiring_type: (wizardAnswers?.wiring_type as any) || (wizardAnswers?.q_wiring_type as any) || "open",
-      power_socket_near_dvr: wizardAnswers?.power_socket_near_dvr !== undefined ? Boolean(wizardAnswers.power_socket_near_dvr) : true,
-      router_near_dvr: wizardAnswers?.router_near_dvr !== undefined ? Boolean(wizardAnswers.router_near_dvr) : true,
-      junction_box_count: cameraCount,
+      wiring_type: (wizardAnswers?.wiring_type as any) || (wizardAnswers?.q_wiring_type as any) || (isPureWirelessLead ? "wireless" : "open"),
+      is_wireless_only: isPureWirelessLead,
+      power_socket_near_dvr: isPureWirelessLead
+        ? false
+        : (wizardAnswers?.power_socket_near_dvr !== undefined ? Boolean(wizardAnswers.power_socket_near_dvr) : true),
+      router_near_dvr: isPureWirelessLead
+        ? false
+        : (wizardAnswers?.router_near_dvr !== undefined ? Boolean(wizardAnswers.router_near_dvr) : true),
+      junction_box_count: isPureWirelessLead ? 0 : cameraCount,
     };
 
     const { normalizeLocaleCode } = await import("@/lib/whatsapp/customer-notifications-i18n");

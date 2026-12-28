@@ -168,6 +168,7 @@ export async function getOrCreateLeadQuote(leadOrQuoteId: string): Promise<Basel
     )
   );
 
+  const wifiCount = Number(answers.wifi_camera_count || 0);
   const rawTech = (
     answers.technology_preference ||
     leadData?.technology_choice ||
@@ -176,7 +177,23 @@ export async function getOrCreateLeadQuote(leadOrQuoteId: string): Promise<Basel
     quoteData?.technology ||
     "HD"
   );
-  const tech = String(rawTech).toUpperCase() === "IP" ? "IP" : "HD";
+  const rawTechUpper = String(rawTech).trim().toUpperCase();
+  const isPureWirelessByCounts =
+    wifiCount > 0 &&
+    wifiCount >= camCount &&
+    Number(answers.wired_camera_count || 0) === 0;
+  const tech =
+    rawTechUpper === "WIRELESS" ||
+    rawTechUpper === "WIFI" ||
+    rawTechUpper === "WI-FI" ||
+    rawTechUpper === "4G" ||
+    rawTechUpper === "SOLAR" ||
+    Boolean(answers.is_4g) ||
+    isPureWirelessByCounts
+      ? "Wireless"
+      : rawTechUpper === "IP"
+      ? "IP"
+      : "HD";
   const recDays = Number(answers.recording_days || answers.q_storage_days || answers.q_storage || quoteData?.recording_days || 7);
   const brandPref = answers.brand_preference || answers.q_brand || "Mixed (Best Price)";
   const planType = leadData?.selectedPlan || answers.plan_type || "recommended";
@@ -191,7 +208,6 @@ export async function getOrCreateLeadQuote(leadOrQuoteId: string): Promise<Basel
     const inCount = answers.indoor_camera_count !== undefined 
       ? Number(answers.indoor_camera_count) 
       : (answers.indoor_domes !== undefined ? Number(answers.indoor_domes) : undefined);
-    const wifiCount = Number(answers.wifi_camera_count || 0);
 
     const selection: any = {
       plan_type: planType,
@@ -201,7 +217,10 @@ export async function getOrCreateLeadQuote(leadOrQuoteId: string): Promise<Basel
       indoor_camera_count: inCount,
       wifi_camera_count: wifiCount > 0 ? wifiCount : undefined,
       mixed_camera_requirements: answers.mixed_camera_requirements,
-      cabling_done: answers.cabling_done ?? leadData?.cabling_done ?? false,
+      cabling_done: tech === "Wireless" ? true : (answers.cabling_done ?? leadData?.cabling_done ?? false),
+      installation_preference: answers.installation_preference || "pro",
+      power_wiring_option: answers.power_wiring_option,
+      total_power_cable_meters: answers.total_power_cable_meters,
       existing_cabling: answers.existing_cabling || answers.existing_cabling_type || leadData?.existing_cabling,
       storage_days: recDays,
       brand_preference: brandPref,

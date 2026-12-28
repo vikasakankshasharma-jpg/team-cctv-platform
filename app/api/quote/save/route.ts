@@ -275,11 +275,13 @@ export async function POST(request: Request) {
         });
       }
 
-      // Existing Cabling: Ensure Site Visit & Mobilization Charge is included for > 2 cameras (Ex-GST)
-      if (cablingDone && totalWiredCameras > smallJobThreshold && visitCharge > 0) {
+      // Existing Cabling: Only add Site Visit & Mobilization Charge for wired > 2 cameras BELOW the free-survey threshold
+      const settingsGstRate = normalizeGstPercent(settings?.gst_rate, 18);
+      const preVisitGross = Math.round(subtotal * (1 + settingsGstRate / 100));
+      const minFreeForVisit = Math.round(Number((settings as any).min_amount_for_free_survey ?? 15000));
+      if (cablingDone && totalWiredCameras > smallJobThreshold && visitCharge > 0 && (minFreeForVisit <= 0 || preVisitGross < minFreeForVisit)) {
         const hasVisitCharge = verifiedItems.some(i => i.product_id === "labor_visit_charge");
         if (!hasVisitCharge) {
-          const settingsGstRate = normalizeGstPercent(settings?.gst_rate, 18);
           const visitChargeExGst = Math.round(visitCharge / (1 + settingsGstRate / 100));
           subtotal += visitChargeExGst;
           verifiedItems.push({

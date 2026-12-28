@@ -5,7 +5,8 @@ import Image from "next/image";
 import { auth } from "@/lib/firebase-client";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
-import { ShieldCheck, Clock, CreditCard, ChevronRight, FileText, CheckCircle2, ChevronLeft, Image as ImageIcon, Check, MessageCircle, Building2, Edit3, Calendar, MapPin, RefreshCw, Download, Sparkles, CheckCircle, Zap } from "lucide-react";
+import { ShieldCheck, Clock, CreditCard, ChevronRight, FileText, CheckCircle2, ChevronLeft, Image as ImageIcon, Check, MessageCircle, Building2, Edit3, Calendar, MapPin, RefreshCw, Download, Sparkles, CheckCircle, Zap, AlertTriangle, Info } from "lucide-react";
+import { hasConsentRequiredAdvisories, type TechnicalAdvisory } from "@/lib/quotation/technical-advisories";
 import { useTranslation } from "@/hooks/useTranslation";
 import { RevisionBanner } from "@/components/quote/RevisionBanner";
 import { BillingOverviewModal, BillingFormData } from "@/components/checkout/BillingOverviewModal";
@@ -84,6 +85,9 @@ export interface QuoteData {
   visit_fee_adjustment_mode?: "discount_adjustment" | "refund_to_source";
   min_amount_for_free_survey?: number;
   remote_install_travel_surcharge?: number;
+  serviceStatus?: string;
+  technicalAdvisories?: TechnicalAdvisory[];
+  acknowledgedAdvisories?: Array<{ id: string; severity: string; title: string; accepted_at?: string }>;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -219,6 +223,12 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
   const [isPayingFull, setIsPayingFull] = useState(false);
   const [isPayingAdvance, setIsPayingAdvance] = useState(false);
   const [isRequestingPdf, setIsRequestingPdf] = useState(false);
+  const advisories = Array.isArray(quote.technicalAdvisories) ? quote.technicalAdvisories : [];
+  const needsAdvisoryConsent = hasConsentRequiredAdvisories(advisories);
+  const isWaitlistQuote = String(quote.serviceStatus || "").toLowerCase() === "waitlist";
+  const [advisoryConsentChecked, setAdvisoryConsentChecked] = useState<boolean>(
+    Boolean(quote.acknowledgedAdvisories && quote.acknowledgedAdvisories.length > 0)
+  );
 
   const handleRequestPdf = async () => {
     try {
@@ -536,7 +546,19 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
     pincode: quote.billing_details?.pincode || "",
   });
 
+  const ensureAdvisoryConsent = (): boolean => {
+    if (!needsAdvisoryConsent || advisoryConsentChecked) return true;
+    toast.warning(
+      t("qrc_advisory_consent_toast", "Please review and tick the Technical Advisories confirmation before proceeding.")
+    );
+    if (typeof document !== "undefined") {
+      document.getElementById("technical-advisories")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    return false;
+  };
+
   const openBillingModal = (type: "advance" | "advance_500" | "advance_500_cod" | "full" | "full_discount" | "emi") => {
+    if (!ensureAdvisoryConsent()) return;
     setSelectedPaymentType(type);
     setIsBillingModalOpen(true);
   };
@@ -544,11 +566,17 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
   const handleConfirmBilling = async (formData: BillingFormData, pType: "advance" | "advance_500" | "advance_500_cod" | "full" | "full_discount" | "emi") => {
     setIsSubmittingBilling(true);
     const resolvedMethod: "all" | "emi" = pType === "emi" ? "emi" : "all";
+    const acknowledgedPayload = needsAdvisoryConsent && advisoryConsentChecked
+      ? advisories.filter((a) => a.requires_consent).map((a) => ({ id: a.id, severity: a.severity, title: a.title }))
+      : undefined;
     try {
       await fetch(`/api/quote/${quote.id}/billing`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ billingDetails: formData }),
+        body: JSON.stringify({
+          billingDetails: formData,
+          ...(acknowledgedPayload ? { acknowledgedAdvisories: acknowledgedPayload } : {}),
+        }),
       });
       setBillingData(formData);
       setIsBillingModalOpen(false);
@@ -1240,6 +1268,77 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
             </div>
           </div>
 
+          {/* Non-Blocking Technical Advisories & Explicit Consent Banner */}
+          {advisories.length > 0 && (
+            <div
+              id="technical-advisories"
+              className="px-4 sm:px-0"
+            >
+              <div className="rounded-2xl border border-amber-300 bg-amber-50/90 p-4 sm:p-5 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="text-sm font-black text-amber-950">
+                      {t("qrc_adv_heading", "Important Technical Advisories & Site Notes")}
+                    </h4>
+                    <p className="text-xs text-amber-900/80 mt-0.5">
+                      {t("qrc_adv_sub", "Please review these real-world points before confirming your order — zero surprises after installation.")}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {advisories.map((adv) => {
+                    const isCritical = adv.severity === "critical";
+                    const isInfo = adv.severity === "info";
+                    return (
+                      <div
+                        key={adv.id}
+                        className={`rounded-xl border p-3 text-xs leading-relaxed ${
+                          isCritical
+                            ? "bg-red-50 border-red-300 text-red-950"
+                            : isInfo
+                            ? "bg-white border-zinc-200 text-zinc-800"
+                            : "bg-white border-amber-200 text-amber-950"
+                        }`}
+                      >
+                        <div className="font-bold flex items-center gap-1.5">
+                          {isInfo ? (
+                            <Info className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                          ) : (
+                            <AlertTriangle className={`w-3.5 h-3.5 shrink-0 ${isCritical ? "text-red-600" : "text-amber-600"}`} />
+                          )}
+                          <span>{adv.title}</span>
+                        </div>
+                        <p className="mt-1 opacity-90">{adv.description}</p>
+                        <p className="mt-1 font-semibold opacity-95">
+                          Recommended: {adv.recommendation}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {needsAdvisoryConsent && !accepted && !isCancelledOrRejected && !isExpiredQuote && (
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-amber-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={advisoryConsentChecked}
+                      onChange={(e) => setAdvisoryConsentChecked(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-emerald-600 shrink-0"
+                    />
+                    <span className="text-xs font-semibold text-zinc-900 leading-snug">
+                      {t(
+                        "qrc_adv_consent_label",
+                        "I have read and understood the technical advisories above (network stability, storage duration, mobile apps, and service coverage) and want to proceed."
+                      )}
+                    </span>
+                  </label>
+                )}
+              </div>
+            </div>
+          )}
+
 {/* Dual Action / Next Steps Section */}
           <motion.div variants={fadeIn} id="payment-section" className="pt-0 sm:pt-4">
             {accepted ? (
@@ -1441,7 +1540,10 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                           </div>
                           
                           <button
-                            onClick={() => setShowEmiModal(true)}
+                            onClick={() => {
+                              if (!ensureAdvisoryConsent()) return;
+                              setShowEmiModal(true);
+                            }}
                             disabled={!emiInfo.eligible || isPayingAdvance || isPayingFull || isPayingEMI}
                             className="w-full py-3.5 px-4 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-normal text-center leading-snug"
                           >
@@ -1464,7 +1566,18 @@ export function QuoteReviewClient({ quote }: { quote: QuoteData }) {
                             <span>{t("qrc_not_sure_title", "Not Sure About Your Exact Requirements?")}</span>
                           </h3>
                           <p className="text-xs sm:text-sm text-purple-800/80 dark:text-purple-300/80 mt-1.5 leading-relaxed font-medium">
-                            {t("qrc_not_sure_pre", "Don't worry! Book a")} <strong className="text-purple-900 dark:text-purple-200">{t("qrc_not_sure_bold", "100% Free Physical Site Survey")}</strong>{t("qrc_not_sure_post", ". Our engineer will visit your property, assess your exact camera coverage needs, and finalize the quotation with zero obligation.")}
+                            {isWaitlistQuote ? (
+                              <>
+                                {t(
+                                  "qrc_waitlist_survey_desc",
+                                  "Our in-house team is not yet active at this PIN. Request a free WhatsApp photo/video assessment and our backend will check local partner availability & exact rates before any visit fee applies."
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                {t("qrc_not_sure_pre", "Don't worry! Book a")} <strong className="text-purple-900 dark:text-purple-200">{t("qrc_not_sure_bold", "Free WhatsApp Assessment or Adjustable Site Survey")}</strong>{t("qrc_not_sure_post", ". Physical visits are free on ₹15,000+ orders in our coverage area (or ₹500 deposit, 100% adjusted in your final bill).")}
+                              </>
+                            )}
                           </p>
                         </div>
                         <button 

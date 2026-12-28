@@ -82,7 +82,19 @@ export async function POST(
   try {
     const { quoteId } = await params;
     const body = await request.json();
-    const { billingDetails } = body;
+    const { billingDetails, acknowledgedAdvisories } = body;
+
+    const cleanAcknowledged = Array.isArray(acknowledgedAdvisories)
+      ? acknowledgedAdvisories
+          .slice(0, 12)
+          .map((a: any) => ({
+            id: String(a?.id || "").slice(0, 64),
+            severity: String(a?.severity || "warning").slice(0, 16),
+            title: String(a?.title || "").slice(0, 180),
+            accepted_at: new Date().toISOString(),
+          }))
+          .filter((a: any) => a.id)
+      : null;
 
     if (!quoteId || !billingDetails) {
       return NextResponse.json({ success: false, error: "Missing required fields" }, { status: 400 });
@@ -144,6 +156,12 @@ export async function POST(
           : quoteSnap.data()?.installationAddress,
         coordinates: sanitizedBilling.coordinates || null,
         google_maps_link: sanitizedBilling.google_maps_link || "",
+        ...(cleanAcknowledged && cleanAcknowledged.length > 0
+          ? {
+              acknowledged_advisories: cleanAcknowledged,
+              advisories_acknowledged_at: serverTimestamp(),
+            }
+          : {}),
         updated_at: serverTimestamp(),
       }, { merge: true });
 
@@ -165,6 +183,12 @@ export async function POST(
               coordinates: sanitizedBilling.coordinates,
               map_url: sanitizedBilling.google_maps_link
             },
+            ...(cleanAcknowledged && cleanAcknowledged.length > 0
+              ? {
+                  acknowledged_advisories: cleanAcknowledged,
+                  advisories_acknowledged_at: serverTimestamp(),
+                }
+              : {}),
             updated_at: serverTimestamp(),
           }, { merge: true });
         } catch (leadErr) {

@@ -14,6 +14,7 @@ import {
   parsePdfDate,
 } from '@/lib/pdf/pdf-helpers';
 import { SPEECH_LOCALE_MAP } from '@/lib/i18n/mapping';
+import { buildTechnicalAdvisories } from '@/lib/quotation/technical-advisories';
 
 // Create styles optimized for professional single-page layout
 const styles = StyleSheet.create({
@@ -354,6 +355,18 @@ export const QuotePDFDocument = ({ quote, settings, locale }: { quote: QuoteSnap
 
   const formatCurrency = (amount: number) => formatPdfINR(amount);
 
+  const pdfAdvisories = buildTechnicalAdvisories({
+    items: rawItems,
+    technologyPreference: quote?.requirementSnapshot?.technology_preference || quote?.selection?.technology || quote?.technology || null,
+    broadbandStatus: quote?.requirementSnapshot?.broadband_status || quote?.requirementSnapshot?.q_broadband || null,
+    requestedRecordingDays: Number(quote?.requirementSnapshot?.recording_days || quote?.selection?.storage_days || 0) || null,
+    powerWiringOption: quote?.requirementSnapshot?.power_wiring_option || null,
+    cablingDone: Boolean(quote?.requirementSnapshot?.cabling_done ?? false),
+    serviceStatus: quote?.service_status || (quote?.is_reference_quote ? 'waitlist' : null),
+    cityLabel: quote?.billing_details?.city || quote?.requirementSnapshot?.customer_city || null,
+    pincode: quote?.billing_details?.pincode || quote?.requirementSnapshot?.pincode || null,
+  });
+
   const resolvedLogo = resolvePdfImageSrc(settings?.pdf_logo_url || settings?.company_logo_url, '/logo-horizontal.jpg');
 
   return (
@@ -467,6 +480,30 @@ export const QuotePDFDocument = ({ quote, settings, locale }: { quote: QuoteSnap
             </View>
           )}
         </View>
+
+        {/* Technical Advisories & Disclosures Strip */}
+        {pdfAdvisories.length > 0 && (
+          <View
+            style={{
+              marginBottom: 8,
+              padding: 7,
+              backgroundColor: '#fffbeb',
+              borderWidth: 1,
+              borderColor: '#fcd34d',
+              borderRadius: 4,
+            }}
+            wrap={false}
+          >
+            <Text style={{ fontSize: 7.5, fontWeight: 'bold', color: '#92400e', marginBottom: 3 }}>
+              Important Technical Advisories &amp; Site Notes
+            </Text>
+            {pdfAdvisories.map((adv) => (
+              <Text key={adv.id} style={{ fontSize: 6.5, color: '#451a03', lineHeight: 1.35, marginBottom: 2 }}>
+                • {adv.title}: {adv.description}
+              </Text>
+            ))}
+          </View>
+        )}
 
         {/* Bottom Section */}
         <View style={styles.bottomSection} wrap={false}>

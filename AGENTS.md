@@ -545,3 +545,16 @@
    - Installer/Salesperson `serviceable_pincodes` / `assigned_pincodes` must remain deduplicated (`/^\d{6}$/`) and synced with `territory.allowed_pincodes` and `territory.coverage_type` (`"hybrid"` / `"radius"` / `"pincodes"`).
 4. **Automated Pre-Commit Gate (`npm run test:geo`):**
    - `scripts/git-hooks/pre-commit` Step 4/4 executes `tests/geo-integrity.test.ts` on every commit alongside `TEAM-CCTV-CERT-V1` so these regressions can never re-enter the repository.
+
+## 30. Technical Advisories, Recorder-vs-Standalone App Rule & Wireless Baseline Integrity (`lib/quotation/technical-advisories.ts`, `lib/baseline-quote.ts`)
+
+1. **Recorder-vs-Standalone App Rule:**
+   - **Wired DVR/NVR setups:** The mobile/desktop app depends strictly on the **recorder (DVR/NVR)**, never individual camera brands. Mixing camera brands on a wired DVR/NVR setup must **never** emit a multiple-apps warning.
+   - **Standalone Wi-Fi / 4G / Solar setups (no DVR/NVR):** Each camera connects to its own brand's app, so mixing ≥2 camera brands triggers `mixed_brand_standalone_apps` requiring explicit customer acknowledgment.
+2. **Non-Blocking Technical Advisories & Auditable Consent:**
+   - Never use blocking popups on quote load. Surface `buildTechnicalAdvisories()` (`out_of_coverage_waitlist`, `wifi_high_density_outdoor`, `mixed_brand_standalone_apps`, `storage_days_shortfall`, `wireless_power_points_required`, `existing_cabling_condition`) as a clean inline banner + single combined consent checkbox before Advance/Smart Pay/EMI checkout (`QuoteReviewClient.tsx`), persist `acknowledged_advisories` via `/api/quote/[quoteId]/billing`, and render the matching disclosure strip in `lib/pdf/quote-pdf.tsx`.
+3. **Wireless Baseline & Visit-Fee Waiver Parity:**
+   - `lib/baseline-quote.ts` must preserve `"Wireless"` (never coerce Wi-Fi/4G to `"HD"`).
+   - Never charge `labor_visit_charge` on pure Wireless quotes or live quotes meeting `min_amount_for_free_survey` (`pricing-engine.ts` gates the waiver on `min_amount_for_free_survey > 0` to keep frozen `TEAM-CCTV-CERT-V1` snapshots drift-free).
+   - Never mark `waitlist`, `research`, or pure Wireless leads as `is_hot_lead: true` solely because `cabling_done === true` (`app/api/submissions/route.ts`, `app/actions/lead.ts`).
+   - Quote PDF terms must clarify the `₹500` booking token is 100% adjusted in the final bill (never presented as an extra fee).

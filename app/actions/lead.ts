@@ -202,7 +202,16 @@ export async function createLeadAction(payload: {
     const newLeadRef = targetLeadRef;
     const timelineVal = (payload as any).timeline || (wizardAnswers?.installation_timeline as string) || (wizardAnswers?.q_timeline as string) || (wizardAnswers?.timeline as string) || "asap";
     const priority: LeadPriority = (payload as any).priority || CRMEngine.mapTimelineToPriority(timelineVal);
-    const isHotLead = leadData.cabling_done === true || Boolean(wizardAnswers?.callback_requested) || priority === "HOT";
+    const rawTechForHot = String(leadData.technology_choice || wizardAnswers?.technology_preference || "").toUpperCase();
+    const isPureWirelessLead =
+      rawTechForHot === "WIRELESS" ||
+      rawTechForHot === "WIFI" ||
+      Boolean(wizardAnswers?.is_4g) ||
+      (Number(wizardAnswers?.wifi_camera_count || 0) > 0 && Number(wizardAnswers?.wifi_camera_count || 0) >= Number(payload.camera_count || wizardAnswers?.camera_count || 0));
+    const isHotLead =
+      priority === "HOT" ||
+      Boolean(wizardAnswers?.callback_requested) ||
+      (leadData.cabling_done === true && !isPureWirelessLead && isServed && timelineVal !== "research");
     const slaTimeoutMinutes = priority === "HOT" ? 15 : priority === "WARM" ? 60 : 24 * 60;
     const slaBreachAt = new Date(Date.now() + slaTimeoutMinutes * 60 * 1000);
     const ttlDate = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
