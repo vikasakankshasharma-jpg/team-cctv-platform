@@ -27,6 +27,7 @@ export interface AdminLeadsSnapshotPayload {
     fuzzyFlags: any[];
   };
   crossChannelCount: number;
+  industrialLeadsCount?: number;
   isQuotaFallback: boolean;
   serverTime: string;
 }
@@ -68,7 +69,7 @@ export async function loadAdminLeadsSnapshot(): Promise<{
     Boolean(err?.message?.includes?.("Quota exceeded")) ||
     Boolean(err?.message?.includes?.("RESOURCE_EXHAUSTED"));
 
-  const [leadsSnap, quotesSnap, waSessionsSnap, hubsSnap, handoffData] = await Promise.all([
+  const [leadsSnap, quotesSnap, waSessionsSnap, hubsSnap, handoffData, indCountSnap] = await Promise.all([
     adminDb
       .collection("leads")
       .orderBy("created_at", "desc")
@@ -101,7 +102,9 @@ export async function loadAdminLeadsSnapshot(): Promise<{
     adminDb.collection("whatsapp_sessions").limit(200).get().catch(() => null),
     adminDb.collection("hubs").get().catch(() => null),
     listChannelHandoffsAndFuzzyFlags().catch(() => EMPTY_HANDOFF_DATA),
+    adminDb.collection("industrial_leads").count().get().catch(() => null),
   ]);
+  const industrialLeadsCount = indCountSnap?.data?.()?.count ?? 0;
 
   const leadsDocs: any[] = leadsSnap?.docs || [];
   const quotesDocs: any[] = quotesSnap?.docs || [];
@@ -485,12 +488,14 @@ export async function loadAdminLeadsSnapshot(): Promise<{
     ]),
     handoffSummary: cleanHandoff.summary,
     fuzzyLen: cleanHandoff.fuzzyFlags?.length || 0,
+    industrialLeadsCount,
   };
 
   const payload: AdminLeadsSnapshotPayload = {
     leads,
     handoffData: cleanHandoff,
     crossChannelCount,
+    industrialLeadsCount,
     isQuotaFallback,
     serverTime: new Date().toISOString(),
   };

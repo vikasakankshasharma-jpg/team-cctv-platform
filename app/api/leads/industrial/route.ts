@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebase-admin";
+import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import { sendAdminNotification } from "@/lib/notification-service";
+import { buildSearchTokens } from "@/lib/scale/pan-india-schema";
+import { incrementKpiRollups } from "@/lib/scale/kpi-rollups";
 
 export async function POST(request: Request) {
   try {
@@ -20,10 +22,13 @@ export async function POST(request: Request) {
       technology,
       consent,
       status: "new",
-      created_at: new Date()
+      search_tokens: buildSearchTokens({ id: docRef.id, mobile: String(phone), name: String(property_type || "") }),
+      created_at: serverTimestamp(),
+      updated_at: serverTimestamp(),
     };
 
     await docRef.set(newLead);
+    incrementKpiRollups({ deltas: { industrial_leads_total: 1 } }).catch(() => {});
 
     await sendAdminNotification(`🚨 New Industrial Lead!\nPhone: ${phone}\nCameras: ${requested_camera_count}\nType: ${property_type || "N/A"}`);
 

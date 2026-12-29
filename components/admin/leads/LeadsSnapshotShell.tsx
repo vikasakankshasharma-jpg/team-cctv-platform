@@ -358,6 +358,7 @@ export function LeadsSnapshotShell({
         pipelineContent={pipelineNode}
         handoffsContent={handoffsNode}
         leadsCount={leads.length}
+        industrialLeadsCount={snapshot.data?.industrialLeadsCount ?? 0}
         handoffsCount={handoffData.summary.totalSwitches + handoffData.fuzzyFlags.length}
         defaultTab={activeTab}
       />

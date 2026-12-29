@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebase-admin";
+import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import { sendAdminNotification } from "@/lib/notification-service";
+import { buildSearchTokens } from "@/lib/scale/pan-india-schema";
+import { incrementKpiRollups } from "@/lib/scale/kpi-rollups";
 
 /**
  * POST /api/leads/storage-overflow
@@ -60,8 +62,11 @@ export async function POST(request: Request) {
       technology,
       plan_type,
       status: "new",
-      created_at: new Date()
+      search_tokens: buildSearchTokens({ id: docRef.id, mobile: phone, name: customer_name }),
+      created_at: serverTimestamp(),
+      updated_at: serverTimestamp(),
     });
+    incrementKpiRollups({ deltas: { industrial_leads_total: 1 } }).catch(() => {});
 
     // Notify admin
     await sendAdminNotification(

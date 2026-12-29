@@ -103,6 +103,15 @@ export async function POST(request: NextRequest) {
     const { rankEligiblePartners } = await import("@/lib/territory");
     const { sendCustomerWhatsApp, sendAdminNotification } = await import("@/lib/notification-service");
     const { getAllActiveSalespersons } = await import("@/lib/salesperson-utils");
+    const { deriveGeoPartition, buildSearchTokens } = await import("@/lib/scale/pan-india-schema");
+    const { incrementKpiRollups } = await import("@/lib/scale/kpi-rollups");
+    const geoPart = deriveGeoPartition({ pincode, state: effectiveState });
+    const searchTokens = buildSearchTokens({
+      name: leadData.customer_name,
+      mobile: leadData.mobile_number,
+      pincode,
+      city: effectiveCity,
+    });
     const leadLat = Number(wizardAnswers?.lat ?? (leadData as any)?.lat);
     const leadLng = Number(wizardAnswers?.lng ?? (leadData as any)?.lng);
     const leadCoords =
@@ -283,6 +292,9 @@ export async function POST(request: NextRequest) {
       detected_district:     effectiveDistrict,
       detected_city_slug:    locationData?.slug ?? (effectiveCity ? effectiveCity.toLowerCase().replace(/\s+/g, '-') : "jaipur"),
       detected_state:        effectiveState,
+      geo_state:             geoPart.geo_state,
+      geo_prefix3:           geoPart.geo_prefix3,
+      search_tokens:         searchTokens,
       service_status:        isServed ? "active" : "waitlist",
       is_reference_quote:    !isServed,
       waitlist_confirmed:    false,
@@ -292,6 +304,12 @@ export async function POST(request: NextRequest) {
       follow_up_notes:   arrayUnion("Lead ingested via enterprise router (Pending Dispatch)"),
       is_deleted:        false,
     });
+
+    incrementKpiRollups({
+      geo_state: geoPart.geo_state,
+      hub_id: geoPart.hub_id,
+      deltas: { leads_total: 1 },
+    }).catch(() => {});
     
     // Auto-queue CRM follow-up task
     try {

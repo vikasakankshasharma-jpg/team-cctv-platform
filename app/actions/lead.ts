@@ -90,6 +90,17 @@ export async function createLeadAction(payload: {
 
     const quadrant = String(wizardAnswers?.quadrant || "");
     const locality = String(wizardAnswers?.locality || wizardAnswers?.anchor || "");
+    const { deriveGeoPartition, buildSearchTokens } = await import("@/lib/scale/pan-india-schema");
+    const { incrementKpiRollups } = await import("@/lib/scale/kpi-rollups");
+    const geoPart = deriveGeoPartition({ pincode, state: effectiveState });
+    const searchTokens = buildSearchTokens({
+      name: leadData.customer_name,
+      mobile: leadData.mobile_number,
+      pincode,
+      company: payload.company_name,
+      gstin: payload.gst_number,
+      city: effectiveCity,
+    });
 
     const mockAddress = {
       pincode,
@@ -297,6 +308,9 @@ export async function createLeadAction(payload: {
       detected_district:     effectiveDistrict,
       detected_city_slug:    locationData?.slug ?? (effectiveCity ? effectiveCity.toLowerCase().replace(/\s+/g, '-') : "jaipur"),
       detected_state:        effectiveState,
+      geo_state:             geoPart.geo_state,
+      geo_prefix3:           geoPart.geo_prefix3,
+      search_tokens:         searchTokens,
       service_status:        isServed ? "active" : "waitlist",
       is_reference_quote:    !isServed,
       waitlist_confirmed:    false,
@@ -311,6 +325,13 @@ export async function createLeadAction(payload: {
     });
 
     // Self-healing geo ingestion: permanently sense & store unloaded PINCODE + City boundary
+    if (!isTestLead) {
+      incrementKpiRollups({
+        geo_state: geoPart.geo_state,
+        hub_id: geoPart.hub_id,
+        deltas: { leads_total: 1 },
+      }).catch(() => {});
+    }
     if (pincode && pincode.length === 6 && !isTestLead) {
       import("@/lib/geo/auto-ingest")
         .then(({ senseAndPersistUnloadedPincode }) =>

@@ -4,6 +4,7 @@
  */
 
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
+import { buildExpiresAtDate } from "@/lib/storage/retention-policy";
 import {
   AUTOMATION_JOBS,
   AUTOMATION_JOB_MAP,
@@ -190,6 +191,7 @@ export async function recordAutomationRun(params: {
     actor_email: params.actorEmail || null,
     http_status: params.httpStatus ?? null,
     executed_at: nowIso,
+    expires_at: buildExpiresAtDate(30),
   });
 
   const bundle = await loadAllAutomationSchedules();

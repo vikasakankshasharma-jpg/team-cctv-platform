@@ -19,6 +19,19 @@ import {
   buildRoleHistoryEntry,
   inferHistoryRetentionTier,
 } from "../lib/audit/role-history";
+import {
+  deriveGeoPartition,
+  buildSearchTokens,
+  toCursorToken,
+  parseCursorToken,
+  getIstMonthKey,
+} from "../lib/scale/pan-india-schema";
+import {
+  resolveGeoScope,
+  isEntityInGeoScope,
+  canAccessState,
+} from "../lib/auth/geo-scope";
+import { buildRollupDocId, listRollupScopes } from "../lib/scale/kpi-rollups";
 
 const ROOT = process.cwd();
 
@@ -164,4 +177,81 @@ test("universal multi-role history normalizer reads both legacy schemas and futu
   assert.equal(futureRole.actor_role, "regional_hub_auditor");
   assert.equal(futureRole.retention_tier, "operational_1yr");
   assert.equal(inferHistoryRetentionTier("INVOICE_CREATE"), "statutory_8yr");
+});
+
+test("Pan-India schema helpers, IST rollups, cursor tokens, and TTL writers stay airtight", () => {
+  assert.deepEqual(deriveGeoPartition({ pincode: "302012", state: "Rajasthan", hubId: "JPR-01" }), {
+    geo_state: "RJ",
+    geo_prefix3: "302",
+    hub_id: "JPR-01",
+  });
+  assert.deepEqual(deriveGeoPartition({ pincode: "635109", state: "Tamil Nadu" }), {
+    geo_state: "TN",
+    geo_prefix3: "635",
+    hub_id: "unassigned",
+  });
+
+  const tokens = buildSearchTokens({
+    id: "LEAD-99",
+    name: "Rajesh Gupta",
+    mobile: "+91 9876543210",
+    pincode: "302012",
+    gstin: "08ABCDE1234F1Z5",
+  });
+  assert.ok(tokens.includes("9876543210"));
+  assert.ok(tokens.includes("302012"));
+  assert.ok(tokens.includes("rajesh"));
+  assert.ok(tokens.includes("raj"));
+  assert.ok(tokens.includes("08abcde1234f1z5"));
+
+  const cur = toCursorToken(1798500000123, "abc123");
+  assert.deepEqual(parseCursorToken(cur), { ms: 1798500000123, id: "abc123" });
+  assert.equal(parseCursorToken("invalid!!!"), null);
+
+  // IST midnight rollover: 2026-12-31T19:00:00Z is 2027-01-01 00:30 IST
+  assert.equal(getIstMonthKey("2026-12-31T19:00:00.000Z"), "2027-01");
+  assert.equal(getIstMonthKey("2026-12-31T18:00:00.000Z"), "2026-12");
+
+  // Multi-role GeoScope enforcement
+  const saScope = resolveGeoScope({ role: "super_admin", uid: "u0" });
+  assert.equal(saScope.mode, "all_india");
+  assert.equal(canAccessState(saScope, "MH"), true);
+
+  const rjScope = resolveGeoScope({
+    role: "state_head",
+    uid: "u1",
+    permissions: { geo_scope: { mode: "states", states: ["RJ", "GJ"] } },
+  });
+  assert.equal(canAccessState(rjScope, "RJ"), true);
+  assert.equal(canAccessState(rjScope, "MH"), false);
+  assert.equal(isEntityInGeoScope(rjScope, { geo_state: "GJ" }), true);
+  assert.equal(isEntityInGeoScope(rjScope, { geo_state: "KA" }), false);
+
+  const unknownFutureRole = resolveGeoScope({ role: "special_field_auditor", uid: "u9" });
+  assert.equal(unknownFutureRole.mode, "own");
+  assert.equal(isEntityInGeoScope(unknownFutureRole, { assigned_to: "u9" }), true);
+  assert.equal(isEntityInGeoScope(unknownFutureRole, { assigned_to: "u2" }), false);
+
+  assert.equal(buildRollupDocId("state_RJ", "2026-12"), "state_RJ__2026-12");
+  assert.deepEqual(listRollupScopes({ geo_state: "RJ", hub_id: "JPR-01" }).sort(), [
+    "global",
+    "hub_JPR-01",
+    "state_RJ",
+  ]);
+
+  // Ephemeral writers must stamp expires_at for native Firestore TTL
+  const trackSrc = fs.readFileSync(path.join(ROOT, "app/api/analytics/track/route.ts"), "utf8");
+  assert.ok(trackSrc.includes("buildExpiresAtDate(90)"), "quote_events must stamp 90d expires_at");
+  assert.ok(trackSrc.includes("buildExpiresAtDate(30)"), "quote_sessions must stamp 30d expires_at");
+
+  const schedSrc = fs.readFileSync(path.join(ROOT, "lib/automation/schedules-store.ts"), "utf8");
+  assert.ok(schedSrc.includes("buildExpiresAtDate(30)"), "automation_run_logs must stamp 30d expires_at");
+
+  // Cursor API must enforce geo_scope & startAfter
+  const pageSrc = fs.readFileSync(path.join(ROOT, "app/api/admin/leads/page/route.ts"), "utf8");
+  assert.ok(pageSrc.includes("resolveGeoScope") && pageSrc.includes("startAfter"), "paginated leads API must enforce geo_scope and startAfter");
+
+  // Industrial tab must stay wired into LeadsHubClient
+  const hubSrc = fs.readFileSync(path.join(ROOT, "components/admin/leads/LeadsHubClient.tsx"), "utf8");
+  assert.ok(hubSrc.includes("IndustrialLeadsTab"), "LeadsHubClient must mount IndustrialLeadsTab");
 });

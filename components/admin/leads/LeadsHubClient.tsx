@@ -1,15 +1,17 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Users, BadgePercent, ArrowLeftRight } from "lucide-react";
+import { Users, BadgePercent, ArrowLeftRight, Building2 } from "lucide-react";
 import { HubTabs } from "@/components/admin/navigation/HubTabs";
 import PriceMatchHubClient from "@/app/(admin)/admin/price-match/PriceMatchHubClient";
+import { IndustrialLeadsTab } from "@/components/admin/leads/IndustrialLeadsTab";
 
 interface LeadsHubClientProps {
   pipelineContent: React.ReactNode;
   handoffsContent: React.ReactNode;
   leadsCount: number;
   handoffsCount: number;
+  industrialLeadsCount?: number;
   defaultTab?: string;
 }
 
@@ -18,6 +20,7 @@ export function LeadsHubClient({
   handoffsContent,
   leadsCount,
   handoffsCount,
+  industrialLeadsCount = 0,
   defaultTab = "pipeline",
 }: LeadsHubClientProps) {
   const searchParams = useSearchParams();
@@ -29,6 +32,7 @@ export function LeadsHubClient({
         activeTab={activeTab}
         tabs={[
           { id: "pipeline", label: "Pipeline & Deals", icon: Users, badge: leadsCount },
+          { id: "industrial", label: "Industrial / B2B", icon: Building2, badge: industrialLeadsCount || undefined },
           { id: "handoffs", label: "Channel Handoffs & Sync", icon: ArrowLeftRight, badge: handoffsCount },
           { id: "price-match", label: "Price Match Queue", icon: BadgePercent },
         ]}
@@ -36,6 +40,8 @@ export function LeadsHubClient({
 
       {activeTab === "price-match" ? (
         <PriceMatchHubClient />
+      ) : activeTab === "industrial" ? (
+        <IndustrialLeadsTab />
       ) : activeTab === "handoffs" ? (
         handoffsContent
       ) : (
