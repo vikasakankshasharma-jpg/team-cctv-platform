@@ -1253,7 +1253,7 @@ function calculateLabor(
     totalCost += fittingUnitCost * fittingOnlyQty;
   }
 
-  // Cabling Labor Surcharge (free up to 15m per wired camera; flat admin-configurable rate per extra meter)
+  // Cabling Labor Surcharge (free up to 15m per wired camera; admin-configurable rate per extra meter, scaled by locationMultiplier)
   const defaultMetersPerCamera = 15;
   const rawTotalMeters =
     selection.total_cable_length_meters !== undefined && selection.total_cable_length_meters !== null
@@ -1272,20 +1272,21 @@ function calculateLabor(
 
   const freeLimit = cablingQty * defaultMetersPerCamera;
   const excessMeters = Math.max(0, Math.round(totalMeters) - freeLimit);
-  const excessLaborRate = Number(settings.labor_excess_cabling_per_meter ?? 15);
+  const baseExcessLaborRate = Number(settings.labor_excess_cabling_per_meter ?? 15);
+  const excessLaborRate = Math.round(baseExcessLaborRate * locationMultiplier);
 
   if (excessMeters > 0 && Number.isFinite(excessLaborRate) && excessLaborRate > 0) {
     const excessLaborCost =
       settings.cost_labor_excess_cabling_per_meter !== undefined &&
       settings.cost_labor_excess_cabling_per_meter !== null &&
       Number.isFinite(Number(settings.cost_labor_excess_cabling_per_meter))
-        ? Number(settings.cost_labor_excess_cabling_per_meter)
+        ? Math.round(Number(settings.cost_labor_excess_cabling_per_meter) * locationMultiplier)
         : Math.round(excessLaborRate * (laborPct > 0 ? laborPct / 100 : 0.65));
     const excessLineTotal = excessLaborRate * excessMeters;
 
     items.push({
       product_id: "labor_cabling_excess",
-      display_name: `Excess Cabling Installation Labor (${excessMeters}m beyond ${freeLimit}m free limit)`,
+      display_name: `Excess Cabling Installation Labor (${excessMeters}m beyond ${freeLimit}m free limit)${locationMultiplier !== 1.0 ? ` (×${locationMultiplier} local rate)` : ""}`,
       category: "service",
       qty: excessMeters,
       unit_price: excessLaborRate,

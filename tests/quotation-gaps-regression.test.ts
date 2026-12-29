@@ -629,7 +629,42 @@ describe("Batch 1 & Batch 2 Quotation Gap Regression Suite", () => {
     assert.equal(customExcess?.unit_price, 20);
     assert.equal(customExcess?.line_total, 2200);
 
-    // Case 4: Explicit 0m cable must NOT be treated as falsy default
+    // Case 4: Geo labor_multiplier scales excess cabling installation labor (e.g. 1.2x -> ₹18/m)
+    const c170Geo = calculatePricing({
+      selection: {
+        plan_type: "recommended",
+        technology: "HD",
+        camera_count: 4,
+        outdoor_camera_count: 2,
+        indoor_camera_count: 2,
+        recording_days: 15,
+        brand_preference: "CP PLUS",
+        total_cable_length_meters: 170,
+      } as any,
+      products: cableProducts,
+      addons: [],
+      settings: BASE_SETTINGS,
+      cablingDone: false,
+      cablingMeters: undefined,
+      geoRules: [
+        {
+          id: "geo_test_mumbai",
+          name: "Test Metro 1.2x",
+          is_active: true,
+          priority: 1,
+          level: "pincode",
+          target_value: "400001",
+          labor_multiplier: 1.2,
+        } as any,
+      ],
+      locationParams: { pincode: "400001" },
+    });
+    const geoExcess = c170Geo.items.find((i) => i.product_id === "labor_cabling_excess");
+    assert.equal(geoExcess?.unit_price, 18, `Expected ₹18/m at 1.2x labor_multiplier, got ${geoExcess?.unit_price}`);
+    assert.equal(geoExcess?.line_total, 1980, `Expected ₹1,980 (110 × ₹18), got ${geoExcess?.line_total}`);
+    assert.match(String(geoExcess?.display_name || ""), /×1\.2 local rate/);
+
+    // Case 5: Explicit 0m cable must NOT be treated as falsy default
     const c0 = calculatePricing({
       selection: {
         plan_type: "recommended",

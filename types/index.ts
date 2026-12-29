@@ -781,7 +781,7 @@ export interface AppSettings {
   labor_no_cabling_visit_charge?: number;
   labor_no_cabling_small_job_threshold?: number;
   labor_no_cabling_small_job_rate?: number;
-  labor_excess_cabling_per_meter?: number;  // Flat extra installation labor per meter beyond 15m/cam free limit (default 15)
+  labor_excess_cabling_per_meter?: number;  // Extra installation labor per meter beyond 15m/cam free limit (default 15, scaled by locationMultiplier)
 
   // Technician Labor Payout Costs & Services Margins
   cost_labor_hd_per_camera?: number;        // What company pays technician per HD camera (e.g. 250)
