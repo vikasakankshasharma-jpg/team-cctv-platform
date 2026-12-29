@@ -4,13 +4,50 @@ import { getCachedProducts, getCachedAddons } from "@/lib/cached-catalog";
 import { getCachedAdminSettings } from "@/lib/cached-settings";
 import { resolvePackLoosePricing, extractPackSize } from "@/lib/vendor/pack-pricing";
 import { normalizeGstPercent } from "@/lib/gst-utils";
+import { requireAdminApi } from "@/lib/auth-server";
+
+const SENSITIVE_CATALOG_FIELDS = [
+  "base_cost",
+  "margin_percentage",
+  "vendor_offers",
+  "vendor_product_id",
+  "vendor_product_url",
+  "vendor_pid",
+  "vendor_id",
+  "active_supplier_vendor_id",
+  "per_meter_cost",
+  "per_piece_cost",
+  "previous_unit_price",
+  "last_price_drift_percent",
+  "price_drift_alert",
+  "wholesale_price",
+];
+
+function sanitizePublicCatalogItem(item: Record<string, any>, includeInternal: boolean) {
+  if (includeInternal) return item;
+  const copy: Record<string, any> = { ...item };
+  for (const field of SENSITIVE_CATALOG_FIELDS) {
+    delete copy[field];
+  }
+  return copy;
+}
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     const searchParams = req.nextUrl.searchParams;
-    const applyRetailMargins = searchParams.get("retail") === "true";
+    const requestedRetail = searchParams.get("retail") === "true";
+
+    let isInternalStaff = false;
+    try {
+      await requireAdminApi();
+      isInternalStaff = true;
+    } catch {
+      isInternalStaff = false;
+    }
+    // Unauthenticated/public callers always receive GST-adjusted retail pricing (never raw base_cost)
+    const applyRetailMargins = isInternalStaff ? requestedRetail : true;
 
     const [products, addons, settings] = await Promise.all([
       getCachedProducts(),
@@ -79,18 +116,28 @@ export async function GET(req: NextRequest) {
     const items: any[] = [];
     
     products.forEach((data: any) => {
-      items.push({ id: data.id, ...data, unit_price: processItemPrice(data, "cctv_camera"), type: "product" });
+      items.push(
+        sanitizePublicCatalogItem(
+          { id: data.id, ...data, unit_price: processItemPrice(data, "cctv_camera"), type: "product" },
+          isInternalStaff
+        )
+      );
     });
 
     addons.forEach((data: any) => {
-      items.push({ 
-        id: data.id, 
-        ...data,
-        unit_price: processItemPrice(data, data.category || "accessory"),
-        category: data.category || "accessory",
-        technologies: data.technologies || (data.technology ? [data.technology] : ["Common"]),
-        type: "addon"
-      });
+      items.push(
+        sanitizePublicCatalogItem(
+          {
+            id: data.id,
+            ...data,
+            unit_price: processItemPrice(data, data.category || "accessory"),
+            category: data.category || "accessory",
+            technologies: data.technologies || (data.technology ? [data.technology] : ["Common"]),
+            type: "addon",
+          },
+          isInternalStaff
+        )
+      );
     });
 
     const settingsGstRate = normalizeGstPercent(settings?.gst_rate, 18);

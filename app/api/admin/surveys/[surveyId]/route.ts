@@ -1,17 +1,25 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
-import { requireAdmin } from "@/lib/auth-server";
+import { requireAdminApi } from "@/lib/auth-server";
 import { addLeadActivity } from "@/app/actions/leads";
 
-export async function PATCH(req: Request, { params }: { params: any }) {
+export async function PATCH(
+  req: Request,
+  { params }: { params: Promise<{ surveyId: string }> }
+) {
   try {
-    const session = await requireAdmin();
+    let session;
+    try {
+      session = await requireAdminApi();
+    } catch {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     if (session.role !== "super_admin" && !session.permissions?.operations?.manage_hubs) {
-       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { status, assigned_installer_id, is_third_party, third_party_name, third_party_phone } = await req.json();
-    const { surveyId } = params;
+    const { surveyId } = await params;
 
     const surveyRef = adminDb.collection("site_surveys").doc(surveyId);
     const surveySnap = await surveyRef.get();

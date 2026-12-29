@@ -1,11 +1,35 @@
+import crypto from "node:crypto";
 import { NextResponse, after } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
+import { cleanEnvVar } from "@/lib/env-utils";
 import { addLeadActivity } from "@/app/actions/leads";
 import { processIncomingMessage } from "@/lib/whatsapp/bot-engine";
 import { isDuplicateMessage, buildDedupeKey, acquireDistributedLock, normalizePhoneNumber } from "@/lib/whatsapp/deduplication";
 import { WhatsAppIncomingType } from "@/types/whatsapp";
 
 export const dynamic = "force-dynamic";
+
+function verifyMsg91WebhookSecret(req: Request): { ok: boolean; status: number } {
+  const expected = cleanEnvVar(process.env.MSG91_WEBHOOK_SECRET);
+  if (!expected) {
+    return { ok: false, status: 503 };
+  }
+  const url = new URL(req.url);
+  const authHeader = req.headers.get("authorization") || "";
+  const provided = (
+    req.headers.get("x-webhook-secret") ||
+    req.headers.get("x-msg91-secret") ||
+    (authHeader.startsWith("Bearer ") ? authHeader.slice("Bearer ".length) : "") ||
+    url.searchParams.get("secret") ||
+    ""
+  ).trim();
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return { ok: false, status: 401 };
+  }
+  return { ok: true, status: 200 };
+}
 
 export async function GET() {
   return NextResponse.json({
@@ -18,6 +42,14 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    const auth = verifyMsg91WebhookSecret(req);
+    if (!auth.ok) {
+      return NextResponse.json(
+        { error: auth.status === 503 ? "Webhook secret not configured" : "Invalid webhook signature" },
+        { status: auth.status }
+      );
+    }
+
     const data = await req.json();
 
     // ──────────────────────────────────────────────────────────────────────────

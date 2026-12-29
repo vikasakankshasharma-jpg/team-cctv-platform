@@ -1,18 +1,33 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { AuditLogger } from "@/lib/audit-logger";
+import { requireRoleApi } from "@/lib/auth-server";
 
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ poId: string }> }
 ) {
   try {
+    let session;
+    try {
+      session = await requireRoleApi(
+        ["super_admin", "admin", "inventory_admin", "operations_manager"],
+        { strictRevocation: true }
+      );
+    } catch {
+      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    }
+
     const { poId } = await params;
-    const body = await request.json(); 
-    const { receivedItems, performedBy = "Admin" } = body;
+    const body = await request.json();
+    const { receivedItems } = body;
+    if (!Array.isArray(receivedItems) || receivedItems.length === 0) {
+      return NextResponse.json({ success: false, message: "receivedItems must be a non-empty array" }, { status: 400 });
+    }
     const requestId = `REQ-${Date.now()}`;
-    const actorUid = "system_generated"; // In real usage, extracted from session
-    const actorRole = "OPERATIONS";
+    const actorUid = session.uid || session.user?.uid || "unknown";
+    const actorRole = String(session.role || "OPERATIONS").toUpperCase();
+    const performedBy = session.user?.email || session.user?.name || actorUid;
     const timestamp = new Date().toISOString();
 
     const poRef = adminDb.collection("purchase_orders").doc(poId);

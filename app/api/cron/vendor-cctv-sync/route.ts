@@ -781,10 +781,8 @@ async function handleVendorSync(
         await batch.commit();
       }
       try {
-        // @ts-ignore
-        revalidateTag("catalog");
-        // @ts-ignore
-        revalidateTag("products");
+        revalidateTag("catalog", "max");
+        revalidateTag("products", "max");
       } catch {}
     }
 

@@ -161,10 +161,8 @@ export default function JobCardPage({ params }: { params: Promise<{ id: string }
           </ul>
 
           <div className="mt-4 pt-4 border-t border-gray-700">
-             <button onClick={() => alert(t("ops_change_order_stub", "Change Order API call would happen here"))} className="w-full bg-gray-700 hover:bg-gray-600 text-white py-2 px-3 rounded text-sm font-medium whitespace-normal">
-               {t("ops_add_extra_mat", "+ Add Extra Material (Change Order)")}
-             </button>
-             <p className="text-xs text-gray-500 mt-2 text-center">{t("ops_no_cash_warning", "Do not collect cash without generating a change order.")}</p>
+             <p className="text-xs text-gray-300 text-center font-medium">{t("ops_change_order_desk", "Need extra material? Request a Change Order from the Dispatch Desk before installation.")}</p>
+             <p className="text-xs text-gray-400 mt-1 text-center">{t("ops_no_cash_warning", "Do not collect cash without generating a change order.")}</p>
           </div>
         </div>
 

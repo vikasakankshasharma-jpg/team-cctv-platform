@@ -3,7 +3,9 @@
  * @description Shared fail-closed authentication guard for all automated cron and manual admin triggers.
  */
 
+import crypto from "node:crypto";
 import { requireAdminApi } from "@/lib/auth-server";
+import { cleanEnvVar } from "@/lib/env-utils";
 
 export interface CronAuthResult {
   authorized: boolean;
@@ -11,54 +13,46 @@ export interface CronAuthResult {
   actorEmail?: string;
 }
 
+function safeSecretEqual(provided: string | null | undefined, expected: string): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 /**
  * Verifies incoming cron or internal master-dispatcher request.
- * Allows:
- *  1. Valid `Authorization: Bearer <CRON_SECRET>` (required in production when CRON_SECRET is configured)
- *  2. Verified Admin Staff session when manually triggered (`Bearer manual-admin-trigger` or explicit manual trigger)
- *  3. Local non-production testing when CRON_SECRET is not set
+ * Strictly fail-closed:
+ *  1. Valid `Authorization: Bearer <CRON_SECRET>` using constant-time comparison
+ *  2. Verified Admin Staff session when manually triggered
  */
 export async function verifyCronRequest(request: Request): Promise<CronAuthResult> {
-  const authHeader = request.headers.get("authorization");
-  const url = new URL(request.url);
-  const queryToken = url.searchParams.get("token");
-  const envSecret = process.env.CRON_SECRET?.trim();
+  const authHeader = request.headers.get("authorization") || "";
+  const envSecret = cleanEnvVar(process.env.CRON_SECRET);
 
-  // 1. Check CRON_SECRET match
-  if (envSecret) {
-    if (authHeader === `Bearer ${envSecret}` || queryToken === envSecret) {
+  // 1. Check CRON_SECRET match via constant-time Bearer header check (never query string)
+  if (envSecret && authHeader.startsWith("Bearer ")) {
+    const providedToken = authHeader.slice("Bearer ".length).trim();
+    if (safeSecretEqual(providedToken, envSecret)) {
       return { authorized: true, isManualAdmin: false };
     }
   }
 
   // 2. Check authenticated Admin Session for manual triggers
-  const isManualHeader = authHeader === "Bearer manual-admin-trigger" || request.headers.get("x-manual-admin-trigger") === "1";
+  const isManualHeader =
+    authHeader === "Bearer manual-admin-trigger" ||
+    request.headers.get("x-manual-admin-trigger") === "1";
   if (isManualHeader) {
     try {
-      const session = await requireAdminApi();
+      const session = await requireAdminApi({ strictRevocation: true });
       return {
         authorized: true,
         isManualAdmin: true,
         actorEmail: session.user?.email || session.uid || "admin",
       };
     } catch {
-      if (process.env.NODE_ENV !== "production" && !envSecret) {
-        return { authorized: true, isManualAdmin: true, actorEmail: "local-dev-admin" };
-      }
       return { authorized: false, isManualAdmin: true };
     }
-  }
-
-  // 3. Fallback: in non-production, allow standard test secret or local dev testing
-  if (process.env.NODE_ENV !== "production") {
-    if (!envSecret || authHeader === "Bearer test_cron_secret" || authHeader === "Bearer dev-secret") {
-      return { authorized: true, isManualAdmin: false };
-    }
-  }
-
-  // Production with no CRON_SECRET set yet: allow Vercel native cron header only if secret is missing
-  if (!envSecret && request.headers.get("x-vercel-cron") === "1") {
-    return { authorized: true, isManualAdmin: false };
   }
 
   return { authorized: false, isManualAdmin: false };

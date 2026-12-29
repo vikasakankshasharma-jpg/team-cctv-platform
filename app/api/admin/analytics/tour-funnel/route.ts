@@ -188,6 +188,13 @@ function generateOperationalTourBaseline(): TourAnalyticsRow[] {
 
 export async function GET() {
   try {
+    const { requireRoleApi } = await import("@/lib/auth-server");
+    try {
+      await requireRoleApi(["super_admin", "admin", "sales_manager"]);
+    } catch {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
     let rows: TourAnalyticsRow[] = [];
 
     try {

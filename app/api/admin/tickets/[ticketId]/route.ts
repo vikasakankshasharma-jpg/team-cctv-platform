@@ -1,17 +1,25 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
-import { requireAdmin } from "@/lib/auth-server";
+import { requireAdminApi } from "@/lib/auth-server";
 
-export async function PATCH(req: Request, { params }: { params: any }) {
+export async function PATCH(
+  req: Request,
+  { params }: { params: Promise<{ ticketId: string }> }
+) {
   try {
-    const session = await requireAdmin();
+    let session;
+    try {
+      session = await requireAdminApi();
+    } catch {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     // Verify admin has operations permissions
     if (session.role !== "super_admin" && !session.permissions?.operations?.manage_hubs) {
-       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { status, assigned_installer_id, is_third_party, third_party_name, third_party_phone } = await req.json();
-    const { ticketId } = params;
+    const { ticketId } = await params;
 
     const ticketRef = adminDb.collection("support_tickets").doc(ticketId);
     const ticketSnap = await ticketRef.get();

@@ -87,6 +87,8 @@ function normalizeExGstItemToGstPaid<T extends Record<string, any>>(item: T, def
     unit_price_budget: scale(item.unit_price_budget),
     unit_price_premium: scale(item.unit_price_premium),
     per_meter_price: scale(item.per_meter_price),
+    per_meter_cost: scale(item.per_meter_cost),
+    per_piece_cost: scale(item.per_piece_cost),
     price_storage_basis: "gst_paid",
   };
 }
@@ -465,8 +467,10 @@ export function calculatePricing(params: PricingEngineParams): PricingResult {
   // 5. Final Financial Aggregation & Reverse-GST Decomposition (18% GST-inclusive)
   const grossSubtotal = roundCurrency(baseHardwareCost + addonsTotal);
   
-  // Apply Referral Discounts BEFORE reverse-GST decomposition
-  const referralDiscount = Math.round(grossSubtotal * (referralDiscountPercent / 100)) + referralDiscountFlat;
+  // Apply Referral Discounts BEFORE reverse-GST decomposition (clamp negative / >100% inputs)
+  const safeRefPct = Math.max(0, Math.min(100, Number.isFinite(Number(referralDiscountPercent)) ? Number(referralDiscountPercent) : 0));
+  const safeRefFlat = Math.max(0, Number.isFinite(Number(referralDiscountFlat)) ? Number(referralDiscountFlat) : 0);
+  const referralDiscount = Math.round(grossSubtotal * (safeRefPct / 100)) + safeRefFlat;
   const payableAfterDiscount = Math.max(0, roundCurrency(grossSubtotal - referralDiscount));
   
   const {
@@ -479,8 +483,10 @@ export function calculatePricing(params: PricingEngineParams): PricingResult {
   // 6. Margin Analysis (Audit — both customer totalPayable & distributor purchase cost are GST-paid)
   const grossProfitValue = roundCurrency(totalPayable - totalPurchaseCost);
   const grossProfitPercent = totalPayable > 0 ? (grossProfitValue / totalPayable) * 100 : 0;
-  
-  if (settings.minimum_margin_threshold && grossProfitPercent < settings.minimum_margin_threshold) {
+
+  if (grossProfitValue < 0) {
+    marginWarnings.push(`CRITICAL LOSS ALERT: Quote is ₹${Math.abs(Math.round(grossProfitValue)).toLocaleString("en-IN")} BELOW purchase cost (${grossProfitPercent.toFixed(1)}%). Approval required.`);
+  } else if (settings.minimum_margin_threshold && grossProfitPercent < settings.minimum_margin_threshold) {
     marginWarnings.push(`Low Margin Alert: ${grossProfitPercent.toFixed(1)}% (Threshold: ${settings.minimum_margin_threshold}%)`);
   }
 
@@ -561,7 +567,11 @@ export function calculatePricing(params: PricingEngineParams): PricingResult {
       const recorderItem = lineItems.find(item => products.some(p => p.id === item.product_id && p.category === "recorder"));
       if (!recorderItem && effectiveTech.toUpperCase() !== "WIRELESS" && requiredWiredCount > 0 && !isExistingRecorderSufficient) {
         error = true;
-        errorMessage = "Missing required recorder hardware in catalog.";
+        const reqResUpper = String(selection.resolution_preference || "").toUpperCase();
+        errorMessage =
+          effectiveTech.toUpperCase() === "HD" && (reqResUpper.includes("8MP") || reqResUpper.includes("4K"))
+            ? "8MP / 4K resolution is not supported by active HD Analog DVRs in stock (max 5MP). Please switch to Digital IP (PoE NVR) for 8MP/4K cameras or select 2MP / 5MP for HD Analog."
+            : "Missing required recorder hardware in catalog.";
       } else if (recorderItem) {
         const rec = products.find(p => p.id === recorderItem.product_id);
         if (rec && (rec.channels || rec.max_cameras || 0) < requiredWiredCount) {
@@ -1428,15 +1438,23 @@ function calculateCabling(
     return { items: elecItems, totalRetail: elecRetail, totalCost: elecCost };
   }
 
-  // Use explicitly requested total meters, or calculate from legacy per-camera meters, or default to admin configured / 20m per wired camera
+  // Use explicitly requested total meters, or calculate from legacy per-camera meters, or default to 15m per wired camera.
+  // Guard against negative/NaN inputs so malformed cable lengths can never subtract from the quotation total.
   const defaultMeters = 15;
+  const rawTotalMeters = selection.total_cable_length_meters !== undefined && selection.total_cable_length_meters !== null
+    ? Number(selection.total_cable_length_meters)
+    : NaN;
+  const rawPerCamMeters = selection.cable_length_meters !== undefined && selection.cable_length_meters !== null
+    ? Number(selection.cable_length_meters)
+    : NaN;
+  const rawMetersArg = meters !== undefined && meters !== null ? Number(meters) : NaN;
   let totalMeters = 0;
-  if (selection.total_cable_length_meters) {
-     totalMeters = selection.total_cable_length_meters;
-  } else if (selection.cable_length_meters) {
-     totalMeters = selection.cable_length_meters * wiredCameraCount;
-  } else if (meters !== undefined) {
-     totalMeters = meters * wiredCameraCount;
+  if (Number.isFinite(rawTotalMeters) && rawTotalMeters >= 0) {
+     totalMeters = rawTotalMeters;
+  } else if (Number.isFinite(rawPerCamMeters) && rawPerCamMeters >= 0) {
+     totalMeters = rawPerCamMeters * wiredCameraCount;
+  } else if (Number.isFinite(rawMetersArg) && rawMetersArg >= 0) {
+     totalMeters = rawMetersArg * wiredCameraCount;
   } else {
      const activeCams = (typeof (selection as any).cabling_needed_cameras === 'number' && (selection as any).cabling_needed_cameras >= 0) ? Math.min(wiredCameraCount, (selection as any).cabling_needed_cameras) : wiredCameraCount;
      totalMeters = defaultMeters * activeCams;
@@ -1598,7 +1616,7 @@ function calculateCabling(
       // If equal, prefer CAT6 for future-proof IP upgradability.
       const planHD = solveCableKnapsack("HD");
       const planCAT6 = solveCableKnapsack("IP");
-      if (planCAT6.bestCombination.totalRetail < planHD.bestCombination.totalRetail) {
+      if (planCAT6.bestCombination.totalRetail <= planHD.bestCombination.totalRetail) {
         selectedCablePlan = planCAT6;
       } else {
         selectedCablePlan = planHD;
@@ -3421,7 +3439,8 @@ export function generatePricingSnapshot(
     };
 
     if (!hasUserConnectorAddon) {
-      if (isIP || isCat6Hd) {
+      // Rule 12 & 13: HD Analog systems ALWAYS use BNC + DC connectors even over CAT6 cable
+      if (isIP) {
         const qty = resolvedSystem.connectors_qty > 0
           ? resolvedSystem.connectors_qty
           : (isIP ? wiredCameraCount * 2 + 2 : wiredCameraCount * 2);

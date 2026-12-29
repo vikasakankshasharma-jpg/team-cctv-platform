@@ -44,7 +44,7 @@ export default function DispatchPanel({ lead, onUpdate }: { lead: any, onUpdate:
       const data = await res.json();
       
       if (data.success) {
-        toast.success(`Dispatched! Customer OTP: ${data.deliveryOtp}`);
+        toast.success("Material dispatched! Handover OTP sent to customer on WhatsApp.");
         onUpdate();
       } else {
         toast.error(data.error || "Dispatch failed");

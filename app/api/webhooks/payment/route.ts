@@ -6,30 +6,27 @@ import { Invoice, Job, ChangeOrder } from "@/types";
 import { InventoryEngine } from "@/lib/inventory-engine";
 import { isPaymentsDisabled } from "@/lib/kill-switch";
 
-function verifyWebhookSignature(signature: string | null): boolean {
+function verifyWebhookSignature(rawBody: string, signature: string | null): boolean {
   if (!signature) return false;
-  if (
-    process.env.VERCEL_ENV !== "production" &&
-    (process.env.NODE_ENV === "test" || process.env.FIRESTORE_EMULATOR_HOST)
-  ) {
-    return signature === "test_signature_valid";
-  }
   const secret = cleanEnvVar(process.env.PAYMENT_WEBHOOK_SECRET);
   if (!secret) return false;
-  const sigBuf = Buffer.from(signature);
-  const secBuf = Buffer.from(secret);
-  return sigBuf.length === secBuf.length && crypto.timingSafeEqual(sigBuf, secBuf);
+  const expectedHex = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
+  const sigBuf = Buffer.from(signature.trim());
+  const expBuf = Buffer.from(expectedHex);
+  return sigBuf.length === expBuf.length && crypto.timingSafeEqual(sigBuf, expBuf);
 }
 
 export async function POST(request: Request) {
   try {
+    const rawBody = await request.text();
     const signature = request.headers.get("x-webhook-signature");
-    const payload = await request.json();
-    const { order_id, transaction_id, status, amount, reference_entity_id, reference_entity_type } = payload;
 
-    if (!verifyWebhookSignature(signature)) {
+    if (!verifyWebhookSignature(rawBody, signature)) {
       return NextResponse.json({ success: false, message: "Invalid signature" }, { status: 401 });
     }
+
+    const payload = JSON.parse(rawBody);
+    const { order_id, transaction_id, status, amount, reference_entity_id, reference_entity_type } = payload;
 
     if (!transaction_id || !reference_entity_id || !reference_entity_type) {
       return NextResponse.json({ success: false, message: "Missing fields" }, { status: 400 });

@@ -46,10 +46,8 @@ export async function updateProductPrices(changes: { id: string, unit_price: num
   await batch.commit();
   revalidatePath("/admin/pricing");
   try {
-    // @ts-ignore
-    revalidateTag("catalog");
-    // @ts-ignore
-    revalidateTag("products");
+    revalidateTag("catalog", "max");
+    revalidateTag("products", "max");
   } catch {}
   return { success: true };
 }

@@ -30,13 +30,25 @@ service firebase.storage {
     }
 
     function isSuperAdmin() {
-      return isAuthenticated() && request.auth.token.role == "super_admin";
+      return isAuthenticated() &&
+             (request.auth.token.role == "super_admin" ||
+              request.auth.token.role == "SUPER_ADMIN");
     }
 
     function isAdmin() {
       return isAuthenticated() &&
-             (request.auth.token.role == "super_admin" ||
-              request.auth.token.role == "sales_staff");
+             (request.auth.token.role in [
+               "super_admin",
+               "admin",
+               "sales_manager",
+               "sales_staff",
+               "dispatch_coordinator",
+               "inventory_admin",
+               "internal_accountant",
+               "SUPER_ADMIN",
+               "ADMIN",
+               "SALES"
+             ]);
     }
 
     /** Max 10MB file size */
@@ -53,8 +65,9 @@ service firebase.storage {
       return request.resource.contentType == "application/pdf";
     }
 
+    /** Safe raster images only — blocks image/svg+xml stored XSS */
     function isImage() {
-      return request.resource.contentType.matches("image/.*");
+      return request.resource.contentType.matches("image/(png|jpeg|jpg|webp)");
     }
 
     // ──────────────────────────────────────────
@@ -105,7 +118,9 @@ service firebase.storage {
 
     match /leads/{leadId}/competitor/{filename} {
       allow read: if isAdmin();
-      allow create: if isUnder10MB()
+      // Public uploads route strictly through rate-limited magic-byte-verified /api/public/competitor-upload
+      allow create: if isAdmin()
+                    && isUnder10MB()
                     && (isPdf() || isImage());
       allow delete: if isAdmin();
     }

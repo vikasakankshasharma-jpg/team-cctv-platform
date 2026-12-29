@@ -1,14 +1,20 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
+import { verifyInstallerSession } from "@/lib/auth-installer";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
+    const session = await verifyInstallerSession();
+    if (!session.isAuthenticated) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
     const action = await req.json();
     const { id, type, jobId, payload, timestamp } = action;
 
-    if (!jobId || !type) {
+    if (!jobId || typeof jobId !== "string" || !type || typeof type !== "string") {
       return NextResponse.json({ success: false, error: "Missing jobId or type" }, { status: 400 });
     }
 
@@ -17,6 +23,7 @@ export async function POST(req: Request) {
       client_queue_id: id,
       action_type: type,
       job_id: jobId,
+      installer_id: session.installerId || session.uid || "unknown",
       payload: payload || {},
       client_timestamp: timestamp,
       server_synced_at: new Date().toISOString(),

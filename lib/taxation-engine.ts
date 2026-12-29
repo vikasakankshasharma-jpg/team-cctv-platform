@@ -46,9 +46,11 @@ export class TaxationEngine {
    * Resets April 1st.
    */
   static getCurrentFinancialYear(): string {
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = today.getMonth(); // 0 = Jan, 3 = Apr
+    // Compute FY strictly in Indian Standard Time (Asia/Kolkata) to avoid UTC April 1st drift
+    const istDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+    const [yearStr, monthStr] = istDate.split("-");
+    const year = parseInt(yearStr, 10);
+    const month = parseInt(monthStr, 10) - 1; // 0 = Jan, 3 = Apr
     if (month >= 3) {
       return `FY${year.toString().slice(2)}-${(year + 1).toString().slice(2)}`;
     } else {

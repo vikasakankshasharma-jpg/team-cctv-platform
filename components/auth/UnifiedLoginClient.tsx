@@ -18,7 +18,7 @@ export function UnifiedLoginClient() {
               <UserCircle2 className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-bold text-gray-900 dark:text-white text-base sm:text-lg"><TranslatedText tKey="customer_portal" defaultText="Customer Portal" /></h3>
+              <h2 className="font-bold text-gray-900 dark:text-white text-base sm:text-lg"><TranslatedText tKey="customer_portal" defaultText="Customer Portal" /></h2>
               <p className="text-xs sm:text-sm text-gray-500 dark:text-zinc-400 font-medium"><TranslatedText tKey="ul_cust_desc" defaultText="View quotes, invoices & track installations" /></p>
             </div>
           </div>
@@ -36,7 +36,7 @@ export function UnifiedLoginClient() {
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-bold text-gray-900 dark:text-white text-base sm:text-lg"><TranslatedText tKey="partner_portal_title" defaultText="Partner & Associate Portal" /></h3>
+                <h2 className="font-bold text-gray-900 dark:text-white text-base sm:text-lg"><TranslatedText tKey="partner_portal_title" defaultText="Partner & Associate Portal" /></h2>
                 <span className="text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-400 px-2 py-0.5 rounded-full border border-amber-500/30">₹500 / Deal</span>
               </div>
               <p className="text-xs sm:text-sm text-gray-500 dark:text-zinc-400 font-medium"><TranslatedText tKey="ul_partner_desc" defaultText="Refer & earn, track leads, commissions & EDM posters" /></p>
@@ -56,7 +56,7 @@ export function UnifiedLoginClient() {
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-bold text-gray-900 dark:text-white text-base sm:text-lg"><TranslatedText tKey="ul_inst_portal_title" defaultText="Installer / Technician Portal" /></h3>
+                <h2 className="font-bold text-gray-900 dark:text-white text-base sm:text-lg"><TranslatedText tKey="ul_inst_portal_title" defaultText="Installer / Technician Portal" /></h2>
                 <span className="text-[10px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 px-2 py-0.5 rounded-full border border-indigo-500/30">
                   <TranslatedText tKey="ul_inst_badge" defaultText="Field Ops" />
                 </span>
@@ -77,7 +77,7 @@ export function UnifiedLoginClient() {
               <Briefcase className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-bold text-gray-900 dark:text-white text-base sm:text-lg"><TranslatedText tKey="ul_admin_staff_title" defaultText="Admin & Sales Staff Portal" /></h3>
+              <h2 className="font-bold text-gray-900 dark:text-white text-base sm:text-lg"><TranslatedText tKey="ul_admin_staff_title" defaultText="Admin & Sales Staff Portal" /></h2>
               <p className="text-xs sm:text-sm text-gray-500 dark:text-zinc-400 font-medium"><TranslatedText tKey="ul_staff_portal_desc" defaultText="Admin, Sales Rep, Dispatch, Inventory & Accounts" /></p>
             </div>
           </div>

@@ -20,6 +20,13 @@ let boundaryCache: Map<string, { coordinates: number[][][]; properties: any }> |
 const GEOJSON_URL = "https://pub-0429b8e3b5a946e69ea007df844a6f1c.r2.dev/postal/boundaries/Datagov_Pincode_Boundaries.geojson";
 
 export async function GET(request: NextRequest) {
+  const { requireAdminApi } = await import("@/lib/auth-server");
+  try {
+    await requireAdminApi();
+  } catch {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const pincode = request.nextUrl.searchParams.get("pincode")?.trim();
   
   if (!pincode || !/^\d{6}$/.test(pincode)) {

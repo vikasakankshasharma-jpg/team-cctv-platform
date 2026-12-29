@@ -1,8 +1,6 @@
 "use client";
 
 import { useState, useRef, useCallback, useEffect } from "react";
-import { storage } from "@/lib/firebase-client";
-import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
 import {
   UploadCloud,
   FileText,
@@ -135,39 +133,28 @@ export function CompetitorQuoteUploader({
           }
         }
 
-        const fileExtension = fileToUpload.name.split(".").pop() || "jpg";
-        const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExtension}`;
-        const storagePath = `leads/${leadId}/competitor/${fileName}`;
-        const storageRef = ref(storage, storagePath);
+        const formData = new FormData();
+        formData.append("leadId", leadId);
+        formData.append("file", fileToUpload);
 
-        const uploadTask = uploadBytesResumable(storageRef, fileToUpload);
+        setUploadProgress(35);
+        const res = await fetch("/api/public/competitor-upload", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.url) {
+          toast.error(data?.error || t("cqu_err_up", "Upload failed. Please try again."));
+          setIsUploading(false);
+          return;
+        }
 
-        uploadTask.on(
-          "state_changed",
-          (snapshot) => {
-            const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-            setUploadProgress(progress);
-          },
-          (error) => {
-            console.error("Upload error:", error);
-            toast.error(t("cqu_err_up", "Upload failed. Please try again."));
-            setIsUploading(false);
-          },
-          async () => {
-            try {
-              const downloadUrl = await getDownloadURL(uploadTask.snapshot.ref);
-              setUploadedUrl(downloadUrl);
-              setUploadedFileName(file.name);
-              setUploadedFileType(file.type === "application/pdf" ? "pdf" : "image");
-              toast.success(t("cqu_ok_up", "File uploaded successfully"));
-            } catch (err) {
-              console.error("Error getting download URL:", err);
-              toast.error(t("cqu_err_proc", "Failed to process file. Please try again."));
-            } finally {
-              setIsUploading(false);
-            }
-          }
-        );
+        setUploadProgress(100);
+        setUploadedUrl(data.url);
+        setUploadedFileName(file.name);
+        setUploadedFileType(data.fileType === "pdf" ? "pdf" : "image");
+        toast.success(t("cqu_ok_up", "File uploaded successfully"));
+        setIsUploading(false);
       } catch (err) {
         console.error(err);
         toast.error(t("cqu_err_up", "Failed to upload file. Please try again."));

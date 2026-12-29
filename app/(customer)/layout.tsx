@@ -1,15 +1,10 @@
 import Link from "next/link";
 import Image from "next/image";
 import { PhoneCall, User, MapPin, Gift } from "lucide-react";
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import { SiteFooter } from "@/components/shared/SiteFooter";
 import { WhatsAppFloat } from "@/components/shared/WhatsAppFloat";
 import { GetQuotationButton } from "@/components/shared/GetQuotationButton";
-
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-};
 
 import { getServerLocale } from "@/lib/i18n/server-locale";
 import { HOME_SEO_METADATA } from "@/lib/i18n/seo-metadata";
@@ -59,6 +54,12 @@ export default async function CustomerLayout({
 
   return (
     <div className="flex flex-col min-h-screen bg-[#f8fafc] dark:bg-slate-950 font-sans transition-colors duration-300 selection:bg-blue-600 selection:text-white">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-blue-600 focus:text-white focus:text-sm focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       <OfflineBanner />
       {/* Clean Engineering Header (Stitch 52px minimal on Ads Mode; 56px mobile / 64px desktop standard) */}
       <header className={`sticky top-0 z-50 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors ${isWizard ? 'hidden md:block' : ''}`}>
@@ -157,7 +158,7 @@ export default async function CustomerLayout({
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col pt-0">
+      <main id="main-content" className="flex-1 flex flex-col pt-0">
         {children}
       </main>
 

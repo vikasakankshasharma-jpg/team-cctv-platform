@@ -761,6 +761,9 @@ html, body {
 
 /* Reduce motion for users/devices requesting reduced animation */
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
   .animate-tour-pulse,
   .animate-tour-card-enter {
     animation: none !important;

@@ -266,29 +266,62 @@ export function QuotePDFDocument({ quote, lead, settings, quoteId, sharedToNumbe
         </View>
 
         {/* Financial Summary Box */}
-        <View style={styles.summaryContainer} wrap={false}>
-          <View style={styles.summaryCard}>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summLabel}>{L.taxableValue}</Text>
-              <Text style={styles.summVal}>₹{Number(quote.net_taxable_amount ?? quote.gross_subtotal ?? quote.base_hardware_cost ?? (quote as any).pricingSnapshot?.gross_subtotal ?? 0).toLocaleString('en-IN')}</Text>
-            </View>
-            {(quote.referral_discount || 0) > 0 && (
-              <View style={styles.summaryRow}>
-                <Text style={[styles.summLabel, { color: '#16a34a' }]}>{L.discountApplied}</Text>
-                <Text style={[styles.summVal, { color: '#16a34a' }]}>-₹{quote.referral_discount.toLocaleString('en-IN')}</Text>
+        {(() => {
+          const pdfGstPct = quote.gst_rate && quote.gst_rate <= 1 ? Math.round(quote.gst_rate * 100) : Number(quote.gst_rate ?? 18);
+          const pdfDiscount = Number(quote.referral_discount || 0);
+          const pdfTotal = Number(quote.total_payable ?? (quote as any).pricingSnapshot?.total_payable ?? 0);
+          const pdfTaxable = Math.round((pdfTotal / (1 + pdfGstPct / 100)) * 100) / 100;
+          const pdfGst = Math.round((pdfTotal - pdfTaxable) * 100) / 100;
+          const pdfCgst = Math.round((pdfGst / 2) * 100) / 100;
+          const pdfSgst = Math.round((pdfGst - pdfCgst) * 100) / 100;
+          const billingState = String((quote as any).billing_details?.state_code || (quote as any).state_code || "08").slice(0, 2);
+          const isInter = Boolean(billingState && billingState !== "08");
+
+          return (
+            <View style={styles.summaryContainer} wrap={false}>
+              <View style={styles.summaryCard}>
+                {pdfDiscount > 0 && (
+                  <>
+                    <View style={styles.summaryRow}>
+                      <Text style={styles.summLabel}>{L.preDiscountTotal}</Text>
+                      <Text style={styles.summVal}>₹{(pdfTotal + pdfDiscount).toLocaleString('en-IN')}</Text>
+                    </View>
+                    <View style={styles.summaryRow}>
+                      <Text style={[styles.summLabel, { color: '#16a34a' }]}>{L.discountApplied}</Text>
+                      <Text style={[styles.summVal, { color: '#16a34a' }]}>-₹{pdfDiscount.toLocaleString('en-IN')}</Text>
+                    </View>
+                  </>
+                )}
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summLabel}>{L.taxableValue}</Text>
+                  <Text style={styles.summVal}>₹{pdfTaxable.toLocaleString('en-IN')}</Text>
+                </View>
+                {isInter ? (
+                  <View style={[styles.summaryRow, { marginTop: 6, paddingTop: 6, borderTop: '1px solid #e2e8f0' }]}>
+                    <Text style={styles.summLabel}>{`IGST @ ${pdfGstPct}%`}</Text>
+                    <Text style={styles.summVal}>₹{pdfGst.toLocaleString('en-IN')}</Text>
+                  </View>
+                ) : (
+                  <>
+                    <View style={[styles.summaryRow, { marginTop: 6, paddingTop: 6, borderTop: '1px solid #e2e8f0' }]}>
+                      <Text style={styles.summLabel}>{`CGST @ ${pdfGstPct / 2}%`}</Text>
+                      <Text style={styles.summVal}>₹{pdfCgst.toLocaleString('en-IN')}</Text>
+                    </View>
+                    <View style={styles.summaryRow}>
+                      <Text style={styles.summLabel}>{`SGST @ ${pdfGstPct / 2}%`}</Text>
+                      <Text style={styles.summVal}>₹{pdfSgst.toLocaleString('en-IN')}</Text>
+                    </View>
+                  </>
+                )}
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>{L.totalPayable}</Text>
+                  <Text style={styles.totalVal}>₹{pdfTotal.toLocaleString('en-IN')}</Text>
+                </View>
+                <Text style={{ fontSize: 7.5, color: '#16a34a', textAlign: 'right', marginTop: 4 }}>{L.gstInclusiveBadge}</Text>
               </View>
-            )}
-            <View style={[styles.summaryRow, { marginTop: 6, paddingTop: 6, borderTop: '1px solid #e2e8f0' }]}>
-              <Text style={styles.summLabel}>{L.gstAt18} ({quote.gst_rate && quote.gst_rate <= 1 ? Math.round(quote.gst_rate * 100) : (quote.gst_rate ?? 18)}%)</Text>
-              <Text style={styles.summVal}>₹{Number(quote.gst_amount ?? (quote as any).pricingSnapshot?.gst_amount ?? 0).toLocaleString('en-IN')}</Text>
             </View>
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>{L.totalPayable}</Text>
-              <Text style={styles.totalVal}>₹{Number(quote.total_payable ?? (quote as any).pricingSnapshot?.total_payable ?? 0).toLocaleString('en-IN')}</Text>
-            </View>
-            <Text style={{ fontSize: 7.5, color: '#16a34a', textAlign: 'right', marginTop: 4 }}>{L.gstInclusiveBadge}</Text>
-          </View>
-        </View>
+          );
+        })()}
 
         {/* Professional T&C and Bank Details */}
         <View style={styles.infoGrid} wrap={false}>

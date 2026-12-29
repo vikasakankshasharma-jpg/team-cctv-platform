@@ -190,7 +190,11 @@ export function DynamicOnScreenQRCodeModal({
   };
 
   const handleSimulatePaymentForDemo = async () => {
-    // Allows testing verification directly
+    if (process.env.NODE_ENV === "production") {
+      toast.info(t("qr_wait_confirmation", "Please complete payment via UPI. Confirmation updates automatically."));
+      return;
+    }
+    // Allows testing verification directly in non-production only
     const toastId = toast.loading(t("qr_verifying", "Verifying payment..."));
     try {
       const res = await fetch("/api/payment/verify", {

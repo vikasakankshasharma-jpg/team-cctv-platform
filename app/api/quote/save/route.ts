@@ -32,12 +32,23 @@ export async function POST(request: Request) {
     let leadId: string | null = data.leadId || null;
     let finalCustomerName = customer_name && customer_name !== "Pro Builder Client" ? customer_name : "";
 
+    // Prevent unauthenticated IDOR PII echo: only backfill phone/name from leads/{leadId} for verified staff
     if (leadId && (!customer_mobile || !finalCustomerName)) {
-      const doc = await adminDb.collection("leads").doc(leadId).get();
-      if (doc.exists) {
-        const leadData = doc.data();
-        if (!customer_mobile && leadData?.mobile_number) customer_mobile = leadData.mobile_number;
-        if (!finalCustomerName && leadData?.customer_name) finalCustomerName = leadData.customer_name;
+      let isStaffCaller = false;
+      try {
+        const { requireAdminApi } = await import("@/lib/auth-server");
+        await requireAdminApi();
+        isStaffCaller = true;
+      } catch {
+        isStaffCaller = false;
+      }
+      if (isStaffCaller) {
+        const doc = await adminDb.collection("leads").doc(leadId).get();
+        if (doc.exists) {
+          const leadData = doc.data();
+          if (!customer_mobile && leadData?.mobile_number) customer_mobile = leadData.mobile_number;
+          if (!finalCustomerName && leadData?.customer_name) finalCustomerName = leadData.customer_name;
+        }
       }
     }
     if (!finalCustomerName) finalCustomerName = customer_name || "";
@@ -183,7 +194,17 @@ export async function POST(request: Request) {
             const fallbackRate = isHd ? (settings.labor_hd_per_camera || 400) : (settings.labor_ip_per_camera || 500);
             dbProduct = { id: item.product_id, display_name: item.display_name || item.name || "Standard Installation", category: "installation", unit_price: fallbackRate };
           } else if (item.product_id?.startsWith("surcharge_")) {
-            dbProduct = { id: item.product_id, display_name: item.name || item.display_name || "Site Surcharge", category: "labor", unit_price: 500 };
+            const sitePrep = (settings as any)?.site_preparation || {};
+            const sid = String(item.product_id).toLowerCase();
+            const surchargeRateMap: Record<string, number> = {
+              surcharge_ladder: Number(sitePrep.ladderArrangementFee ?? settings.high_reach_fee ?? 500),
+              surcharge_marble: Number(sitePrep.marbleLaborSurcharge ?? 400),
+              surcharge_metal: Number(sitePrep.metalInstallationSurcharge ?? 200),
+              surcharge_furnished: Number(sitePrep.furnishedSiteSurcharge ?? 300),
+              surcharge_heavy_drilling: Number(sitePrep.heavyWallDrillingSurcharge ?? 600),
+            };
+            const matchedRate = surchargeRateMap[sid] ?? 500;
+            dbProduct = { id: item.product_id, display_name: item.name || item.display_name || "Site Surcharge", category: "labor", unit_price: matchedRate, base_cost: matchedRate };
           } else if (item.product_id === "SYS_GIGABIT_SWITCH") {
             dbProduct = { id: "SYS_GIGABIT_SWITCH", display_name: "8-Port Gigabit Desktop Switch (Core Hub)", category: "accessory", unit_price: settings.network_switch_cost || 800 };
           }

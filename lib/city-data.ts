@@ -148,6 +148,7 @@ const FALLBACK_CITY_AREAS: Record<
 export const cityDatabase: Record<string, CityConfig> = {
   jaipur: {
     name: "Jaipur",
+    state: "Rajasthan",
     heroHighlight: "Across Jaipur.",
     neighborhoods: [
       "Vaishali Nagar",
@@ -349,6 +350,7 @@ export const cityDatabase: Record<string, CityConfig> = {
   },
   kota: {
     name: "Kota",
+    state: "Rajasthan",
     heroHighlight: "In the Coaching Hub.",
     neighborhoods: [
       "Talwandi",
@@ -550,6 +552,7 @@ export const cityDatabase: Record<string, CityConfig> = {
   },
   jodhpur: {
     name: "Jodhpur",
+    state: "Rajasthan",
     heroHighlight: "Across the Blue City.",
     neighborhoods: [
       "Sardarpura",
@@ -751,6 +754,7 @@ export const cityDatabase: Record<string, CityConfig> = {
   },
   ajmer: {
     name: "Ajmer",
+    state: "Rajasthan",
     heroHighlight: "In the Heart of Rajasthan.",
     neighborhoods: [
       "Vaishali Nagar",

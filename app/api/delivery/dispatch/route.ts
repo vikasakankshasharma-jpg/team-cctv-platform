@@ -1,9 +1,20 @@
 import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
+import { requireRoleApi } from "@/lib/auth-server";
 import crypto from "crypto";
 
 export async function POST(req: Request) {
   try {
+    let session;
+    try {
+      session = await requireRoleApi(
+        ["super_admin", "admin", "operations_manager", "dispatch_coordinator"],
+        { strictRevocation: true }
+      );
+    } catch {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await req.json();
     const quoteId = body.quoteId;
     const staffName = body.staffName;
@@ -32,11 +43,9 @@ export async function POST(req: Request) {
     const totalPayable = quoteData.pricingSnapshot?.total_payable || quoteData.total_payable || 0;
     const paymentAmount = Math.round((totalPayable - 500) * 0.90);
 
-    // Generate 4 digit OTP
-    const deliveryOtp = Math.floor(1000 + Math.random() * 9000).toString();
-
-    // Generate a unique delivery_token
-    const deliveryToken = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+    // Generate cryptographically secure 4-digit OTP and 128-bit delivery_token
+    const deliveryOtp = crypto.randomInt(1000, 10000).toString();
+    const deliveryToken = crypto.randomBytes(16).toString("hex");
     
     // Generate Razorpay Payment Link
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://cctvquotation.com";
@@ -103,6 +112,7 @@ export async function POST(req: Request) {
       delivery_otp: deliveryOtp,
       delivery_token: deliveryToken,
       delivery_method: deliveryMethod,
+      dispatched_by: session.uid || session.user?.uid || "unknown",
       assigned_delivery_staff: {
         name: staffName,
         phone: staffPhone,
@@ -131,27 +141,24 @@ export async function POST(req: Request) {
     const custLocale = await resolveCustomerLocale({ quoteData, phone: quoteData.customer_mobile });
     const notif = getCustomerNotifications(custLocale);
 
-    // To Customer
+    // Strict Zero-Cash Authority: never prompt delivery personnel to collect cash
     const customerMessage = notif.deliveryDispatched({
       name: quoteData.customer_name || "",
       amount: Number(paymentAmount || 0).toLocaleString("en-IN"),
       paymentUrl,
-      allowCash: staffRole !== "third_party",
+      allowCash: false,
     });
 
     await sendCustomerWhatsApp(quoteData.customer_mobile || "", customerMessage);
 
-    // To Staff
+    // To Staff (never include customer OTP or cash collection prompts)
     const magicLink = `${baseUrl}/d/${deliveryToken}`;
-    let staffMessage = `New Delivery Assigned! Customer: ${quoteData.customer_name} at ${quoteData.address?.full_address || 'Customer site'}. Click here to verify delivery and enter the customer's OTP: ${magicLink}`;
-    
-    if (staffRole !== "third_party") {
-      staffMessage += `\n\nCash to collect (if customer opts for cash): ₹${paymentAmount}`;
-    }
-    
+    const staffMessage = `New Delivery Assigned! Customer: ${quoteData.customer_name} at ${quoteData.address?.full_address || 'Customer site'}. Click here to verify online payment status and enter the customer's handover OTP: ${magicLink}\n\nNote: Zero cash collection authorized. Online payment confirmation is required before handover.`;
+
     await sendCustomerWhatsApp(staffPhone, staffMessage);
 
-    return NextResponse.json({ success: true, deliveryToken, deliveryOtp, paymentUrl });
+    // Do not expose raw deliveryOtp or secret magic link token in API JSON response
+    return NextResponse.json({ success: true, dispatched: true, paymentUrl });
   } catch (error: any) {
     console.error("Delivery dispatch error:", error);
     return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });

@@ -79,16 +79,7 @@ const nextConfig: NextConfig = {
           },
         ],
       },
-      // ── Explicit Cache Bypass for Root, Wizard, Quote & City Routes ─────────────────────
-      {
-        source: '/:slug(jaipur|jodhpur|kota|ajmer)',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'no-store, must-revalidate',
-          },
-        ],
-      },
+      // ── Explicit Cache Bypass for Interactive Wizard & Quote Routes ──
       {
         source: '/wizard',
         headers: [
@@ -100,15 +91,6 @@ const nextConfig: NextConfig = {
       },
       {
         source: '/quote/:path*',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: 'no-store, must-revalidate',
-          },
-        ],
-      },
-      {
-        source: '/',
         headers: [
           {
             key: 'Cache-Control',
@@ -144,8 +126,8 @@ const nextConfig: NextConfig = {
           },
           {
             key: 'Permissions-Policy',
-            // Block microphone/camera; allow geolocation for site map feature
-            value: 'camera=(), microphone=(self), geolocation=(self)',
+            // Allow camera (installer barcode scanner), microphone, and geolocation for same-origin only
+            value: 'camera=(self), microphone=(self), geolocation=(self)',
           },
         ],
       },

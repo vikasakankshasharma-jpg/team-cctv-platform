@@ -29,8 +29,7 @@ export async function GET() {
 
     return NextResponse.json({
       hasPin: Boolean(data?.pin_hash && data?.pin_salt),
-      hasBiometric: Boolean(data?.webauthn_credential_id),
-      credentialId: data?.webauthn_credential_id || null,
+      hasBiometric: false, // Disabled until full WebAuthn challenge/assertion verification is enabled
       updatedAt: data?.updated_at || null,
     });
   } catch (err) {
@@ -102,6 +101,15 @@ export async function POST(request: Request) {
 
       const attempts = Number(existing.failed_attempts || 0);
       if (attempts >= MAX_PIN_ATTEMPTS) {
+        // Server-side revocation on lockout so attacker cannot keep using the locked session
+        const cookieStore = await cookies();
+        const sessionId = cookieStore.get("cctv_session_id")?.value;
+        if (sessionId) {
+          await adminDb.collection("user_sessions").doc(sessionId).set(
+            { status: "revoked", revoked_at: new Date().toISOString(), revoked_reason: "pin_lockout" },
+            { merge: true }
+          ).catch(() => {});
+        }
         return NextResponse.json(
           {
             error: "Too many incorrect PIN attempts. Please sign in again.",
@@ -179,22 +187,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ status: "success", hasBiometric: false });
     }
 
-    // ── 5. Verify Biometric Credential ──
+    // ── 5. Verify Biometric Credential (Fail-closed pending full WebAuthn assertion verification) ──
     if (action === "verify_biometric") {
-      if (!existing?.webauthn_credential_id || existing.webauthn_credential_id !== credentialId) {
-        return NextResponse.json({ error: "Biometric credential mismatch" }, { status: 401 });
-      }
-      await docRef.set({ failed_attempts: 0 }, { merge: true });
-      const cookieStore = await cookies();
-      const sessionId = cookieStore.get("cctv_session_id")?.value;
-      if (sessionId) {
-        await adminDb
-          .collection("user_sessions")
-          .doc(sessionId)
-          .set({ last_active_at: new Date().toISOString() }, { merge: true })
-          .catch(() => {});
-      }
-      return NextResponse.json({ status: "success", verified: true });
+      return NextResponse.json(
+        {
+          error: "Biometric quick-unlock requires server WebAuthn verification. Please unlock with your 4-digit PIN.",
+          fallbackToPin: true,
+        },
+        { status: 501 }
+      );
     }
 
     return NextResponse.json({ error: "Unsupported action" }, { status: 400 });

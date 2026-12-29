@@ -184,4 +184,55 @@ describe("Technical Advisories & Recorder-vs-Standalone App Rule", () => {
     assert.equal(adv.requires_consent, true);
     assert.equal(hasConsentRequiredAdvisories(advisories), true);
   });
+
+  it("warns on >90m/cam IP PoE cable runs and >120m/cam HD cable runs, skips normal 15m/cam runs", () => {
+    const longIp = buildTechnicalAdvisories({
+      items: [
+        { product_id: "CAM-HK-IP-4MP", display_name: "Hikvision 4MP IP Bullet", brand: "HIKVISION", category: "camera", qty: 8 },
+        { product_id: "NVR-HK-8CH", display_name: "Hikvision 8-Ch NVR", brand: "HIKVISION", category: "recorder", qty: 1 },
+        { product_id: "CABLE-PRA-CAT6-100M", display_name: "Prama CAT6 Lan Cable 100m (Bundle)", category: "cable", qty: 12 },
+      ],
+      technologyPreference: "IP",
+      cablingDone: false,
+      serviceStatus: "active",
+    });
+    const ipWarn = longIp.find((a) => a.id === "cable_run_distance_warning");
+    assert.ok(ipWarn);
+    assert.equal(ipWarn.requires_consent, true);
+    assert.match(ipWarn.title, /150m/);
+
+    const normalIp = buildTechnicalAdvisories({
+      items: [
+        { product_id: "CAM-HK-IP-4MP", display_name: "Hikvision 4MP IP Bullet", brand: "HIKVISION", category: "camera", qty: 4 },
+        { product_id: "NVR-HK-4CH", display_name: "Hikvision 4-Ch NVR", brand: "HIKVISION", category: "recorder", qty: 1 },
+        { product_id: "CABLE-PRA-CAT6-100M", display_name: "Prama CAT6 Lan Cable (Open)", category: "cable", qty: 60 },
+      ],
+      technologyPreference: "IP",
+      cablingDone: false,
+      serviceStatus: "active",
+    });
+    assert.ok(!normalIp.some((a) => a.id === "cable_run_distance_warning"));
+  });
+
+  it("emits outstation_diy_shipping_notice only on waitlist orders below ₹15,000", () => {
+    const small = buildTechnicalAdvisories({
+      items: [{ product_id: "CAM-TV-WIFI-1", display_name: "Trueview Wi-Fi Camera", brand: "TRUEVIEW", category: "camera", qty: 1 }],
+      technologyPreference: "Wireless",
+      serviceStatus: "waitlist",
+      cityLabel: "Thoothukudi",
+      pincode: "628501",
+      totalPayable: 5955,
+    });
+    assert.ok(small.some((a) => a.id === "outstation_diy_shipping_notice"));
+
+    const large = buildTechnicalAdvisories({
+      items: [{ product_id: "CAM-TV-WIFI-1", display_name: "Trueview Wi-Fi Camera", brand: "TRUEVIEW", category: "camera", qty: 6 }],
+      technologyPreference: "Wireless",
+      serviceStatus: "waitlist",
+      cityLabel: "Thoothukudi",
+      pincode: "628501",
+      totalPayable: 25411,
+    });
+    assert.ok(!large.some((a) => a.id === "outstation_diy_shipping_notice"));
+  });
 });

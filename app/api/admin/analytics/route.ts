@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
+import { requireRoleApi } from "@/lib/auth-server";
 
 export async function GET() {
   try {
+    try {
+      await requireRoleApi(["super_admin", "admin", "internal_accountant", "external_ca"]);
+    } catch {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
     // 1. Leads & Conversions
-    const leadsSnapshot = await adminDb.collection("leads").get();
+    const leadsSnapshot = await adminDb.collection("leads").limit(2000).get();
     const totalLeads = leadsSnapshot.size;
     let completedLeads = 0;
     let totalRevenue = 0;

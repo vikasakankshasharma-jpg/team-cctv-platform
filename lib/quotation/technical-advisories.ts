@@ -16,10 +16,12 @@ export type AdvisorySeverity = "critical" | "warning" | "info";
 
 export type AdvisoryId =
   | "out_of_coverage_waitlist"
+  | "outstation_diy_shipping_notice"
   | "wifi_no_broadband_needs_4g"
   | "wifi_high_density_outdoor"
   | "mixed_brand_standalone_apps"
   | "commercial_project_advisory"
+  | "cable_run_distance_warning"
   | "storage_days_shortfall"
   | "brownfield_3plus1_hd_only"
   | "wireless_power_points_required"
@@ -59,6 +61,7 @@ export interface TechnicalAdvisoryInput {
   serviceStatus?: string | null;
   cityLabel?: string | null;
   pincode?: string | null;
+  totalPayable?: number | null;
 }
 
 function normalizeBrand(raw?: string | null): string {
@@ -180,6 +183,18 @@ export function buildTechnicalAdvisories(input: TechnicalAdvisoryInput): Technic
         "Best options: (a) Hardware-only insured courier delivery for local/DIY setup (insured courier charges apply at actuals on orders under ₹15,000), or (b) Wait for our backend team to confirm a local partner visit & installation rate on actuals.",
       requires_consent: true,
     });
+    if (typeof input.totalPayable === "number" && input.totalPayable > 0 && input.totalPayable < 15000) {
+      advisories.push({
+        id: "outstation_diy_shipping_notice",
+        severity: "warning",
+        title: `Insured Courier Shipping Extra on Orders Under ₹15,000`,
+        description:
+          "Because this outstation hardware-only order is below ₹15,000, insured courier delivery is NOT included in the hardware total and is billed separately at actuals (typically ₹300–₹700 depending on weight and PINCODE).",
+        recommendation:
+          "Confirm courier charges with our team before dispatch, or add items to reach ₹15,000+ for waived standard shipping.",
+        requires_consent: false,
+      });
+    }
   }
 
   // 1b. Non-4G Wi-Fi cameras selected with NO broadband / Wi-Fi on site
@@ -304,6 +319,49 @@ export function buildTechnicalAdvisories(input: TechnicalAdvisoryInput): Technic
         "Keep HD Analog to save rewiring cost, or choose fresh CAT6 pure copper cabling if you strictly want Digital IP cameras.",
       requires_consent: false,
     });
+  }
+
+  // 6b. Long wired cable run warning (>90m avg/cam for IP PoE IEEE limit; >120m avg/cam for HD 12V drop)
+  if (wiredCamCount > 0 && !input.cablingDone) {
+    let totalCableMeters = 0;
+    for (const item of items) {
+      const cat = String(item.category || "").toLowerCase();
+      const nm = String(item.display_name || item.name || "").toLowerCase();
+      const isCable = cat === "cable" || /\b(cat6|3\+1|coax|coaxial)\b/.test(nm);
+      if (!isCable || nm.includes("2-core") || nm.includes("electrical")) continue;
+      const qty = Math.max(0, Number(item.qty ?? item.quantity ?? 0));
+      if (nm.includes("(open)") || nm.includes("per mtr") || nm.includes("per meter")) {
+        totalCableMeters += qty;
+      } else {
+        const rollMatch = nm.match(/(\d{2,3})\s*m\b/);
+        totalCableMeters += rollMatch ? qty * Number(rollMatch[1]) : qty;
+      }
+    }
+    const avgMetersPerCam = totalCableMeters / wiredCamCount;
+    const isIpTech = overallTech === "IP" || items.some((i) => String(i.product_id || i.id || "").toUpperCase().startsWith("NVR-"));
+    if (isIpTech && avgMetersPerCam > 90) {
+      advisories.push({
+        id: "cable_run_distance_warning",
+        severity: "warning",
+        title: `Long IP Cable Run (~${Math.round(avgMetersPerCam)}m Avg / Camera)`,
+        description:
+          "Standard CAT6 Ethernet/PoE works reliably up to ~90–100m per cable run. Longer runs can cause camera disconnects, packet loss, or insufficient PoE power.",
+        recommendation:
+          "Plan a mid-span PoE switch/extender, optical fiber uplink, or engineer site survey to verify each run before installation.",
+        requires_consent: true,
+      });
+    } else if (!isIpTech && avgMetersPerCam > 120) {
+      advisories.push({
+        id: "cable_run_distance_warning",
+        severity: "warning",
+        title: `Long HD Cable Run (~${Math.round(avgMetersPerCam)}m Avg / Camera)`,
+        description:
+          "Cable runs above 120m per HD Analog camera risk 12V DC power drop (flickering night vision IR) and signal noise.",
+        recommendation:
+          "Place a local 12V power supply closer to far cameras or upgrade long runs to heavy-gauge pure copper cable / IP fiber.",
+        requires_consent: true,
+      });
+    }
   }
 
   // 7. Existing cabling health disclaimer (wired setups only)

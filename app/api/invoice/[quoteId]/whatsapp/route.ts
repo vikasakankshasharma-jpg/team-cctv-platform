@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
+import { rateLimit } from "@/lib/rate-limit";
 import { Msg91WhatsAppProvider } from "@/lib/whatsapp/msg91-provider";
 
 export async function POST(
@@ -7,9 +8,14 @@ export async function POST(
   { params }: { params: Promise<{ quoteId: string }> }
 ) {
   try {
+    const rl = await rateLimit(request, 5, 60_000);
+    if (!rl.success) {
+      return NextResponse.json({ success: false, message: "Too many requests" }, { status: 429 });
+    }
+
     const { quoteId } = await params;
-    const body = await request.json();
-    const { testMode } = body;
+    const body = await request.json().catch(() => ({}));
+    const testMode = Boolean(body?.testMode) && process.env.NODE_ENV !== "production";
 
     // 1. Fetch Quote to get customer info
     const quoteDoc = await adminDb.collection("quotes").doc(quoteId).get();

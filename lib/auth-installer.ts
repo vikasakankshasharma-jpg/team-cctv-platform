@@ -23,7 +23,11 @@ export async function verifyInstallerSession(): Promise<InstallerSession> {
     return { isAuthenticated: false, installerId: null, installerName: null, uid: null, role: null };
   }
 
-  if (process.env.NODE_ENV !== "production" && sessionCookie.startsWith("mock_session_installer")) {
+  if (
+    process.env.NODE_ENV !== "production" &&
+    process.env.ALLOW_MOCK_SESSION === "1" &&
+    sessionCookie.startsWith("mock_session_installer")
+  ) {
     const parts = sessionCookie.split(":");
     const installerId = parts[1] || "mock_installer_id";
     const installerName = parts[2] || "Mock Installer";

@@ -247,10 +247,8 @@ export async function POST(request: Request) {
        await db.collection("staged_products").doc(id).update({ status: "approved" });
 
        try {
-         // @ts-ignore
-         revalidateTag("catalog");
-         // @ts-ignore
-         revalidateTag("products");
+         revalidateTag("catalog", "max");
+         revalidateTag("products", "max");
        } catch {}
 
        return NextResponse.json({ success: true, liveId: liveRef.id });
@@ -365,10 +363,8 @@ export async function POST(request: Request) {
        });
 
        try {
-         // @ts-ignore
-         revalidateTag("catalog");
-         // @ts-ignore
-         revalidateTag("products");
+         revalidateTag("catalog", "max");
+         revalidateTag("products", "max");
        } catch {}
 
        return NextResponse.json({

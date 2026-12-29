@@ -5,11 +5,11 @@ import { verifyInstallerSession } from "@/lib/auth-installer";
 export async function POST(req: Request) {
   try {
     const session = await verifyInstallerSession();
-    const { leadId, quoteId, amount, reason } = await req.json();
-
-    if (!session.isAuthenticated && !quoteId && !leadId) {
+    if (!session.isAuthenticated) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const { leadId, quoteId, amount, reason } = await req.json();
 
     const resolvedLeadId = leadId || quoteId;
     let leadRef = adminDb.collection("leads").doc(resolvedLeadId);

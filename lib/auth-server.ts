@@ -53,7 +53,10 @@ async function isSessionRevoked(sessionId: string, strictRevocation = false): Pr
     const sessionDoc = await adminDb.collection("user_sessions").doc(sessionId).get();
     revoked = Boolean(sessionDoc.exists && sessionDoc.data()?.status === "revoked");
   } catch {
-    // In offline / unit testing environments without Firestore, proceed
+    // Fail closed on strict revocation checks or production runtimes
+    if (strictRevocation || process.env.NODE_ENV === "production") {
+      return true;
+    }
     return false;
   }
 
@@ -127,7 +130,11 @@ async function verifySessionInternal(
   }
 
   try {
-    if (sessionCookie.startsWith("mock_session_") && process.env.NODE_ENV !== "production") {
+    if (
+      sessionCookie.startsWith("mock_session_") &&
+      process.env.NODE_ENV !== "production" &&
+      process.env.ALLOW_MOCK_SESSION === "1"
+    ) {
       const parts = sessionCookie.replace("mock_session_", "").split("_UID_");
       const role = parts[0];
       const uid = parts.length > 1 ? parts[1] : `mock-${role}-id`;
@@ -138,8 +145,9 @@ async function verifySessionInternal(
     }
 
     // Verify signed session cookie and revocation state in parallel (saves 1 sequential RTT).
+    // On strict financial/destructive mutations, also check Firebase-side revocation.
     const [decodedToken, revoked] = await Promise.all([
-      adminAuth.verifySessionCookie(sessionCookie, false),
+      adminAuth.verifySessionCookie(sessionCookie, strictRevocation),
       sessionId ? isSessionRevoked(sessionId, strictRevocation) : Promise.resolve(false),
     ]);
 
@@ -205,7 +213,36 @@ export async function requireSuperAdmin() {
   return session;
 }
 
-const EXTERNAL_ROLES = ["customer", "installer", "partner"];
+/**
+ * Explicit allowlist of authorized internal staff roles (fail-closed RBAC).
+ * External, suspended, pending, typo, or unrecognized roles are always denied.
+ */
+export const INTERNAL_STAFF_ROLES = new Set([
+  "super_admin",
+  "admin",
+  "sales_manager",
+  "sales_staff",
+  "dispatch_coordinator",
+  "inventory_admin",
+  "internal_accountant",
+  "external_ca",
+  "operations_manager",
+  "finance_staff",
+  "manager",
+  "support_staff",
+  "marketing_staff",
+  "custom",
+]);
+
+function isAuthorizedInternalStaff(session: SessionResult): boolean {
+  if (!session.isAuthenticated || !session.role) return false;
+  const role = String(session.role).toLowerCase().trim();
+  if (!INTERNAL_STAFF_ROLES.has(role)) return false;
+  if (role === "custom") {
+    return Boolean(session.permissions && typeof session.permissions === "object");
+  }
+  return true;
+}
 
 /**
  * Enforces any internal staff role. Redirects if not authorized.
@@ -215,8 +252,7 @@ export async function requireAdmin() {
   if (!session.isAuthenticated) {
     session = await verifySession();
   }
-  const role = String(session.role || "").toLowerCase();
-  if (!session.isAuthenticated || !session.role || EXTERNAL_ROLES.includes(role)) {
+  if (!isAuthorizedInternalStaff(session)) {
     redirect("/admin/login");
   }
   return session;
@@ -232,8 +268,7 @@ export async function requireAdminApi(options?: VerifySessionOptions) {
   if (!session.isAuthenticated) {
     session = await verifySession(undefined, options);
   }
-  const role = String(session.role || "").toLowerCase();
-  if (!session.isAuthenticated || !session.role || EXTERNAL_ROLES.includes(role)) {
+  if (!isAuthorizedInternalStaff(session)) {
     throw new Error("Unauthorized");
   }
   return session;
@@ -259,7 +294,7 @@ export async function requireRoleApi(
   const userRole = String(session.role).toLowerCase();
   const normalizedAllowed = allowedRoles.map((r) => String(r).toLowerCase());
 
-  if (userRole === "super_admin" || userRole === "admin") {
+  if (userRole === "super_admin") {
     return session;
   }
 

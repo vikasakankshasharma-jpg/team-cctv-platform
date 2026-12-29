@@ -96,6 +96,8 @@ export function CustomerDashboardClient({ user, quotes }: CustomerDashboardProps
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
+      const { clearAllSnapshots } = await import("@/lib/client/snapshot-cache");
+      await clearAllSnapshots().catch(() => {});
       await auth?.signOut?.().catch(() => {});
       try {
         localStorage.removeItem("team_last_tracking_v1");

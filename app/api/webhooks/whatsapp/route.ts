@@ -1,5 +1,6 @@
 import { NextResponse, after } from "next/server";
 import crypto from "node:crypto";
+import { cleanEnvVar } from "@/lib/env-utils";
 import { processIncomingMessage } from "@/lib/whatsapp/bot-engine";
 import { isDuplicateMessage, buildDedupeKey, acquireDistributedLock, normalizePhoneNumber } from "@/lib/whatsapp/deduplication";
 import { WhatsAppIncomingType } from "@/types/whatsapp";
@@ -9,13 +10,17 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const mode = url.searchParams.get("hub.mode");
-  const token = url.searchParams.get("hub.verify_token");
+  const token = url.searchParams.get("hub.verify_token") || "";
   const challenge = url.searchParams.get("hub.challenge");
 
-  const verifyToken = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || "TEAM_CCTV_WEBHOOK_SECRET";
+  const verifyToken = cleanEnvVar(process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN);
+  if (!verifyToken) {
+    return new NextResponse("Webhook verify token not configured", { status: 500 });
+  }
 
-  if (mode === "subscribe" && token === verifyToken) {
-    console.log("✅ WhatsApp Webhook verified successfully!");
+  const tokBuf = Buffer.from(token);
+  const expBuf = Buffer.from(verifyToken);
+  if (mode === "subscribe" && tokBuf.length === expBuf.length && crypto.timingSafeEqual(tokBuf, expBuf)) {
     return new NextResponse(challenge, { status: 200 });
   }
 
@@ -25,15 +30,16 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const rawBody = await request.text();
-    const appSecret = process.env.WHATSAPP_APP_SECRET;
-    if (appSecret) {
-      const sigHeader = request.headers.get("x-hub-signature-256") || "";
-      const expected = "sha256=" + crypto.createHmac("sha256", appSecret).update(rawBody).digest("hex");
-      const sigBuf = Buffer.from(sigHeader);
-      const expBuf = Buffer.from(expected);
-      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-        return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
-      }
+    const appSecret = cleanEnvVar(process.env.WHATSAPP_APP_SECRET);
+    if (!appSecret) {
+      return NextResponse.json({ error: "Webhook secret not configured" }, { status: 500 });
+    }
+    const sigHeader = request.headers.get("x-hub-signature-256") || "";
+    const expected = "sha256=" + crypto.createHmac("sha256", appSecret).update(rawBody).digest("hex");
+    const sigBuf = Buffer.from(sigHeader);
+    const expBuf = Buffer.from(expected);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
     }
     const body = JSON.parse(rawBody);
 

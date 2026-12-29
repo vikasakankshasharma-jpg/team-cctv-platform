@@ -92,7 +92,7 @@ export function LanguageWelcomeModal({ initialAdsMode = false }: { initialAdsMod
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 24, opacity: 0 }}
           transition={{ type: "spring", damping: 24, stiffness: 260 }}
-          className="fixed bottom-[68px] md:bottom-5 inset-x-2.5 md:inset-x-auto md:left-5 md:right-auto z-[75] max-w-md bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-slate-200 dark:border-zinc-700 rounded-xl shadow-lg p-2.5 sm:p-3"
+          className="fixed bottom-[72px] md:bottom-5 inset-x-2.5 md:inset-x-auto md:left-5 md:right-auto z-[75] max-w-[calc(100vw-20px)] sm:max-w-md bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-slate-200 dark:border-zinc-700 rounded-xl shadow-lg p-2.5 sm:p-3"
         >
           <div className="flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-1.5 min-w-0">
@@ -107,13 +107,13 @@ export function LanguageWelcomeModal({ initialAdsMode = false }: { initialAdsMod
             </div>
             <button
               onClick={handleDismiss}
-              className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0 cursor-pointer"
+              className="w-8 h-8 flex items-center justify-center text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0 cursor-pointer"
               aria-label={t("lwm_close_picker", "Close language picker")}
             >
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto sm:overflow-visible gap-1.5 pb-0.5 sm:pb-0">
+          <div className="flex flex-wrap gap-1.5">
             {orderedLanguages.map((lang) => {
               const isSuggested = geoSuggestedLocale === lang.code;
               const isActive = locale === lang.code;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cctvquotation-v28';
+const CACHE_NAME = 'cctvquotation-v29';
 const OFFLINE_URL = '/offline';
 const URLS_TO_CACHE = [
   OFFLINE_URL,
@@ -43,23 +43,27 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
-  // Cache-first for wizard API
+  // Cache-first for wizard API (strictly cache only OK 200 responses)
   if (url.pathname.startsWith('/api/wizard')) {
     event.respondWith(
       caches.match(event.request).then((cachedResponse) => {
         if (cachedResponse) {
           // Revalidate in background
           fetch(event.request).then((networkResponse) => {
-            const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              if (event.request.url.startsWith("http")) cache.put(event.request, clone);
-            });
+            if (networkResponse && networkResponse.ok && networkResponse.status === 200) {
+              const clone = networkResponse.clone();
+              caches.open(CACHE_NAME).then((cache) => {
+                if (event.request.url.startsWith("http")) cache.put(event.request, clone);
+              });
+            }
           }).catch(() => {});
           return cachedResponse;
         }
         return fetch(event.request).then((networkResponse) => {
-          const clone = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => { if (event.request.url.startsWith("http")) cache.put(event.request, clone); });
+          if (networkResponse && networkResponse.ok && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => { if (event.request.url.startsWith("http")) cache.put(event.request, clone); });
+          }
           return networkResponse;
         });
       })
@@ -67,12 +71,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Bypass service worker entirely for API routes, auth, Next.js internal RSC requests, and admin
+  // Bypass service worker entirely for API routes, auth, private portals, Next.js internals, and admin
   if (
     url.pathname.startsWith('/_next/') ||
     url.search.includes('_rsc=') ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/admin') ||
+    url.pathname.startsWith('/salesperson') ||
+    url.pathname.startsWith('/partner') ||
+    url.pathname.startsWith('/installer') ||
+    url.pathname.startsWith('/delivery') ||
+    url.pathname.startsWith('/customer') ||
+    url.pathname.startsWith('/quote/') ||
     url.pathname.startsWith('/login')
   ) {
     return; // Fall through to direct network

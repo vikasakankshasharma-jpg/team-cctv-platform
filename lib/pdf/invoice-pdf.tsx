@@ -903,17 +903,23 @@ export const InvoicePDFDocument = ({ quote, settings, locale }: { quote: any; se
           </View>
 
           <View style={styles.totalsBox}>
+            {pricing.discount_amount > 0 && !isSmartPayDiscount ? (
+              <>
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>{L.preDiscountTotal}:</Text>
+                  <Text style={styles.totalValue}>{formatPdfINR(pricing.net_taxable + pricing.gst_amount + pricing.discount_amount)}</Text>
+                </View>
+                <View style={styles.totalRow}>
+                  <Text style={[styles.totalLabel, { color: '#16a34a', fontWeight: 'bold' }]}>{L.discountApplied}:</Text>
+                  <Text style={[styles.totalValue, { color: '#16a34a' }]}>-{formatPdfINR(pricing.discount_amount)}</Text>
+                </View>
+              </>
+            ) : null}
+
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>{L.taxableValue}:</Text>
               <Text style={styles.totalValue}>{formatPdfINR(pricing.net_taxable)}</Text>
             </View>
-
-            {pricing.discount_amount > 0 && !isSmartPayDiscount ? (
-              <View style={styles.totalRow}>
-                <Text style={[styles.totalLabel, { color: '#16a34a', fontWeight: 'bold' }]}>{L.discountApplied}:</Text>
-                <Text style={[styles.totalValue, { color: '#16a34a' }]}>-{formatPdfINR(pricing.discount_amount)}</Text>
-              </View>
-            ) : null}
 
             {isInterState ? (
               <View style={styles.totalRow}>

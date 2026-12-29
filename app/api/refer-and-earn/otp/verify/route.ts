@@ -1,8 +1,30 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { adminAuth, adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import { COLLECTIONS } from "@/lib/constants";
 import { rateLimit } from "@/lib/rate-limit";
 import { getApiMessage, resolveRequestLocale } from "@/lib/i18n/api-messages";
+
+const PRIVILEGED_STAFF_ROLES = new Set([
+  "super_admin",
+  "admin",
+  "sales_manager",
+  "sales_staff",
+  "dispatch_coordinator",
+  "inventory_admin",
+  "internal_accountant",
+  "external_ca",
+  "operations_manager",
+  "finance_staff",
+  "manager",
+]);
+
+function safeOtpEqual(stored: unknown, provided: string): boolean {
+  if (typeof stored !== "string" || !stored || !provided) return false;
+  const a = Buffer.from(stored.trim());
+  const b = Buffer.from(provided.trim());
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 // Collision-safe Referral Code Generator for B2C Individual Referrers (e.g. RAHU7193)
 async function generateUniqueReferralCode(name: string): Promise<string> {
@@ -14,7 +36,7 @@ async function generateUniqueReferralCode(name: string): Promise<string> {
   let attempts = 0;
 
   while (exists && attempts < 10) {
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000).toString();
+    const randomSuffix = crypto.randomInt(1000, 10000).toString();
     code = `${prefix}${randomSuffix}`;
 
     const snap = await adminDb
@@ -34,7 +56,7 @@ async function generateUniqueReferralCode(name: string): Promise<string> {
 
 export async function POST(req: Request) {
   let locale = resolveRequestLocale(req);
-  const { success } = await rateLimit(req);
+  const { success } = await rateLimit(req, 5, 60_000);
   if (!success) {
     return NextResponse.json(
       { error: getApiMessage(locale, "too_many_requests") },
@@ -57,49 +79,49 @@ export async function POST(req: Request) {
     }
 
     const cleanPhone = mobile.toString().replace(/\D/g, "").slice(-10);
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      return NextResponse.json({ error: getApiMessage(locale, "phone_otp_required") }, { status: 400 });
+    }
     const formattedPhone = `91${cleanPhone}`;
     const docId = `+${formattedPhone}`;
 
-    // Test bypass check
-    let isBypass = false;
-    if (otp.toString().trim() === "1234" || otp.toString().trim() === "123456") {
-      isBypass = true;
+    // Always verify OTP against Firestore (no hardcoded production bypass)
+    const otpDoc = await adminDb.collection(COLLECTIONS.OTP_VERIFICATIONS).doc(docId).get();
+    if (!otpDoc.exists) {
+      return NextResponse.json(
+        { error: getApiMessage(locale, "otp_not_found") },
+        { status: 404 }
+      );
     }
 
-    if (!isBypass) {
-      const otpDoc = await adminDb.collection(COLLECTIONS.OTP_VERIFICATIONS).doc(docId).get();
-      if (!otpDoc.exists) {
-        return NextResponse.json(
-          { error: getApiMessage(locale, "otp_not_found") },
-          { status: 404 }
-        );
-      }
+    const data = otpDoc.data()!;
+    const now = new Date();
+    const expiry = data.expiresAt?.toDate?.() ?? new Date(0);
 
-      const data = otpDoc.data()!;
-      const now = new Date();
-      const expiry = data.expiresAt?.toDate?.() ?? new Date(0);
-
-      if (now > expiry) {
-        await otpDoc.ref.delete();
-        return NextResponse.json(
-          { error: getApiMessage(locale, "otp_expired") },
-          { status: 400 }
-        );
-      }
-
-      if (data.otp !== otp.toString().trim()) {
-        return NextResponse.json({ error: getApiMessage(locale, "otp_incorrect") }, { status: 400 });
-      }
-
-      // Single-use code consumed
+    if (now > expiry) {
       await otpDoc.ref.delete();
+      return NextResponse.json(
+        { error: getApiMessage(locale, "otp_expired") },
+        { status: 400 }
+      );
     }
+
+    if (!safeOtpEqual(data.otp, otp.toString())) {
+      return NextResponse.json({ error: getApiMessage(locale, "otp_incorrect") }, { status: 400 });
+    }
+
+    // Single-use code consumed
+    await otpDoc.ref.delete();
 
     // 1. Get or Create Firebase Auth User by Phone
     let uid: string;
+    let existingRole = "";
+    let existingClaims: Record<string, any> = {};
     try {
       const userRecord = await adminAuth.getUserByPhoneNumber(docId);
       uid = userRecord.uid;
+      existingClaims = userRecord.customClaims || {};
+      existingRole = String(existingClaims.role || "").toLowerCase();
     } catch (e: any) {
       if (e.code === "auth/user-not-found") {
         const newUser = await adminAuth.createUser({
@@ -123,14 +145,21 @@ export async function POST(req: Request) {
     let referralCode: string;
 
     if (!promoterSnap.empty) {
-      // Existing Promoter: Reuse & update UID linkage
       const existingDoc = promoterSnap.docs[0];
+      const existingData = existingDoc.data();
+      if (existingData.firebase_uid && existingData.firebase_uid !== uid) {
+        return NextResponse.json(
+          { error: getApiMessage(locale, "unauthorized") },
+          { status: 403 }
+        );
+      }
+
       promoterId = existingDoc.id;
-      referralCode = existingDoc.data().referral_code;
+      referralCode = existingData.referral_code;
 
       await existingDoc.ref.update({
-        firebase_uid: uid,
-        ...(cleanEmail && !existingDoc.data().email ? { email: cleanEmail } : {}),
+        ...(!existingData.firebase_uid ? { firebase_uid: uid } : {}),
+        ...(cleanEmail && !existingData.email ? { email: cleanEmail } : {}),
         updated_at: serverTimestamp(),
       });
     } else {
@@ -164,11 +193,15 @@ export async function POST(req: Request) {
       });
     }
 
-    // 4. Upgrade Custom Claims to role: "partner"
-    await adminAuth.setCustomUserClaims(uid, { role: "partner" });
+    // 4. Preserve privileged staff roles instead of downgrading to "partner"
+    const nextRole = PRIVILEGED_STAFF_ROLES.has(existingRole) ? existingRole : "partner";
+    const nextClaims = { ...existingClaims, role: nextRole };
+    if (nextRole !== existingRole) {
+      await adminAuth.setCustomUserClaims(uid, nextClaims);
+    }
 
-    // 5. Mint Custom Token for Client SDK
-    const customToken = await adminAuth.createCustomToken(uid, { role: "partner" });
+    // 5. Mint Custom Token for Client SDK matching preserved role
+    const customToken = await adminAuth.createCustomToken(uid, { role: nextRole });
 
     return NextResponse.json({
       success: true,

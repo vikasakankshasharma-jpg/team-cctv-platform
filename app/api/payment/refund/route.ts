@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
 import { adminDb, adminAuth, serverTimestamp, arrayUnion } from "@/lib/firebase-admin";
 import { verifySession } from "@/lib/auth-server";
+import { cleanEnvVar } from "@/lib/env-utils";
 
 export async function POST(req: Request) {
   try {
-    // 1. Authorization: Require admin/finance credentials
-    const session = await verifySession("admin");
+    // 1. Authorization: Require admin/finance credentials (strict revocation)
+    const session = await verifySession("admin", { strictRevocation: true });
     let isAuthorized = session.isAuthenticated && (
       ["super_admin", "admin", "finance_staff", "manager", "internal_accountant"].includes(session.role as string) ||
       session.permissions?.financial?.process_refunds === true
@@ -17,18 +18,18 @@ export async function POST(req: Request) {
       const authHeader = req.headers.get("Authorization");
       if (authHeader?.startsWith("Bearer ")) {
         try {
-          const decoded = await adminAuth.verifyIdToken(authHeader.split("Bearer ")[1]);
+          const decoded = await adminAuth.verifyIdToken(authHeader.split("Bearer ")[1], true);
           const caller = await adminAuth.getUser(decoded.uid);
           const role = (caller.customClaims?.role as string) || "user";
           if (["super_admin", "admin", "finance_staff", "manager", "internal_accountant"].includes(role)) {
             isAuthorized = true;
             callerId = decoded.uid;
           }
-        } catch (_) {}
+        } catch {}
       }
     }
 
-    if (!isAuthorized && process.env.NODE_ENV !== "test") {
+    if (!isAuthorized) {
       return NextResponse.json(
         { success: false, error: "Unauthorized: Admin or finance privileges required" },
         { status: 403 }
@@ -65,10 +66,17 @@ export async function POST(req: Request) {
 
     const quoteData = quoteSnap.data() as any;
     
-    // 2. Determine and validate refundable amount
-    const totalPaid = Number(quoteData.amount_paid ?? quoteData.total_payable ?? 0);
+    // 2. Determine and validate refundable amount (never default missing amount_paid to total_payable)
+    const totalPaid = Number(quoteData.amount_paid ?? 0);
     const alreadyRefunded = Number(quoteData.refund_amount ?? 0);
     const maxRefundable = Math.max(0, totalPaid - alreadyRefunded);
+
+    if (totalPaid <= 0) {
+      return NextResponse.json(
+        { success: false, error: "No paid amount recorded for this quote" },
+        { status: 400 }
+      );
+    }
 
     if (maxRefundable <= 0 && quoteData.payment_status === "refunded") {
       return NextResponse.json(
@@ -108,8 +116,8 @@ export async function POST(req: Request) {
       refundStage = "delivery_90";
     }
 
-    const key_id = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID;
-    const key_secret = process.env.RAZORPAY_KEY_SECRET;
+    const key_id = cleanEnvVar(process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID);
+    const key_secret = cleanEnvVar(process.env.RAZORPAY_KEY_SECRET);
 
     if (!key_id || !key_secret) {
       return NextResponse.json(

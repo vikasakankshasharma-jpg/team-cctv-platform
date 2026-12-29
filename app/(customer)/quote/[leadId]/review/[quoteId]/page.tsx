@@ -255,6 +255,7 @@ export default async function QuoteReviewPage({
         serviceStatus: lead?.service_status || quote?.service_status || null,
         cityLabel: lead?.address?.city || lead?.detected_city || rawReq.customer_city || null,
         pincode: lead?.address?.pincode || lead?.detected_pincode || rawReq.pincode || null,
+        totalPayable,
       });
 
       const quoteTotalCost = Number(quote?.pricingSnapshot?.total_purchase_cost ?? quote?.total_purchase_cost ?? 0);

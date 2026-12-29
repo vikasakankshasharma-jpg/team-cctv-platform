@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { getApiMessage, resolveRequestLocale } from "@/lib/i18n/api-messages";
 import { Msg91WhatsAppProvider } from "@/lib/whatsapp/msg91-provider";
@@ -100,7 +101,7 @@ export async function POST(req: Request) {
       }
     }
 
-    const otp = Math.floor(1000 + Math.random() * 9000).toString();
+    const otp = crypto.randomInt(1000, 10000).toString();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     console.info(`[WhatsApp] Generating 4-digit OTP for ${formattedPhone} (Role: ${role})`);

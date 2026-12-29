@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Play, ChevronLeft, ChevronRight, Info } from "lucide-react";
 import type { PageHelpGuide } from "@/lib/help/help-types";
 import { HelpIcon, HELP_TONE_CLASSES } from "./HelpIcon";
@@ -27,7 +28,7 @@ export function QuickGuideModal({
   guide,
   open,
   onClose,
-  defaultDontShowAgain = true,
+  defaultDontShowAgain = false,
   onLaunchSpotlight,
 }: QuickGuideModalProps) {
   const { locale } = useI18nStore();
@@ -149,7 +150,7 @@ export function QuickGuideModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, finishAndClose, handleNext, handleBack]);
 
-  if (!open || !slide) return null;
+  if (!open || !slide || typeof document === "undefined") return null;
 
   const badgeText = tr(
     slide.badgeKey,
@@ -159,14 +160,15 @@ export function QuickGuideModal({
   const subtitleText = slide.subtitle ? tr(slide.subtitleKey, slide.subtitle) : "";
   const demo = guide.demoVideo;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[9995] bg-slate-900/55 supports-[backdrop-filter]:backdrop-blur-[3px] flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-[9995] bg-slate-900/55 supports-[backdrop-filter]:backdrop-blur-[3px] overflow-y-auto p-3 sm:p-4"
       role="presentation"
       onClick={(e) => {
         if (e.target === e.currentTarget) finishAndClose("skipped");
       }}
     >
+      <div className="min-h-full flex items-center justify-center py-2">
       {/* Stitch-faithful centered Story card: pinned header + scrollable body + pinned footer */}
       <div
         role="dialog"
@@ -176,17 +178,19 @@ export function QuickGuideModal({
       >
         {/* PINNED HEADER — Story progress bars + Badge + Close */}
         <div className="shrink-0 px-4 pt-3.5 pb-2.5 sm:px-5 sm:pt-4 border-b border-transparent">
-          <div className="flex items-center gap-1.5 mb-3" aria-hidden="true">
+          <div className="flex items-center gap-1.5 mb-3" role="tablist" aria-label="Guide slides">
             {guide.slides.map((s, idx) => (
               <button
                 key={s.id}
                 type="button"
+                role="tab"
+                aria-selected={idx === slideIndex}
                 onClick={() => {
                   setSlideIndex(idx);
                   setShowDemoInfo(false);
                 }}
-                aria-label={`Slide ${idx + 1}`}
-                className="flex-1 h-1.5 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-700 cursor-pointer"
+                aria-label={`Slide ${idx + 1} of ${totalSlides}`}
+                className="flex-1 h-2 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-700 cursor-pointer"
               >
                 <span
                   className={`block h-full rounded-full transition-all duration-200 ${
@@ -206,7 +210,7 @@ export function QuickGuideModal({
               type="button"
               onClick={() => finishAndClose("skipped")}
               aria-label={tr("qg_close", "Close quick guide")}
-              className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 transition-colors cursor-pointer shrink-0"
+              className="w-10 h-10 -mr-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -396,6 +400,8 @@ export function QuickGuideModal({
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </div>,
+    document.body
   );
 }

@@ -234,7 +234,7 @@ export function CustomerLoginClient() {
             className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>{t("cl_back_portal", "← Back to Portal Options")}</span>
+            <span>{t("cl_back_portal", "Back to Portal Options")}</span>
           </Link>
         </div>
 

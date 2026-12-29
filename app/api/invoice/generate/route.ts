@@ -4,6 +4,15 @@ import { Invoice, InvoiceItemSnapshot } from "@/types";
 
 export async function POST(request: Request) {
   try {
+    const { requireRoleApi } = await import("@/lib/auth-server");
+    try {
+      await requireRoleApi(["super_admin", "admin", "internal_accountant", "operations_manager"], {
+        strictRevocation: true,
+      });
+    } catch {
+      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
+    }
+
     const data = await request.json();
     const { quoteId } = data;
 

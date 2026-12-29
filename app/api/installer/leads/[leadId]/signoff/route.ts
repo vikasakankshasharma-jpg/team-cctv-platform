@@ -17,10 +17,20 @@ export async function POST(request: Request, context: { params: Promise<{ leadId
       if (!doc.exists) throw new Error("Lead not found");
       const leadData = doc.data()!;
 
-      // Verify assignment
-      if (session.role === "installer" && leadData.assigned_installer_id !== session.user?.uid) {
+      // Verify assignment against both installer pointer fields and session IDs
+      const assignedId = leadData.assigned_installer_id || leadData.assigned_to_installer_id;
+      if (
+        session.role === "installer" &&
+        (!assignedId || (assignedId !== session.user?.uid && assignedId !== (session as any).installerId))
+      ) {
         throw new Error("Unauthorized to complete this job");
       }
+
+      // Idempotent guard: prevent duplicate completion & unlimited ₹1,500 commission replay
+      const installerActorId = (session as any).installerId || session.user?.uid || "installer";
+      const commissionId = `${leadId}_${installerActorId}`;
+      const commissionRef = adminDb.collection("commissions").doc(commissionId);
+      const existingComm = session.role === "installer" ? await transaction.get(commissionRef) : null;
 
       // Update lead
       transaction.update(leadRef, {
@@ -53,14 +63,14 @@ export async function POST(request: Request, context: { params: Promise<{ leadId
         }
       }
 
-      // Generate Installer Commission
-      if (session.role === "installer" && session.user?.uid) {
-        const commissionRef = adminDb.collection("commissions").doc();
+      // Generate Installer Commission deterministically (once per lead+installer)
+      if (session.role === "installer" && session.user?.uid && existingComm && !existingComm.exists) {
         transaction.set(commissionRef, {
-          id: commissionRef.id,
+          id: commissionId,
           lead_id: leadId,
           quote_id: leadData.converted_quote_id || "direct",
           user_id: session.user.uid,
+          installer_id: installerActorId,
           user_type: "installer",
           customer_name: leadData.customer_name || "Customer",
           ex_tax_amount: leadData.final_amount_ex_tax || leadData.final_amount || 0,

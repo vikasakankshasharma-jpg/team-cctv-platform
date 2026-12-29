@@ -633,6 +633,45 @@ export async function POST(req: Request) {
           quoteUpdates.payment_status = "partially_refunded";
         }
 
+        // Statutory Section 34 CGST Credit Note with exact 18% reverse-GST reconciliation
+        const gstPct = Number(quoteData.gst_rate ?? 18) <= 1 ? Math.round(Number(quoteData.gst_rate) * 100) : Number(quoteData.gst_rate ?? 18);
+        const creditGross = Math.round(thisRefundAmount * 100) / 100;
+        const creditTaxable = Math.round((creditGross / (1 + gstPct / 100)) * 100) / 100;
+        const creditGst = Math.round((creditGross - creditTaxable) * 100) / 100;
+        const billingStateCode = String(quoteData.billing_details?.state_code || quoteData.state_code || "08").slice(0, 2);
+        const isInterStateCredit = Boolean(billingStateCode && billingStateCode !== "08");
+        const creditCgst = isInterStateCredit ? 0 : Math.round((creditGst / 2) * 100) / 100;
+        const creditSgst = isInterStateCredit ? 0 : Math.round((creditGst - creditCgst) * 100) / 100;
+        const creditIgst = isInterStateCredit ? creditGst : 0;
+        const istYear = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric" }).format(new Date());
+        const creditNoteNumber = `CN-${istYear}-${String(refundEntity.id).replace(/^rfnd_/, "").slice(0, 8).toUpperCase()}`;
+        const creditNoteRef = adminDb.collection("credit_notes").doc(creditNoteNumber);
+
+        transaction.set(creditNoteRef, {
+          credit_note_number: creditNoteNumber,
+          quote_id: refundQuoteId,
+          invoice_id: refundQuoteId,
+          payment_id: refundPaymentId,
+          refund_id: refundEntity.id,
+          refund_stage: refundStage,
+          reason: refundEntity.notes?.reason || "Customer Refund (Section 34 CGST Act)",
+          place_of_supply: billingStateCode,
+          is_inter_state: isInterStateCredit,
+          gst_rate: gstPct,
+          gross_amount: creditGross,
+          taxable_base: creditTaxable,
+          gst_amount: creditGst,
+          cgst_amount: creditCgst,
+          sgst_amount: creditSgst,
+          igst_amount: creditIgst,
+          is_reconciled: Math.abs(creditTaxable + creditCgst + creditSgst + creditIgst - creditGross) < 0.01,
+          issued_at: new Date().toISOString(),
+          created_at: serverTimestamp(),
+        }, { merge: true });
+
+        quoteUpdates.credit_note_ids = arrayUnion(creditNoteNumber);
+        quoteUpdates.last_credit_note_number = creditNoteNumber;
+
         transaction.update(quoteRef, quoteUpdates);
 
         const invoiceRef = adminDb.collection("invoices").doc(refundQuoteId);
@@ -645,6 +684,8 @@ export async function POST(req: Request) {
               refund_id: refundEntity.id,
               refund_amount: newRefundTotal,
               amount_paid: newPaidTotal,
+              credit_note_ids: arrayUnion(creditNoteNumber),
+              last_credit_note_number: creditNoteNumber,
               updated_at: serverTimestamp(),
             });
           } else {
@@ -652,6 +693,8 @@ export async function POST(req: Request) {
               payment_status: "partially_refunded",
               refund_amount: newRefundTotal,
               amount_paid: newPaidTotal,
+              credit_note_ids: arrayUnion(creditNoteNumber),
+              last_credit_note_number: creditNoteNumber,
               updated_at: serverTimestamp(),
             });
           }

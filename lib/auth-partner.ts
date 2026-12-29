@@ -29,7 +29,11 @@ export async function verifyPartnerSession(): Promise<PartnerSession> {
   }
 
   try {
-    if (sessionCookie.startsWith("mock_session_") && process.env.NODE_ENV !== "production") {
+    if (
+      sessionCookie.startsWith("mock_session_") &&
+      process.env.NODE_ENV !== "production" &&
+      process.env.ALLOW_MOCK_SESSION === "1"
+    ) {
       const parts = sessionCookie.replace("mock_session_", "").split("_UID_");
       const role = parts[0];
       const uid = parts.length > 1 ? parts[1] : `mock-${role}-id`;

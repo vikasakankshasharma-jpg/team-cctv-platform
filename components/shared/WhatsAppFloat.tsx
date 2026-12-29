@@ -62,9 +62,9 @@ export function WhatsAppFloat() {
           justify-content: center;
           width: 56px;
           height: 56px;
-          background: #25d366;
+          background: #008069;
           border-radius: 50%;
-          box-shadow: 0 4px 24px rgba(37, 211, 102, 0.45);
+          box-shadow: 0 4px 24px rgba(0, 128, 105, 0.45);
           text-decoration: none;
           transition: transform 0.2s ease, box-shadow 0.2s ease;
         }

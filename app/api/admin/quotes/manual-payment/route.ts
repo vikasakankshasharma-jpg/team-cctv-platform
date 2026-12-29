@@ -1,14 +1,27 @@
 import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp, arrayUnion } from "@/lib/firebase-admin";
 import { InventoryEngine } from "@/lib/inventory-engine";
+import { requireRoleApi } from "@/lib/auth-server";
 
 export async function POST(req: Request) {
   try {
-    const { quoteId, amount, paymentMethod, reference, stage } = await req.json();
+    let session;
+    try {
+      session = await requireRoleApi(["super_admin", "admin", "internal_accountant"], {
+        strictRevocation: true,
+      });
+    } catch {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
 
-    if (!quoteId || !amount || amount <= 0) {
+    const { quoteId, amount, paymentMethod, reference, stage } = await req.json();
+    const numericAmount = Number(amount);
+
+    if (!quoteId || typeof quoteId !== "string" || !Number.isFinite(numericAmount) || numericAmount <= 0) {
       return NextResponse.json({ success: false, error: "Invalid parameters" }, { status: 400 });
     }
+
+    const actorUid = session.uid || session.user?.uid || "unknown";
 
     const txResult = await adminDb.runTransaction(async (transaction) => {
       const quoteRef = adminDb.collection("quotes").doc(quoteId);
@@ -40,11 +53,12 @@ export async function POST(req: Request) {
       const paymentRecord = {
         payment_id: txId,
         order_id: reference || null,
-        amount: Number(amount),
+        amount: numericAmount,
         currency: "INR",
         method: paymentMethod || "manual",
         stage: stage || (isFirstPayment ? "booking" : (isFullyPaid ? "full" : "partial")),
         status: "captured",
+        recorded_by: actorUid,
         captured_at: new Date().toISOString(),
       };
 

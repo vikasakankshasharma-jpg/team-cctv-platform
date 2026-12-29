@@ -196,7 +196,14 @@ export function isPastDateIST(val: any): boolean {
   const todayStr = getTodayIST();
   let dateStr = "";
   if (typeof val === "string") {
-    dateStr = val.split("T")[0];
+    const trimmed = val.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      dateStr = trimmed;
+    } else {
+      const parsed = parseDateSafe(trimmed);
+      if (!parsed) return false;
+      dateStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(parsed);
+    }
   } else {
     const parsed = parseDateSafe(val);
     if (!parsed) return false;

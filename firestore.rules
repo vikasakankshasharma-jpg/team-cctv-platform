@@ -21,9 +21,9 @@ service cloud.firestore {
 
     function isSuperAdmin() { return hasRole(["SUPER_ADMIN"]); }
     function isAdmin() { return hasRole(["SUPER_ADMIN", "ADMIN"]); }
-    function isSales() { return hasRole(["SUPER_ADMIN", "ADMIN", "SALES"]); }
-    function isOps() { return hasRole(["SUPER_ADMIN", "ADMIN", "OPERATIONS"]); }
-    function isTech() { return hasRole(["SUPER_ADMIN", "ADMIN", "OPERATIONS", "TECHNICIAN"]); }
+    function isSales() { return hasRole(["SUPER_ADMIN", "ADMIN", "SALES", "SALES_MANAGER", "SALES_STAFF"]); }
+    function isOps() { return hasRole(["SUPER_ADMIN", "ADMIN", "OPERATIONS", "OPERATIONS_MANAGER", "DISPATCH_COORDINATOR", "INVENTORY_ADMIN"]); }
+    function isTech() { return hasRole(["SUPER_ADMIN", "ADMIN", "OPERATIONS", "OPERATIONS_MANAGER", "DISPATCH_COORDINATOR", "TECHNICIAN", "INSTALLER"]); }
 
     // ========================================================================
     // USER & CRM PROFILES

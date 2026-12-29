@@ -394,4 +394,93 @@ describe("Batch 1 & Batch 2 Quotation Gap Regression Suite", () => {
     assert.equal(storageItems.length, 0);
     assert.equal(getIndianStateCode("Tamil Nadu", "", "08"), "33");
   });
+
+  it("Negative cable length (-50m) never subtracts from quote total and falls back to default 15m/cam (N32)", () => {
+    const res = calculatePricing({
+      selection: {
+        plan_type: "recommended",
+        technology: "HD",
+        camera_count: 4,
+        indoor_camera_count: 2,
+        outdoor_camera_count: 2,
+        total_cable_length_meters: -50,
+        recording_days: 15,
+        brand_preference: "CP PLUS",
+      } as any,
+      products: BASE_PRODUCTS,
+      addons: [],
+      settings: BASE_SETTINGS,
+      cablingDone: false,
+    });
+
+    assert.equal(res.error, false, res.error_message);
+    const cable = res.items.find((i) => i.category === "cable");
+    assert.ok(cable, "Expected default cable item on negative meter input");
+    assert.equal(cable.qty, 60, `Expected default 60m cable (4×15m), got ${cable.qty}`);
+    assert.ok(res.gross_profit_value > 0, `Expected positive profit, got ${res.gross_profit_value}`);
+  });
+
+  it("Huge flat discount clamps negatives and pushes CRITICAL LOSS ALERT warning (N21)", () => {
+    const negDisc = calculatePricing({
+      selection: {
+        plan_type: "recommended",
+        technology: "HD",
+        camera_count: 4,
+        indoor_camera_count: 2,
+        outdoor_camera_count: 2,
+        recording_days: 15,
+        brand_preference: "CP PLUS",
+      } as any,
+      products: BASE_PRODUCTS,
+      addons: [],
+      settings: BASE_SETTINGS,
+      cablingDone: false,
+      referralDiscountFlat: -1000,
+    });
+    assert.equal(negDisc.referral_discount, 0);
+
+    const hugeDisc = calculatePricing({
+      selection: {
+        plan_type: "recommended",
+        technology: "HD",
+        camera_count: 4,
+        indoor_camera_count: 2,
+        outdoor_camera_count: 2,
+        recording_days: 15,
+        brand_preference: "CP PLUS",
+      } as any,
+      products: BASE_PRODUCTS,
+      addons: [],
+      settings: BASE_SETTINGS,
+      cablingDone: false,
+      referralDiscountFlat: 10000,
+    });
+    assert.ok(hugeDisc.gross_profit_value < 0);
+    assert.ok(
+      (hugeDisc.margin_warnings || []).some((w) => /CRITICAL LOSS ALERT/i.test(w)),
+      `Expected CRITICAL LOSS ALERT warning, got: ${JSON.stringify(hugeDisc.margin_warnings)}`
+    );
+  });
+
+  it("HD + 8MP/4K without 8MP DVR returns clear actionable guidance error (N19)", () => {
+    const res = calculatePricing({
+      selection: {
+        plan_type: "recommended",
+        technology: "HD",
+        camera_count: 4,
+        indoor_camera_count: 2,
+        outdoor_camera_count: 2,
+        resolution_preference: "8MP",
+        recording_days: 15,
+        brand_preference: "CP PLUS",
+      } as any,
+      products: BASE_PRODUCTS.filter((p) => p.category !== "recorder"),
+      addons: [],
+      settings: BASE_SETTINGS,
+      cablingDone: false,
+    });
+    assert.equal(res.error, true);
+    assert.match(String(res.error_message || ""), /8MP|4K/i);
+    assert.match(String(res.error_message || ""), /IP/i);
+  });
 });

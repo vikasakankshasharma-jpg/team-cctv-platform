@@ -161,12 +161,12 @@ export async function updateLeadStatus(leadId: string, status: string, note?: st
         const { msg91 } = await import("@/lib/whatsapp/msg91-provider");
         for (const comm of generatedCommissions) {
           if (comm.phone) {
-            // @ts-ignore
             await msg91.sendPromoterEarned({
               phone: comm.phone,
+              promoterName: (comm as any).promoterName || "Partner",
+              customerName: comm.customerName || "Customer",
               amount: comm.amount,
-              customerName: comm.customerName || "Promoter"
-            } as any);
+            });
           }
         }
       } catch (waErr) {

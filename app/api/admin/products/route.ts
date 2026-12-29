@@ -151,10 +151,8 @@ export async function POST(req: NextRequest) {
       user_agent: ua
     });
 
-    // @ts-ignore
-    revalidateTag("catalog");
-    // @ts-ignore
-    revalidateTag("products");
+    revalidateTag("catalog", "max");
+    revalidateTag("products", "max");
     return NextResponse.json({ success: true, product });
   } catch (error) {
     console.error("Error creating product:", error);
@@ -405,10 +403,8 @@ export async function PATCH(req: NextRequest) {
       user_agent: ua
     });
 
-      // @ts-ignore
-      revalidateTag("catalog");
-      // @ts-ignore
-      revalidateTag("products");
+      revalidateTag("catalog", "max");
+      revalidateTag("products", "max");
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error updating product:", error);
@@ -437,8 +433,7 @@ export async function DELETE(req: NextRequest) {
         adminDb.collection("products").doc(id).delete(),
         adminDb.collection("addons").doc(id).delete()
       ]);
-      // @ts-ignore
-      revalidateTag("catalog");
+      revalidateTag("catalog", "max");
       return NextResponse.json({ success: true });
     } else if (ids) {
       const idArray = ids.split(",");
@@ -448,8 +443,7 @@ export async function DELETE(req: NextRequest) {
         batch.delete(adminDb.collection("addons").doc(docId));
       });
       await batch.commit();
-      // @ts-ignore
-      revalidateTag("catalog");
+      revalidateTag("catalog", "max");
       return NextResponse.json({ success: true });
     }
     

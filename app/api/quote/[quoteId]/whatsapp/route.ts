@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
-
+import { rateLimit } from "@/lib/rate-limit";
 import { Msg91WhatsAppProvider } from "@/lib/whatsapp/msg91-provider";
 
 export async function POST(
@@ -8,12 +8,17 @@ export async function POST(
   { params }: { params: Promise<{ quoteId: string }> }
 ) {
   try {
-    const { quoteId } = await params;
-    const body = await request.json();
-    const { pdfUrl, testMode } = body;
+    const rl = await rateLimit(request, 5, 60_000);
+    if (!rl.success) {
+      return NextResponse.json({ success: false, message: "Too many requests" }, { status: 429 });
+    }
 
-    if (!pdfUrl) {
-      return NextResponse.json({ success: false, message: "PDF URL is required" }, { status: 400 });
+    const { quoteId } = await params;
+    const body = await request.json().catch(() => ({}));
+    const { testMode } = body || {};
+
+    if (!quoteId || !/^[A-Za-z0-9_-]{4,128}$/.test(quoteId)) {
+      return NextResponse.json({ success: false, message: "Invalid quoteId" }, { status: 400 });
     }
 
     // 1. Fetch Quote Snapshot
@@ -42,8 +47,7 @@ export async function POST(
     // 3. Send via WhatsApp Provider
     let deliveryResult: { success: boolean; messageId?: string; error?: string } = { success: false, messageId: "", error: "" };
     
-    if (testMode) {
-      console.log(`[TEST MODE] Mock WhatsApp sending to ${quote.customer_mobile}`);
+    if (testMode && process.env.NODE_ENV !== "production") {
       deliveryResult = { success: true, messageId: `mock_${Date.now()}`, error: "" };
     } else {
       const waProvider = new Msg91WhatsAppProvider();
@@ -65,7 +69,9 @@ export async function POST(
 
       const { resolveCustomerLocale } = await import("@/lib/whatsapp/customer-notifications-i18n");
       const custLocale = await resolveCustomerLocale({ quoteData: quote, leadId: quote.lead_id, phone });
-      const localizedPdfUrl = pdfUrl.includes("?") ? `${pdfUrl}&lang=${custLocale}` : `${pdfUrl}?lang=${custLocale}`;
+      // Strictly construct PDF URL from canonical origin (prevents WhatsApp phishing link relay)
+      const canonicalBase = (process.env.NEXT_PUBLIC_APP_URL || "https://cctvquotation.com").replace(/\/+$/, "");
+      const localizedPdfUrl = `${canonicalBase}/api/quote/${encodeURIComponent(quoteId)}/download?lang=${encodeURIComponent(custLocale)}`;
 
       deliveryResult = await waProvider.sendQuote({
         phone,

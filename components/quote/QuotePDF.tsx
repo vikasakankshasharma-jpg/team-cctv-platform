@@ -819,19 +819,25 @@ export function QuotePDF({
             </View>
 
             <View style={s.bottomRight}>
+              {breakup.discountAmount > 0 && !quote.discountIsPostTax ? (
+                <>
+                  <View style={s.totalRow}>
+                    <Text style={s.totalLabel}>{L.preDiscountTotal}</Text>
+                    <Text style={s.totalValue}>{formatPdfINR(breakup.totalPayable + breakup.discountAmount)}</Text>
+                  </View>
+                  <View style={s.totalRow}>
+                    <Text style={[s.totalLabel, { color: C.green }]}>{L.discountApplied}</Text>
+                    <Text style={[s.totalValue, { color: C.green }]}>
+                      -{formatPdfINR(breakup.discountAmount)}
+                    </Text>
+                  </View>
+                </>
+              ) : null}
+
               <View style={s.totalRow}>
                 <Text style={s.totalLabel}>{L.taxableValue}</Text>
                 <Text style={s.totalValue}>{formatPdfINR(breakup.netTaxable)}</Text>
               </View>
-
-              {breakup.discountAmount > 0 && !quote.discountIsPostTax ? (
-                <View style={s.totalRow}>
-                  <Text style={[s.totalLabel, { color: C.green }]}>{L.discountApplied}</Text>
-                  <Text style={[s.totalValue, { color: C.green }]}>
-                    -{formatPdfINR(breakup.discountAmount)}
-                  </Text>
-                </View>
-              ) : null}
 
               {isInterState ? (
                 <View style={s.totalRow}>

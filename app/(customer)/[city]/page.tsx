@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CityLandingPage from "@/components/shared/CityLandingPage";
 import LocalBusinessSchema from "@/components/seo/LocalBusinessSchema";
-import { getCityData } from "@/lib/city-data";
+import { getCityData, cityDatabase } from "@/lib/city-data";
 import { getDynamicPackageCatalog } from "@/lib/dynamic-package-pricing";
 import { getServerTranslations } from "@/lib/i18n/server-locale";
 import { buildCitySeoMetadata } from "@/lib/i18n/seo-metadata";
@@ -50,6 +50,18 @@ function parseSeoSlug(slug: string) {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { city } = await params;
   const { citySlug, brand, intent } = parseSeoSlug(city);
+
+  if (
+    citySlug.length < 2 ||
+    citySlug.length > 100 ||
+    !/^[a-z0-9-]+$/.test(citySlug) ||
+    !(citySlug in cityDatabase)
+  ) {
+    return {
+      title: "Page Not Found",
+      robots: { index: false, follow: false },
+    };
+  }
   const { locale, t } = await getServerTranslations();
   const data = getCityData(citySlug, locale);
   
@@ -81,11 +93,20 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       description,
       url: `https://cctvquotation.com/${city.toLowerCase().trim()}`,
       locale: ogLocale,
+      images: [
+        {
+          url: "https://cctvquotation.com/og-image.png",
+          width: 1200,
+          height: 630,
+          alt: title,
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
+      images: ["https://cctvquotation.com/og-image.png"],
     }
   };
 }
@@ -93,9 +114,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function DynamicCityLandingPage({ params }: PageProps) {
   const { city } = await params;
   const { citySlug, brand, intent } = parseSeoSlug(city);
-  
-  // Reject invalid slugs: too short, too long, or containing invalid characters
-  if (citySlug.length < 2 || citySlug.length > 100 || !/^[a-z0-9-]+$/.test(citySlug)) {
+
+  // Reject invalid or unlisted slugs to prevent infinite indexable soft-404 URLs
+  if (
+    citySlug.length < 2 ||
+    citySlug.length > 100 ||
+    !/^[a-z0-9-]+$/.test(citySlug) ||
+    !(citySlug in cityDatabase)
+  ) {
     notFound();
   }
 

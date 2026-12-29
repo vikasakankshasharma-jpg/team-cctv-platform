@@ -1,50 +1,76 @@
 ﻿import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
-import { verifySession } from "@/lib/auth-server";
+import { requireRoleApi } from "@/lib/auth-server";
 
 export async function POST(req: Request) {
   try {
-    const session = await verifySession();
-    if (!session.isAuthenticated) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-    const body = await req.json();
-    const { verificationId, action, notes } = body; // action is "approve" or "reject"
-
-    const vRef = adminDb.collection("offline_verifications").doc(verificationId);
-    const vSnap = await vRef.get();
-    
-    if (!vSnap.exists) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    let session;
+    try {
+      session = await requireRoleApi(["super_admin", "admin", "internal_accountant"], {
+        strictRevocation: true,
+      });
+    } catch {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const vData = vSnap.data();
+    const body = await req.json();
+    const { verificationId, action, notes } = body || {}; // action is "approve" or "reject"
+    if (!verificationId || typeof verificationId !== "string" || (action !== "approve" && action !== "reject")) {
+      return NextResponse.json({ error: "Invalid parameters" }, { status: 400 });
+    }
 
-    await vRef.update({
-      status: action === "approve" ? "approved" : "rejected",
-      resolved_at: new Date().toISOString(),
-      resolved_by: session.user?.uid,
-      admin_notes: notes || null
+    const vRef = adminDb.collection("offline_verifications").doc(verificationId);
+
+    const outcome = await adminDb.runTransaction(async (tx) => {
+      const vSnap = await tx.get(vRef);
+      if (!vSnap.exists) return { status: 404 as const, error: "Not found" };
+
+      const vData = vSnap.data();
+      if (vData?.status && vData.status !== "pending") {
+        return { status: 409 as const, error: "Verification already resolved" };
+      }
+
+      const nowIso = new Date().toISOString();
+      tx.update(vRef, {
+        status: action === "approve" ? "approved" : "rejected",
+        resolved_at: nowIso,
+        resolved_by: session.uid || session.user?.uid || "unknown",
+        admin_notes: typeof notes === "string" ? notes.slice(0, 1000) : null,
+      });
+
+      if (action === "approve") {
+        if (vData?.lead_id) {
+          const leadRef = adminDb.collection("leads").doc(vData.lead_id);
+          tx.update(leadRef, { status: "won" });
+        }
+
+        const ledgerRef = adminDb.collection("ledger_transactions").doc(`VERIF_${verificationId}`);
+        tx.set(ledgerRef, {
+          user_id: vData?.installer_id || null,
+          user_type: "installer",
+          amount: Number(vData?.amount || 0),
+          type: "cash_collected",
+          description:
+            "Verified " +
+            String(vData?.method || "MANUAL").toUpperCase() +
+            " collection for Job " +
+            String(vData?.quote_id || "").slice(-6),
+          job_id: vData?.quote_id || null,
+          verified_by: session.uid || session.user?.uid || "unknown",
+          created_at: nowIso,
+        });
+      }
+
+      return { status: 200 as const };
     });
 
-    if (action === "approve") {
-      const leadRef = adminDb.collection("leads").doc(vData?.lead_id);
-      await leadRef.update({ status: "won" });
-
-      // Add to Ledger
-      await adminDb.collection("ledger_transactions").add({
-        user_id: vData?.installer_id,
-        user_type: "installer",
-        amount: vData?.amount,
-        type: "cash_collected",
-        description: "Verified " + vData?.method?.toUpperCase() + " collection for Job " + vData?.quote_id?.slice(-6),
-        job_id: vData?.quote_id,
-        created_at: new Date().toISOString()
-      });
+    if (outcome.status !== 200) {
+      return NextResponse.json({ error: outcome.error }, { status: outcome.status });
     }
 
     return NextResponse.json({ success: true });
-
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("[Admin Payments Verify Error]:", error);
+    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
   }
 }

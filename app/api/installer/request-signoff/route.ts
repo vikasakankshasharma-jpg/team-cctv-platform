@@ -1,11 +1,23 @@
 import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
+import { verifyInstallerSession } from "@/lib/auth-installer";
+import { rateLimit } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
   try {
+    const rl = await rateLimit(req, 5, 60_000);
+    if (!rl.success) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    }
+
+    const session = await verifyInstallerSession();
+    if (!session.isAuthenticated) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { quoteId } = await req.json();
 
-    if (!quoteId) {
+    if (!quoteId || typeof quoteId !== "string") {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
@@ -17,6 +29,10 @@ export async function POST(req: Request) {
     }
 
     const quoteData = quoteSnap.data();
+    const assignedId = quoteData?.assigned_installer_id || quoteData?.assigned_to_installer_id;
+    if (assignedId && session.installerId && assignedId !== session.installerId) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     await quoteRef.update({
       install_status: "SIGN_OFF_REQUESTED",

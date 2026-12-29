@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const session = await verifySession("admin");
+    const session = await verifySession("admin", { strictRevocation: true });
     const isAuthorized =
       session.isAuthenticated &&
       (session.role === "super_admin" ||
@@ -15,7 +15,7 @@ export async function GET(request: Request) {
         session.role === "external_ca" ||
         session.permissions?.financial?.export_tax_reports === true);
 
-    if (!isAuthorized && process.env.NODE_ENV !== "test") {
+    if (!isAuthorized) {
       return NextResponse.json(
         { success: false, error: "Unauthorized: Statutory audit or export_tax_reports permission required" },
         { status: 403 }

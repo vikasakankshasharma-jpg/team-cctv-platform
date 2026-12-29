@@ -58,14 +58,14 @@ export async function GET(request: NextRequest) {
         amcContractsSnap,
       ] = await Promise.all([
         adminDb.collection("leads").orderBy("created_at", "desc").limit(50).get().catch(catchQuota({ docs: [] })),
-        adminDb.collection("quotes").limit(50).get().catch(catchQuota({ docs: [] })),
+        adminDb.collection("quotes").limit(100).get().catch(catchQuota({ docs: [] })),
         getCachedAdminSettings().catch(() => ({})),
-        adminDb.collection("commission_records").get().catch(catchQuota({ docs: [] })),
-        adminDb.collection("commissions").get().catch(catchQuota({ docs: [] })),
-        adminDb.collection("promoters").get().catch(catchQuota({ docs: [] })),
-        adminDb.collection("salespeople").get().catch(() => adminDb.collection("salespersons").get()).catch(catchQuota({ docs: [] })),
-        adminDb.collection("amc_subscriptions").get().catch(catchQuota({ docs: [] })),
-        adminDb.collection("amc_contracts").get().catch(catchQuota({ docs: [] })),
+        adminDb.collection("commission_records").limit(500).get().catch(catchQuota({ docs: [] })),
+        adminDb.collection("commissions").limit(500).get().catch(catchQuota({ docs: [] })),
+        adminDb.collection("promoters").limit(500).get().catch(catchQuota({ docs: [] })),
+        adminDb.collection("salespeople").limit(500).get().catch(() => adminDb.collection("salespersons").limit(500).get()).catch(catchQuota({ docs: [] })),
+        adminDb.collection("amc_subscriptions").limit(500).get().catch(catchQuota({ docs: [] })),
+        adminDb.collection("amc_contracts").limit(500).get().catch(catchQuota({ docs: [] })),
       ]);
       leadsDocs = leadsSnap.docs;
       quotesDocs = quotesSnap.docs;
@@ -162,20 +162,17 @@ export async function GET(request: NextRequest) {
         quoteData = quotesMap.get(leadId);
       }
 
-      // Check subcollection if quote wasn't in memory
+      // Check subcollection in parallel only if quote wasn't in memory — never run write side-effects on GET analytics
       if (!quoteData && qId) {
         try {
           const subDoc = await adminDb.collection("leads").doc(leadId).collection("quotes").doc(qId).get();
           if (subDoc.exists) quoteData = { id: subDoc.id, ...subDoc.data() };
-        } catch (_) {}
+        } catch {}
       }
 
-      // Synthesize baseline if still missing
       if (!quoteData) {
-        try {
-          const baseline = await getOrCreateLeadQuote(leadId);
-          quoteData = baseline.quoteData;
-        } catch (_) {}
+        // Pure read-only fallback when no quote exists yet (no Firestore writes on GET)
+        quoteData = null;
       }
 
       const isPaid = quoteData?.status === "PAID" || quoteData?.status === "BOOKED" || 

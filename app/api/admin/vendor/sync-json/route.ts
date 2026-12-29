@@ -253,26 +253,36 @@ export async function POST(request: NextRequest) {
                 const drift = analyzePriceDrift(currentPrice, targetUnitPrice, existingProduct.is_active !== targetInStock, effectiveDriftThreshold);
 
                 if (drift.drift_amount !== 0 || existingProduct.price_storage_basis !== "ex_gst") {
-                    updatePayload.unit_price = targetUnitPrice;
-                    updatePayload.base_cost = targetBaseCost;
-                    updatePayload.price_storage_basis = "ex_gst";
-                    updatePayload.price_updated_at = serverTimestamp();
-                    updatePayload.price_update_source = "Vendor HTML";
-                    updatePayload.previous_unit_price = currentPrice;
-                    updatePayload.last_price_drift_percent = drift.drift_percent;
-                    updatePayload.has_significant_price_drift = drift.has_significant_drift;
-                    if (drift.has_significant_drift) {
-                        updatePayload.price_drift_alert = drift.alert_message;
-                    }
+                    const shouldAutoApply =
+                        Boolean(syncSettings?.auto_apply_safe_updates) &&
+                        drift.status === "SAFE_AUTO_UPDATE";
 
-                    // Statutory Reverse GST breakup on GST-Paid retail customer price
-                    const targetGstPaid = Math.round(targetUnitPrice * (1 + gstRate / 100));
-                    const gstBreakup = calculateReverseGST(targetGstPaid);
-                    updatePayload.taxable_base = gstBreakup.taxable_base;
-                    updatePayload.cgst_9 = gstBreakup.cgst_9;
-                    updatePayload.sgst_9 = gstBreakup.sgst_9;
-                    updatePayload.total_gst = gstBreakup.total_gst;
-                    updatePayload.is_gst_reconciled = gstBreakup.is_reconciled;
+                    if (shouldAutoApply) {
+                        updatePayload.unit_price = targetUnitPrice;
+                        updatePayload.base_cost = targetBaseCost;
+                        updatePayload.price_storage_basis = "ex_gst";
+                        updatePayload.price_updated_at = serverTimestamp();
+                        updatePayload.price_update_source = "Vendor HTML";
+                        updatePayload.previous_unit_price = currentPrice;
+                        updatePayload.last_price_drift_percent = drift.drift_percent;
+                        updatePayload.has_significant_price_drift = false;
+
+                        // Statutory Reverse GST breakup on GST-Paid retail customer price
+                        const targetGstPaid = Math.round(targetUnitPrice * (1 + gstRate / 100));
+                        const gstBreakup = calculateReverseGST(targetGstPaid);
+                        updatePayload.taxable_base = gstBreakup.taxable_base;
+                        updatePayload.cgst_9 = gstBreakup.cgst_9;
+                        updatePayload.sgst_9 = gstBreakup.sgst_9;
+                        updatePayload.total_gst = gstBreakup.total_gst;
+                        updatePayload.is_gst_reconciled = gstBreakup.is_reconciled;
+                    } else {
+                        // Strict && drift gate: hold high-drift or auto-apply-disabled price updates for Admin review
+                        updatePayload.pending_unit_price = targetUnitPrice;
+                        updatePayload.pending_base_cost = targetBaseCost;
+                        updatePayload.last_price_drift_percent = drift.drift_percent;
+                        updatePayload.has_significant_price_drift = drift.has_significant_drift;
+                        updatePayload.price_drift_alert = drift.alert_message || "Price change held for manual review";
+                    }
 
                     needsUpdate = true;
                 }
@@ -469,10 +479,8 @@ export async function POST(request: NextRequest) {
 
     if (productsToUpdate.length > 0 || productsToStage.length > 0) {
         try {
-            // @ts-ignore
-            revalidateTag("catalog");
-            // @ts-ignore
-            revalidateTag("products");
+            revalidateTag("catalog", "max");
+            revalidateTag("products", "max");
         } catch {}
     }
 

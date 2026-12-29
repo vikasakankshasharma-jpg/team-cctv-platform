@@ -390,6 +390,7 @@ export const QuotePDFDocument = ({ quote, settings, locale }: { quote: QuoteSnap
     serviceStatus: quote?.service_status || (quote?.is_reference_quote ? 'waitlist' : null),
     cityLabel: quote?.billing_details?.city || quote?.detected_city || quote?.requirementSnapshot?.customer_city || null,
     pincode: quote?.billing_details?.pincode || quote?.detected_pincode || quote?.requirementSnapshot?.pincode || null,
+    totalPayable: pricing.total_payable,
   });
 
   const resolvedLogo = resolvePdfImageSrc(settings?.pdf_logo_url || settings?.company_logo_url, '/logo-horizontal.jpg');
@@ -552,16 +553,22 @@ export const QuotePDFDocument = ({ quote, settings, locale }: { quote: QuoteSnap
           </View>
 
           <View style={styles.totalsBox}>
+            {pricing.discount_amount > 0 ? (
+              <>
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>{L.preDiscountTotal || 'Gross Subtotal (Incl. GST)'}:</Text>
+                  <Text style={styles.totalValue}>{formatCurrency(pricing.total_payable + pricing.discount_amount)}</Text>
+                </View>
+                <View style={styles.totalRow}>
+                  <Text style={[styles.totalLabel, { color: '#16a34a' }]}>{L.discountApplied}:</Text>
+                  <Text style={[styles.totalValue, { color: '#16a34a' }]}>-{formatCurrency(pricing.discount_amount)}</Text>
+                </View>
+              </>
+            ) : null}
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>{L.taxableValue}:</Text>
               <Text style={styles.totalValue}>{formatCurrency(pricing.net_taxable)}</Text>
             </View>
-            {pricing.discount_amount > 0 ? (
-              <View style={styles.totalRow}>
-                <Text style={[styles.totalLabel, { color: '#16a34a' }]}>{L.discountApplied}:</Text>
-                <Text style={[styles.totalValue, { color: '#16a34a' }]}>-{formatCurrency(pricing.discount_amount)}</Text>
-              </View>
-            ) : null}
             {isInterState ? (
               <View style={styles.totalRow}>
                 <Text style={styles.totalLabel}>{`IGST @ ${pricing.gst_rate}%:`}</Text>
