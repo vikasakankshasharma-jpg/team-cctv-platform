@@ -684,4 +684,27 @@ describe("Batch 1 & Batch 2 Quotation Gap Regression Suite", () => {
     });
     assert.equal(c0.items.find((i) => i.product_id === "labor_cabling_excess"), undefined);
   });
+
+  it("Pure Wi-Fi counts (tech=HD, camera_count=8, wifi_camera_count=8) never bill a SATA HDD", () => {
+    const res = calculatePricing({
+      selection: {
+        plan_type: "recommended",
+        technology: "HD",
+        camera_count: 8,
+        wifi_camera_count: 8,
+        recording_days: 30,
+        brand_preference: "CP PLUS",
+      } as any,
+      products: BASE_PRODUCTS,
+      addons: [],
+      settings: BASE_SETTINGS,
+      cablingDone: false,
+    });
+    assert.equal(res.error, false, res.error_message);
+    const hdd = res.items.find((i) => /hdd|hard disk|skyhawk|purple|s300/i.test(i.display_name));
+    assert.equal(hdd, undefined, `Expected 0 SATA HDD items for pure Wi-Fi, got: ${hdd?.display_name}`);
+    const sd = res.items.find((i) => /microsd|sd card/i.test(i.display_name));
+    assert.ok(sd, "Expected MicroSD card for pure Wi-Fi");
+    assert.equal(sd.qty, 8, `Expected 8 MicroSD cards, got ${sd.qty}`);
+  });
 });

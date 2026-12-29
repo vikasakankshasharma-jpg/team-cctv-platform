@@ -1,15 +1,15 @@
 import { NextRequest } from "next/server";
-import { adminDb, serverTimestamp, arrayUnion } from "@/lib/firebase-admin";
+import { adminDb } from "@/lib/firebase-admin";
 import { rateLimit } from "@/lib/rate-limit";
 import { calculatePricing } from "@/lib/pricing-engine";
 import { applyRemoteTravelAndVisitCreditToPricing } from "@/lib/geo/site-visit-policy";
-import { SETTINGS_DOC_ID } from "@/lib/firebase-client";
+import { createQuoteVersion } from "@/lib/quotation/versioning";
 import { GenerateQuoteSchema } from "@/lib/validators";
-import { Product, Addon, AppSettings, Lead } from "@/types";
+import { Lead } from "@/types";
 import { createAuditLog, getRequestMetadata } from "@/lib/audit-logs";
 import { ApiResponse } from "@/lib/api-response";
 import { requireRoleApi } from "@/lib/auth-server";
-import { mergeAppSettings, getCachedAdminSettings } from "@/lib/cached-settings";
+import { getCachedAdminSettings } from "@/lib/cached-settings";
 import { getCachedProducts, getCachedAddons, getCachedGeoRules } from "@/lib/cached-catalog";
 
 /**
@@ -81,20 +81,19 @@ export async function POST(request: NextRequest) {
 
     const effectiveFlags = site_surcharge_flags || (selection as any).site_surcharge_flags || (selection as any).site_surcharges || {};
     const cablingDone = Boolean((selection as any).cabling_done ?? leadData.cabling_done ?? false);
-    let cablingMeters: number | undefined = undefined;
-    if (!cablingDone) {
-      const totalMeters = Number((selection as any).total_cable_length_meters ?? (leadData as any).total_cable_length_meters ?? 0);
-      const cams = Math.max(1, Number((selection as any).camera_count || 4));
-      if (totalMeters > 0) cablingMeters = totalMeters / cams;
-    }
+    const totalMeters = Number((selection as any).total_cable_length_meters ?? (leadData as any).total_cable_length_meters ?? 0);
+    const selectionWithCable = {
+      ...selection,
+      ...(totalMeters > 0 ? { total_cable_length_meters: totalMeters } : {}),
+    };
 
     const pricing = calculatePricing({
-      selection: selection as any,
+      selection: selectionWithCable as any,
       products,
       addons,
       settings,
       cablingDone,
-      cablingMeters,
+      cablingMeters: undefined,
       site_surcharge_flags: effectiveFlags,
       referralDiscountPercent: appliedReferralDiscountPercent,
       referralDiscountFlat: 0,
@@ -112,77 +111,44 @@ export async function POST(request: NextRequest) {
     );
     
     // 4. PERSIST NEW QUOTE TO DATABASE (IMMUTABLE VERSIONING)
-    const quoteRef = adminDb.collection("leads").doc(lead_id).collection("quotes").doc();
-
-    const quotePayload = {
-      ...cleanPricing,
-      plan_type: selection.plan_type,
-      technology: selection.technology,
-      configuration_snapshot: cleanPricing.items, 
-      addons_snapshot: cleanPricing.addons,
-      
-      // Versioning fields
-      version: newVersion,
-      parent_quote_id: parent_quote_id,
-      is_revision: true,
-      revision_notes: revision_notes || `Revised after site visit by ${session.role || "staff"}`,
-      revised_by: {
+    const { quoteId: newQuoteId, version: createdVersion } = await createQuoteVersion({
+      leadId: lead_id,
+      parentQuoteId: parent_quote_id,
+      parentQuoteData,
+      leadData: leadData as any,
+      newPricing: cleanPricing,
+      selection: selectionWithCable as any,
+      revisionReason: "ADMIN_OR_SURVEY_REVISION",
+      revisionNotes: revision_notes || `Revised after site visit by ${session.role || "staff"}`,
+      revisedBy: {
         uid: session.user?.uid || "unknown",
         role: session.role || "staff",
-        email: session.user?.email || null
+        email: session.user?.email || null,
       },
-      site_surcharge_flags: effectiveFlags,
-      
       status: status || "draft",
-      created_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-      recalculated_on_server: true,
-    };
-
-    const quotePromise = quoteRef.set(quotePayload);
-    const rootQuotePromise = adminDb.collection("quotes").doc(quoteRef.id).set({
-      ...quotePayload,
-      id: quoteRef.id,
-      lead_id
+      siteSurchargeFlags: effectiveFlags,
     });
-
-    // 5. Update Lead Status & Survey Flags
-    const leadUpdatePayload: Record<string, any> = { 
-      status: "quoted",
-      last_quote_id: quoteRef.id,
-      latest_quote_id: quoteRef.id,
-      quote_ids: arrayUnion(quoteRef.id),
-      updated_at: serverTimestamp()
-    };
-    if (effectiveFlags && Object.keys(effectiveFlags).length > 0) {
-      leadUpdatePayload.site_surcharge_flags = effectiveFlags;
-      leadUpdatePayload["site_survey.ladder_required"] = !!effectiveFlags.requiresLadderFee;
-      leadUpdatePayload["site_survey.surface_type"] = effectiveFlags.requiresMarbleSurcharge ? "marble" : (effectiveFlags.requiresMetalSurcharge ? "metal" : "standard");
-    }
-    const leadPromise = adminDb.collection("leads").doc(lead_id).update(leadUpdatePayload);
-
-    await Promise.all([quotePromise, rootQuotePromise, leadPromise]);
 
     // 6. Enterprise Audit Logging
     const { ip, ua } = getRequestMetadata(request);
     await createAuditLog({
       action: "QUOTE_REVISE",
       actor_id: session.user?.uid || "unknown",
-      resource_id: quoteRef.id,
+      resource_id: newQuoteId,
       resource_type: "quote",
       ip_address: ip,
       user_agent: ua,
       metadata: {
         total_payable: pricing.total_payable,
         parent_quote_id: parent_quote_id,
-        version: newVersion,
+        version: createdVersion,
         lead_id
       }
     });
 
     return ApiResponse.success({ 
-      id: quoteRef.id, 
-      version: newVersion,
+      id: newQuoteId, 
+      version: createdVersion,
       message: "Revised Quote generated and saved successfully",
       total_payable: pricing.total_payable 
     }, 201);

@@ -153,13 +153,24 @@ export function calculatePricing(params: PricingEngineParams): PricingResult {
 
   // Normalize technology to match product database (Wizard might pass "Analog", "WiFi", or "4G")
   const rawTech = (selection.technology || "HD").toLowerCase();
-  if (rawTech === "analog" || rawTech === "hd") selection.technology = "HD";
-  else if (rawTech === "wifi" || rawTech === "4g" || rawTech === "wireless") selection.technology = "Wireless";
-  else if (rawTech === "hybrid") {
+  const explicitWifiCams = Number(selection.wifi_camera_count || 0);
+  const explicitWiredCams = Number((selection as any).wired_camera_count || 0);
+  const totalCamHint = Number(selection.camera_count || 0);
+  const isPureWifiByCounts =
+    explicitWifiCams > 0 &&
+    totalCamHint > 0 &&
+    explicitWifiCams >= totalCamHint &&
+    explicitWiredCams === 0;
+  if (rawTech === "wifi" || rawTech === "4g" || rawTech === "wireless" || isPureWifiByCounts) {
+    selection.technology = "Wireless";
+  } else if (rawTech === "analog" || rawTech === "hd") {
+    selection.technology = "HD";
+  } else if (rawTech === "hybrid") {
     const wiredTech = String((selection as any).hybrid_wired_technology || "").toUpperCase();
     selection.technology = wiredTech === "IP" ? "IP" : "HD";
+  } else {
+    selection.technology = "IP";
   }
-  else selection.technology = "IP";
 
   // Derive and synchronize totalCameraCount from mixed_camera_requirements or indoor/outdoor counts
   if (selection.mixed_camera_requirements && selection.mixed_camera_requirements.length > 0) {
