@@ -1253,19 +1253,36 @@ function calculateLabor(
     totalCost += fittingUnitCost * fittingOnlyQty;
   }
 
-  // Cabling Labor Surcharge
+  // Cabling Labor Surcharge (free up to 15m per wired camera; flat admin-configurable rate per extra meter)
   const defaultMetersPerCamera = 15;
-  let totalMeters = selection.total_cable_length_meters || 
-                   (selection.cable_length_meters ? selection.cable_length_meters * cablingQty : defaultMetersPerCamera * cablingQty);
-  
+  const rawTotalMeters =
+    selection.total_cable_length_meters !== undefined && selection.total_cable_length_meters !== null
+      ? Number(selection.total_cable_length_meters)
+      : NaN;
+  const rawPerCamMeters =
+    selection.cable_length_meters !== undefined && selection.cable_length_meters !== null
+      ? Number(selection.cable_length_meters)
+      : NaN;
+  const totalMeters =
+    Number.isFinite(rawTotalMeters) && rawTotalMeters >= 0
+      ? rawTotalMeters
+      : Number.isFinite(rawPerCamMeters) && rawPerCamMeters >= 0
+      ? rawPerCamMeters * cablingQty
+      : defaultMetersPerCamera * cablingQty;
+
   const freeLimit = cablingQty * defaultMetersPerCamera;
-  const excessMeters = Math.max(0, totalMeters - freeLimit);
-  
-  if (excessMeters > 0) {
-    const excessLaborRate = 15; // ₹15 per extra meter
-    const excessLaborCost = Math.round(excessLaborRate * (laborPct > 0 ? laborPct / 100 : 0.65));
+  const excessMeters = Math.max(0, Math.round(totalMeters) - freeLimit);
+  const excessLaborRate = Number(settings.labor_excess_cabling_per_meter ?? 15);
+
+  if (excessMeters > 0 && Number.isFinite(excessLaborRate) && excessLaborRate > 0) {
+    const excessLaborCost =
+      settings.cost_labor_excess_cabling_per_meter !== undefined &&
+      settings.cost_labor_excess_cabling_per_meter !== null &&
+      Number.isFinite(Number(settings.cost_labor_excess_cabling_per_meter))
+        ? Number(settings.cost_labor_excess_cabling_per_meter)
+        : Math.round(excessLaborRate * (laborPct > 0 ? laborPct / 100 : 0.65));
     const excessLineTotal = excessLaborRate * excessMeters;
-    
+
     items.push({
       product_id: "labor_cabling_excess",
       display_name: `Excess Cabling Installation Labor (${excessMeters}m beyond ${freeLimit}m free limit)`,
@@ -1560,8 +1577,9 @@ function calculateCabling(
       for (const b of bundles) {
         const bLen = (b as any).parsed_length;
         if (bLen && bLen > 0) {
-          const bundleCount = Math.floor(totalMeters / bLen);
+          const floorCount = Math.floor(totalMeters / bLen);
           const remainderMeters = totalMeters % bLen;
+          const ceilCount = remainderMeters > 0 ? floorCount + 1 : floorCount;
           
           // Base bundle math (ignoring location/conduit for a moment to get pure cable retail)
           const pureBundleRetail = b.unit_price || Math.round((b.base_cost || 0) * (1 + cableMarginPct/100));
@@ -1571,20 +1589,31 @@ function calculateCabling(
           const bundleConduitRetail = bLen * conduitRate;
           const finalBundleRetail = Math.round((pureBundleRetail + bundleConduitRetail) * locationMultiplier);
           const finalBundleCost = pureBundleCost + (bLen * conduitCost);
-          
-          const comboRetail = (bundleCount * finalBundleRetail) + (remainderMeters * finalRatePerMeter);
-          const comboCost = (bundleCount * finalBundleCost) + (remainderMeters * costPerMeterFinal);
-          
-          if (comboRetail < bestCombination.totalRetail) {
-            bestCombination = {
-              bundle: b,
-              bundleCount,
-              remainderMeters,
-              totalRetail: comboRetail,
-              totalCost: comboCost,
-              finalBundleRetail,
-              finalBundleCost
-            };
+
+          const candidates = [
+            { bundleCount: floorCount, remainderMeters },
+            ...(ceilCount !== floorCount ? [{ bundleCount: ceilCount, remainderMeters: 0 }] : []),
+          ];
+
+          for (const cand of candidates) {
+            const comboRetail = (cand.bundleCount * finalBundleRetail) + (cand.remainderMeters * finalRatePerMeter);
+            const comboCost = (cand.bundleCount * finalBundleCost) + (cand.remainderMeters * costPerMeterFinal);
+
+            // Prefer strictly cheaper retail; on an exact tie, prefer full bundle (0 loose) for extra spare cable
+            const isBetter =
+              comboRetail < bestCombination.totalRetail ||
+              (comboRetail === bestCombination.totalRetail && cand.remainderMeters === 0 && bestCombination.remainderMeters > 0);
+            if (isBetter) {
+              bestCombination = {
+                bundle: b,
+                bundleCount: cand.bundleCount,
+                remainderMeters: cand.remainderMeters,
+                totalRetail: comboRetail,
+                totalCost: comboCost,
+                finalBundleRetail,
+                finalBundleCost
+              };
+            }
           }
         }
       }
@@ -2250,10 +2279,12 @@ function estimateQuoteTotal(cam: Product, selection: ConfiguratorSelection, prod
 
   const defaultMeters = 15;
   let totalMeters = 0;
-  if (selection.total_cable_length_meters) {
-     totalMeters = selection.total_cable_length_meters;
-  } else if (selection.cable_length_meters) {
-     totalMeters = selection.cable_length_meters * qty;
+  const rawTotalLen = selection.total_cable_length_meters;
+  const rawPerCamLen = selection.cable_length_meters;
+  if (rawTotalLen !== undefined && rawTotalLen !== null && Number.isFinite(Number(rawTotalLen)) && Number(rawTotalLen) >= 0) {
+     totalMeters = Number(rawTotalLen);
+  } else if (rawPerCamLen !== undefined && rawPerCamLen !== null && Number.isFinite(Number(rawPerCamLen)) && Number(rawPerCamLen) >= 0) {
+     totalMeters = Number(rawPerCamLen) * qty;
   } else {
      totalMeters = defaultMeters * qty;
   }

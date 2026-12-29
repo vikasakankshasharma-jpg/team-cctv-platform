@@ -75,21 +75,62 @@ export async function POST(
           )
         )
       );
-      const tech = (
+      const rawTechUpper = String(
         data.selected_technology ||
-        answers.technology_preference ||
-        leadData.technology_choice ||
-        "HD"
-      ).toUpperCase() === "IP"
-        ? "IP"
-        : "HD";
-      const recDays = Number(answers.recording_days || 15);
+          answers.technology_preference ||
+          leadData.technology_choice ||
+          "HD"
+      )
+        .trim()
+        .toUpperCase();
+      const wifiCount = Number(answers.wifi_camera_count || 0);
+      const isPureWirelessByCounts =
+        wifiCount > 0 &&
+        wifiCount >= camCount &&
+        Number(answers.wired_camera_count || 0) === 0;
+      const tech =
+        rawTechUpper === "WIRELESS" ||
+        rawTechUpper === "WIFI" ||
+        rawTechUpper === "WI-FI" ||
+        rawTechUpper === "4G" ||
+        rawTechUpper === "SOLAR" ||
+        Boolean(answers.is_4g) ||
+        isPureWirelessByCounts
+          ? "Wireless"
+          : rawTechUpper === "IP"
+          ? "IP"
+          : "HD";
+      const rawRecDays =
+        answers.recording_days !== undefined && answers.recording_days !== null && answers.recording_days !== ""
+          ? Number(answers.recording_days)
+          : answers.q_storage_days !== undefined && answers.q_storage_days !== null && answers.q_storage_days !== ""
+          ? Number(answers.q_storage_days)
+          : NaN;
+      const recDays = Number.isFinite(rawRecDays) && rawRecDays >= 0 ? rawRecDays : 15;
       const brandPref = answers.brand_preference || "Mixed (Best Price)";
       const planType =
         data.selected_plan_type ||
         (leadData as any).selectedPlan ||
         answers.plan_type ||
         "recommended";
+
+      const rawTotalCable = answers.total_cable_length_meters;
+      const parsedTotalCable =
+        rawTotalCable !== undefined && rawTotalCable !== null && rawTotalCable !== ""
+          ? Number(rawTotalCable)
+          : NaN;
+      const totalCableLengthMeters =
+        Number.isFinite(parsedTotalCable) && parsedTotalCable >= 0 ? parsedTotalCable : undefined;
+      const rawPerCamCable = answers.cable_length_meters;
+      const parsedPerCamCable =
+        rawPerCamCable !== undefined && rawPerCamCable !== null && rawPerCamCable !== ""
+          ? Number(rawPerCamCable)
+          : NaN;
+      const perCamCableLengthMeters =
+        totalCableLengthMeters === undefined && Number.isFinite(parsedPerCamCable) && parsedPerCamCable >= 0
+          ? parsedPerCamCable
+          : undefined;
+      const isAllNewCabling = String(answers.cabling_mode || "").toLowerCase() === "all_new";
 
       const [products, addons, settings, geoRules] = await Promise.all([
         getCachedProducts(),
@@ -102,11 +143,22 @@ export async function POST(
         plan_type: planType,
         technology: tech,
         camera_count: camCount,
+        ...(answers.outdoor_camera_count !== undefined ? { outdoor_camera_count: Number(answers.outdoor_camera_count) } : {}),
+        ...(answers.indoor_camera_count !== undefined ? { indoor_camera_count: Number(answers.indoor_camera_count) } : {}),
+        ...(wifiCount > 0 ? { wifi_camera_count: wifiCount } : {}),
+        cabling_done: tech === "Wireless" ? true : (answers.cabling_done ?? (leadData as any).cabling_done ?? false),
+        ...(totalCableLengthMeters !== undefined ? { total_cable_length_meters: totalCableLengthMeters } : {}),
+        ...(perCamCableLengthMeters !== undefined ? { cable_length_meters: perCamCableLengthMeters } : {}),
+        ...(!isAllNewCabling && (answers.existing_cabling || (leadData as any).existing_cabling)
+          ? { existing_cabling: answers.existing_cabling || (leadData as any).existing_cabling }
+          : {}),
         storage_days: recDays,
+        recording_days: recDays,
+        ...(recDays === 0 ? { recording_mode: "live_only" } : answers.recording_mode ? { recording_mode: answers.recording_mode } : {}),
         brand_preference: brandPref,
-        picture_quality: "good",
-        resolution_preference: "2MP",
-        selected_addons: [],
+        picture_quality: answers.picture_quality || "good",
+        resolution_preference: answers.resolution_preference || "2MP",
+        selected_addons: answers.selected_addons || [],
       };
 
       const pricing = calculatePricing({
@@ -114,8 +166,8 @@ export async function POST(
         products,
         addons,
         settings,
-        cablingDone: answers.cabling_done ?? false,
-        cablingMeters: answers.total_cable_length_meters,
+        cablingDone: selection.cabling_done,
+        cablingMeters: undefined,
         geoRules,
         locationParams: {
           pincode: (leadData.address?.pincode ||

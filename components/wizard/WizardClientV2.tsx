@@ -3014,8 +3014,9 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                                 cabling_done: false,
                                 cabling_mode: "all_new",
                                 cabling_needed_cameras: wiredCameraCount,
-                                total_cable_length_meters: wiredCameraCount * 15
-                              })}
+                                total_cable_length_meters: wiredCameraCount * 15,
+                                selection_meta: { ...((req as any).selection_meta || {}), total_cable_length_meters: "user_selected", cabling_mode: "user_selected" }
+                              } as any)}
                               className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
                                 req.cabling_done === false && currentMode === "all_new"
                                   ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/50 shadow-sm'
@@ -3040,8 +3041,9 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                                 cabling_done: true,
                                 cabling_mode: "all_existing",
                                 cabling_needed_cameras: 0,
-                                total_cable_length_meters: 0
-                              })}
+                                total_cable_length_meters: 0,
+                                selection_meta: { ...((req as any).selection_meta || {}), total_cable_length_meters: "user_selected", cabling_mode: "user_selected" }
+                              } as any)}
                               className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
                                 req.cabling_done === true
                                   ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 shadow-sm'
@@ -3067,8 +3069,9 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                                   cabling_done: false,
                                   cabling_mode: "mixed",
                                   cabling_needed_cameras: currentCablingNeeded,
-                                  total_cable_length_meters: currentCablingNeeded * 15
-                                })}
+                                  total_cable_length_meters: currentCablingNeeded * 15,
+                                  selection_meta: { ...((req as any).selection_meta || {}), total_cable_length_meters: "user_selected", cabling_mode: "user_selected" }
+                                } as any)}
                                 className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
                                   req.cabling_done === false && currentMode === "mixed"
                                     ? 'border-purple-600 bg-purple-50 dark:bg-purple-950/50 shadow-sm'
@@ -3108,7 +3111,11 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                                   className="h-7 w-7 text-gray-700 dark:text-gray-200 hover:bg-gray-100 font-bold"
                                   onClick={() => {
                                     const next = Math.max(1, currentCablingNeeded - 1);
-                                    updateReq({ cabling_needed_cameras: next, total_cable_length_meters: next * 15 });
+                                    updateReq({
+                                      cabling_needed_cameras: next,
+                                      total_cable_length_meters: next * 15,
+                                      selection_meta: { ...((req as any).selection_meta || {}), total_cable_length_meters: "user_selected" }
+                                    } as any);
                                   }}
                                   disabled={currentCablingNeeded <= 1}
                                 >
@@ -3124,7 +3131,11 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                                   className="h-7 w-7 text-gray-700 dark:text-gray-200 hover:bg-gray-100 font-bold"
                                   onClick={() => {
                                     const next = Math.min(wiredCameraCount - 1, currentCablingNeeded + 1);
-                                    updateReq({ cabling_needed_cameras: next, total_cable_length_meters: next * 15 });
+                                    updateReq({
+                                      cabling_needed_cameras: next,
+                                      total_cable_length_meters: next * 15,
+                                      selection_meta: { ...((req as any).selection_meta || {}), total_cable_length_meters: "user_selected" }
+                                    } as any);
                                   }}
                                   disabled={currentCablingNeeded >= wiredCameraCount - 1}
                                 >
@@ -3223,8 +3234,9 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                                 cabling_done: false,
                                 cabling_mode: "all_new",
                                 cabling_needed_cameras: wiredCameraCount,
-                                total_cable_length_meters: wiredCameraCount * 15
-                              })}
+                                total_cable_length_meters: wiredCameraCount * 15,
+                                selection_meta: { ...((req as any).selection_meta || {}), total_cable_length_meters: "user_selected", cabling_mode: "user_selected" }
+                              } as any)}
                               className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
                                 req.cabling_done === false
                                   ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/50 shadow-sm'
@@ -3248,8 +3260,9 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                                 cabling_done: true,
                                 cabling_mode: "all_existing",
                                 cabling_needed_cameras: 0,
-                                total_cable_length_meters: 0
-                              })}
+                                total_cable_length_meters: 0,
+                                selection_meta: { ...((req as any).selection_meta || {}), total_cable_length_meters: "user_selected", cabling_mode: "user_selected" }
+                              } as any)}
                               className={`p-3 rounded-xl border-2 text-left transition-all cursor-pointer ${
                                 req.cabling_done === true
                                   ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 shadow-sm'
@@ -3375,7 +3388,10 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                               onClick={() => {
                                 const current = selectedMeters;
                                 const next = Math.max(10, current - 10);
-                                updateReq({ total_cable_length_meters: next });
+                                updateReq({
+                                  total_cable_length_meters: next,
+                                  selection_meta: { ...((req as any).selection_meta || {}), total_cable_length_meters: "custom_typed" }
+                                } as any);
                               }}
                               disabled={selectedMeters <= 10}
                             >
@@ -3394,7 +3410,10 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                                   }
                                   const val = parseInt(e.target.value);
                                   if (!isNaN(val)) {
-                                    updateReq({ total_cable_length_meters: Math.max(0, val) });
+                                    updateReq({
+                                      total_cable_length_meters: Math.max(0, val),
+                                      selection_meta: { ...((req as any).selection_meta || {}), total_cable_length_meters: "custom_typed" }
+                                    } as any);
                                   }
                                 }}
                                 className={`w-10 text-center font-black text-xs bg-transparent border-none focus:ring-0 p-0 outline-none transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${
@@ -3420,7 +3439,10 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
                               onClick={() => {
                                 const current = selectedMeters;
                                 const next = current + 10;
-                                updateReq({ total_cable_length_meters: next });
+                                updateReq({
+                                  total_cable_length_meters: next,
+                                  selection_meta: { ...((req as any).selection_meta || {}), total_cable_length_meters: "custom_typed" }
+                                } as any);
                               }}
                             >
                               +

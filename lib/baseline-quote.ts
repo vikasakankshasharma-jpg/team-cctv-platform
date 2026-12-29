@@ -218,6 +218,24 @@ export async function getOrCreateLeadQuote(leadOrQuoteId: string): Promise<Basel
       ? Number(answers.indoor_camera_count) 
       : (answers.indoor_domes !== undefined ? Number(answers.indoor_domes) : undefined);
 
+    const rawTotalCable = answers.total_cable_length_meters;
+    const parsedTotalCable =
+      rawTotalCable !== undefined && rawTotalCable !== null && rawTotalCable !== ""
+        ? Number(rawTotalCable)
+        : NaN;
+    const totalCableLengthMeters =
+      Number.isFinite(parsedTotalCable) && parsedTotalCable >= 0 ? parsedTotalCable : undefined;
+    const rawPerCamCable = answers.cable_length_meters;
+    const parsedPerCamCable =
+      rawPerCamCable !== undefined && rawPerCamCable !== null && rawPerCamCable !== ""
+        ? Number(rawPerCamCable)
+        : NaN;
+    const perCamCableLengthMeters =
+      totalCableLengthMeters === undefined && Number.isFinite(parsedPerCamCable) && parsedPerCamCable >= 0
+        ? parsedPerCamCable
+        : undefined;
+    const isAllNewCabling = String(answers.cabling_mode || "").toLowerCase() === "all_new";
+
     const selection: any = {
       plan_type: planType,
       technology: tech,
@@ -227,10 +245,14 @@ export async function getOrCreateLeadQuote(leadOrQuoteId: string): Promise<Basel
       wifi_camera_count: wifiCount > 0 ? wifiCount : undefined,
       mixed_camera_requirements: answers.mixed_camera_requirements,
       cabling_done: tech === "Wireless" ? true : (answers.cabling_done ?? leadData?.cabling_done ?? false),
+      ...(totalCableLengthMeters !== undefined ? { total_cable_length_meters: totalCableLengthMeters } : {}),
+      ...(perCamCableLengthMeters !== undefined ? { cable_length_meters: perCamCableLengthMeters } : {}),
       installation_preference: answers.installation_preference || "pro",
       power_wiring_option: answers.power_wiring_option,
       total_power_cable_meters: answers.total_power_cable_meters,
-      existing_cabling: answers.existing_cabling || answers.existing_cabling_type || leadData?.existing_cabling,
+      ...(!isAllNewCabling && (answers.existing_cabling || answers.existing_cabling_type || leadData?.existing_cabling)
+        ? { existing_cabling: answers.existing_cabling || answers.existing_cabling_type || leadData?.existing_cabling }
+        : {}),
       storage_days: recDays,
       recording_days: recDays,
       ...(recDays === 0 ? { recording_mode: "live_only" } : answers.recording_mode ? { recording_mode: answers.recording_mode } : {}),
@@ -252,8 +274,8 @@ export async function getOrCreateLeadQuote(leadOrQuoteId: string): Promise<Basel
       products,
       addons,
       settings,
-      cablingDone: answers.cabling_done ?? false,
-      cablingMeters: answers.total_cable_length_meters,
+      cablingDone: tech === "Wireless" ? true : (answers.cabling_done ?? leadData?.cabling_done ?? false),
+      cablingMeters: undefined,
       site_surcharge_flags: {},
       referralDiscountPercent: 0,
       referralDiscountFlat: 0,

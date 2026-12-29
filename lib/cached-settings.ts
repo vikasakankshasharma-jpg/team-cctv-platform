@@ -54,6 +54,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   labor_no_cabling_visit_charge: 500,
   labor_no_cabling_small_job_threshold: 2,
   labor_no_cabling_small_job_rate: 500,
+  labor_excess_cabling_per_meter: 15,
 
   // Technician Labor Payout Costs & Services Margins
   cost_labor_hd_per_camera: 250,

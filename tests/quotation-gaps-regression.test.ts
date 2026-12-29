@@ -483,4 +483,170 @@ describe("Batch 1 & Batch 2 Quotation Gap Regression Suite", () => {
     assert.match(String(res.error_message || ""), /8MP|4K/i);
     assert.match(String(res.error_message || ""), /IP/i);
   });
+
+  it("Total cable meters (7 cams @ 105m & 4 cams @ 170m) never multiply by cam count and charge exact excess labor", () => {
+    const cableProducts = [
+      ...BASE_PRODUCTS.filter((p) => p.category !== "cable"),
+      {
+        id: "dvr_cp_8ch",
+        display_name: "CP Plus 8-Ch HD DVR",
+        brand: "CP PLUS",
+        category: "recorder",
+        technology: "HD",
+        technologies: ["HD"],
+        channels: 8,
+        max_cameras: 8,
+        unit_price: 4660,
+        base_cost: 3700,
+        is_active: true,
+        is_quotation_eligible: true,
+        stock_status: "in_stock",
+      } as any,
+      {
+        id: "smps_8ch",
+        display_name: "8-Ch 12V SMPS Power Supply",
+        brand: "CP PLUS",
+        category: "power_device",
+        technology: "HD",
+        technologies: ["HD"],
+        max_cameras: 8,
+        unit_price: 730,
+        base_cost: 500,
+        is_active: true,
+        is_quotation_eligible: true,
+        stock_status: "in_stock",
+      } as any,
+      {
+        id: "cab_hd_90m",
+        display_name: "Multybyte 3+1 Pure Copper CCTV Cable (90m Bundle)",
+        brand: "Multybyte",
+        category: "cable",
+        technology: "HD",
+        technologies: ["HD"],
+        cable_length_m: 90,
+        unit_price: 1450,
+        base_cost: 1050,
+        is_active: true,
+        is_quotation_eligible: true,
+        stock_status: "in_stock",
+      } as any,
+      {
+        id: "cab_hd_open",
+        display_name: "Multybyte 3+1 Pure Copper CCTV Cable per meter",
+        brand: "Multybyte",
+        category: "cable",
+        technology: "HD",
+        technologies: ["HD"],
+        per_meter_price: 20,
+        unit_price: 20,
+        base_cost: 13.33,
+        is_active: true,
+        is_quotation_eligible: true,
+        stock_status: "in_stock",
+      } as any,
+    ];
+
+    // Case 1: Ranjith-like 7 cameras, 105m total (NOT 105m × 7 = 735m!)
+    const ranjith = calculatePricing({
+      selection: {
+        plan_type: "recommended",
+        technology: "HD",
+        camera_count: 7,
+        outdoor_camera_count: 4,
+        indoor_camera_count: 3,
+        recording_days: 15,
+        brand_preference: "CP PLUS",
+        total_cable_length_meters: 105,
+      } as any,
+      products: cableProducts,
+      addons: [],
+      settings: BASE_SETTINGS,
+      cablingDone: false,
+      cablingMeters: undefined,
+    });
+    assert.equal(ranjith.error, false, ranjith.error_message);
+    const rjCableItems = ranjith.items.filter((i) => i.category === "cable" || /multybyte|3\+1/i.test(i.display_name));
+    assert.ok(rjCableItems.length > 0, `Expected cable items, got: ${ranjith.items.map((x) => `${x.product_id}:${x.display_name}`).join(", ")}`);
+    const rjTotalMeters = rjCableItems.reduce(
+      (s, i) => s + Number(i.qty) * (/90m|bundle/i.test(i.display_name) ? 90 : 1),
+      0
+    );
+    assert.equal(rjTotalMeters, 105, `Expected 105m total cable (1×90m + 15m), got ${rjTotalMeters}m from ${JSON.stringify(rjCableItems)}`);
+    assert.equal(
+      ranjith.items.find((i) => i.product_id === "labor_cabling_excess"),
+      undefined,
+      "Expected zero excess cabling labor for 105m on 7 cameras (free limit 105m)"
+    );
+
+    // Case 2: 4 cameras, 170m total -> free 60m, excess labor = 110m × ₹15 = ₹1,650, cheapest material = 2×90m (₹2,900 < ₹1,450 + 80×20 = ₹3,050)
+    const c170 = calculatePricing({
+      selection: {
+        plan_type: "recommended",
+        technology: "HD",
+        camera_count: 4,
+        outdoor_camera_count: 2,
+        indoor_camera_count: 2,
+        recording_days: 15,
+        brand_preference: "CP PLUS",
+        total_cable_length_meters: 170,
+      } as any,
+      products: cableProducts,
+      addons: [],
+      settings: BASE_SETTINGS,
+      cablingDone: false,
+      cablingMeters: undefined,
+    });
+    assert.equal(c170.error, false, c170.error_message);
+    const excessItem = c170.items.find((i) => i.product_id === "labor_cabling_excess");
+    assert.ok(excessItem, "Expected excess cabling installation labor line item");
+    assert.equal(excessItem.qty, 110, `Expected 110m excess labor (170 - 4×15), got ${excessItem.qty}`);
+    assert.equal(excessItem.unit_price, 15, "Expected default ₹15/m excess cabling labor");
+    assert.equal(excessItem.line_total, 1650, "Expected ₹1,650 excess cabling labor total");
+    const c170Cost = c170.items
+      .filter((i) => i.category === "cable" || /cable/i.test(i.display_name))
+      .reduce((s, i) => s + Number(i.line_total), 0);
+    assert.equal(c170Cost, 2900, "Optimizer should pick cheapest option (2×90m = ₹2,900 over 1×90m + 80m loose = ₹3,050)");
+
+    // Case 3: Admin override settings.labor_excess_cabling_per_meter = 20
+    const c170CustomRate = calculatePricing({
+      selection: {
+        plan_type: "recommended",
+        technology: "HD",
+        camera_count: 4,
+        outdoor_camera_count: 2,
+        indoor_camera_count: 2,
+        recording_days: 15,
+        brand_preference: "CP PLUS",
+        total_cable_length_meters: 170,
+      } as any,
+      products: cableProducts,
+      addons: [],
+      settings: { ...BASE_SETTINGS, labor_excess_cabling_per_meter: 20 },
+      cablingDone: false,
+      cablingMeters: undefined,
+    });
+    const customExcess = c170CustomRate.items.find((i) => i.product_id === "labor_cabling_excess");
+    assert.equal(customExcess?.unit_price, 20);
+    assert.equal(customExcess?.line_total, 2200);
+
+    // Case 4: Explicit 0m cable must NOT be treated as falsy default
+    const c0 = calculatePricing({
+      selection: {
+        plan_type: "recommended",
+        technology: "HD",
+        camera_count: 4,
+        outdoor_camera_count: 2,
+        indoor_camera_count: 2,
+        recording_days: 15,
+        brand_preference: "CP PLUS",
+        total_cable_length_meters: 0,
+      } as any,
+      products: cableProducts,
+      addons: [],
+      settings: BASE_SETTINGS,
+      cablingDone: false,
+      cablingMeters: undefined,
+    });
+    assert.equal(c0.items.find((i) => i.product_id === "labor_cabling_excess"), undefined);
+  });
 });

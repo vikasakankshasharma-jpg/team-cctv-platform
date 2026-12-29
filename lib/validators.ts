@@ -130,6 +130,7 @@ export const GenerateQuoteSchema = z.object({
   cabling_mode: z.enum(["all_new", "all_existing", "mixed"]).nullable().optional(),
   cable_length_meters: z.coerce.number().nullable().optional(),
   total_cable_length_meters: z.coerce.number().nullable().optional(),
+  selection_meta: z.record(z.string(), z.string()).optional(),
   wiring_type: z.enum(["open", "conduit"]).nullable().optional(),
   recording_mode: z.enum(["continuous", "motion", "smart"]).nullable().optional(),
   indoor_camera_count: z.coerce.number().int().nonnegative().nullable().optional(),

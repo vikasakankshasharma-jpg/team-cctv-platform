@@ -128,14 +128,36 @@ export function CustomerJourneyBlueprint({
     ""
   ).trim();
 
-  const fullAddress = String(
-    lead?.address?.full_address ||
-    lead?.address?.address_line1 ||
-    lead?.full_address ||
-    req?.full_address ||
-    wz?.full_address ||
-    ""
-  ).trim();
+  const dedupeAddressSegments = (raw: string): string => {
+    if (!raw) return "";
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const seg of raw.split(",")) {
+      const trimmed = seg.trim();
+      if (!trimmed) continue;
+      const core = trimmed.toLowerCase().replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+      const dup = seen.has(core) || out.some((prev) => {
+        const prevCore = prev.toLowerCase().replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+        return prevCore === core || (core.length >= 6 && prevCore.includes(core));
+      });
+      if (!dup) {
+        seen.add(core);
+        out.push(trimmed);
+      }
+    }
+    return out.join(", ");
+  };
+
+  const fullAddress = dedupeAddressSegments(
+    String(
+      lead?.address?.full_address ||
+      lead?.address?.address_line1 ||
+      lead?.full_address ||
+      req?.full_address ||
+      wz?.full_address ||
+      ""
+    ).trim()
+  );
 
   const coordinates = lead?.address?.coordinates ||
     (req?.lat && req?.lng ? { lat: req.lat, lng: req.lng } : null) ||
@@ -144,7 +166,7 @@ export function CustomerJourneyBlueprint({
 
   const mapUrl = lead?.address?.map_url || (coordinates ? `https://www.google.com/maps?q=${coordinates.lat},${coordinates.lng}` : (pincode ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pincode + " " + (area ? area + " " : "") + city)}` : ""));
 
-  const locationSummary = [area, city, pincode].filter(Boolean).join(", ") || city;
+  const locationSummary = dedupeAddressSegments([area, city, pincode].filter(Boolean).join(", ")) || city;
 
   // 4. Property Context
   const rawProperty = String(
@@ -327,7 +349,42 @@ export function CustomerJourneyBlueprint({
     ? t("adm_jb_tech_hybrid", "हाइब्रिड प्रो (HD + Wi-Fi)")
     : t("adm_jb_tech_hd", "टर्बो HD एनालॉग (Turbo HD Copper)");
 
-  // Deduce Brand
+  // Selection origin metadata (User Picked vs Custom Typed vs Auto Default)
+  const selectionMeta: Record<string, string> = {
+    ...(wz?.selection_meta && typeof wz.selection_meta === "object" ? wz.selection_meta : {}),
+    ...(req?.selection_meta && typeof req.selection_meta === "object" ? req.selection_meta : {}),
+    ...(sel?.selection_meta && typeof sel.selection_meta === "object" ? sel.selection_meta : {}),
+  };
+
+  type OriginKind = "custom_typed" | "user_selected" | "auto_default";
+  const renderOriginBadge = (origin: OriginKind) => {
+    if (origin === "custom_typed") {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-950/70 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-800 text-[9px] font-bold">
+          कस्टम टाइप (Custom)
+        </span>
+      );
+    }
+    if (origin === "user_selected") {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-[9px] font-bold">
+          ग्राहक चयन (Picked)
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700 text-[9px] font-bold">
+        ऑटो डिफ़ॉल्ट (Default)
+      </span>
+    );
+  };
+
+  const brandOrigin: OriginKind =
+    req?.brand_preference || wz?.brand_preference || sel?.brand_preference
+      ? (selectionMeta.brand_preference === "custom_typed" ? "custom_typed" : "user_selected")
+      : "auto_default";
+
+  // Deduce Brand (never falsely claim CP PLUS when unset)
   const detectBrand = () => {
     if (req?.brand_preference) return req.brand_preference;
     if (sel?.brand_preference) return sel.brand_preference;
@@ -342,11 +399,16 @@ export function CustomerJourneyBlueprint({
       if (txt.includes("HI-FOCUS") || txt.includes("HIFOCUS")) return "HI-FOCUS";
       if (txt.includes("SECUREYE")) return "SECUREYE";
     }
-    return "CP PLUS"; // Standard trusted baseline
+    return "Mixed (Best Price)";
   };
   const activeBrand = detectBrand();
 
   // Deduce Resolution
+  const resolutionOrigin: OriginKind =
+    req?.resolution_preference || wz?.resolution_preference || sel?.resolution_preference
+      ? "user_selected"
+      : "auto_default";
+
   const detectResolution = () => {
     if (req?.resolution_preference) return req.resolution_preference;
     if (sel?.resolution_preference) return sel.resolution_preference;
@@ -380,8 +442,19 @@ export function CustomerJourneyBlueprint({
     return s.includes("2-way") || s.includes("two-way") || s.includes("talk");
   }) || Boolean(req?.features?.two_way || wz?.features?.two_way);
 
-  // 8. Storage Breakdown
-  const storageDays = Number(req?.recording_days || sel?.storage_days || wz?.recording_days || 15);
+  // 8. Storage Breakdown (preserve explicit 0 = Live Only!)
+  const parseOptionalNonNegative = (v: any): number | null => {
+    if (v === undefined || v === null || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+  const rawStorageDays =
+    parseOptionalNonNegative(req?.recording_days) ??
+    parseOptionalNonNegative(sel?.storage_days) ??
+    parseOptionalNonNegative(wz?.recording_days);
+  const storageOrigin: OriginKind = rawStorageDays !== null ? "user_selected" : "auto_default";
+  const storageDays = rawStorageDays !== null ? rawStorageDays : 15;
+  const isLiveOnlyStorage = storageDays === 0;
   const storageItem = items.find(i => {
     const cat = (i.category || "").toLowerCase();
     const nm = (i.name || i.display_name || "").toLowerCase();
@@ -390,56 +463,183 @@ export function CustomerJourneyBlueprint({
 
   const storageHardwareTitle = storageItem
     ? (storageItem.display_name || storageItem.name)
+    : isLiveOnlyStorage
+    ? "Live View Only (कोई HDD/MicroSD शामिल नहीं)"
     : t("adm_jb_stor_est", "{days} Days Surveillance Storage", { days: String(storageDays) });
 
-  // 9. Exact Cabling Meters Selected vs Packaging
+  // 9. Exact Cabling Meters Selected vs Dynamic Roll/Bundle BOM Packaging
   const cablingDone = Boolean(
     lead?.cabling_done ?? req?.cabling_done ?? wz?.cabling_done ?? false
   );
+  const cablingMode = String(req?.cabling_mode || wz?.cabling_mode || "").toLowerCase();
+  const isStaleExistingCabling =
+    cablingMode === "all_new" && Boolean(req?.existing_cabling || wz?.existing_cabling);
 
-  // Parse BOM cable packaging & compute total physical meters in BOM
-  const cableBundleItems = items.filter(i => {
-    const nm = (i.name || i.display_name || "").toLowerCase();
-    return nm.includes("cable") || nm.includes("bundle") || nm.includes("3+1") || nm.includes("cat6");
+  const wiredCameraCount = isWireless && !isHybrid
+    ? 0
+    : Math.max(0, totalCameras - wirelessCameras);
+  const activeCablingCameras = Math.max(
+    0,
+    Math.min(
+      wiredCameraCount,
+      parseOptionalNonNegative(req?.cabling_needed_cameras) ??
+        parseOptionalNonNegative(wz?.cabling_needed_cameras) ??
+        wiredCameraCount
+    )
+  );
+
+  // Filter real CCTV signal cable items only (exclude labor, power wire, HDMI, connectors, boxes)
+  const cableBundleItems = items.filter((i) => {
+    const pid = String(i.product_id || i.id || "").toLowerCase();
+    const cat = String(i.category || "").toLowerCase();
+    const nm = String(i.name || i.display_name || "").toLowerCase();
+    if (
+      pid.startsWith("labor_") ||
+      cat === "service" ||
+      nm.includes("labor") ||
+      nm.includes("installation") ||
+      nm.includes("hdmi") ||
+      nm.includes("electrical") ||
+      nm.includes("2-core") ||
+      nm.includes("bnc") ||
+      nm.includes("connector") ||
+      nm.includes("dc pin") ||
+      nm.includes("junction") ||
+      nm.includes("box")
+    ) {
+      return false;
+    }
+    return cat === "cable" || nm.includes("3+1") || nm.includes("cat6") || nm.includes("cable") || nm.includes("bundle");
   });
 
+  const bundleSizeCounts = new Map<number, number>();
   let bomTotalMeters = 0;
-  let bundleCount90m = 0;
   let openMeters = 0;
 
-  cableBundleItems.forEach(i => {
-    const nm = (i.name || i.display_name || "").toLowerCase();
+  cableBundleItems.forEach((i) => {
+    const nm = String(i.name || i.display_name || "").toLowerCase();
     const qty = Number(i.qty || i.quantity || 0);
-    if (nm.includes("90") || nm.includes("bundle")) {
-      bundleCount90m += qty;
-      bomTotalMeters += qty * 90;
-    } else if (nm.includes("open") || nm.includes("meter") || nm.includes("/m") || nm.includes("mtr")) {
+    if (!Number.isFinite(qty) || qty <= 0) return;
+    const isOpen =
+      nm.includes("open") ||
+      nm.includes("loose") ||
+      nm.includes("@ ₹") ||
+      nm.includes("/m");
+    if (isOpen) {
       openMeters += qty;
       bomTotalMeters += qty;
-    } else if (nm.includes("305")) {
-      bomTotalMeters += qty * 305;
+      return;
+    }
+    const rollMatch = nm.match(/\b(305|180|100|90|50)\s*(?:m|mtr|meter|meters)\b/i);
+    if (rollMatch) {
+      const size = Number(rollMatch[1]);
+      bundleSizeCounts.set(size, (bundleSizeCounts.get(size) || 0) + qty);
+      bomTotalMeters += qty * size;
+    } else if (nm.includes("bundle") || nm.includes("roll")) {
+      bundleSizeCounts.set(90, (bundleSizeCounts.get(90) || 0) + qty);
+      bomTotalMeters += qty * 90;
     } else {
+      openMeters += qty;
       bomTotalMeters += qty;
     }
   });
 
-  const explicitMetersSelected = Number(
-    lead?.total_cable_meters ??
-    req?.total_cable_length_meters ??
-    wz?.total_cable_length_meters ??
-    req?.cabling_meters ??
-    sel?.cablingMeters ??
-    0
-  );
+  const bundleGroupsSorted = Array.from(bundleSizeCounts.entries()).sort((a, b) => b[0] - a[0]);
+  const bomBundleParts: string[] = bundleGroupsSorted.map(([sz, count]) => `${count}×${sz}m बंडल`);
+  if (openMeters > 0) {
+    bomBundleParts.push(`${openMeters}m खुला तार`);
+  }
+  const bomBundleSummary = bomBundleParts.length > 0
+    ? `${bomBundleParts.join(" + ")} (= ${bomTotalMeters}m)`
+    : (bomTotalMeters > 0 ? `${bomTotalMeters}m शुद्ध तांबा तार` : "—");
 
-  // If customer typed/selected explicit meters, use it; otherwise use the exact BOM meters!
+  const excessLaborItem = items.find((i) => {
+    const pid = String(i.product_id || i.id || "").toLowerCase();
+    const nm = String(i.display_name || i.name || "").toLowerCase();
+    return pid === "labor_cabling_excess" || nm.includes("excess cabling");
+  });
+
+  const explicitMetersSelected =
+    parseOptionalNonNegative(req?.total_cable_length_meters) ??
+    parseOptionalNonNegative(wz?.total_cable_length_meters) ??
+    parseOptionalNonNegative(sel?.total_cable_length_meters) ??
+    parseOptionalNonNegative(lead?.total_cable_length_meters) ??
+    parseOptionalNonNegative(lead?.total_cable_meters) ??
+    parseOptionalNonNegative(req?.cabling_meters) ??
+    0;
+
+  const standardLimitMeters = activeCablingCameras * 15;
   const actualCableMeters = explicitMetersSelected > 0
     ? explicitMetersSelected
-    : (bomTotalMeters > 0 ? bomTotalMeters : (totalCameras * 15));
+    : (cablingDone ? 0 : (standardLimitMeters > 0 ? standardLimitMeters : bomTotalMeters));
 
-  const avgMetersPerCam = Math.round(actualCableMeters / Math.max(1, totalCameras));
-  const standardLimitMeters = totalCameras * 15;
-  const isCustomCableMeters = actualCableMeters !== standardLimitMeters;
+  const cableOrigin: OriginKind =
+    selectionMeta.total_cable_length_meters === "custom_typed"
+      ? "custom_typed"
+      : selectionMeta.total_cable_length_meters === "user_selected"
+      ? "user_selected"
+      : explicitMetersSelected > 0 && standardLimitMeters > 0 && explicitMetersSelected !== standardLimitMeters
+      ? "custom_typed"
+      : explicitMetersSelected > 0
+      ? "user_selected"
+      : "auto_default";
+
+  const avgMetersPerCam = Math.round(actualCableMeters / Math.max(1, activeCablingCameras || totalCameras));
+  const isCustomCableMeters = !cablingDone && standardLimitMeters > 0 && actualCableMeters !== standardLimitMeters;
+  const excessInstallMeters = cablingDone ? 0 : Math.max(0, Math.round(actualCableMeters) - standardLimitMeters);
+  const billedExcessMeters = Number(excessLaborItem?.qty || 0);
+  const billedExcessAmount = Number(excessLaborItem?.line_total || 0);
+  const billedExcessUnitRate = Number(excessLaborItem?.unit_price || 15);
+  const isCableCheaperRollStepUp =
+    !cablingDone &&
+    activeCablingCameras > 0 &&
+    bomTotalMeters > actualCableMeters &&
+    !(bomTotalMeters > actualCableMeters * 1.5 && bomTotalMeters - actualCableMeters > 30);
+
+  // Automated Customer Request vs Engine Billed BOM Audit Alerts
+  const bomCameraQty = cameraItems.reduce((sum, it) => sum + Number(it.qty || it.quantity || 0), 0);
+  const mismatchAlerts: string[] = [];
+  if (!cablingDone && activeCablingCameras > 0 && bomTotalMeters > 0) {
+    if (bomTotalMeters > actualCableMeters * 1.5 && bomTotalMeters - actualCableMeters > 30) {
+      const ratio = (bomTotalMeters / Math.max(1, actualCableMeters)).toFixed(1).replace(/\.0$/, "");
+      mismatchAlerts.push(
+        `केबल BOM बेमेल (${ratio}×): ग्राहक दूरी ${actualCableMeters}m है, लेकिन कोटेशन में ${bomTotalMeters}m (${bomBundleSummary}) बिल हुआ है!`
+      );
+    } else if (bomTotalMeters + 5 < actualCableMeters) {
+      mismatchAlerts.push(
+        `केबल कम बिल: ग्राहक दूरी ${actualCableMeters}m है, लेकिन कोटेशन में केवल ${bomTotalMeters}m जुड़ा है!`
+      );
+    }
+  }
+  if (!cablingDone && excessInstallMeters > 0 && billedExcessMeters === 0) {
+    mismatchAlerts.push(
+      `अतिरिक्त केबल लेबर मिसिंग: ${actualCableMeters}m (${excessInstallMeters}m फ्री सीमा ${standardLimitMeters}m से ज़्यादा) पर अतिरिक्त इंस्टॉलेशन शुल्क ₹0 बिल हुआ है!`
+    );
+  }
+  if (cablingDone && bomTotalMeters > 0) {
+    mismatchAlerts.push(
+      `वायरिंग पहले से तैयार बताई गई थी (0m), फिर भी BOM में ${bomTotalMeters}m केबल बिल हुई है!`
+    );
+  }
+  if (isLiveOnlyStorage && Boolean(storageItem)) {
+    mismatchAlerts.push(
+      `0 दिन (Live Only) चयन था, फिर भी स्टोरेज (${storageHardwareTitle}) बिल हुआ है!`
+    );
+  }
+  if (
+    isWireless &&
+    !isHybrid &&
+    (Boolean(recorderItem) || items.some((i) => String(i.name || i.display_name || "").toLowerCase().includes("smps")))
+  ) {
+    mismatchAlerts.push(
+      `Wireless सिस्टम चुना गया था, फिर भी कोटेशन में DVR/NVR/SMPS बिल हुआ है!`
+    );
+  }
+  if (bomCameraQty > 0 && bomCameraQty !== totalCameras) {
+    mismatchAlerts.push(
+      `कैमरा संख्या बेमेल: ग्राहक अनुरोध ${totalCameras} कैमरे, BOM में ${bomCameraQty} कैमरे बिल हुए हैं!`
+    );
+  }
 
   const powerWiringOption = String(req?.power_wiring_option || wz?.power_wiring_option || "socket_available");
   const powerWiringLabel = powerWiringOption === "extension_needed"
@@ -507,7 +707,7 @@ export function CustomerJourneyBlueprint({
       recorderPitch +
       `• *स्टोरेज:* ${storageDays} दिन रिकॉर्डिंग (${storageHardwareTitle})${isAddon && retainStorage ? " [पुराना HDD रीयूज]" : ""}\n` +
       `• *केबलिंग (दूरी):* ${cablingDone ? "कंसील्ड वायरिंग तैयार (0m नया तार)" : `${actualCableMeters} मीटर 100% सॉलिड कॉपर केबल (~${avgMetersPerCam}m/कैमरा)`}\n` +
-      `• *BOM पैकेजिंग:* ${cablingDone ? "कंसील्ड वायरिंग तैयार (0m नया तार, ₹0 केबल शुल्क)" : (bundleCount90m > 0 ? `${bundleCount90m} बंडल (90m) + ${openMeters}m खुला तार` : `${actualCableMeters}m कॉपर तार`)}\n` +
+      `• *BOM पैकेजिंग:* ${cablingDone ? "कंसील्ड वायरिंग तैयार (0m नया तार, ₹0 केबल शुल्क)" : bomBundleSummary}\n` +
       `• *इंटरनेट:* ${broadbandLabel} (${remoteViewingRequested ? "फ्री मोबाइल ऐप एक्टिव" : "लोकल व्यू"})\n` +
       `• *टाइमलाइन:* ${timelineLabel}\n` +
       `• *कुल कोटेशन:* ₹${totalPayable.toLocaleString("en-IN")} (18% GST व डोरस्टेप फिटिंग सहित)`
@@ -720,6 +920,21 @@ export function CustomerJourneyBlueprint({
             )}
           </div>
 
+          {/* Automated Customer Intent vs Engine BOM Mismatch Guard Banner */}
+          {mismatchAlerts.length > 0 && (
+            <div className="p-3 sm:p-3.5 rounded-xl border-2 border-red-400 dark:border-red-700 bg-red-50 dark:bg-red-950/40 text-xs space-y-1.5">
+              <p className="font-black text-red-900 dark:text-red-200 flex items-center gap-1.5">
+                <span>🚨</span>
+                <span>BOM / कोटेशन बेमेल अलर्ट (ग्राहक चयन बनाम बिलिंग जाँचें):</span>
+              </p>
+              <ul className="space-y-1 text-[11px] text-red-800 dark:text-red-300 font-semibold list-disc list-inside">
+                {mismatchAlerts.map((msg, idx) => (
+                  <li key={idx}>{msg}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
             
             {/* Box 1: Premise & Structural Context */}
@@ -885,7 +1100,7 @@ export function CustomerJourneyBlueprint({
                   {t("adm_jb_box2_title", "कैमरा विभाजन व कवरेज")}
                 </span>
                 <span className="text-xs font-black text-emerald-700 dark:text-emerald-400 bg-emerald-100/70 dark:bg-emerald-950 px-2 py-0.5 rounded-md">
-                  {totalCameras} {t("adm_qvh_units", "Units")}
+                  {t("adm_qvh_units", "{count} Units", { count: String(totalCameras) })}
                 </span>
               </div>
               <div className="space-y-2 text-xs">
@@ -957,9 +1172,16 @@ export function CustomerJourneyBlueprint({
                 </span>
               </div>
               <div className="space-y-2 text-xs">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-muted-foreground font-semibold">{t("adm_jb_res_lbl", "कैमरा रेजोल्यूशन:")}</span>
-                  <span className="font-black text-foreground text-sm">{activeResolution}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-black text-foreground text-sm">{activeResolution}</span>
+                    {renderOriginBadge(resolutionOrigin)}
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground font-semibold">ब्रांड स्रोत:</span>
+                  {renderOriginBadge(brandOrigin)}
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground font-semibold">{t("adm_drw_tech", "टेक्नोलॉजी:")}</span>
@@ -1008,14 +1230,15 @@ export function CustomerJourneyBlueprint({
                   {t("adm_jb_box4_title", "रिकॉर्डिंग बैकअप व हार्ड डिस्क")}
                 </span>
                 <span className="text-xs font-black text-purple-700 dark:text-purple-300 bg-purple-100/70 dark:bg-purple-950 px-2 py-0.5 rounded-md">
-                  {storageDays} {t("adm_qm_days_suffix", "Days")}
+                  {isLiveOnlyStorage ? "Live Only (0d)" : t("adm_qm_days_suffix", "{days} Days", { days: String(storageDays) })}
                 </span>
               </div>
               <div className="space-y-1.5 text-xs">
-                <div>
+                <div className="flex items-center justify-between gap-2">
                   <p className="text-[11px] text-muted-foreground font-semibold">{t("adm_jb_stor_dev_lbl", "स्टोरेज हार्डवेयर ड्राइव:")}</p>
-                  <p className="font-bold text-zinc-900 dark:text-zinc-100 mt-0.5 leading-snug">{storageHardwareTitle}</p>
+                  {renderOriginBadge(storageOrigin)}
                 </div>
+                <p className="font-bold text-zinc-900 dark:text-zinc-100 mt-0.5 leading-snug">{storageHardwareTitle}</p>
                 <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-[11px] text-emerald-900 dark:text-emerald-200">
                   <p className="font-bold flex items-center gap-1">
                     <CheckCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -1040,23 +1263,56 @@ export function CustomerJourneyBlueprint({
                 </span>
               </div>
               <div className="space-y-2 text-xs">
-                {/* Actual Meters Highlight */}
+                {/* Actual Meters + Free Quota & Extra Labor Audit Strip */}
                 {!cablingDone ? (
-                  <div className="p-2.5 rounded-lg bg-cyan-50/80 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800/60">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-cyan-900 dark:text-cyan-200">
+                  <div className={`p-2.5 rounded-lg border space-y-1.5 ${
+                    bomTotalMeters > 0 && ((bomTotalMeters > actualCableMeters * 1.5 && bomTotalMeters - actualCableMeters > 30) || bomTotalMeters + 5 < actualCableMeters)
+                      ? "bg-red-50/80 dark:bg-red-950/40 border-red-300 dark:border-red-800"
+                      : "bg-cyan-50/80 dark:bg-cyan-950/40 border-cyan-200 dark:border-cyan-800/60"
+                  }`}>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] font-semibold text-cyan-950 dark:text-cyan-200 flex items-center gap-1.5">
                         {t("adm_jb_cabl_mtr_sel", "चुनी गई वास्तविक केबल दूरी:")}
+                        {renderOriginBadge(cableOrigin)}
                       </span>
                       <span className="text-sm font-black text-cyan-700 dark:text-cyan-300">
                         {actualCableMeters} {t("wz_meters", "मीटर")}
                       </span>
                     </div>
-                    <p className="text-[10px] text-cyan-800 dark:text-cyan-300 mt-0.5">
-                      • औसत दूरी: <span className="font-bold">~{avgMetersPerCam} मीटर</span> प्रति कैमरा {isCustomCableMeters ? `(मानक 15m कोटे से +${Math.max(0, actualCableMeters - standardLimitMeters)}m अतिरिक्त)` : "(मानक कोटा)"}
+                    <p className="text-[10px] text-cyan-800 dark:text-cyan-300">
+                      • औसत दूरी: <span className="font-bold">~{avgMetersPerCam} मीटर</span> प्रति कैमरा ({activeCablingCameras} वायर्ड कैमरे) {isCustomCableMeters ? `(मानक 15m कोटे से ${actualCableMeters > standardLimitMeters ? `+${actualCableMeters - standardLimitMeters}m` : `${actualCableMeters - standardLimitMeters}m`})` : "(मानक कोटा)"}
                     </p>
-                    <p className="text-[10px] text-cyan-700 dark:text-cyan-400 mt-1 font-medium border-t border-cyan-200/60 dark:border-cyan-800/40 pt-1">
-                      📦 BOM पैकेजिंग: <span className="font-bold text-foreground">{bundleCount90m > 0 ? `${bundleCount90m} बंडल (90m प्रत्येक) + ${openMeters}m खुला तार` : `${actualCableMeters}m शुद्ध तांबा तार`}</span>
+                    <p className="text-[10px] text-cyan-800 dark:text-cyan-300 font-medium border-t border-cyan-200/60 dark:border-cyan-800/40 pt-1">
+                      📦 BOM पैकेजिंग: <span className="font-bold text-foreground">{bomBundleSummary}</span>
+                      {isCableCheaperRollStepUp && (
+                        <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[9px] font-bold">
+                          सस्ता फुल बंडल (+{bomTotalMeters - actualCableMeters}m स्पेयर)
+                        </span>
+                      )}
                     </p>
+                    <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-cyan-200/60 dark:border-cyan-800/40 text-[10px]">
+                      <div className="px-1.5 py-1 rounded bg-white/80 dark:bg-zinc-900/70">
+                        <span className="text-muted-foreground block">फ्री इंस्टॉलेशन सीमा</span>
+                        <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                          {standardLimitMeters}m ({activeCablingCameras}×15m)
+                        </span>
+                      </div>
+                      <div className="px-1.5 py-1 rounded bg-white/80 dark:bg-zinc-900/70">
+                        <span className="text-muted-foreground block">अतिरिक्त केबल लेबर</span>
+                        <span className={`font-bold ${billedExcessMeters > 0 ? "text-amber-700 dark:text-amber-400" : excessInstallMeters > 0 ? "text-red-700 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+                          {billedExcessMeters > 0
+                            ? `${billedExcessMeters}m × ₹${billedExcessUnitRate} = ₹${billedExcessAmount.toLocaleString("en-IN")}`
+                            : excessInstallMeters > 0
+                            ? `${excessInstallMeters}m (₹0 बिल — जांचें!)`
+                            : "0m (₹0)"}
+                        </span>
+                      </div>
+                    </div>
+                    {isStaleExistingCabling && (
+                      <p className="text-[10px] text-zinc-500 dark:text-zinc-400 italic">
+                        नोट: नया केबलिंग मोड (All New) सक्रिय है — पुराना केबल टैग अनदेखा किया गया।
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60">
@@ -1242,7 +1498,7 @@ export function CustomerJourneyBlueprint({
                     </li>
                     <li className="flex items-start gap-1.5">
                       <span className="text-emerald-600 font-bold shrink-0">✓</span>
-                      <span><strong className="text-foreground">केबल पैकेजिंग:</strong> <span className="font-bold text-emerald-700 dark:text-emerald-300">{cablingDone ? "कंसील्ड केबलिंग (₹0 नया तार)" : (bundleCount90m > 0 ? `${bundleCount90m} बंडल (90m = ${bundleCount90m * 90}m) + ${openMeters}m खुला तार = ${actualCableMeters}m कुल` : `${actualCableMeters}m शुद्ध तांबा`)}</span></span>
+                      <span><strong className="text-foreground">केबल पैकेजिंग:</strong> <span className={`font-bold ${bomTotalMeters > 0 && ((bomTotalMeters > actualCableMeters * 1.5 && bomTotalMeters - actualCableMeters > 30) || bomTotalMeters + 5 < actualCableMeters) ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-300"}`}>{cablingDone ? "कंसील्ड केबलिंग (₹0 नया तार)" : bomBundleSummary}</span></span>
                     </li>
                     <li className="flex items-start gap-1.5">
                       <span className="text-emerald-600 font-bold shrink-0">✓</span>

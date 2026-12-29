@@ -307,12 +307,34 @@ export async function GET(
       (leadData?.wizard_answers?.lat && leadData?.wizard_answers?.lng ? { lat: leadData.wizard_answers.lat, lng: leadData.wizard_answers.lng } : null) ||
       null;
 
-    const cleanFullAddress = resolvedLine1
-      ? resolvedLine1
-      : [resolvedArea, resolvedDistrict !== resolvedCity ? resolvedDistrict : null, resolvedCity, resolvedState, resolvedPincode]
-          .filter(Boolean)
-          .filter(s => !isGarbage(s))
-          .join(", ");
+    const dedupeAddressSegments = (raw: string): string => {
+      if (!raw) return "";
+      const seen = new Set<string>();
+      const out: string[] = [];
+      for (const seg of raw.split(",")) {
+        const trimmed = seg.trim();
+        if (!trimmed || isGarbage(trimmed)) continue;
+        const core = trimmed.toLowerCase().replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+        const isDuplicate = seen.has(core) || out.some((prev) => {
+          const prevCore = prev.toLowerCase().replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+          return prevCore === core || (core.length >= 6 && prevCore.includes(core));
+        });
+        if (!isDuplicate) {
+          seen.add(core);
+          out.push(trimmed);
+        }
+      }
+      return out.join(", ");
+    };
+
+    const cleanFullAddress = dedupeAddressSegments(
+      resolvedLine1
+        ? resolvedLine1
+        : [resolvedArea, resolvedDistrict !== resolvedCity ? resolvedDistrict : null, resolvedCity, resolvedState, resolvedPincode]
+            .filter(Boolean)
+            .filter(s => !isGarbage(s))
+            .join(", ")
+    );
 
     const mergedAddress = {
       pincode: resolvedPincode,
@@ -329,8 +351,9 @@ export async function GET(
 
     const totalCableMeters =
       quoteData?.requirementSnapshot?.total_cable_length_meters ??
+      quoteData?.selection?.total_cable_length_meters ??
       leadData?.wizard_answers?.total_cable_length_meters ??
-      quoteData?.selection?.cablingMeters ??
+      leadData?.total_cable_length_meters ??
       null;
 
     const liveMarginBreakup = calculateQuotationProfitBreakup(activePricingSource, profitSettings, profitContext);
