@@ -5,6 +5,7 @@ import { InventoryEngine } from "@/lib/inventory-engine";
 import { sendCustomerWhatsApp, sendAdminNotification } from "@/lib/notification-service";
 import { cleanEnvVar } from "@/lib/env-utils";
 import { resolveQuoteDocument, computeAuthoritativeQuoteTotals } from "@/lib/server/quote-payment";
+import { recordPaymentLedgerEntry, type PaymentLedgerStage } from "@/lib/finance/payment-ledger";
 
 
 // ── Payment History Logger ──
@@ -150,6 +151,19 @@ export async function POST(req: Request) {
         }
 
         const dLeadId = dQuoteData.lead_id || dQuoteData.leadId;
+        await recordPaymentLedgerEntry({
+          paymentId: paymentEntity.id,
+          quoteId,
+          leadId: dLeadId || null,
+          orderId: paymentEntity.order_id || null,
+          amountRupees: paidAmount,
+          stage: "delivery_90",
+          status: "captured",
+          method: paymentEntity.method || "online",
+          source: "razorpay_webhook",
+          razorpayFee: paymentEntity.fee ? paymentEntity.fee / 100 : null,
+          razorpayTax: paymentEntity.tax ? paymentEntity.tax / 100 : null,
+        });
         if (dLeadId) {
           await adminDb.collection("leads").doc(dLeadId).update({
             payment_status: "delivery_paid",
@@ -222,6 +236,19 @@ export async function POST(req: Request) {
         }
 
         const iLeadId = iQuoteData.lead_id || iQuoteData.leadId;
+        await recordPaymentLedgerEntry({
+          paymentId: paymentEntity.id,
+          quoteId,
+          leadId: iLeadId || null,
+          orderId: paymentEntity.order_id || null,
+          amountRupees: iPaidAmount,
+          stage: "installation_final",
+          status: "captured",
+          method: paymentEntity.method || "online",
+          source: "razorpay_webhook",
+          razorpayFee: paymentEntity.fee ? paymentEntity.fee / 100 : null,
+          razorpayTax: paymentEntity.tax ? paymentEntity.tax / 100 : null,
+        });
         if (iLeadId) {
           await adminDb.collection("leads").doc(iLeadId).update({
             payment_status: "paid",
@@ -385,6 +412,8 @@ export async function POST(req: Request) {
             quoteId,
             leadId: bLeadId || null,
             preferredLanguage: quoteData.preferred_language || null,
+            ledgerStage: stageLabel as PaymentLedgerStage,
+            ledgerAmount: paidNow,
           };
         }
 
@@ -510,12 +539,27 @@ export async function POST(req: Request) {
           quoteId,
           leadId: quoteData.lead_id || quoteData.leadId || null,
           preferredLanguage: quoteData.preferred_language || null,
+          ledgerStage: (isAdvance ? "booking" : isEmiPayment ? "emi" : "full") as PaymentLedgerStage,
+          ledgerAmount: Math.round(paidPaise / 100),
         };
       });
 
       console.log(`[Razorpay Webhook]: Quote ${quoteId} successfully verified & transitioned.`, txResult);
 
       if (txResult.status === "processed") {
+        await recordPaymentLedgerEntry({
+          paymentId,
+          quoteId: String(txResult.quoteId || quoteId),
+          leadId: txResult.leadId || null,
+          orderId: orderId || null,
+          amountRupees: Number((txResult as any).ledgerAmount || Math.round(paymentEntity.amount / 100)),
+          stage: ((txResult as any).ledgerStage || "booking") as PaymentLedgerStage,
+          status: "captured",
+          method: paymentEntity.method || "online",
+          source: "razorpay_webhook",
+          razorpayFee: paymentEntity.fee ? paymentEntity.fee / 100 : null,
+          razorpayTax: paymentEntity.tax ? paymentEntity.tax / 100 : null,
+        });
         try {
           const trackingUrl = `${process.env.NEXT_PUBLIC_APP_URL || "https://cctvquotation.com"}/track/${txResult.quoteId}`;
           const adminMessage = `💰 New Payment Received!\nQuote ID: ${txResult.quoteId}\nJob ID: ${txResult.jobId}\nCustomer Mobile: ${txResult.customerMobile || "N/A"}\nAmount: ₹${(paymentEntity.amount / 100).toFixed(2)}`;

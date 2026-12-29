@@ -40,7 +40,7 @@ if [ $GEO_EXIT -ne 0 ]; then
   exit 1
 fi
 
-echo "\n[Step 5/5] Running Layman Copy & 11-Language Integrity Guard..."
+echo "\n[Step 5/6] Running Layman Copy & 11-Language Integrity Guard..."
 npm run test:copy
 COPY_EXIT=$?
 if [ $COPY_EXIT -ne 0 ]; then
@@ -48,5 +48,13 @@ if [ $COPY_EXIT -ne 0 ]; then
   exit 1
 fi
 
-echo "\n✅ All certification, geo & copy integrity gates passed cleanly. Proceeding with commit.\n"
+echo "\n[Step 6/6] Running Storage, TTL, Payment Ledger & Multi-Role History Guard..."
+npm run test:storage
+STORAGE_EXIT=$?
+if [ $STORAGE_EXIT -ne 0 ]; then
+  echo "\n❌ COMMIT REJECTED: Storage/ledger/history integrity check failed."
+  exit 1
+fi
+
+echo "\n✅ All certification, geo, copy & storage integrity gates passed cleanly. Proceeding with commit.\n"
 exit 0

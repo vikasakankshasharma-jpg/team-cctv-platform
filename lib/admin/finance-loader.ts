@@ -24,33 +24,54 @@ export async function loadAdminFinanceSnapshot(): Promise<{
   const commissionNameMap: Record<string, { name: string; role: string }> = {};
 
   try {
-    const [commSnap, verSnap, promSnap, salesSnap] = await Promise.all([
+    const [pendingCommSnap, recentCommSnap, pendingVerSnap, recentVerSnap, promSnap, salesSnap] = await Promise.all([
+      adminDb
+        .collection(COLLECTIONS.COMMISSION_RECORDS)
+        .where("status", "==", "pending")
+        .get()
+        .catch(() => ({ docs: [] })),
       adminDb
         .collection(COLLECTIONS.COMMISSION_RECORDS)
         .orderBy("created_at", "desc")
-        .limit(100)
+        .limit(150)
+        .get()
+        .catch(() => ({ docs: [] })),
+      adminDb
+        .collection("offline_verifications")
+        .where("status", "==", "pending")
         .get()
         .catch(() => ({ docs: [] })),
       adminDb
         .collection("offline_verifications")
         .orderBy("created_at", "desc")
-        .limit(100)
+        .limit(150)
         .get()
         .catch(() => ({ docs: [] })),
-      adminDb.collection(COLLECTIONS.PROMOTERS).limit(50).get().catch(() => ({ docs: [] })),
-      adminDb.collection("salespeople").limit(50).get().catch(() => ({ docs: [] })),
+      adminDb.collection(COLLECTIONS.PROMOTERS).limit(500).get().catch(() => ({ docs: [] })),
+      adminDb.collection("salespeople").limit(500).get().catch(() => ({ docs: [] })),
     ]);
 
-    commissions = commSnap.docs.map((doc: any) => toPlainJson(serializeDoc(doc)));
-    verifications = verSnap.docs.map((doc: any) => {
-      const data = doc.data();
-      return toPlainJson({
-        id: doc.id,
-        ...data,
-        created_at: data.created_at?.toDate ? data.created_at.toDate().toISOString() : data.created_at,
-        resolved_at: data.resolved_at?.toDate ? data.resolved_at.toDate().toISOString() : data.resolved_at,
-      });
+    const commById = new Map<string, any>();
+    [...pendingCommSnap.docs, ...recentCommSnap.docs].forEach((doc: any) => {
+      if (!commById.has(doc.id)) commById.set(doc.id, toPlainJson(serializeDoc(doc)));
     });
+    commissions = Array.from(commById.values());
+
+    const verById = new Map<string, any>();
+    [...pendingVerSnap.docs, ...recentVerSnap.docs].forEach((doc: any) => {
+      if (verById.has(doc.id)) return;
+      const data = doc.data();
+      verById.set(
+        doc.id,
+        toPlainJson({
+          id: doc.id,
+          ...data,
+          created_at: data.created_at?.toDate ? data.created_at.toDate().toISOString() : data.created_at,
+          resolved_at: data.resolved_at?.toDate ? data.resolved_at.toDate().toISOString() : data.resolved_at,
+        })
+      );
+    });
+    verifications = Array.from(verById.values());
 
     promSnap.docs.forEach((doc: any) => {
       const data = doc.data() as Promoter;

@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { requireRoleApi } from "@/lib/auth-server";
+import { recordPaymentLedgerEntry } from "@/lib/finance/payment-ledger";
 
 export async function POST(req: Request) {
   try {
@@ -61,11 +62,37 @@ export async function POST(req: Request) {
         });
       }
 
-      return { status: 200 as const };
+      return {
+        status: 200 as const,
+        approvedData:
+          action === "approve"
+            ? {
+                quoteId: String(vData?.quote_id || verificationId),
+                leadId: vData?.lead_id || null,
+                amount: Number(vData?.amount || 0),
+                method: String(vData?.method || "offline"),
+                resolvedBy: session.uid || session.user?.uid || "unknown",
+              }
+            : null,
+      };
     });
 
     if (outcome.status !== 200) {
       return NextResponse.json({ error: outcome.error }, { status: outcome.status });
+    }
+
+    if (outcome.approvedData && outcome.approvedData.amount > 0) {
+      await recordPaymentLedgerEntry({
+        paymentId: `VERIF_${verificationId}`,
+        quoteId: outcome.approvedData.quoteId,
+        leadId: outcome.approvedData.leadId,
+        amountRupees: outcome.approvedData.amount,
+        stage: "partial",
+        status: "captured",
+        method: outcome.approvedData.method,
+        source: "offline_approval",
+        recordedBy: outcome.approvedData.resolvedBy,
+      });
     }
 
     return NextResponse.json({ success: true });

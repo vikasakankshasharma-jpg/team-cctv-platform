@@ -34,13 +34,13 @@ export async function loadAdminReportsSnapshot(): Promise<{
 
   try {
     const [leadsSnap, productsSnap, promotersSnap, quotesSnap] = await Promise.all([
-      adminDb.collection("leads").orderBy("created_at", "desc").limit(60).get(),
-      adminDb.collection("products").where("is_active", "==", true).limit(50).get(),
-      adminDb.collection("promoters").limit(50).get(),
+      adminDb.collection("leads").orderBy("created_at", "desc").limit(150).get(),
+      adminDb.collection("products").where("is_active", "==", true).limit(500).get(),
+      adminDb.collection("promoters").limit(500).get(),
       adminDb
         .collection("quotes")
         .orderBy("created_at", "desc")
-        .limit(60)
+        .limit(150)
         .get()
         .catch(() => ({ docs: [] as any[] })),
     ]);

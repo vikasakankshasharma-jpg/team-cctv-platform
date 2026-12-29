@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
 import { cleanEnvVar } from "@/lib/env-utils";
 import { rateLimit } from "@/lib/rate-limit";
+import { recordPaymentLedgerEntry } from "@/lib/finance/payment-ledger";
 
 interface RazorpayPaymentEntity {
   id: string;
@@ -225,6 +226,18 @@ export async function POST(request: Request) {
           updates.push(d.ref.set({ visit_payment_status: "paid", visit_amount_paid: verifiedPaidRupees, visit_payment_id: paymentId, visit_paid_at: paidAtIso, visit_credit_expires_at: expiresAtIso, status: "pending" }, { merge: true }))
         );
         await Promise.all(updates);
+        await recordPaymentLedgerEntry({
+          paymentId,
+          quoteId: safeQuoteId,
+          leadId: resolvedLeadId,
+          orderId: rzpPayment.order_id || null,
+          amountRupees: verifiedPaidRupees,
+          stage: "site_visit_fee",
+          status: rzpPayment.status === "authorized" ? "authorized" : "captured",
+          method: "razorpay",
+          source: "razorpay_verify",
+          capturedAtIso: paidAtIso,
+        });
         return NextResponse.json({ success: true, is_site_visit_fee: true, visit_amount_paid: verifiedPaidRupees });
       }
 
@@ -301,6 +314,19 @@ export async function POST(request: Request) {
           await leadRef.update(leadPatch).catch(() => {});
         }
       }
+
+      // Always append idempotently to top-level statutory `payment_history` ledger
+      await recordPaymentLedgerEntry({
+        paymentId,
+        quoteId: safeQuoteId,
+        leadId: leadId || resolvedLeadId,
+        orderId: rzpPayment.order_id || null,
+        amountRupees: verifiedPaidRupees,
+        stage: isRemainingSettlement ? "emi_remaining" : isFullPayment ? "full" : "booking",
+        status: rzpPayment.status === "authorized" ? "authorized" : "captured",
+        method: "razorpay",
+        source: "razorpay_verify",
+      });
     }
 
     return NextResponse.json({ success: true });

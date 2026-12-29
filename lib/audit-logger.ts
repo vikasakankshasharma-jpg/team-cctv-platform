@@ -1,4 +1,5 @@
 import { adminDb } from "./firebase-admin";
+import { inferHistoryRetentionTier } from "./audit/role-history";
 
 export type AuditAction = 
   | "INVENTORY_ADJUST" 
@@ -35,6 +36,20 @@ export interface AuditLogEntry {
   success: boolean;
 }
 
+function enrichAuditEntry(entry: AuditLogEntry) {
+  return {
+    ...entry,
+    // Canonical universal fields for multi-role history queries
+    actor_uid: entry.actorUid,
+    actor_role: String(entry.actorRole || "system").toLowerCase(),
+    entity_type: entry.resourceType,
+    entity_id: entry.resourceId,
+    parent_lead_id: entry.resourceType === "lead" ? entry.resourceId : null,
+    retention_tier: inferHistoryRetentionTier(entry.action),
+    occurred_at_iso: entry.timestamp || new Date().toISOString(),
+  };
+}
+
 export class AuditLogger {
   
   /**
@@ -42,7 +57,7 @@ export class AuditLogger {
    */
   static async log(entry: AuditLogEntry) {
     try {
-      await adminDb.collection("audit_logs").add(entry);
+      await adminDb.collection("audit_logs").add(enrichAuditEntry(entry));
     } catch (e) {
       console.error("[CRITICAL] Failed to write audit log:", e);
     }
@@ -53,6 +68,6 @@ export class AuditLogger {
    */
   static logInTransaction(transaction: FirebaseFirestore.Transaction, entry: AuditLogEntry) {
     const ref = adminDb.collection("audit_logs").doc();
-    transaction.set(ref, entry);
+    transaction.set(ref, enrichAuditEntry(entry));
   }
 }

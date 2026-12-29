@@ -5,6 +5,7 @@
  */
 
 import { adminDb, serverTimestamp } from "@/lib/firebase-admin";
+import { inferHistoryRetentionTier } from "@/lib/audit/role-history";
 
 export type AuditAction = 
   | "PRODUCT_CREATE" | "PRODUCT_UPDATE" | "PRODUCT_DELETE"
@@ -34,8 +35,17 @@ export async function createAuditLog(entry: AuditLogEntry): Promise<void> {
   try {
     if (!adminDb) return;
 
+    const nowIso = new Date().toISOString();
     await adminDb.collection("audit_logs").add({
       ...entry,
+      // Canonical universal fields for multi-role history queries
+      actor_uid: entry.actor_id,
+      actor_role: "admin",
+      entity_type: entry.resource_type,
+      entity_id: entry.resource_id || "",
+      parent_lead_id: entry.resource_type === "lead" ? entry.resource_id || null : null,
+      retention_tier: inferHistoryRetentionTier(entry.action),
+      occurred_at_iso: nowIso,
       timestamp: serverTimestamp(),
     });
   } catch (error) {

@@ -13,6 +13,7 @@
     "test:ui": "playwright test --ui",
     "test:geo": "ts-node -r tsconfig-paths/register --project tsconfig.scripts.json --transpile-only tests/geo-integrity.test.ts",
     "test:copy": "ts-node -r tsconfig-paths/register --project tsconfig.scripts.json --transpile-only tests/copy-integrity.test.ts",
+    "test:storage": "ts-node -r tsconfig-paths/register --project tsconfig.scripts.json --transpile-only tests/storage-integrity.test.ts",
     "test:oracle": "ts-node --project tsconfig.scripts.json --transpile-only scripts/run-quotation-oracle.ts",
     "reconcile:prices": "ts-node --project tsconfig.scripts.json --transpile-only scripts/reconcile-price-list.ts",
     "cert:typecheck": "tsc -p tsconfig.certification.json --noEmit",

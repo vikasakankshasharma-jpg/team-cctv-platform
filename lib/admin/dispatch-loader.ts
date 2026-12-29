@@ -25,24 +25,56 @@ export async function loadAdminDispatchSnapshot(): Promise<{
   const serializeDoc = (doc: any) => toPlainJson({ id: doc.id, ...doc.data() });
 
   try {
-    const [jobsSnap, hubsSnap, installersSnap, bookingsSnap, surveysSnap] = await Promise.all([
-      adminDb.collection("jobs").orderBy("created_at", "desc").limit(50).get().catch(() => ({ docs: [] })),
+    const [
+      openJobsSnap,
+      recentJobsSnap,
+      hubsSnap,
+      installersSnap,
+      openBookingsSnap,
+      recentBookingsSnap,
+      surveysSnap,
+    ] = await Promise.all([
+      adminDb
+        .collection("jobs")
+        .where("status", "in", [
+          "PENDING_DISPATCH",
+          "BACKORDERED",
+          "ASSIGNED",
+          "IN_TRANSIT",
+          "ARRIVED",
+          "IN_PROGRESS",
+          "ON_HOLD",
+        ])
+        .get()
+        .catch(() => ({ docs: [] })),
+      adminDb.collection("jobs").orderBy("created_at", "desc").limit(100).get().catch(() => ({ docs: [] })),
       adminDb.collection("hubs").where("is_active", "==", true).get().catch(() => ({ docs: [] })),
       adminDb.collection("installers").where("is_active", "==", true).get().catch(() => ({ docs: [] })),
-      adminDb.collection("site_visit_bookings").orderBy("created_at", "desc").limit(50).get().catch(() => ({ docs: [] })),
-      adminDb.collection("site_surveys").orderBy("created_at", "desc").limit(50).get().catch(() => ({ docs: [] })),
+      adminDb
+        .collection("site_visit_bookings")
+        .where("status", "in", ["pending", "confirmed", "assigned", "rescheduled", "coverage_review_pending"])
+        .get()
+        .catch(() => ({ docs: [] })),
+      adminDb.collection("site_visit_bookings").orderBy("created_at", "desc").limit(100).get().catch(() => ({ docs: [] })),
+      adminDb.collection("site_surveys").orderBy("created_at", "desc").limit(100).get().catch(() => ({ docs: [] })),
     ]);
 
-    jobs = jobsSnap.docs.map(serializeDoc) as Job[];
+    const jobById = new Map<string, Job>();
+    [...openJobsSnap.docs, ...recentJobsSnap.docs].forEach((doc: any) => {
+      if (!jobById.has(doc.id)) jobById.set(doc.id, serializeDoc(doc) as Job);
+    });
+    jobs = Array.from(jobById.values());
     hubs = hubsSnap.docs.map(serializeDoc) as Hub[];
     installers = installersSnap.docs.map(serializeDoc) as Installer[];
     surveys = surveysSnap.docs.map(serializeDoc);
 
     const seenBookingIds = new Set<string>();
-    const bookingDocs = bookingsSnap.docs.map((doc: any) => {
+    const bookingDocs: any[] = [];
+    for (const doc of [...openBookingsSnap.docs, ...recentBookingsSnap.docs]) {
+      if (seenBookingIds.has(doc.id)) continue;
       seenBookingIds.add(doc.id);
-      return serializeDoc(doc);
-    });
+      bookingDocs.push(serializeDoc(doc));
+    }
     const surveyFallbackBookings = surveysSnap.docs
       .filter((doc: any) => !seenBookingIds.has(doc.id))
       .map((doc: any) => {

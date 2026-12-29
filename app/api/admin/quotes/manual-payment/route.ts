@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { adminDb, serverTimestamp, arrayUnion } from "@/lib/firebase-admin";
 import { InventoryEngine } from "@/lib/inventory-engine";
 import { requireRoleApi } from "@/lib/auth-server";
+import { recordPaymentLedgerEntry } from "@/lib/finance/payment-ledger";
 
 export async function POST(req: Request) {
   try {
@@ -184,7 +185,26 @@ export async function POST(req: Request) {
         created_at: new Date().toISOString()
       });
 
-      return { newAmountPaid, newAmountDue, status: newQuoteStatus };
+      return { newAmountPaid, newAmountDue, status: newQuoteStatus, txId, leadId: leadId || null, ledgerStage: paymentRecord.stage };
+    });
+
+    await recordPaymentLedgerEntry({
+      paymentId: txResult.txId,
+      quoteId,
+      leadId: txResult.leadId,
+      orderId: reference || null,
+      amountRupees: numericAmount,
+      stage:
+        txResult.ledgerStage === "booking"
+          ? "booking"
+          : txResult.ledgerStage === "full"
+          ? "full"
+          : "partial",
+      status: "captured",
+      method: paymentMethod || "manual",
+      source: "manual_payment",
+      recordedBy: actorUid,
+      notes: reference ? `Ref: ${reference}` : null,
     });
 
     return NextResponse.json({ success: true, data: txResult });

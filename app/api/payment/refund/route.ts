@@ -3,6 +3,7 @@ import Razorpay from "razorpay";
 import { adminDb, adminAuth, serverTimestamp, arrayUnion } from "@/lib/firebase-admin";
 import { verifySession } from "@/lib/auth-server";
 import { cleanEnvVar } from "@/lib/env-utils";
+import { recordPaymentLedgerEntry } from "@/lib/finance/payment-ledger";
 
 export async function POST(req: Request) {
   try {
@@ -199,6 +200,21 @@ export async function POST(req: Request) {
         }
       }
     }
+
+    // Record in top-level statutory `payment_history` ledger (CGST Sec 34 negative entry)
+    await recordPaymentLedgerEntry({
+      paymentId: rzpPaymentId,
+      refundId: refund.id,
+      quoteId,
+      leadId: quoteData.leadId || quoteData.lead_id || null,
+      amountRupees: refundAmount,
+      stage: "refund",
+      status: refund.status === "processed" ? "refunded" : "refund_initiated",
+      method: "razorpay_refund",
+      source: "razorpay_refund",
+      recordedBy: callerId,
+      notes: reason,
+    });
 
     return NextResponse.json({
       success: true,
