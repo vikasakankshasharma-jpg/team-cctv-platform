@@ -211,13 +211,13 @@ export function LeadsSnapshotShell({
             <p className="font-semibold text-sm leading-snug">
               <TranslatedText
                 tKey="adm_dash_quota_t"
-                defaultText="Firestore Free Spark Quota Active — Showing Cached Telemetry"
+                defaultText="Free Daily Read Limit Reached — Showing Saved Data"
               />
             </p>
             <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5 leading-relaxed">
               <TranslatedText
                 tKey="adm_dash_quota_d"
-                defaultText="Google Cloud Firestore daily read quota has reached the 50k reads limit on the Spark Plan. Displaying cached operational metrics so you can navigate the system smoothly."
+                defaultText="Today's 50,000 free database reads limit is reached. Showing saved backup data so your work keeps running smoothly."
               />
             </p>
           </div>
@@ -301,7 +301,7 @@ export function LeadsSnapshotShell({
         description={
           <TranslatedText
             tKey="adm_leads_desc"
-            defaultText="Unified Website + WhatsApp quotation journeys synced by canonical mobile number (91XXXXXXXXXX)"
+            defaultText="Unified Website + WhatsApp customer journeys matched by phone number (91XXXXXXXXXX)"
           />
         }
         badge={snapshot.hasSnapshot ? `${leads.length} Journeys` : "Loading…"}
@@ -341,7 +341,7 @@ export function LeadsSnapshotShell({
         <div className="flex items-center gap-2 text-[#475569] dark:text-zinc-300">
           <span className="w-2 h-2 rounded-full bg-[#0057D9] shrink-0" />
           <span>
-            Unified by canonical phone{" "}
+            Matched by phone{" "}
             <span className="font-mono font-semibold text-[#0F172A] dark:text-white">91XXXXXXXXXX</span> · Website + WhatsApp sessions merged automatically ·{" "}
             <strong className="text-[#0F172A] dark:text-white">{crossChannelCount}</strong> cross-channel journeys
           </span>

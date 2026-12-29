@@ -7,6 +7,7 @@ import { normalizePhoneNumber } from "@/lib/whatsapp/deduplication";
 import { computeChannelPath } from "@/lib/omnichannel/step-map";
 import { listChannelHandoffsAndFuzzyFlags } from "@/lib/omnichannel/journey-handoff";
 import { computeSnapshotEtag, toPlainJson } from "@/lib/snapshot-etag";
+import { collectMissingParentLeadIds } from "@/lib/admin/lead-quote-join";
 import type { LeadListRow } from "@/components/admin/leads/LeadPipelineTableClient";
 
 export interface AdminLeadsSnapshotPayload {
@@ -162,26 +163,7 @@ export async function loadAdminLeadsSnapshot(): Promise<{
     }
   }
 
-  const handledQuoteIds = new Set<string>();
-  const resolvedLeads: LeadListRow[] = leadsDocs.map((doc: any) => {
-    const data = doc.data() || {};
-    const qId =
-      data.last_quote_id ||
-      data.latest_quote_id ||
-      data.won_quote_id ||
-      data.quote_id ||
-      data.quoteId ||
-      doc.id;
-
-    const quoteData: any =
-      (qId ? quotesMap.get(qId) : null) ||
-      quotesMap.get(doc.id) ||
-      subQuotesByLeadId.get(doc.id) ||
-      null;
-
-    if (qId) handledQuoteIds.add(String(qId));
-    handledQuoteIds.add(doc.id);
-
+  const buildResolvedLeadRow = (docId: string, data: Record<string, any>, qId: string, quoteData: any): LeadListRow => {
     const isPaid =
       quoteData?.status === "PAID" ||
       quoteData?.status === "BOOKED" ||
@@ -223,7 +205,7 @@ export async function loadAdminLeadsSnapshot(): Promise<{
       "";
     const canonicalPhone = customerMobile ? normalizePhoneNumber(String(customerMobile)) : "";
     const waSession =
-      waByLeadId.get(doc.id) ||
+      waByLeadId.get(docId) ||
       (canonicalPhone.length === 12 ? waByPhone.get(canonicalPhone) : undefined);
     const loc = extractLeadLocation(data, quoteData, activeHubPincodes);
     const originCh = String(data.origin_channel || data.channel || quoteData?.channel || "web");
@@ -245,8 +227,8 @@ export async function loadAdminLeadsSnapshot(): Promise<{
       (waState === "ASK_FAST_PINCODE" || waState === "ASK_PINCODE" || !data.address?.pincode);
 
     return {
-      id: doc.id,
-      leadId: doc.id,
+      id: docId,
+      leadId: docId,
       quoteId: qId,
       customer_name:
         data.customer_name ||
@@ -326,14 +308,73 @@ export async function loadAdminLeadsSnapshot(): Promise<{
       location_label: loc.fullLabel || null,
       serviceability: loc.serviceability,
     };
+  };
+
+  const handledQuoteIds = new Set<string>();
+  const resolvedLeads: LeadListRow[] = leadsDocs.map((doc: any) => {
+    const data = doc.data() || {};
+    const qId =
+      data.last_quote_id ||
+      data.latest_quote_id ||
+      data.won_quote_id ||
+      data.quote_id ||
+      data.quoteId ||
+      doc.id;
+
+    const quoteData: any =
+      (qId ? quotesMap.get(qId) : null) ||
+      quotesMap.get(doc.id) ||
+      subQuotesByLeadId.get(doc.id) ||
+      null;
+
+    if (qId) handledQuoteIds.add(String(qId));
+    handledQuoteIds.add(doc.id);
+
+    return buildResolvedLeadRow(doc.id, data, qId, quoteData);
   });
 
-  const standaloneQuotes: LeadListRow[] = [];
+  // Hydrate parent leads for newer/revised quotes whose parent lead fell outside the top-50 `leads` query.
+  // Prevents revised quotes from appearing as duplicate "standalone" rows with `LOCATION & HUB: —` and `New` status.
   const leadIdSet = new Set(leadsDocs.map((l: any) => l.id));
+  const { parentLeadIds, newestQuoteByParentLeadId } = collectMissingParentLeadIds(
+    quotesDocs,
+    leadIdSet,
+    handledQuoteIds
+  );
+  if (parentLeadIds.length > 0 && typeof adminDb.getAll === "function") {
+    try {
+      const parentRefs = parentLeadIds.map((id) => adminDb.collection("leads").doc(id));
+      const parentSnaps = await adminDb.getAll(...parentRefs);
+      parentSnaps.forEach((pSnap: any) => {
+        if (!pSnap?.exists) return;
+        const pData = pSnap.data() || {};
+        const newestQ = newestQuoteByParentLeadId.get(pSnap.id);
+        const qId =
+          pData.last_quote_id ||
+          pData.latest_quote_id ||
+          pData.won_quote_id ||
+          pData.quote_id ||
+          pData.quoteId ||
+          newestQ?.id ||
+          pSnap.id;
+        const quoteData = (qId ? quotesMap.get(String(qId)) : null) || newestQ?.data || null;
+        leadIdSet.add(pSnap.id);
+        handledQuoteIds.add(pSnap.id);
+        if (qId) handledQuoteIds.add(String(qId));
+        if (newestQ?.id) handledQuoteIds.add(String(newestQ.id));
+        resolvedLeads.push(buildResolvedLeadRow(pSnap.id, pData, String(qId), quoteData));
+      });
+    } catch {
+      // Non-blocking: falls back cleanly to standalone quote row if parent batch lookup fails
+    }
+  }
+
+  const standaloneQuotes: LeadListRow[] = [];
   quotesDocs.forEach((qDoc: any) => {
     if (handledQuoteIds.has(qDoc.id)) return;
     const qData = qDoc.data() || {};
-    if (qData.lead_id && leadIdSet.has(qData.lead_id)) return;
+    const linkedLeadId = String(qData.lead_id || qData.leadId || "").trim();
+    if (linkedLeadId && leadIdSet.has(linkedLeadId)) return;
 
     const isPaid =
       qData.status === "PAID" ||
@@ -437,6 +478,10 @@ export async function loadAdminLeadsSnapshot(): Promise<{
       l.cash_approval_requested ? 1 : 0,
       l.cash_collection_approved ? 1 : 0,
       l.competitor_quote_received ? 1 : 0,
+      l.pincode || "",
+      l.location_label || "",
+      l.pin_pending ? 1 : 0,
+      l.serviceability || "",
     ]),
     handoffSummary: cleanHandoff.summary,
     fuzzyLen: cleanHandoff.fuzzyFlags?.length || 0,

@@ -27,6 +27,7 @@ import {
   type CentroidRow,
 } from "../lib/geo/radius-pincodes";
 import { partitionPostOffices } from "../lib/geo/subareas";
+import { collectMissingParentLeadIds } from "../lib/admin/lead-quote-join";
 import {
   buildDeterministicQuadrantsFromPolygon,
   buildAllIndiaHierarchyFromCentroids,
@@ -503,4 +504,52 @@ test("quote unlock gate strictly enforces real Name + 10-digit Mobile + 6-digit 
     "utf8"
   );
   assert.ok(tableSrc.includes("Locked (No PIN)"), "Leads table must distinguish Locked (No PIN) quotes from unlocked GST Incl. quotes");
+});
+
+test("extractLeadLocation reads customer_pincode and leads-loader hydrates parent leads for revised quotes", () => {
+  const fromLeadCustomerPin = extractLeadLocation({
+    wizard_answers: { customer_pincode: "302012" },
+  });
+  assert.equal(fromLeadCustomerPin.pincode, "302012");
+  assert.equal(fromLeadCustomerPin.city, "Jaipur");
+
+  const fromQuoteCustomerPin = extractLeadLocation({}, {
+    wizard_answers: { customer_pincode: "331024" },
+  });
+  assert.equal(fromQuoteCustomerPin.pincode, "331024");
+  assert.equal(fromQuoteCustomerPin.city, "Churu");
+
+  const withExplicitDistrict = extractLeadLocation(
+    { city: "Sikar" },
+    { wizard_answers: { customer_pincode: "331024" } }
+  );
+  assert.equal(withExplicitDistrict.pincode, "331024");
+  assert.equal(withExplicitDistrict.city, "Sikar");
+
+  const fromQuoteLeadPin = extractLeadLocation({}, {
+    wizard_answers: { lead_pincode: "302004" },
+  });
+  assert.equal(fromQuoteLeadPin.pincode, "302004");
+
+  const { parentLeadIds, newestQuoteByParentLeadId } = collectMissingParentLeadIds(
+    [
+      { id: "TlAFKr3gJGvDg3onlhsK", data: () => ({ lead_id: "pcqda2rdEu0dhOHsUBkM", total_payable: 26348 }) },
+      { id: "QBkentwzqFSR2Pv2irjC", data: () => ({ leadId: "oNA7vtShcfsQJ1ILdWWZ", total_payable: 28774 }) },
+      { id: "QBk_OLD", data: () => ({ lead_id: "oNA7vtShcfsQJ1ILdWWZ", total_payable: 31674 }) },
+      { id: "SELF_DANGLING", data: () => ({ lead_id: "SELF_DANGLING" }) },
+      { id: "ALREADY_LOADED", data: () => ({ lead_id: "LEAD_IN_TOP_50" }) },
+      { id: "ALREADY_HANDLED", data: () => ({ lead_id: "OLD_LEAD_2" }) },
+    ],
+    new Set(["LEAD_IN_TOP_50"]),
+    new Set(["ALREADY_HANDLED"])
+  );
+
+  assert.deepEqual(parentLeadIds, ["pcqda2rdEu0dhOHsUBkM", "oNA7vtShcfsQJ1ILdWWZ"]);
+  assert.equal(newestQuoteByParentLeadId.get("oNA7vtShcfsQJ1ILdWWZ")?.id, "QBkentwzqFSR2Pv2irjC");
+
+  const loaderSrc = fs.readFileSync(
+    path.join(process.cwd(), "lib", "admin", "leads-loader.ts"),
+    "utf8"
+  );
+  assert.ok(loaderSrc.includes("collectMissingParentLeadIds"), "leads-loader must batch-hydrate parent leads for revised quotes");
 });

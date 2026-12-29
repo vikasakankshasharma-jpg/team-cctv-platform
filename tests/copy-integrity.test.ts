@@ -101,6 +101,7 @@ test("tracked admin & WhatsApp Hub screens stay free of stiff developer jargon",
     { rel: "components/admin/finance/BillingDashboardClient.tsx", banned: [/GCP Telemetry/i, /cloud telemetry/i, /Database Telemetry/i] },
     { rel: "components/admin/finance/DashboardCostPulseCard.tsx", banned: [/billing telemetry/i] },
     { rel: "components/admin/leads/DeleteQuoteModal.tsx", banned: [/documents from Firestore/i] },
+    { rel: "components/admin/leads/LeadsSnapshotShell.tsx", banned: [/Cached Telemetry/i, /Spark Quota/i, /canonical mobile number/i, /canonical phone/i] },
   ];
 
   for (const g of guardedFiles) {

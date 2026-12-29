@@ -834,6 +834,7 @@ export function extractLeadLocation(
     leadData?.address?.pincode,
     leadData?.detected_pincode,
     leadData?.pincode,
+    leadData?.wizard_answers?.customer_pincode,
     leadData?.wizard_answers?.q_pincode,
     leadData?.wizard_answers?.pincode,
     leadData?.wizard_answers?.lead_pincode,
@@ -841,8 +842,10 @@ export function extractLeadLocation(
     quoteData?.address?.pincode,
     quoteData?.detected_pincode,
     quoteData?.pincode,
+    quoteData?.wizard_answers?.customer_pincode,
     quoteData?.wizard_answers?.q_pincode,
     quoteData?.wizard_answers?.pincode,
+    quoteData?.wizard_answers?.lead_pincode,
     quoteData?.billing_details?.pincode,
   ];
 
