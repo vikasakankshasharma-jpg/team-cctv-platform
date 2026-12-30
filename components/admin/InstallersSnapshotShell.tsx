@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { InstallersClient } from "@/components/admin/InstallersClient";
+import { CursorHistoryDrawer } from "@/components/admin/shared/CursorHistoryDrawer";
 import { TeamHubTabs } from "@/components/admin/team/TeamHubTabs";
 import { SyncStatusPill } from "@/components/shared/SyncStatusPill";
 import { useCachedSnapshot } from "@/hooks/useCachedSnapshot";
@@ -54,6 +55,10 @@ export function InstallersSnapshotShell({ scopeKey }: InstallersSnapshotShellPro
           initialApplications={d?.applications ?? []}
         />
       )}
+      <CursorHistoryDrawer
+        title="Browse All Installers & Technicians (Cursor Paged)"
+        sources={[{ collection: "installers", label: "All Installers" }]}
+      />
     </div>
   );
 }

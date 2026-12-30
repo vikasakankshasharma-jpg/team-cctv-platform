@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Truck } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { DispatchHubClient } from "@/components/admin/dispatch/DispatchHubClient";
+import { CursorHistoryDrawer } from "@/components/admin/shared/CursorHistoryDrawer";
 import { SyncStatusPill } from "@/components/shared/SyncStatusPill";
 import { useCachedSnapshot } from "@/hooks/useCachedSnapshot";
 import { DEFAULT_ADMIN_SNAPSHOT_TTL_MS } from "@/lib/client/snapshot-cache";
@@ -69,6 +70,13 @@ export function DispatchSnapshotShell({ scopeKey, defaultTab = "jobs" }: Dispatc
           defaultTab={defaultTab}
         />
       )}
+      <CursorHistoryDrawer
+        title="Full Pan-India Dispatch & Site Visit History"
+        sources={[
+          { collection: "jobs", label: "All Jobs" },
+          { collection: "site_visit_bookings", label: "All Site Visits" },
+        ]}
+      />
     </div>
   );
 }

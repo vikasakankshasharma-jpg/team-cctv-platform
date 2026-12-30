@@ -1475,7 +1475,12 @@ export function CustomerJourneyBlueprint({
                   <ul className="space-y-1.5 text-[11px] text-zinc-700 dark:text-zinc-300">
                     <li className="flex items-start gap-1.5">
                       <span className="text-emerald-600 font-bold shrink-0">✓</span>
-                      <span><strong className="text-foreground">कैमरा हार्डवेयर:</strong> {cameraItems[0]?.display_name || cameraItems[0]?.name || `${totalCameras}x ${activeBrand} ${activeResolution}`} ({totalCameras} पीस)</span>
+                      <span>
+                        <strong className="text-foreground">कैमरा हार्डवेयर:</strong>{" "}
+                        {cameraItems.length > 1
+                          ? cameraItems.map((c: any) => `${c.qty || 1}× ${c.display_name || c.name}`).join(" + ")
+                          : `${cameraItems[0]?.display_name || cameraItems[0]?.name || `${totalCameras}x ${activeBrand} ${activeResolution}`} (${totalCameras} पीस)`}
+                      </span>
                     </li>
                     <li className="flex items-start gap-1.5">
                       <span className="text-emerald-600 font-bold shrink-0">✓</span>

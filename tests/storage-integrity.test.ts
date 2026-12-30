@@ -271,4 +271,23 @@ test("Pan-India schema helpers, IST rollups, cursor tokens, and TTL writers stay
   assert.ok(staffUiSrc.includes("Pan-India Geo-Scope") && staffUiSrc.includes("isEditingExisting"), "StaffManagementClient must support Pan-India geo_scope and editable email on invite");
   const staffApiSrc = fs.readFileSync(path.join(ROOT, "app/api/admin/staff/route.ts"), "utf8");
   assert.ok(staffApiSrc.includes("cleanPermissions.geo_scope") && staffApiSrc.includes("ROLE_CHANGE"), "staff API must sanitize geo_scope and audit ROLE_CHANGE");
+
+  // CursorHistoryDrawer must be wired across all 5 remaining admin hubs
+  for (const rel of [
+    "components/admin/dispatch/DispatchSnapshotShell.tsx",
+    "components/admin/finance/FinanceSnapshotShell.tsx",
+    "components/admin/inventory/InventorySnapshotShell.tsx",
+    "components/admin/PromotersSnapshotShell.tsx",
+    "components/admin/InstallersSnapshotShell.tsx",
+  ]) {
+    assert.ok(fs.readFileSync(path.join(ROOT, rel), "utf8").includes("CursorHistoryDrawer"), `${rel} must mount CursorHistoryDrawer`);
+  }
+
+  // Ranjith workspace UI regressions
+  const visitSrc = fs.readFileSync(path.join(ROOT, "components/shared/SiteVisitControlPanel.tsx"), "utf8");
+  assert.ok(visitSrc.includes("paidVisitAmount: paidVisitAmt,"), "SiteVisitControlPanel must never treat unpaid visitCharge as already paid");
+  const profitSrc = fs.readFileSync(path.join(ROOT, "components/admin/leads/QuotationProfitBreakupCard.tsx"), "utf8");
+  assert.ok(profitSrc.includes("Gross Deal (Incl. GST)"), "Profit card must label overall.revenue accurately as Gross Deal (Incl. GST)");
+  const dualSrc = fs.readFileSync(path.join(ROOT, "components/admin/leads/DualChannelSyncCard.tsx"), "utf8");
+  assert.equal(dualSrc.includes("Canonical key:"), false, "DualChannelSyncCard must use plain Matched phone: label");
 });

@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { PromotersClient } from "@/components/admin/PromotersClient";
+import { CursorHistoryDrawer } from "@/components/admin/shared/CursorHistoryDrawer";
 import { SyncStatusPill } from "@/components/shared/SyncStatusPill";
 import { useCachedSnapshot } from "@/hooks/useCachedSnapshot";
 import { DEFAULT_ADMIN_SNAPSHOT_TTL_MS } from "@/lib/client/snapshot-cache";
@@ -52,6 +53,10 @@ export function PromotersSnapshotShell({ scopeKey }: PromotersSnapshotShellProps
           availableLayouts={d?.cardLayouts ?? []}
         />
       )}
+      <CursorHistoryDrawer
+        title="Browse All Promoters & Partners (Cursor Paged)"
+        sources={[{ collection: "promoters", label: "All Promoters" }]}
+      />
     </div>
   );
 }

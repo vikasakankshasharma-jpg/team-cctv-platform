@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Wallet } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { FinanceHubClient } from "@/components/admin/finance/FinanceHubClient";
+import { CursorHistoryDrawer } from "@/components/admin/shared/CursorHistoryDrawer";
 import { SyncStatusPill } from "@/components/shared/SyncStatusPill";
 import { useCachedSnapshot } from "@/hooks/useCachedSnapshot";
 import { DEFAULT_ADMIN_SNAPSHOT_TTL_MS } from "@/lib/client/snapshot-cache";
@@ -72,6 +73,14 @@ export function FinanceSnapshotShell({
           defaultTab={defaultTab}
         />
       )}
+      <CursorHistoryDrawer
+        title="Full Pan-India Commissions & Verifications Ledger"
+        sources={[
+          { collection: "commission_records", label: "Commission Records" },
+          { collection: "offline_verifications", label: "Offline Verifications" },
+        ]}
+        allowStateFilter={false}
+      />
     </div>
   );
 }

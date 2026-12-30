@@ -174,7 +174,7 @@ export function DualChannelSyncCard({
               Dual-Channel Session Reconciliation
             </h3>
             <p className="text-[11px] font-mono text-[#64748B] dark:text-zinc-400">
-              Canonical key: {canonicalPhone || "Pending mobile"}
+              Matched phone: {canonicalPhone || "Pending mobile"}
               {lead?.last_sync_code ? ` · Sync #${lead.last_sync_code}` : ""}
             </p>
           </div>

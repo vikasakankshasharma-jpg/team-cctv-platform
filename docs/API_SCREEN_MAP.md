@@ -183,3 +183,6 @@ This document tracks all API routes, their HTTP methods, the Firestore collectio
 | `/api/admin/promoters/snapshot` | GET | promoters, comparison_card_layouts | PromotersSnapshotShell.tsx (ETag/304, `Server-Timing`, `requireAdminApi()`) |
 | `/api/admin/reports/snapshot` | GET | leads, products, promoters, quotes | ReportsSnapshotShell.tsx (ETag/304, `Server-Timing`, batched `getAll()`, `requireAdminApi()`) |
 | `/api/salesperson/dashboard` | GET | salespeople, leads | SalespersonDashboardSnapshotShell.tsx (ETag/304, `Server-Timing`, `verifySession()` role guard) |
+| `/api/admin/leads/page` | GET | leads, industrial_leads | IndustrialLeadsTab.tsx (`startAfter` cursor pagination, `search_tokens`, `GeoScope`, `requireRoleApi()`) |
+| `/api/admin/records/page` | GET | jobs, site_visit_bookings, commission_records, offline_verifications, products, promoters, installers, audit_logs | CursorHistoryDrawer.tsx (`startAfter` cursor pagination, `GeoScope`, normalized `audit_logs`, `requireRoleApi()`) |
+| `/api/admin/staff` | GET, POST | admins, audit_logs | StaffManagementClient.tsx (persists sanitized `permissions.geo_scope` & audits `ROLE_CHANGE`) |

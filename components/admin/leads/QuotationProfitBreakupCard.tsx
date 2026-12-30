@@ -227,7 +227,7 @@ export function QuotationProfitBreakupCard({
                 <span>{t("adm_qpb_prod_only", "Products Only (Without Services)")}</span>
               </span>
               <Badge variant="outline" className="text-[10px] font-bold border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 shrink-0">
-                {t("adm_qvh_items_cnt", "{count} Items", { count: String(products.item_count) })}
+                {`${products.item_count} Units`}
               </Badge>
             </div>
 
@@ -336,7 +336,7 @@ export function QuotationProfitBreakupCard({
 
             <div className="mt-3 pt-2.5 border-t border-emerald-100 dark:border-emerald-900/30 grid grid-cols-2 gap-2 text-xs">
               <div>
-                <span className="text-[10px] text-muted-foreground uppercase block font-semibold">{t("adm_qpb_net_tax", "Net Taxable")}</span>
+                <span className="text-[10px] text-muted-foreground uppercase block font-semibold">Gross Deal (Incl. GST)</span>
                 <span className="font-bold text-zinc-900 dark:text-white">{formatInr(overall.revenue)}</span>
               </div>
               <div className="text-right">

@@ -136,7 +136,7 @@ export function SiteVisitControlPanel({
   const paidVisitAmt = Number(lead?.visit_amount_paid || 0);
   const adjustment = calculateVisitFeeAdjustment({
     quoteTotalPayable: effectiveTotal,
-    paidVisitAmount: paidVisitAmt > 0 ? paidVisitAmt : visitCharge,
+    paidVisitAmount: paidVisitAmt,
     minAmountForFreeSurvey: minFreeOrder,
     adjustVisitFeeOnOrder: adjustOnOrder,
     adjustmentMode: adjMode,
@@ -227,7 +227,7 @@ export function SiteVisitControlPanel({
         {/* Live Adjustment Preview */}
         {(paidVisitAmt > 0 || visitCharge > 0 || remoteSurcharge > 0) && (
           <div className={`p-3 rounded-xl border ${
-            adjustment.eligible_for_adjustment
+            paidVisitAmt > 0 && adjustment.eligible_for_adjustment
               ? "bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/30 dark:border-emerald-900/60 dark:text-emerald-200"
               : "bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/30 dark:border-amber-900/60 dark:text-amber-200"
           }`}>
@@ -235,7 +235,7 @@ export function SiteVisitControlPanel({
               <span>
                 {paidVisitAmt > 0
                   ? `Customer Paid Visit Fee: ₹${paidVisitAmt.toLocaleString("en-IN")}`
-                  : `Quoted Visit Charge: ₹${visitCharge.toLocaleString("en-IN")}`}
+                  : `Quoted Visit Charge: ₹${visitCharge.toLocaleString("en-IN")} (Not Paid Yet)`}
               </span>
               {effectiveTotal > 0 && (
                 <span>
@@ -243,8 +243,16 @@ export function SiteVisitControlPanel({
                 </span>
               )}
             </div>
-            {(adjustment.reason_en || adjustment.reason_hi) && (
+            {paidVisitAmt > 0 && (adjustment.reason_en || adjustment.reason_hi) ? (
               <p className="leading-relaxed opacity-90">{adjustment.reason_en || adjustment.reason_hi}</p>
+            ) : lead?.is_reference_quote || lead?.service_status === "waitlist" || lead?.coverage_status === "out_of_coverage" ? (
+              <p className="leading-relaxed opacity-90">
+                Waitlist / Remote location — visit fee has NOT been paid yet. Confirm local partner availability before promising a ₹{visitCharge.toLocaleString("en-IN")} visit or adjustment.
+              </p>
+            ) : (
+              <p className="leading-relaxed opacity-90">
+                Preview only (not paid yet): if customer pays ₹{visitCharge.toLocaleString("en-IN")} for a paid visit, setups of ₹{minFreeOrder.toLocaleString("en-IN")}+ qualify for 100% adjustment.
+              </p>
             )}
           </div>
         )}

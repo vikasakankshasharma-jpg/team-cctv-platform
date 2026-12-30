@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Database } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { InventoryHubClient } from "@/components/admin/inventory/InventoryHubClient";
+import { CursorHistoryDrawer } from "@/components/admin/shared/CursorHistoryDrawer";
 import { SyncStatusPill } from "@/components/shared/SyncStatusPill";
 import { useCachedSnapshot } from "@/hooks/useCachedSnapshot";
 import { DEFAULT_ADMIN_SNAPSHOT_TTL_MS } from "@/lib/client/snapshot-cache";
@@ -56,6 +57,11 @@ export function InventorySnapshotShell({
       />
 
       <InventoryHubClient initialHubs={hubs} defaultTab={defaultTab} />
+      <CursorHistoryDrawer
+        title="Browse Full Product Catalog (Cursor Paged)"
+        sources={[{ collection: "products", label: "All Products" }]}
+        allowStateFilter={false}
+      />
     </div>
   );
 }
