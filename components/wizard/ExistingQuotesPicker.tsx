@@ -22,6 +22,24 @@ export interface ExistingCustomerQuoteSummary {
   created_at: string | null;
   updated_at: string | null;
   copied_from_lead_id?: string | null;
+  template_answers?: {
+    property_type?: string;
+    technology_preference?: string;
+    camera_count?: number;
+    outdoor_camera_count?: number;
+    indoor_camera_count?: number;
+    wifi_camera_count?: number;
+    recording_days?: number;
+    cabling_done?: boolean;
+    cabling_mode?: string;
+    total_cable_length_meters?: number | null;
+    cable_length_meters?: number | null;
+    total_power_cable_meters?: number | null;
+    power_wiring_option?: string | null;
+    wiring_type?: string | null;
+    brand_preference?: string;
+    resolution_preference?: string;
+  };
 }
 
 interface ExistingQuotesPickerProps {

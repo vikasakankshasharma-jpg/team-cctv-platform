@@ -213,6 +213,7 @@ export async function POST(request: NextRequest) {
       technology: leadData.technology_choice,
       recording_days: rawRecDays,
       cabling_done: leadData.cabling_done,
+      cable_meters: (wizardAnswers as any)?.total_cable_length_meters ?? (wizardAnswers as any)?.total_power_cable_meters ?? 0,
       property_type: leadData.property_type,
       site_label: (body as any)?.site_label,
     });

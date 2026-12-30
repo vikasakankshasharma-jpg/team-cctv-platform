@@ -141,6 +141,15 @@ export async function GET(request: NextRequest) {
           wifi_camera_count: Number(wiz.wifi_camera_count ?? 0),
           recording_days: Number.isFinite(recDays) ? recDays : 7,
           cabling_done: Boolean(l.cabling_done ?? wiz.cabling_done ?? false),
+          cabling_mode: wiz.cabling_mode || (l.cabling_done ? "all_existing" : "all_new"),
+          total_cable_length_meters:
+            Number(q?.selection?.total_cable_length_meters ?? wiz.total_cable_length_meters ?? 0) || null,
+          cable_length_meters:
+            Number(q?.selection?.cable_length_meters ?? wiz.cable_length_meters ?? 0) || null,
+          total_power_cable_meters:
+            Number(q?.selection?.total_power_cable_meters ?? wiz.total_power_cable_meters ?? 0) || null,
+          power_wiring_option: q?.selection?.power_wiring_option || wiz.power_wiring_option || null,
+          wiring_type: q?.selection?.wiring_type || wiz.wiring_type || "open",
           brand_preference: wiz.brand_preference || "Mixed (Best Price)",
           resolution_preference: wiz.resolution_preference || "2MP",
         },

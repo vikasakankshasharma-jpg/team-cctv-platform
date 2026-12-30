@@ -43,6 +43,7 @@ export function buildLeadIntentFingerprint(input: {
   technology?: unknown;
   recording_days?: unknown;
   cabling_done?: unknown;
+  cable_meters?: unknown;
   property_type?: unknown;
   site_label?: unknown;
 }): string {
@@ -56,10 +57,12 @@ export function buildLeadIntentFingerprint(input: {
       : 7;
   const recSafe = Number.isFinite(rec) && rec >= 0 ? Math.round(rec) : 7;
   const cab = input.cabling_done ? "1" : "0";
+  const rawMeters = Number(input.cable_meters ?? 0);
+  const metersSafe = !input.cabling_done && Number.isFinite(rawMeters) && rawMeters > 0 ? Math.round(rawMeters) : 0;
   const prop = String(input.property_type || "home").trim().toLowerCase();
   const label = String(input.site_label || "").trim().toLowerCase();
 
-  const rawKey = `${phone12}|${pin}|${cams}|${tech}|${recSafe}|${cab}|${prop}|${label}`;
+  const rawKey = `${phone12}|${pin}|${cams}|${tech}|${recSafe}|${cab}|${metersSafe}|${prop}|${label}`;
   return crypto.createHash("sha256").update(rawKey).digest("hex").slice(0, 24);
 }
 

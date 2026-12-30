@@ -32,6 +32,7 @@ import { trackEvent } from "@/components/shared/TrackingProvider";
 import { SUPPORT_WHATSAPP_NUMBER, getWhatsAppUniversalUrl } from "@/lib/whatsapp";
 import { ContinueOnWhatsAppSheet } from "@/components/omnichannel/ContinueOnWhatsAppSheet";
 import { ExistingQuotesPicker, type ExistingCustomerQuoteSummary } from "@/components/wizard/ExistingQuotesPicker";
+import { QuickSiteAdjustModal, type QuickSiteAdjustPayload } from "@/components/wizard/QuickSiteAdjustModal";
 import { MessageCircle } from "lucide-react";
 
 interface WizardClientV2Props {
@@ -61,6 +62,9 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
   const [pendingVerifiedMobile, setPendingVerifiedMobile] = useState<string>("");
   const [targetLeadIdForUpdate, setTargetLeadIdForUpdate] = useState<string | null>(null);
   const [copiedFromMeta, setCopiedFromMeta] = useState<{ leadId: string; quoteId?: string } | null>(null);
+  const [quickAdjustOpen, setQuickAdjustOpen] = useState(false);
+  const [quickAdjustSource, setQuickAdjustSource] = useState<ExistingCustomerQuoteSummary | null>(null);
+  const [siteLabelForSubmit, setSiteLabelForSubmit] = useState<string>("");
   const idempotencyKeyRef = useRef<string>("");
   const lastIntentSigRef = useRef<string>("");
   const [callbackSubmitted, setCallbackSubmitted] = useState(false);
@@ -343,12 +347,18 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
               wifi_camera_count: tpl.wifi_camera_count ?? prev.wifi_camera_count,
               recording_days: tpl.recording_days ?? prev.recording_days,
               cabling_done: tpl.cabling_done ?? prev.cabling_done,
+              ...(tpl.total_cable_length_meters ? { total_cable_length_meters: tpl.total_cable_length_meters } : {}),
+              ...(tpl.cable_length_meters ? { cable_length_meters: tpl.cable_length_meters } : {}),
+              ...(tpl.total_power_cable_meters ? { total_power_cable_meters: tpl.total_power_cable_meters } : {}),
+              ...(tpl.wiring_type ? { wiring_type: tpl.wiring_type } : {}),
               brand_preference: tpl.brand_preference || prev.brand_preference,
               resolution_preference: tpl.resolution_preference || prev.resolution_preference,
             }));
             if (modeParam === "copy") {
               setCopiedFromMeta({ leadId: match.leadId, quoteId: match.quoteId });
-              toast.success("Copied previous setup — enter pincode & details for your new site!");
+              setPendingVerifiedMobile(data.mobile || "");
+              setQuickAdjustSource(match);
+              setQuickAdjustOpen(true);
             } else {
               toast.success(`Updating Quote v${match.version} — changes will save as v${match.version + 1}`);
             }
@@ -526,23 +536,30 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
   const submitLeadAndNavigate = async (
     cleanMobile: string,
     isPreVerified = false,
-    opts?: { targetLeadId?: string | null; copiedFromLeadId?: string | null; copiedFromQuoteId?: string | null }
+    opts?: {
+      targetLeadId?: string | null;
+      copiedFromLeadId?: string | null;
+      copiedFromQuoteId?: string | null;
+      reqOverride?: Partial<CCTVRequirement>;
+      siteLabel?: string;
+    }
   ) => {
     setLoading(true);
     try {
+      const effectiveReq: CCTVRequirement = { ...req, ...(opts?.reqOverride || {}) };
       let city = "";
       let pincode = "";
       let sourceTag = isPreVerified ? "whatsapp_verified" : "website_wizard";
       if (typeof window !== "undefined") {
         const urlParams = new URLSearchParams(window.location.search);
         city = urlParams.get("city") || "";
-        pincode = String(req.customer_pincode || urlParams.get("pincode") || "").replace(/\D/g, "").slice(0, 6);
+        pincode = String(effectiveReq.customer_pincode || urlParams.get("pincode") || "").replace(/\D/g, "").slice(0, 6);
         const paramSource = urlParams.get("source") || urlParams.get("utm_source");
         if (paramSource) sourceTag = paramSource;
       }
 
       const gate = validateQuoteUnlockIdentity({
-        customer_name: req.customer_name,
+        customer_name: effectiveReq.customer_name,
         mobile_number: cleanMobile,
         pincode,
       });
@@ -554,50 +571,52 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
       }
 
       const payload = {
-        customer_name: req.customer_name || "",
+        customer_name: effectiveReq.customer_name || "",
         mobile_number: cleanMobile,
-        email: req.customer_email || undefined,
-        timeline: req.installation_timeline || "asap",
-        source: req.partner_id ? "partner_referral" : sourceTag,
+        email: effectiveReq.customer_email || undefined,
+        timeline: effectiveReq.installation_timeline || "asap",
+        source: effectiveReq.partner_id ? "partner_referral" : sourceTag,
         wizard_answers: { 
-          ...req, 
-          q_timeline: req.installation_timeline || "asap",
-          timeline: req.installation_timeline || "asap",
-          installation_timeline: req.installation_timeline || "asap",
-          broadband_status: req.broadband_status, 
-          q_broadband: req.broadband_status, 
+          ...effectiveReq, 
+          q_timeline: effectiveReq.installation_timeline || "asap",
+          timeline: effectiveReq.installation_timeline || "asap",
+          installation_timeline: effectiveReq.installation_timeline || "asap",
+          broadband_status: effectiveReq.broadband_status, 
+          q_broadband: effectiveReq.broadband_status, 
           pincode, 
           city,
           verified_via: isPreVerified ? "whatsapp_omnichannel" : "whatsapp_otp"
         },
-        property_type: req.property_type || "home",
+        property_type: effectiveReq.property_type || "home",
         technology_choice: (() => {
-          const pref = String(req.technology_preference || "HD");
+          const pref = String(effectiveReq.technology_preference || "HD");
           const prefLower = pref.toLowerCase();
           const isPureWirelessPref = prefLower === "wireless" || prefLower === "wifi" || prefLower === "4g_solar";
-          const wifiCount = Number(req.wifi_camera_count) || 0;
-          const wiredCount = isPureWirelessPref ? 0 : ((Number(req.outdoor_camera_count) || 0) + (Number(req.indoor_camera_count) || 0));
-          const mixedReqs = Array.isArray((req as any).mixed_camera_requirements) ? (req as any).mixed_camera_requirements : [];
+          const wifiCount = Number(effectiveReq.wifi_camera_count) || 0;
+          const wiredCount = isPureWirelessPref ? 0 : ((Number(effectiveReq.outdoor_camera_count) || 0) + (Number(effectiveReq.indoor_camera_count) || 0));
+          const mixedReqs = Array.isArray((effectiveReq as any).mixed_camera_requirements) ? (effectiveReq as any).mixed_camera_requirements : [];
           const hasMixedHybrid = mixedReqs.some((m: any) => m?.technology === "Wireless") && mixedReqs.some((m: any) => m?.technology && m.technology !== "Wireless");
-          return ((wifiCount > 0 && wiredCount > 0) || hasMixedHybrid || (req as any).is_hybrid === true || prefLower === "hybrid") ? "Hybrid" : pref;
+          return ((wifiCount > 0 && wiredCount > 0) || hasMixedHybrid || (effectiveReq as any).is_hybrid === true || prefLower === "hybrid") ? "Hybrid" : pref;
         })(),
-        cabling_done: req.cabling_done || false,
+        cabling_done: effectiveReq.cabling_done || false,
         camera_count: (() => {
-          const calcWired = (Number(req.outdoor_camera_count) || 0) + (Number(req.indoor_camera_count) || 0);
-          const calcTotal = req.technology_preference === "Wireless"
-            ? (Number(req.wifi_camera_count) || calcWired || 2)
-            : (calcWired + (Number(req.wifi_camera_count) || 0));
-          return calcTotal || Number(req.camera_count) || 4;
+          const calcWired = (Number(effectiveReq.outdoor_camera_count) || 0) + (Number(effectiveReq.indoor_camera_count) || 0);
+          const calcTotal = effectiveReq.technology_preference === "Wireless"
+            ? (Number(effectiveReq.wifi_camera_count) || calcWired || 2)
+            : (calcWired + (Number(effectiveReq.wifi_camera_count) || 0));
+          return calcTotal || Number(effectiveReq.camera_count) || 4;
         })(),
         detected_city: city,
         firebase_uid: auth.currentUser?.uid || (isPreVerified ? `wa_${cleanMobile}` : "anonymous")
       };
       
-      const isCallbackScenario = req.installation_type === "addon" && req.existing_system_known === false;
+      const isCallbackScenario = effectiveReq.installation_type === "addon" && effectiveReq.existing_system_known === false;
       const effectiveTargetLeadId = opts?.targetLeadId ?? targetLeadIdForUpdate ?? null;
       const effectiveCopiedFrom = opts?.copiedFromLeadId ?? copiedFromMeta?.leadId ?? null;
       const effectiveCopiedQuote = opts?.copiedFromQuoteId ?? copiedFromMeta?.quoteId ?? null;
-      const intentSig = `${cleanMobile}|${pincode}|${payload.camera_count}|${payload.technology_choice}|${req.recording_days ?? 7}|${payload.cabling_done ? 1 : 0}|${effectiveTargetLeadId || ""}|${effectiveCopiedFrom || ""}`;
+      const effectiveSiteLabel = (opts?.siteLabel ?? siteLabelForSubmit ?? "").trim();
+      const effectiveCableMeters = Number((effectiveReq as any).total_cable_length_meters ?? (effectiveReq as any).total_power_cable_meters ?? 0);
+      const intentSig = `${cleanMobile}|${pincode}|${payload.camera_count}|${payload.technology_choice}|${effectiveReq.recording_days ?? 7}|${payload.cabling_done ? 1 : 0}|${effectiveCableMeters}|${effectiveTargetLeadId || ""}|${effectiveCopiedFrom || ""}|${effectiveSiteLabel}`;
       if (lastIntentSigRef.current !== intentSig || !idempotencyKeyRef.current) {
         lastIntentSigRef.current = intentSig;
         idempotencyKeyRef.current =
@@ -611,6 +630,7 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
         target_lead_id: effectiveTargetLeadId || undefined,
         copied_from_lead_id: effectiveCopiedFrom || undefined,
         copied_from_quote_id: effectiveCopiedQuote || undefined,
+        ...(effectiveSiteLabel ? { site_label: effectiveSiteLabel } : {}),
         idempotency_key: idempotencyKeyRef.current,
         preferred_language: locale,
         wizard_answers: {
@@ -4411,18 +4431,76 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
               targetLeadId: chosenLeadId,
             });
           }}
-          onCopyForNewSite={async (chosenQuote) => {
+          onCopyForNewSite={(chosenQuote) => {
             setExistingQuotesOpen(false);
-            setIsPreparingCatalog(true);
-            await submitLeadAndNavigate(pendingVerifiedMobile || req.customer_mobile || "", false, {
-              copiedFromLeadId: chosenQuote.leadId,
-              copiedFromQuoteId: chosenQuote.quoteId,
-            });
+            setCopiedFromMeta({ leadId: chosenQuote.leadId, quoteId: chosenQuote.quoteId });
+            setQuickAdjustSource(chosenQuote);
+            setQuickAdjustOpen(true);
           }}
           onStartNew={async () => {
             setExistingQuotesOpen(false);
             setIsPreparingCatalog(true);
             await submitLeadAndNavigate(pendingVerifiedMobile || req.customer_mobile || "", false);
+          }}
+        />
+        <QuickSiteAdjustModal
+          isOpen={quickAdjustOpen}
+          sourceQuote={quickAdjustSource}
+          defaultPincode={req.customer_pincode || ""}
+          loading={loading}
+          onClose={() => setQuickAdjustOpen(false)}
+          onEditFullSetup={(srcQuote, draft: QuickSiteAdjustPayload) => {
+            const tpl = srcQuote.template_answers || {};
+            setCopiedFromMeta({ leadId: srcQuote.leadId, quoteId: srcQuote.quoteId });
+            setSiteLabelForSubmit(draft.siteLabel);
+            setReq((prev) => ({
+              ...prev,
+              customer_name: prev.customer_name || srcQuote.customer_name || "",
+              customer_pincode: draft.pincode || prev.customer_pincode,
+              property_type: (tpl.property_type as any) || prev.property_type,
+              technology_preference: (tpl.technology_preference as any) || prev.technology_preference,
+              camera_count: tpl.camera_count || prev.camera_count,
+              outdoor_camera_count: tpl.outdoor_camera_count ?? prev.outdoor_camera_count,
+              indoor_camera_count: tpl.indoor_camera_count ?? prev.indoor_camera_count,
+              wifi_camera_count: tpl.wifi_camera_count ?? prev.wifi_camera_count,
+              recording_days: tpl.recording_days ?? prev.recording_days,
+              cabling_done: draft.cablingDone,
+              total_cable_length_meters: draft.totalCableMeters || undefined,
+              total_power_cable_meters: draft.totalPowerWireMeters || undefined,
+              brand_preference: tpl.brand_preference || prev.brand_preference,
+              resolution_preference: tpl.resolution_preference || prev.resolution_preference,
+            }));
+            setQuickAdjustOpen(false);
+            toast.success("Hardware & cable meters loaded — adjust anything you need!");
+          }}
+          onGenerateQuote={async (srcQuote, draft: QuickSiteAdjustPayload) => {
+            const tpl = srcQuote.template_answers || {};
+            const reqOverride: Partial<CCTVRequirement> = {
+              customer_name: req.customer_name || srcQuote.customer_name || "",
+              customer_pincode: draft.pincode,
+              property_type: (tpl.property_type as any) || req.property_type,
+              technology_preference: (tpl.technology_preference as any) || req.technology_preference,
+              camera_count: tpl.camera_count || req.camera_count,
+              outdoor_camera_count: tpl.outdoor_camera_count ?? req.outdoor_camera_count,
+              indoor_camera_count: tpl.indoor_camera_count ?? req.indoor_camera_count,
+              wifi_camera_count: tpl.wifi_camera_count ?? req.wifi_camera_count,
+              recording_days: tpl.recording_days ?? req.recording_days,
+              cabling_done: draft.cablingDone,
+              total_cable_length_meters: draft.totalCableMeters || undefined,
+              total_power_cable_meters: draft.totalPowerWireMeters || undefined,
+              brand_preference: tpl.brand_preference || req.brand_preference,
+              resolution_preference: tpl.resolution_preference || req.resolution_preference,
+            };
+            setReq((prev) => ({ ...prev, ...reqOverride }));
+            setSiteLabelForSubmit(draft.siteLabel);
+            setQuickAdjustOpen(false);
+            setIsPreparingCatalog(true);
+            await submitLeadAndNavigate(pendingVerifiedMobile || req.customer_mobile || "", false, {
+              copiedFromLeadId: srcQuote.leadId,
+              copiedFromQuoteId: srcQuote.quoteId,
+              reqOverride,
+              siteLabel: draft.siteLabel,
+            });
           }}
         />
         <div id="recaptcha-container-wizard"></div>

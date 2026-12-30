@@ -356,7 +356,13 @@ test("Pan-India schema helpers, IST rollups, cursor tokens, and TTL writers stay
     assert.ok(fs.readFileSync(path.join(ROOT, rel), "utf8").includes("lead-dedup"), `${rel} must use lib/leads/lead-dedup`);
   }
   const eqSrc = fs.readFileSync(path.join(ROOT, "app/api/customer/existing-quotes/route.ts"), "utf8");
-  assert.ok(eqSrc.includes("verifyIdToken") && eqSrc.includes("verifySession"), "existing-quotes API must be strictly auth/OTP gated");
+  assert.ok(eqSrc.includes("verifyIdToken") && eqSrc.includes("verifySession") && eqSrc.includes("total_cable_length_meters"), "existing-quotes API must be auth-gated and forward cable lengths");
   const mergeSrc = fs.readFileSync(path.join(ROOT, "app/api/admin/leads/merge/route.ts"), "utf8");
   assert.ok(mergeSrc.includes("requireAdminApi") && mergeSrc.includes("merged_into") && mergeSrc.includes("LEAD_MERGE"), "merge API must be admin-only, reversible, and audited");
+
+  // Cable meters must differentiate intent fingerprints (60m vs 120m never collide!)
+  const fp60m = buildLeadIntentFingerprint({ mobile: "9834429288", pincode: "302017", camera_count: 4, technology: "HD", recording_days: 7, cabling_done: false, cable_meters: 60 });
+  const fp120m = buildLeadIntentFingerprint({ mobile: "9834429288", pincode: "302017", camera_count: 4, technology: "HD", recording_days: 7, cabling_done: false, cable_meters: 120 });
+  assert.notEqual(fp60m, fp120m, "Copying same setup with different cable length MUST produce a distinct fingerprint");
+  assert.ok(fs.existsSync(path.join(ROOT, "components/wizard/QuickSiteAdjustModal.tsx")), "QuickSiteAdjustModal must exist for 1-screen cable/pincode copy");
 });

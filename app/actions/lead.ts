@@ -221,6 +221,7 @@ export async function createLeadAction(payload: {
       technology: leadData.technology_choice,
       recording_days: rawRecDays,
       cabling_done: leadData.cabling_done,
+      cable_meters: (wizardAnswers as any)?.total_cable_length_meters ?? (wizardAnswers as any)?.total_power_cable_meters ?? 0,
       property_type: leadData.property_type,
       site_label: payload.site_label,
     });
