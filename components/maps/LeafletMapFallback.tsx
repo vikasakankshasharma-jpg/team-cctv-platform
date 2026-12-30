@@ -191,21 +191,22 @@ export default function LeafletMapFallback({ center, zoom, markers, polylines, p
       ? {
           url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
           attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
-          subdomains: ["a", "b", "c"],
-          maxZoom: 19,
+          maxNativeZoom: 19,
+          maxZoom: 20,
         }
       : basemap === "osm"
       ? {
-          url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
-          subdomains: ["a", "b", "c"],
-          maxZoom: 19,
+          // Replaces tile.openstreetmap.org (HTTP 418 policy block) with ₹0 zero-key Esri World Topo Map
+          url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+          attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, FAO, NOAA, USGS, OpenStreetMap contributors",
+          maxNativeZoom: 17,
+          maxZoom: 20,
         }
       : {
-          // Clean, ToS-safe, ₹0 CartoDB Voyager street basemap (eliminates mt{s}.google.com scraping)
-          url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OSM</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>',
-          subdomains: ["a", "b", "c", "d"],
+          // Clean, ToS-safe, ₹0 zero-key Esri World Street Map (replaces CARTO Voyager which now requires API key)
+          url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+          attribution: "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors",
+          maxNativeZoom: 17,
           maxZoom: 20,
         };
 
@@ -236,7 +237,7 @@ export default function LeafletMapFallback({ center, zoom, markers, polylines, p
         key={basemap}
         attribution={tileConfig.attribution}
         url={tileConfig.url}
-        subdomains={tileConfig.subdomains}
+        maxNativeZoom={tileConfig.maxNativeZoom}
         maxZoom={tileConfig.maxZoom}
       />
       <MapClickHandler onClick={onClick} />

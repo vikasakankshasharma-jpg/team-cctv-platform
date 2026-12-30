@@ -45,6 +45,9 @@ export function DispatchClient({
 }) {
   const [activeTab, setActiveTab] = useState<"active" | "surveys" | "map" | "completed">("active");
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedState, setSelectedState] = useState("all");
+  const [selectedDistrict, setSelectedDistrict] = useState("all");
+  const [selectedCity, setSelectedCity] = useState("all");
   const [timeRange, setTimeRange] = useState<TimeRangeValue>({ preset: "all" });
   const [onlySlaRisk, setOnlySlaRisk] = useState(false);
   const [page, setPage] = useState(1);
@@ -298,10 +301,51 @@ export function DispatchClient({
       ? completedJobs
       : activeJobs;
 
+  const stateOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const j of baseTabJobs) {
+      const s = String((j as any).geo_state_name || "").trim();
+      if (s) counts.set(s, (counts.get(s) || 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [baseTabJobs]);
+
+  const districtOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const j of baseTabJobs) {
+      if (selectedState !== "all" && String((j as any).geo_state_name || "").trim() !== selectedState) continue;
+      const d = String((j as any).geo_district || (j as any).geo_city || "").trim();
+      if (d) counts.set(d, (counts.get(d) || 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [baseTabJobs, selectedState]);
+
+  const cityOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const j of baseTabJobs) {
+      if (selectedState !== "all" && String((j as any).geo_state_name || "").trim() !== selectedState) continue;
+      if (selectedDistrict !== "all" && String((j as any).geo_district || (j as any).geo_city || "").trim() !== selectedDistrict) continue;
+      const c = String((j as any).geo_city || "").trim();
+      if (c) counts.set(c, (counts.get(c) || 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [baseTabJobs, selectedState, selectedDistrict]);
+
+  const hasGeoFilter = selectedState !== "all" || selectedDistrict !== "all" || selectedCity !== "all";
+
   const displayJobs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const now = new Date();
     return baseTabJobs.filter((job) => {
+      if (selectedState !== "all" && String((job as any).geo_state_name || "").trim() !== selectedState) {
+        return false;
+      }
+      if (selectedDistrict !== "all" && String((job as any).geo_district || (job as any).geo_city || "").trim() !== selectedDistrict) {
+        return false;
+      }
+      if (selectedCity !== "all" && String((job as any).geo_city || "").trim() !== selectedCity) {
+        return false;
+      }
       if (onlySlaRisk) {
         const isAtRisk =
           !["completed", "audited", "cancelled"].includes(job.status) &&
@@ -324,6 +368,9 @@ export function DispatchClient({
         job.customer?.mobile,
         formatPincodeSafe(job.address),
         formatAddressSafe(job.address),
+        (job as any).geo_state_name,
+        (job as any).geo_district,
+        (job as any).geo_city,
         hubName,
         instName,
         job.time_slot,
@@ -334,7 +381,7 @@ export function DispatchClient({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [baseTabJobs, searchQuery, timeRange, onlySlaRisk, hubs, installers]);
+  }, [baseTabJobs, searchQuery, selectedState, selectedDistrict, selectedCity, timeRange, onlySlaRisk, hubs, installers]);
 
   const totalPages = Math.max(1, Math.ceil(displayJobs.length / prefs.pageSize));
   const safePage = Math.min(page, totalPages);
@@ -479,11 +526,80 @@ export function DispatchClient({
                   setSearchQuery(v);
                   setPage(1);
                 }}
-                placeholder="Search job ID, customer, mobile, PIN, hub, tech..."
+                placeholder="Search job ID, customer, mobile, PIN, state, district, city, hub..."
                 matchCount={displayJobs.length}
                 enableSlashShortcut
                 className="flex-1 max-w-md"
               />
+              {(stateOptions.length > 0 || districtOptions.length > 0 || cityOptions.length > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {stateOptions.length > 0 && (
+                    <select
+                      aria-label="Filter jobs by State"
+                      value={selectedState}
+                      onChange={(e) => {
+                        setSelectedState(e.target.value);
+                        setSelectedDistrict("all");
+                        setSelectedCity("all");
+                        setPage(1);
+                      }}
+                      className="h-9 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--text)] outline-none cursor-pointer max-w-[155px]"
+                    >
+                      <option value="all">All States</option>
+                      {stateOptions.map(([st, cnt]) => (
+                        <option key={st} value={st}>{st} ({cnt})</option>
+                      ))}
+                    </select>
+                  )}
+                  {districtOptions.length > 0 && (
+                    <select
+                      aria-label="Filter jobs by District"
+                      value={selectedDistrict}
+                      onChange={(e) => {
+                        setSelectedDistrict(e.target.value);
+                        setSelectedCity("all");
+                        setPage(1);
+                      }}
+                      className="h-9 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--text)] outline-none cursor-pointer max-w-[160px]"
+                    >
+                      <option value="all">All Districts</option>
+                      {districtOptions.map(([dist, cnt]) => (
+                        <option key={dist} value={dist}>{dist} ({cnt})</option>
+                      ))}
+                    </select>
+                  )}
+                  {cityOptions.length > 0 && (
+                    <select
+                      aria-label="Filter jobs by City"
+                      value={selectedCity}
+                      onChange={(e) => {
+                        setSelectedCity(e.target.value);
+                        setPage(1);
+                      }}
+                      className="h-9 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--text)] outline-none cursor-pointer max-w-[160px]"
+                    >
+                      <option value="all">All Cities</option>
+                      {cityOptions.map(([city, cnt]) => (
+                        <option key={city} value={city}>{city} ({cnt})</option>
+                      ))}
+                    </select>
+                  )}
+                  {hasGeoFilter && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedState("all");
+                        setSelectedDistrict("all");
+                        setSelectedCity("all");
+                        setPage(1);
+                      }}
+                      className="h-9 px-2.5 rounded-lg text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              )}
               <TableViewToolbar
                 prefs={prefs}
                 onUpdatePrefs={(patch) => {

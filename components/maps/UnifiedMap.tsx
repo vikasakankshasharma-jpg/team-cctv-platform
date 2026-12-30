@@ -221,7 +221,7 @@ const DraggableMarkerItem = ({ marker }: { marker: UnifiedMapMarker }) => {
  * - Primary: Official Google Dynamic Maps JS API (full Indian roads, streets, shops, temples,
  *   schools, famous places & Hybrid Satellite; ₹0 up to 70,000 loads/mo India free tier,
  *   lazy-loaded only when mounted, ZERO tile scraping or storage).
- * - Automatic Fallback: Free ToS-safe OSM / CartoDB Voyager / Esri Satellite if over the
+ * - Automatic Fallback: Free ₹0 zero-key Esri World Street / Topo / Satellite tiles if over the
  *   80% free-tier safety cap (56,000/mo), missing key, auth failure, or offline.
  */
 export default function UnifiedMap({
@@ -253,25 +253,27 @@ export default function UnifiedMap({
       return {
         key: "esri-sat",
         url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-        subdomains: ["a", "b", "c"],
-        attribution: "Tiles &copy; Esri",
-        maxZoom: 19,
+        attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
+        maxNativeZoom: 19,
+        maxZoom: 20,
       };
     }
     if (basemap === "osm") {
       return {
-        key: "osm",
-        url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-        subdomains: ["a", "b", "c"],
-        attribution: "&copy; OpenStreetMap contributors",
-        maxZoom: 19,
+        key: "esri-topo",
+        // Replaces tile.openstreetmap.org (HTTP 418 policy block) with ₹0 zero-key Esri World Topo Map
+        url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+        attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, FAO, NOAA, USGS, OpenStreetMap contributors",
+        maxNativeZoom: 17,
+        maxZoom: 20,
       };
     }
     return {
-      key: "voyager",
-      url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-      subdomains: ["a", "b", "c", "d"],
-      attribution: "&copy; OSM &copy; CARTO",
+      key: "esri-street",
+      // Replaces CARTO Voyager (now requires API key) with ₹0 zero-key Esri World Street Map
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+      attribution: "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors",
+      maxNativeZoom: 17,
       maxZoom: 20,
     };
   }, [basemap]);
@@ -310,8 +312,8 @@ export default function UnifiedMap({
           <TileLayer
             key={tile.key}
             url={tile.url}
-            subdomains={tile.subdomains}
             attribution={tile.attribution}
+            maxNativeZoom={tile.maxNativeZoom}
             maxZoom={tile.maxZoom}
           />
           <ResizeAndViewportSync center={center} zoom={zoom} fitBoundsPoints={fitBoundsPoints} />
@@ -391,7 +393,7 @@ export default function UnifiedMap({
                   : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
               }`}
             >
-              {m === "street" ? (googleAvailable && preferGoogle ? "Google Map" : "Street") : m === "satellite" ? "Satellite" : "OSM"}
+              {m === "street" ? (googleAvailable && preferGoogle ? "Google Map" : "Street") : m === "satellite" ? "Satellite" : "Topo"}
             </button>
           ))}
         </div>

@@ -304,6 +304,20 @@ test("map components enforce escaped tooltips, ring click-through, and Overview 
     "utf8"
   );
   assert.ok(overviewSrc.includes("freeKm / 1.35"), "TeamCoverageOverviewMap free ring must align with road-distance billing");
+
+  // Guard all Leaflet fallback maps against API-key-walled CARTO & HTTP-418-blocked OSM volunteer tile servers
+  for (const rel of [
+    ["components", "admin", "CoverageMapCanvas.tsx"],
+    ["components", "maps", "LeafletMapFallback.tsx"],
+    ["components", "maps", "UnifiedMap.tsx"],
+  ]) {
+    const src = fs.readFileSync(path.join(process.cwd(), ...rel), "utf8");
+    const name = rel.join("/");
+    assert.ok(!src.includes("basemaps.cartocdn.com"), `${name} must not use CARTO tiles (now requires API key)`);
+    assert.ok(!src.includes("tile.openstreetmap.org/"), `${name} must not use blocked OSM volunteer tile server (HTTP 418)`);
+    assert.ok(src.includes("World_Street_Map"), `${name} must use Esri World_Street_Map for ₹0 zero-key street tiles`);
+    assert.ok(src.includes("maxNativeZoom"), `${name} must set maxNativeZoom so zoom >17 never renders blank gray tiles`);
+  }
 });
 
 test("zero-cost sub-areas classifier filters building noise & API enforces strict zero-AI/zero-Firestore isolation", () => {

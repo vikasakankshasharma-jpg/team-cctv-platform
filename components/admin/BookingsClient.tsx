@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Calendar, MapPin, Phone, CheckCircle2, Clock, Map, Search, Filter } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Calendar, MapPin, Phone, CheckCircle2, Clock, Map as MapIcon, Search, Filter } from "lucide-react";
 import { PageHeader } from "./PageHeader";
 
 import { Card } from "@/components/ui/card";
@@ -17,15 +17,54 @@ interface BookingsClientProps {
 export function BookingsClient({ initialBookings }: BookingsClientProps) {
   const [bookings] = useState(initialBookings);
   const [search, setSearch] = useState("");
+  const [selectedState, setSelectedState] = useState("all");
+  const [selectedDistrict, setSelectedDistrict] = useState("all");
+  const [selectedCity, setSelectedCity] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
 
+  const stateOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const b of bookings) {
+      const s = String(b.geo_state_name || "").trim();
+      if (s) counts.set(s, (counts.get(s) || 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [bookings]);
+
+  const districtOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const b of bookings) {
+      if (selectedState !== "all" && String(b.geo_state_name || "").trim() !== selectedState) continue;
+      const d = String(b.geo_district || b.geo_city || "").trim();
+      if (d) counts.set(d, (counts.get(d) || 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [bookings, selectedState]);
+
+  const cityOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const b of bookings) {
+      if (selectedState !== "all" && String(b.geo_state_name || "").trim() !== selectedState) continue;
+      if (selectedDistrict !== "all" && String(b.geo_district || b.geo_city || "").trim() !== selectedDistrict) continue;
+      const c = String(b.geo_city || "").trim();
+      if (c) counts.set(c, (counts.get(c) || 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [bookings, selectedState, selectedDistrict]);
+
   const filtered = bookings.filter((b) => {
+    if (selectedState !== "all" && String(b.geo_state_name || "").trim() !== selectedState) return false;
+    if (selectedDistrict !== "all" && String(b.geo_district || b.geo_city || "").trim() !== selectedDistrict) return false;
+    if (selectedCity !== "all" && String(b.geo_city || "").trim() !== selectedCity) return false;
     const q = search.toLowerCase();
     const matchSearch =
       !q ||
       (b.customer_name || "").toLowerCase().includes(q) ||
       (b.mobile_number || "").toLowerCase().includes(q) ||
       (formatPincodeSafe(b.pincode) || formatPincodeSafe(b.address)).toLowerCase().includes(q) ||
+      String(b.geo_state_name || "").toLowerCase().includes(q) ||
+      String(b.geo_district || "").toLowerCase().includes(q) ||
+      String(b.geo_city || "").toLowerCase().includes(q) ||
       formatAddressSafe(b.address).toLowerCase().includes(q);
     if (!matchSearch) return false;
     if (statusFilter === "coverage_review") {
@@ -47,17 +86,63 @@ export function BookingsClient({ initialBookings }: BookingsClientProps) {
       
       {/* Search and Filters */}
       <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-        <div className="flex items-center gap-3 w-full max-w-md">
-          <div className="relative w-full">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="relative w-full sm:w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               type="text"
-              placeholder="Search by name, mobile, or PIN..."
+              placeholder="Search name, mobile, PIN, district, city..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-9 h-10 w-full bg-background border-border shadow-sm text-sm"
             />
           </div>
+          {stateOptions.length > 0 && (
+            <select
+              aria-label="Filter visits by State"
+              value={selectedState}
+              onChange={(e) => {
+                setSelectedState(e.target.value);
+                setSelectedDistrict("all");
+                setSelectedCity("all");
+              }}
+              className="h-10 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none cursor-pointer max-w-[155px]"
+            >
+              <option value="all">All States</option>
+              {stateOptions.map(([st, cnt]) => (
+                <option key={st} value={st}>{st} ({cnt})</option>
+              ))}
+            </select>
+          )}
+          {districtOptions.length > 0 && (
+            <select
+              aria-label="Filter visits by District"
+              value={selectedDistrict}
+              onChange={(e) => {
+                setSelectedDistrict(e.target.value);
+                setSelectedCity("all");
+              }}
+              className="h-10 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none cursor-pointer max-w-[160px]"
+            >
+              <option value="all">All Districts</option>
+              {districtOptions.map(([dist, cnt]) => (
+                <option key={dist} value={dist}>{dist} ({cnt})</option>
+              ))}
+            </select>
+          )}
+          {cityOptions.length > 0 && (
+            <select
+              aria-label="Filter visits by City"
+              value={selectedCity}
+              onChange={(e) => setSelectedCity(e.target.value)}
+              className="h-10 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none cursor-pointer max-w-[160px]"
+            >
+              <option value="all">All Cities</option>
+              {cityOptions.map(([city, cnt]) => (
+                <option key={city} value={city}>{city} ({cnt})</option>
+              ))}
+            </select>
+          )}
         </div>
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full sm:w-auto">
           {[

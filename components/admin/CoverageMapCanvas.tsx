@@ -513,25 +513,27 @@ export default function CoverageMapCanvas({
         return {
           key: "esri_satellite",
           url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-          subdomains: ["a", "b", "c"],
           attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
-          maxZoom: 19,
+          maxNativeZoom: 19,
+          maxZoom: 20,
         };
       case "osm":
         return {
-          key: "osm",
-          url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-          subdomains: ["a", "b", "c"],
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
-          maxZoom: 19,
+          key: "esri_topo",
+          // Replaces tile.openstreetmap.org (HTTP 418 policy block) with ₹0 zero-key Esri World Topo Map
+          url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+          attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, FAO, NOAA, USGS, OpenStreetMap contributors",
+          maxNativeZoom: 17,
+          maxZoom: 20,
         };
       case "google_roads":
       default:
         return {
-          key: "voyager_street",
-          url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-          subdomains: ["a", "b", "c", "d"],
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OSM</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>',
+          key: "esri_street",
+          // Replaces CARTO Voyager (now requires API key) with ₹0 zero-key Esri World Street Map
+          url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+          attribution: "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors",
+          maxNativeZoom: 17,
           maxZoom: 20,
         };
     }
@@ -548,7 +550,7 @@ export default function CoverageMapCanvas({
         key={tileConfig.key}
         attribution={tileConfig.attribution}
         url={tileConfig.url}
-        subdomains={tileConfig.subdomains}
+        maxNativeZoom={tileConfig.maxNativeZoom}
         maxZoom={tileConfig.maxZoom}
       />
 
