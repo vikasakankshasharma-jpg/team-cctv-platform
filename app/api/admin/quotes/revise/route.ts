@@ -64,6 +64,21 @@ export async function POST(request: NextRequest) {
 
     const leadData = leadDoc.data() as Lead;
     const parentQuoteData = parentQuoteDoc.data() as any;
+
+    // Guard: paid/converted/completed orders require a clear Credit Note / Addendum reason
+    const normalizedLeadStatus = String((leadData as any)?.status || "").toLowerCase();
+    const existingPaid = Number((leadData as any)?.amount_paid ?? (leadData as any)?.paid_amount ?? 0);
+    const parentTotal = Number(parentQuoteData?.total_payable ?? parentQuoteData?.pricingSnapshot?.total_payable ?? 0);
+    const isProtectedOrder =
+      ["converted", "paid", "completed", "installed", "won"].includes(normalizedLeadStatus) ||
+      (parentTotal > 0 && existingPaid >= parentTotal);
+    const trimmedNotes = String(revision_notes || "").trim();
+    if (isProtectedOrder && trimmedNotes.length < 10) {
+      return ApiResponse.badRequest(
+        "Paid or converted order revision requires a clear Credit Note / Addendum reason (at least 10 characters)."
+      );
+    }
+
     const currentVersion = parentQuoteData.version || 1;
     const newVersion = currentVersion + 1;
 

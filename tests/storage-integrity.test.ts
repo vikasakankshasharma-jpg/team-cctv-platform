@@ -32,6 +32,7 @@ import {
   canAccessState,
 } from "../lib/auth/geo-scope";
 import { buildRollupDocId, listRollupScopes } from "../lib/scale/kpi-rollups";
+import { parseCableLengthMeters, computeSyncedLooseRates } from "../lib/vendor/loose-rate-sync";
 
 const ROOT = process.cwd();
 
@@ -303,5 +304,17 @@ test("Pan-India schema helpers, IST rollups, cursor tokens, and TTL writers stay
   const lrSrc = fs.readFileSync(path.join(ROOT, "lib/vendor/loose-rate-sync.ts"), "utf8");
   assert.ok(lrSrc.includes("item.length_meters"), "loose-rate-sync must read length_meters");
   const drSrc = fs.readFileSync(path.join(ROOT, "lib/quotation-price-drift.ts"), "utf8");
-  assert.ok(drSrc.includes("prod?.length_meters") && drSrc.includes("cost_per_meter: scale(item.cost_per_meter)"), "quotation-price-drift must read length_meters and scale ex_gst cost_per_meter");
+  assert.ok(drSrc.includes("parseCableLengthMeters") && drSrc.includes("cost_per_meter: scale(item.cost_per_meter)"), "quotation-price-drift must reuse parseCableLengthMeters and scale ex_gst cost_per_meter");
+
+  // Yard-to-meter cable safety (90y = 82.296m -> 82m floor, never 90m)
+  assert.equal(parseCableLengthMeters({ category: "cable", display_name: "Securelink 3+1 CCTV Cable Copper 90y", length_meters: 90 }), 82);
+  assert.equal(parseCableLengthMeters({ category: "cable", display_name: "Multybyte 3+1 Cable (90 Meter Bundle)", length_meters: 90 }), 90);
+  const yardRates = computeSyncedLooseRates({ category: "cable", display_name: "Securelink 3+1 CCTV Cable Copper 90y", length_meters: 90, base_cost: 835, margin_percentage: 20 });
+  assert.equal(yardRates.divisor, 82);
+  assert.equal(yardRates.cost_per_meter, 10.18);
+  assert.equal(yardRates.per_meter_price, 12);
+
+  // Paid / converted order revision reason guard
+  const revSrc = fs.readFileSync(path.join(ROOT, "app/api/admin/quotes/revise/route.ts"), "utf8");
+  assert.ok(revSrc.includes("isProtectedOrder") && revSrc.includes("trimmedNotes.length < 10"), "revise API must require clear reason on paid/converted orders");
 });

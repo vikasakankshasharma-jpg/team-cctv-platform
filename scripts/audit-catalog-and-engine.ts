@@ -48,6 +48,7 @@ async function main() {
   const issues: Array<{ id: string; name: string; cat: string; problem: string }> = [];
   let activeCount = 0;
   let inactiveCount = 0;
+  let deferredHsnCount = 0;
 
   for (const d of prodSnap.docs) {
     const p = d.data() || {};
@@ -74,9 +75,16 @@ async function main() {
       issues.push({ id: d.id, name, cat, problem: `TINY_MARGIN(${(((sell - cost) / sell) * 100).toFixed(1)}%, sell:${sell}, cost:${cost})` });
     }
     if (!p.brand) issues.push({ id: d.id, name, cat, problem: "MISSING_BRAND" });
-    if (!p.hsn_code && !p.hsn) issues.push({ id: d.id, name, cat, problem: "MISSING_HSN" });
-    if (isCable && /\b(90|100|180|305)\s*(m|y)\b/i.test(name)) {
-      const len = Number(p.length_meters ?? p.cable_length_m ?? 0);
+    if (!p.hsn_code && !p.hsn) deferredHsnCount++;
+    if (isCable && /\b(90|100|180|305)\s*(m|y|yd|yds|yard|yards)\b/i.test(name)) {
+      const len = Number(p.cable_length_m ?? p.length_meters ?? 0);
+      const yardMatch = name.match(/\b(\d+(?:\.\d+)?)\s*(?:y|yd|yds|yard|yards)\b/i);
+      if (yardMatch) {
+        const maxMeters = Math.ceil(parseFloat(yardMatch[1]) * 0.9144);
+        if (len > maxMeters) {
+          issues.push({ id: d.id, name, cat, problem: `CABLE_YARD_LENGTH_MISMATCH(len:${len}m > ${yardMatch[1]}yd=${maxMeters}m)` });
+        }
+      }
       const perMSell = Number(p.per_meter_price ?? p.unit_per_meter_price ?? p.meter_price ?? 0);
       const perMCost = Number(p.cost_per_meter ?? p.per_meter_cost ?? 0);
       if (len <= 0) issues.push({ id: d.id, name, cat, problem: `CABLE_MISSING_LENGTH_FIELD` });
@@ -113,7 +121,14 @@ async function main() {
   }
 
   console.log("=== PRODUCT CATALOG AUDIT ===");
-  console.log(JSON.stringify({ totalDocs: prodSnap.size, activeCount, inactiveCount, catCounts, problemCounts }, null, 2));
+  console.log(JSON.stringify({
+    totalDocs: prodSnap.size,
+    activeCount,
+    inactiveCount,
+    deferredHsnNote: `${deferredHsnCount} active products awaiting vendor purchase HSN entry`,
+    catCounts,
+    problemCounts,
+  }, null, 2));
   console.log("\nCRITICAL PRODUCT ISSUES (price/margin/cable/vendor):");
   issues
     .filter((i) => !["MISSING_HSN", "MISSING_BRAND"].includes(i.problem))

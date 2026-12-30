@@ -17,22 +17,49 @@ export interface SyncedLooseRates {
 }
 
 /**
- * Detects whether a product is a multi-meter cable roll (90m, 180m, 305m, etc.)
+ * Parses a cable roll's true physical length in meters.
+ * Always converts yards (y / yd / yds / yard / yards) via conservative floor(yards * 0.9144)
+ * so a 90-yard coil (82.296m) is never over-counted as 90 meters.
+ */
+export function parseCableLengthMeters(item: Record<string, any>): number {
+  if (!item) return 0;
+  const text = `${item.display_name || ""} ${item.technical_name || ""} ${item.name || ""}`;
+  const explicitYards = Number(item.length_yards || 0);
+  const yardMatch = text.match(/\b(\d+(?:\.\d+)?)\s*(?:y|yd|yds|yard|yards)\b/i);
+  const yards = explicitYards > 1 ? explicitYards : yardMatch ? parseFloat(yardMatch[1]) : 0;
+
+  const explicitVerifiedMeters = Number(
+    item.cable_length_m || item.roll_length_meters || item.bundle_meters || 0
+  );
+  if (explicitVerifiedMeters > 1) return explicitVerifiedMeters;
+
+  // Guard: if a product specifies yards (e.g. "90y"), prefer the exact converted meter value
+  // over a mislabeled raw `length_meters: 90` import field.
+  if (yards > 1) {
+    return Math.floor(yards * 0.9144);
+  }
+
+  const rawLengthMeters = Number(item.length_meters || 0);
+  if (rawLengthMeters > 1) return rawLengthMeters;
+
+  const meterMatch = text.match(/(\d+)\s*(?:m|mtr|mtrs|meter|meters|roll|rolls)\b/i);
+  return meterMatch ? parseInt(meterMatch[1], 10) : 0;
+}
+
+/**
+ * Detects whether a product is a multi-meter cable roll (90m, 180m, 305m, 90y->82m, etc.)
  * or a Pack-of-N item (Pack of 100 RJ45/BNC/DC Pin), and returns its divisor.
  */
 export function resolveLooseUnitInfo(item: Record<string, any>): LooseUnitInfo {
   if (!item) return { kind: "none", divisor: 1, unitLabel: "" };
 
   const cat = String(item.category || "").toLowerCase();
-  const explicitMeters = Number(
-    item.cable_length_m || item.length_meters || item.roll_length_meters || item.bundle_meters || 0
+  const rollMeters = parseCableLengthMeters(item);
+  const explicitVerifiedMeters = Number(
+    item.cable_length_m || item.roll_length_meters || item.bundle_meters || 0
   );
-  const text = `${item.display_name || ""} ${item.technical_name || ""} ${item.name || ""}`;
-  const meterMatch = text.match(/(\d+)\s*(?:m|mtr|mtrs|meter|meters|roll|rolls)\b/i);
-  const parsedMeters = meterMatch ? parseInt(meterMatch[1], 10) : 0;
-  const rollMeters = explicitMeters > 1 ? explicitMeters : parsedMeters;
 
-  if ((cat === "cable" || explicitMeters > 1) && rollMeters > 1) {
+  if ((cat === "cable" || explicitVerifiedMeters > 1) && rollMeters > 1) {
     return { kind: "cable", divisor: rollMeters, unitLabel: "/m" };
   }
 

@@ -1,5 +1,6 @@
 import type { QuotationProfitBreakup, ItemProfitDetail } from "./quotation-profit";
 import { extractPackSize } from "./vendor/pack-pricing";
+import { parseCableLengthMeters } from "./vendor/loose-rate-sync";
 
 export interface QuoteItemPriceDrift {
   product_id: string;
@@ -66,15 +67,7 @@ function normalizeExGstToGstPaid(item: Record<string, any>, defaultGstRate = 18)
 }
 
 function resolveRollLengthMeters(prod: Record<string, any>): number {
-  const explicit = Number(prod?.cable_length_m || prod?.length_meters || prod?.roll_length_meters || prod?.bundle_meters || 0);
-  if (Number.isFinite(explicit) && explicit > 1) return explicit;
-  const text = `${prod?.display_name || ""} ${prod?.technical_name || ""} ${prod?.name || ""}`;
-  const match = text.match(/(\d+)\s*(?:m|mtr|mtrs|meter|meters|roll|rolls)\b/i);
-  if (match) {
-    const parsed = parseInt(match[1], 10);
-    if (Number.isFinite(parsed) && parsed > 1) return parsed;
-  }
-  return 0;
+  return parseCableLengthMeters(prod);
 }
 
 function resolveComparableUnitRates(params: {
