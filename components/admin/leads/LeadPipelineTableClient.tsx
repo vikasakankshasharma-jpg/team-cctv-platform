@@ -19,8 +19,9 @@ import { matchesTimeRange, type TimeRangeValue } from "@/lib/time-range-filter";
 import { calculateInactivityAging } from "@/lib/inactivity-tracker";
 import { useTranslation } from "@/hooks/useTranslation";
 import { TranslatedText } from "@/components/shared/TranslatedText";
-import { MapPin, Search, X, Phone, MessageSquare, FileText, Receipt, ArrowUpRight, GitMerge } from "lucide-react";
+import { MapPin, Search, X, Phone, MessageSquare, FileText, Receipt, ArrowUpRight, GitMerge, ChevronDown, ChevronRight, Users, List } from "lucide-react";
 import { MergeLeadModal } from "./MergeLeadModal";
+import { matchesLeadSearchQuery, groupLeadsByCustomer } from "@/lib/admin/lead-search";
 import {
   formatFriendlyLeadStatus,
   getChannelPathMeta,
@@ -52,10 +53,13 @@ export type LeadListRow = {
   updatedAt?: string | null;
   version_count?: number;
   same_phone_count?: number;
+  same_phone_total_versions?: number;
   copied_from_lead_id?: string | null;
   site_label?: string | null;
   is_returning_customer?: boolean;
   prior_lead_count?: number;
+  technology?: string | null;
+  camera_count?: number | null;
   quoteId?: string;
   channel?: string;
   channel_path?: ChannelPath;
@@ -76,6 +80,7 @@ export type LeadListRow = {
   last_contacted_at?: string | null;
   // Option A Geo / Location metadata
   pincode?: string | null;
+  district?: string | null;
   city?: string | null;
   state?: string | null;
   state_abbr?: string | null;
@@ -112,9 +117,13 @@ export function LeadPipelineTableClient({
 }: LeadPipelineTableClientProps) {
   const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedState, setSelectedState] = useState<string>("all");
+  const [selectedDistrict, setSelectedDistrict] = useState<string>("all");
   const [selectedCity, setSelectedCity] = useState<string>("all");
   const [selectedZone, setSelectedZone] = useState<"all" | "local_hub" | "outstation">("all");
   const [selectedChannel, setSelectedChannel] = useState<"all" | "cross" | "web" | "whatsapp" | "needs_reply" | "same_phone">("all");
+  const [viewGrouping, setViewGrouping] = useState<"grouped" | "flat">("grouped");
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const [mergeTargetPhone, setMergeTargetPhone] = useState<string | null>(null);
   const [mergeInitialId, setMergeInitialId] = useState<string>("");
   const [dateField, setDateField] = useState<string>("created");
@@ -142,20 +151,38 @@ export function LeadPipelineTableClient({
     return { cross, webOnly, waOnly, needsReply, samePhone };
   }, [leads]);
 
-  // Build unique City options with counts for quick territory filtering
-  const cityOptions = useMemo(() => {
+  // Cascading Location dropdown options: State -> District -> City (each also works standalone!)
+  const stateOptions = useMemo(() => {
     const counts = new Map<string, number>();
     for (const l of leads) {
-      const c = (l.city || "").trim();
-      if (c) {
-        counts.set(c, (counts.get(c) || 0) + 1);
-      }
+      const s = (l.state || "").trim();
+      if (s) counts.set(s, (counts.get(s) || 0) + 1);
     }
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [leads]);
 
+  const districtOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const l of leads) {
+      if (selectedState !== "all" && (l.state || "").trim() !== selectedState) continue;
+      const d = (l.district || l.city || "").trim();
+      if (d) counts.set(d, (counts.get(d) || 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [leads, selectedState]);
+
+  const cityOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const l of leads) {
+      if (selectedState !== "all" && (l.state || "").trim() !== selectedState) continue;
+      if (selectedDistrict !== "all" && (l.district || l.city || "").trim() !== selectedDistrict) continue;
+      const c = (l.city || "").trim();
+      if (c) counts.set(c, (counts.get(c) || 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [leads, selectedState, selectedDistrict]);
+
   const filteredLeads = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return leads.filter((l) => {
       const cp = l.channel_path || (l.channel === "whatsapp" ? "whatsapp" : "web");
       if (selectedChannel === "cross" && !["web_to_wa", "wa_to_web", "both"].includes(cp)) {
@@ -171,6 +198,12 @@ export function LeadPipelineTableClient({
         return false;
       }
       if (selectedChannel === "same_phone" && (l.same_phone_count || 1) <= 1) {
+        return false;
+      }
+      if (selectedState !== "all" && (l.state || "").trim() !== selectedState) {
+        return false;
+      }
+      if (selectedDistrict !== "all" && (l.district || l.city || "").trim() !== selectedDistrict) {
         return false;
       }
       if (selectedCity !== "all" && (l.city || "").trim() !== selectedCity) {
@@ -190,28 +223,27 @@ export function LeadPipelineTableClient({
           return false;
         }
       }
-      if (!q) return true;
-      const haystack = [
-        l.id,
-        l.quoteId,
-        l.customer_name,
-        l.company_name,
-        l.customer_mobile,
-        l.city,
-        l.state,
-        l.pincode,
-        l.area,
-        l.wa_sync_code,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(q);
+      return matchesLeadSearchQuery(l, searchQuery);
     });
-  }, [leads, searchQuery, selectedCity, selectedZone, selectedChannel, timeRange, dateField]);
+  }, [leads, searchQuery, selectedState, selectedDistrict, selectedCity, selectedZone, selectedChannel, timeRange, dateField]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredLeads.length / prefs.pageSize));
+  const customerGroups = useMemo(() => groupLeadsByCustomer(filteredLeads), [filteredLeads]);
+
+  const toggleGroupExpand = (key: string) => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const totalPages = Math.max(1, Math.ceil((viewGrouping === "grouped" ? customerGroups.length : filteredLeads.length) / prefs.pageSize));
   const safePage = Math.min(page, totalPages);
+  const pagedGroups = useMemo(() => {
+    const start = (safePage - 1) * prefs.pageSize;
+    return customerGroups.slice(start, start + prefs.pageSize);
+  }, [customerGroups, safePage, prefs.pageSize]);
   const pagedLeads = useMemo(() => {
     const start = (safePage - 1) * prefs.pageSize;
     return filteredLeads.slice(start, start + prefs.pageSize);
@@ -221,6 +253,8 @@ export function LeadPipelineTableClient({
 
   const hasActiveLocalFilter = Boolean(
     searchQuery.trim() ||
+      selectedState !== "all" ||
+      selectedDistrict !== "all" ||
       selectedCity !== "all" ||
       selectedZone !== "all" ||
       selectedChannel !== "all" ||
@@ -351,7 +385,7 @@ export function LeadPipelineTableClient({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("adm_leads_search_geo", "Search name, mobile, city or PIN...")}
+              placeholder={t("adm_leads_search_geo", "Search name, phone, PIN, district, ₹42661, >25k, IP...")}
               className="w-full h-9 pl-8 pr-7 rounded-lg border border-border bg-background text-xs text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-primary/20 transition-all"
             />
             {searchQuery && (
@@ -366,12 +400,56 @@ export function LeadPipelineTableClient({
             )}
           </div>
 
+          {stateOptions.length > 0 && (
+            <select
+              aria-label="Filter by State"
+              value={selectedState}
+              onChange={(e) => {
+                setSelectedState(e.target.value);
+                setSelectedDistrict("all");
+                setSelectedCity("all");
+                setPage(1);
+              }}
+              className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer max-w-[155px]"
+            >
+              <option value="all">All States</option>
+              {stateOptions.map(([stName, count]) => (
+                <option key={stName} value={stName}>
+                  {stName} ({count})
+                </option>
+              ))}
+            </select>
+          )}
+
+          {districtOptions.length > 0 && (
+            <select
+              aria-label="Filter by District"
+              value={selectedDistrict}
+              onChange={(e) => {
+                setSelectedDistrict(e.target.value);
+                setSelectedCity("all");
+                setPage(1);
+              }}
+              className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer max-w-[160px]"
+            >
+              <option value="all">All Districts</option>
+              {districtOptions.map(([distName, count]) => (
+                <option key={distName} value={distName}>
+                  {distName} ({count})
+                </option>
+              ))}
+            </select>
+          )}
+
           {cityOptions.length > 0 && (
             <select
               aria-label="Filter by City"
               value={selectedCity}
-              onChange={(e) => setSelectedCity(e.target.value)}
-              className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer max-w-[165px]"
+              onChange={(e) => {
+                setSelectedCity(e.target.value);
+                setPage(1);
+              }}
+              className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer max-w-[160px]"
             >
               <option value="all">{t("adm_leads_all_cities", "All Cities")}</option>
               {cityOptions.map(([cityName, count]) => (
@@ -385,7 +463,10 @@ export function LeadPipelineTableClient({
           <select
             aria-label="Filter by Service Area"
             value={selectedZone}
-            onChange={(e) => setSelectedZone(e.target.value as "all" | "local_hub" | "outstation")}
+            onChange={(e) => {
+              setSelectedZone(e.target.value as "all" | "local_hub" | "outstation");
+              setPage(1);
+            }}
             className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
           >
             <option value="all">{t("adm_leads_all_zones", "All Areas")}</option>
@@ -400,6 +481,8 @@ export function LeadPipelineTableClient({
               size="sm"
               onClick={() => {
                 setSearchQuery("");
+                setSelectedState("all");
+                setSelectedDistrict("all");
                 setSelectedCity("all");
                 setSelectedZone("all");
                 setSelectedChannel("all");
@@ -442,7 +525,7 @@ export function LeadPipelineTableClient({
                 { id: "web", label: `Web Only (${channelCounts.webOnly})` },
                 { id: "whatsapp", label: `WhatsApp Only (${channelCounts.waOnly})` },
                 { id: "needs_reply", label: `Needs Reply (${channelCounts.needsReply})` },
-                { id: "same_phone", label: `Same Phone (${channelCounts.samePhone})` },
+                { id: "same_phone", label: `Repeat Customers (${channelCounts.samePhone})` },
               ] as const
             ).map((ch) => (
               <button
@@ -466,15 +549,49 @@ export function LeadPipelineTableClient({
             ))}
           </div>
 
-          <TableViewToolbar
-            prefs={prefs}
-            onUpdatePrefs={(patch) => {
-              updatePrefs(patch);
-              if (patch.pageSize) setPage(1);
-            }}
-            columns={LEAD_COLUMNS}
-            onToggleColumn={toggleColumn}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => {
+                  setViewGrouping("grouped");
+                  setPage(1);
+                }}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded cursor-pointer transition-colors ${
+                  viewGrouping === "grouped"
+                    ? "bg-white dark:bg-zinc-900 text-[#0057D9] shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Users className="w-3 h-3" />
+                By Customer ({customerGroups.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setViewGrouping("flat");
+                  setPage(1);
+                }}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded cursor-pointer transition-colors ${
+                  viewGrouping === "flat"
+                    ? "bg-white dark:bg-zinc-900 text-[#0057D9] shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <List className="w-3 h-3" />
+                All Rows ({filteredLeads.length})
+              </button>
+            </div>
+            <TableViewToolbar
+              prefs={prefs}
+              onUpdatePrefs={(patch) => {
+                updatePrefs(patch);
+                if (patch.pageSize) setPage(1);
+              }}
+              columns={LEAD_COLUMNS}
+              onToggleColumn={toggleColumn}
+            />
+          </div>
         </div>
       </div>
 
@@ -493,6 +610,8 @@ export function LeadPipelineTableClient({
                   size="sm"
                   onClick={() => {
                     setSearchQuery("");
+                    setSelectedState("all");
+                    setSelectedDistrict("all");
                     setSelectedCity("all");
                     setSelectedZone("all");
                     setSelectedChannel("all");
@@ -513,8 +632,237 @@ export function LeadPipelineTableClient({
           </div>
         ) : (
           <div className="space-y-4">
+            {/* Grouped by Customer View (Default — keeps every exploration visible without forcing Merge!) */}
+            {viewGrouping === "grouped" && (
+              <div className="space-y-2.5">
+                {pagedGroups.map((grp) => {
+                  const isMulti = grp.totalQuotes > 1;
+                  const isExpanded = !isMulti || expandedGroups.has(grp.groupKey);
+                  const latest = grp.latestLead;
+                  const best = grp.bestLead;
+                  const cleanMobile = grp.phone10;
+                  const priceLabel =
+                    grp.minTotal > 0 && grp.maxTotal > grp.minTotal
+                      ? `₹${Math.round(grp.minTotal).toLocaleString("en-IN")} – ₹${Math.round(grp.maxTotal).toLocaleString("en-IN")}`
+                      : grp.maxTotal > 0
+                      ? `₹${Math.round(grp.maxTotal).toLocaleString("en-IN")}`
+                      : "—";
+                  const locText = [latest.city || latest.district, latest.state_abbr || latest.state].filter(Boolean).join(", ");
+
+                  if (!isMulti) {
+                    const hasQuote = !!latest.quoteId || (latest.total_payable || 0) > 0;
+                    return (
+                      <div key={grp.groupKey} className="rounded-xl border border-border bg-background p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-primary/40 transition-colors">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-sm text-foreground">{latest.customer_name}</span>
+                            {getStatusBadge(latest.leadStatus, latest.isPaid)}
+                            {(latest.version_count || 1) > 1 && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EFF6FF] dark:bg-blue-950/50 text-[#0057D9] dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                                v{latest.version_count}
+                              </span>
+                            )}
+                            {latest.copied_from_lead_id && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700">
+                                Copied · #{latest.copied_from_lead_id.slice(0, 6)}
+                              </span>
+                            )}
+                            {(latest.wa_unread_count || 0) > 0 && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-[#B45309] border border-amber-200">
+                                • {latest.wa_unread_count} Unread
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
+                            <span className="font-mono">{latest.customer_mobile || "—"}</span>
+                            {locText && (
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3 h-3 text-primary" />
+                                {locText}{latest.pincode ? ` · ${latest.pincode}` : ""}
+                              </span>
+                            )}
+                            {latest.technology && (
+                              <span className="font-medium text-foreground/80">
+                                {latest.camera_count ? `${latest.camera_count}c ` : ""}{latest.technology}
+                              </span>
+                            )}
+                            <Timestamp value={latest.createdAt} mode="compact" className="font-mono" />
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                          <div className="text-right mr-1">
+                            <div className="font-bold text-sm tabular-nums text-foreground">{priceLabel}</div>
+                            <div className="text-[10px] text-muted-foreground">GST Incl.</div>
+                          </div>
+                          <Link href={`/admin/leads/${latest.leadId}`}>
+                            <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold">Details</Button>
+                          </Link>
+                          {cleanMobile && (
+                            <Link
+                              href={`/admin/whatsapp?phone=91${cleanMobile}`}
+                              className="inline-flex items-center justify-center h-8 w-8 rounded-md text-[#0057D9] bg-[#EFF6FF] border border-blue-200 hover:bg-blue-100"
+                              title="Open WhatsApp Chat"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5" />
+                            </Link>
+                          )}
+                          {hasQuote && (
+                            <a
+                              href={`/api/quote/${latest.quoteId || latest.id}/download`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center justify-center h-8 px-2 rounded-md text-xs font-medium border border-border hover:bg-muted text-foreground"
+                            >
+                              <FileText className="w-3.5 h-3.5 mr-1" /> Quote
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div key={grp.groupKey} className="rounded-xl border border-blue-200/80 dark:border-blue-900/60 bg-white dark:bg-[#121721] overflow-hidden shadow-xs">
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => toggleGroupExpand(grp.groupKey)}
+                        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleGroupExpand(grp.groupKey); } }}
+                        className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[#EFF6FF]/60 dark:bg-blue-950/20 hover:bg-[#EFF6FF] dark:hover:bg-blue-950/35 cursor-pointer transition-colors"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span className="mt-0.5 text-[#0057D9] shrink-0">
+                            {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                          </span>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-sm text-[#111827] dark:text-white">{latest.customer_name}</span>
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0057D9] text-white">
+                                {grp.totalQuotes} Quotes · {grp.totalVersions} Vers
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
+                                Best:
+                              </span>
+                              {getStatusBadge(best.leadStatus, best.isPaid)}
+                              {grp.hasUnread && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-[#B45309] border border-amber-200">
+                                  • {grp.totalUnread} Unread
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
+                              <span className="font-mono">{latest.customer_mobile || "—"}</span>
+                              {locText && (
+                                <span className="inline-flex items-center gap-1">
+                                  <MapPin className="w-3 h-3 text-[#0057D9]" />
+                                  {locText}{latest.pincode ? ` · ${latest.pincode}` : ""}
+                                </span>
+                              )}
+                              <span>Latest: <Timestamp value={latest.createdAt} mode="compact" className="font-mono" /></span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pl-6 sm:pl-0" onClick={(e) => e.stopPropagation()}>
+                          <div className="text-right mr-1">
+                            <div className="font-bold text-sm tabular-nums text-[#111827] dark:text-white">{priceLabel}</div>
+                            <div className="text-[10px] text-muted-foreground">Price band (GST Incl.)</div>
+                          </div>
+                          {cleanMobile && (
+                            <Link
+                              href={`/admin/whatsapp?phone=91${cleanMobile}`}
+                              className="inline-flex items-center justify-center h-8 w-8 rounded-md text-[#0057D9] bg-white dark:bg-zinc-900 border border-blue-200 dark:border-blue-800 hover:bg-blue-50"
+                              title="Open WhatsApp Chat"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5" />
+                            </Link>
+                          )}
+                          {cleanMobile && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              title="Merge only if accidental duplicate"
+                              onClick={() => {
+                                setMergeTargetPhone(cleanMobile);
+                                setMergeInitialId(best.id);
+                              }}
+                              className="h-8 px-2 text-[11px] font-medium text-muted-foreground hover:text-[#B45309] gap-1"
+                            >
+                              <GitMerge className="w-3 h-3" />
+                              <span>Merge?</span>
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      {isExpanded && (
+                        <div className="divide-y divide-border/70">
+                          {grp.leads.map((lead) => {
+                            const hasQuote = !!lead.quoteId || (lead.total_payable || 0) > 0;
+                            const qLoc = [lead.city || lead.district, lead.pincode].filter(Boolean).join(" · ");
+                            return (
+                              <div key={lead.id} className="px-4 py-2.5 pl-9 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-muted/30">
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                    <span className="font-mono font-semibold text-foreground">{lead.id.slice(0, 8)}</span>
+                                    {getStatusBadge(lead.leadStatus, lead.isPaid)}
+                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EFF6FF] dark:bg-blue-950/50 text-[#0057D9] dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                                      v{lead.version_count || 1}
+                                    </span>
+                                    {lead.technology && (
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+                                        {lead.camera_count ? `${lead.camera_count}c ` : ""}{lead.technology}
+                                      </span>
+                                    )}
+                                    {lead.site_label && (
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-[#0F7B4D] border border-emerald-200">
+                                        {lead.site_label}
+                                      </span>
+                                    )}
+                                    {lead.copied_from_lead_id && (
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600">
+                                        Copied · #{lead.copied_from_lead_id.slice(0, 6)}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-2">
+                                    <Timestamp value={lead.createdAt} mode="compact" className="font-mono" />
+                                    {qLoc && <span>• {qLoc}</span>}
+                                    {lead.area && <span className="truncate max-w-[180px]">• {lead.area}</span>}
+                                  </div>
+                                </div>
+                                <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                                  <span className="font-bold text-sm tabular-nums text-foreground mr-1">
+                                    ₹{Math.round(lead.total_payable || 0).toLocaleString("en-IN")}
+                                  </span>
+                                  <Link href={`/admin/leads/${lead.leadId}`}>
+                                    <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px] font-semibold">Details</Button>
+                                  </Link>
+                                  {hasQuote && (
+                                    <a
+                                      href={`/api/quote/${lead.quoteId || lead.id}/download`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center justify-center h-7 px-2 rounded-md text-[11px] font-medium border border-border hover:bg-muted text-foreground"
+                                    >
+                                      <FileText className="w-3 h-3 mr-1" /> Quote
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Mobile & Portrait Tablet Card View (< lg), or Desktop Cards Grid Mode */}
-            <div className={`grid grid-cols-1 md:grid-cols-2 gap-3 ${prefs.viewMode === "cards" ? "lg:grid-cols-3" : "lg:hidden"}`}>
+            <div className={viewGrouping === "flat" ? `grid grid-cols-1 md:grid-cols-2 gap-3 ${prefs.viewMode === "cards" ? "lg:grid-cols-3" : "lg:hidden"}` : "hidden"}>
               {pagedLeads.map((lead) => {
                 const hasSurvey = !!lead.site_visit_date;
                 const isB2B = lead.is_business || !!lead.gstin || !!lead.company_name;
@@ -634,8 +982,8 @@ export function LeadPipelineTableClient({
               })}
             </div>
 
-            {/* Desktop Stitch Table (>= lg when viewMode is table) */}
-            <div className={`${prefs.viewMode === "table" ? "hidden lg:block" : "hidden"} rounded-xl border border-border overflow-x-auto`}>
+            {/* Desktop Stitch Table (>= lg when flat mode and table viewMode) */}
+            <div className={`${viewGrouping === "flat" && prefs.viewMode === "table" ? "hidden lg:block" : "hidden"} rounded-xl border border-border overflow-x-auto`}>
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/50 hover:bg-muted/50">
@@ -722,9 +1070,18 @@ export function LeadPipelineTableClient({
                                 </span>
                               )}
                               {(lead.same_phone_count || 1) > 1 && (
-                                <span className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FFFBEB] dark:bg-amber-950/50 text-[#B45309] dark:text-amber-300 border border-[#FCD34D] dark:border-amber-800 leading-none">
-                                  Same phone ({lead.same_phone_count})
-                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSearchQuery(cleanMobile || lead.customer_mobile || "");
+                                    setViewGrouping("grouped");
+                                    setPage(1);
+                                  }}
+                                  title="View all quotes built by this customer"
+                                  className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#EFF6FF] dark:bg-blue-950/50 text-[#0057D9] dark:text-blue-300 border border-blue-200 dark:border-blue-800 leading-none hover:bg-blue-100 cursor-pointer"
+                                >
+                                  {lead.same_phone_count} Quotes · {lead.same_phone_total_versions || lead.same_phone_count}v
+                                </button>
                               )}
                               {lead.copied_from_lead_id && (
                                 <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 leading-none">
@@ -916,22 +1273,6 @@ export function LeadPipelineTableClient({
                                 <TranslatedText tKey="adm_leads_btn_details" defaultText="Details" />
                               </Button>
                             </Link>
-                            {(lead.same_phone_count || 1) > 1 && cleanMobile && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                title="Merge duplicate leads for this phone"
-                                onClick={() => {
-                                  setMergeTargetPhone(cleanMobile);
-                                  setMergeInitialId(lead.id);
-                                }}
-                                className="h-8 px-2 text-xs font-semibold border-amber-300 bg-amber-50/70 text-[#B45309] hover:bg-amber-100 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300 gap-1"
-                              >
-                                <GitMerge className="w-3.5 h-3.5" />
-                                <span>Merge</span>
-                              </Button>
-                            )}
                             {cleanMobile && (
                               <Link
                                 href={`/admin/whatsapp?phone=91${cleanMobile}`}
@@ -990,7 +1331,7 @@ export function LeadPipelineTableClient({
             <PaginationFooter
               page={safePage}
               pageSize={prefs.pageSize}
-              totalItems={filteredLeads.length}
+              totalItems={viewGrouping === "grouped" ? customerGroups.length : filteredLeads.length}
               onPageChange={setPage}
             />
           </div>

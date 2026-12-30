@@ -39,6 +39,7 @@ import {
   findExactDuplicateLead,
   isProtectedPaidLead,
 } from "../lib/leads/lead-dedup";
+import { matchesLeadSearchQuery, groupLeadsByCustomer } from "../lib/admin/lead-search";
 
 const ROOT = process.cwd();
 
@@ -365,4 +366,22 @@ test("Pan-India schema helpers, IST rollups, cursor tokens, and TTL writers stay
   const fp120m = buildLeadIntentFingerprint({ mobile: "9834429288", pincode: "302017", camera_count: 4, technology: "HD", recording_days: 7, cabling_done: false, cable_meters: 120 });
   assert.notEqual(fp60m, fp120m, "Copying same setup with different cable length MUST produce a distinct fingerprint");
   assert.ok(fs.existsSync(path.join(ROOT, "components/wizard/QuickSiteAdjustModal.tsx")), "QuickSiteAdjustModal must exist for 1-screen cable/pincode copy");
+
+  // Universal lead search (amount ranges, spaced phone, district, tech) & non-destructive customer grouping
+  const sampleRows: any[] = [
+    { id: "1wYeMW", customer_name: "Alanmario", customer_mobile: "9834429288", state: "Maharashtra", district: "Pune", city: "Pune", pincode: "412101", technology: "IP", camera_count: 8, total_payable: 42661, leadStatus: "NEW", status: "new", version_count: 1, createdAt: "2026-12-30T12:42:00Z" },
+    { id: "1zVEUh", customer_name: "Alanmario", customer_mobile: "9834429288", state: "Maharashtra", district: "Pune", city: "Pune", pincode: "412101", technology: "Wireless", camera_count: 8, total_payable: 50883, leadStatus: "QUOTED", status: "quoted", version_count: 3, createdAt: "2026-12-27T16:43:00Z" },
+    { id: "bZW1Bv", customer_name: "Ranjith", customer_mobile: "8190052852", state: "Tamil Nadu", district: "Chennai", city: "Chennai", pincode: "600078", technology: "HD", camera_count: 7, total_payable: 29866, leadStatus: "QUOTED", status: "quoted", version_count: 2, createdAt: "2026-12-28T16:19:00Z" },
+  ];
+  assert.equal(matchesLeadSearchQuery(sampleRows[0], "98344 29288"), true);
+  assert.equal(matchesLeadSearchQuery(sampleRows[0], "₹42,661"), true);
+  assert.equal(matchesLeadSearchQuery(sampleRows[0], ">40k"), true);
+  assert.equal(matchesLeadSearchQuery(sampleRows[2], ">40k"), false);
+  assert.equal(matchesLeadSearchQuery(sampleRows[1], "45k-55k"), true);
+  assert.equal(matchesLeadSearchQuery(sampleRows[2], "chennai hd"), true);
+  const grouped = groupLeadsByCustomer(sampleRows);
+  assert.equal(grouped.length, 2, "2 Alanmario quotes must group into 1 customer row without hiding either");
+  assert.equal(grouped[0].totalQuotes, 2);
+  assert.equal(grouped[0].totalVersions, 4);
+  assert.equal(grouped[0].bestLead.id, "1zVEUh", "Highest stage (QUOTED) must surface as bestLead");
 });

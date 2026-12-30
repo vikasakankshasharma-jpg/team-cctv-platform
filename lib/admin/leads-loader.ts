@@ -310,12 +310,15 @@ export async function loadAdminLeadsSnapshot(): Promise<{
             data.last_whatsapp_at
         ) || null,
       pincode: loc.pincode || null,
+      district: data.detected_district || data.address?.district || data.district || loc.city || null,
       city: loc.city || null,
       state: loc.state || null,
       state_abbr: loc.stateAbbr || null,
       area: loc.area || null,
       location_label: loc.fullLabel || null,
       serviceability: loc.serviceability,
+      technology: String(quoteData?.technology || data.technology_choice || "").trim() || null,
+      camera_count: Number(data.camera_count || quoteData?.selection?.camera_count || 0) || null,
     };
   };
 
@@ -431,23 +434,28 @@ export async function loadAdminLeadsSnapshot(): Promise<{
       priority: qData.priority || null,
       createdAt: toIsoStringSafe(qData.created_at || qData.createdAt) || new Date().toISOString(),
       pincode: loc.pincode || null,
+      district: qData.detected_district || qData.district || loc.city || null,
       city: loc.city || null,
       state: loc.state || null,
       state_abbr: loc.stateAbbr || null,
       area: loc.area || null,
       location_label: loc.fullLabel || null,
       serviceability: loc.serviceability,
+      technology: String(qData.technology || "").trim() || null,
+      camera_count: Number(qData.selection?.camera_count || 0) || null,
     });
   });
 
   let leads = [...resolvedLeads, ...standaloneQuotes];
 
-  // Annotate same-phone duplicate counts across visible active pipeline rows (0 extra reads)
+  // Annotate same-phone repeat counts & total versions across visible active rows (0 extra reads)
   const phoneCounts = new Map<string, number>();
+  const phoneVersions = new Map<string, number>();
   for (const row of leads) {
     const p12 = normalizePhoneNumber(String(row.customer_mobile || ""));
     if (p12.length === 12) {
       phoneCounts.set(p12, (phoneCounts.get(p12) || 0) + 1);
+      phoneVersions.set(p12, (phoneVersions.get(p12) || 0) + Math.max(1, Number(row.version_count || 1)));
     }
   }
   leads = leads.map((row) => {
@@ -455,6 +463,7 @@ export async function loadAdminLeadsSnapshot(): Promise<{
     return {
       ...row,
       same_phone_count: p12.length === 12 ? (phoneCounts.get(p12) || 1) : 1,
+      same_phone_total_versions: p12.length === 12 ? (phoneVersions.get(p12) || 1) : Math.max(1, Number(row.version_count || 1)),
     };
   });
 
@@ -514,6 +523,10 @@ export async function loadAdminLeadsSnapshot(): Promise<{
       l.serviceability || "",
       l.version_count || 1,
       l.same_phone_count || 1,
+      l.same_phone_total_versions || 1,
+      l.district || "",
+      l.technology || "",
+      l.camera_count || 0,
       l.copied_from_lead_id || "",
     ]),
     handoffSummary: cleanHandoff.summary,
