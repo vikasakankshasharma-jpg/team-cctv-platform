@@ -254,4 +254,21 @@ test("Pan-India schema helpers, IST rollups, cursor tokens, and TTL writers stay
   // Industrial tab must stay wired into LeadsHubClient
   const hubSrc = fs.readFileSync(path.join(ROOT, "components/admin/leads/LeadsHubClient.tsx"), "utf8");
   assert.ok(hubSrc.includes("IndustrialLeadsTab"), "LeadsHubClient must mount IndustrialLeadsTab");
+
+  // Unified cursor API must cover all Pan-India admin collections with startAfter + GeoScope
+  const recordsSrc = fs.readFileSync(path.join(ROOT, "app/api/admin/records/page/route.ts"), "utf8");
+  for (const col of ["jobs", "site_visit_bookings", "commission_records", "offline_verifications", "products", "promoters", "installers", "audit_logs"]) {
+    assert.ok(recordsSrc.includes(`"${col}"`), `records/page API must support ${col}`);
+  }
+  assert.ok(recordsSrc.includes("startAfter") && recordsSrc.includes("resolveGeoScope") && recordsSrc.includes("normalizeAuditLogDoc"));
+
+  // overview-loader must read O(1) kpi_rollups
+  const ovSrc = fs.readFileSync(path.join(ROOT, "lib/admin/overview-loader.ts"), "utf8");
+  assert.ok(ovSrc.includes("kpi_rollups") && ovSrc.includes("buildRollupDocId"), "overview-loader must read pre-computed kpi_rollups");
+
+  // Staff UI & API must support Pan-India geo_scope and audit ROLE_CHANGE
+  const staffUiSrc = fs.readFileSync(path.join(ROOT, "components/admin/StaffManagementClient.tsx"), "utf8");
+  assert.ok(staffUiSrc.includes("Pan-India Geo-Scope") && staffUiSrc.includes("isEditingExisting"), "StaffManagementClient must support Pan-India geo_scope and editable email on invite");
+  const staffApiSrc = fs.readFileSync(path.join(ROOT, "app/api/admin/staff/route.ts"), "utf8");
+  assert.ok(staffApiSrc.includes("cleanPermissions.geo_scope") && staffApiSrc.includes("ROLE_CHANGE"), "staff API must sanitize geo_scope and audit ROLE_CHANGE");
 });

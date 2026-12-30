@@ -79,12 +79,15 @@ export function StaffManagementClient() {
   const [staffList, setStaffList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isEditingExisting, setIsEditingExisting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState({
     name: "", email: "", mobile_number: "", role_template: "custom", hub_id: "all", is_active: true
   });
+  const [geoScopeMode, setGeoScopeMode] = useState<"all_india" | "states" | "hubs" | "pincodes" | "own">("all_india");
+  const [geoScopeValues, setGeoScopeValues] = useState("");
   const [permissions, setPermissions] = useState<PermissionGroup>(DEFAULT_PERMISSIONS);
 
   const fetchStaff = async () => {
@@ -126,7 +129,21 @@ export function StaffManagementClient() {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      const payload = { ...formData, permissions };
+      const tokens = geoScopeValues
+        .split(",")
+        .map((v) => v.trim())
+        .filter(Boolean);
+      const geo_scope = {
+        mode: geoScopeMode,
+        states: geoScopeMode === "states" ? tokens.map((s) => s.toUpperCase()) : [],
+        hub_ids: geoScopeMode === "hubs" ? tokens : [],
+        pincodes: geoScopeMode === "pincodes" ? tokens.map((p) => p.replace(/\D/g, "")).filter((p) => p.length === 6) : [],
+      };
+      const payload = {
+        ...formData,
+        hub_id: geoScopeMode === "hubs" && tokens[0] ? tokens[0] : geoScopeMode === "all_india" ? "all" : formData.hub_id,
+        permissions: { ...permissions, geo_scope },
+      };
       const res = await fetch("/api/admin/staff", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -147,6 +164,7 @@ export function StaffManagementClient() {
   };
 
   const openEditModal = (staff: any) => {
+    setIsEditingExisting(true);
     setFormData({
       name: staff.name,
       email: staff.email,
@@ -155,12 +173,33 @@ export function StaffManagementClient() {
       hub_id: staff.hub_id || "all",
       is_active: staff.is_active ?? true,
     });
-    setPermissions(staff.permissions || JSON.parse(JSON.stringify(DEFAULT_PERMISSIONS)));
+    const gs = staff.permissions?.geo_scope;
+    const mode = gs?.mode || (staff.hub_id && staff.hub_id !== "all" ? "hubs" : "all_india");
+    setGeoScopeMode(mode);
+    setGeoScopeValues(
+      mode === "states"
+        ? (gs?.states || []).join(", ")
+        : mode === "hubs"
+        ? (gs?.hub_ids || (staff.hub_id && staff.hub_id !== "all" ? [staff.hub_id] : [])).join(", ")
+        : mode === "pincodes"
+        ? (gs?.pincodes || []).join(", ")
+        : ""
+    );
+    setPermissions({
+      crm_sales: { ...DEFAULT_PERMISSIONS.crm_sales, ...(staff.permissions?.crm_sales || {}) },
+      operations: { ...DEFAULT_PERMISSIONS.operations, ...(staff.permissions?.operations || {}) },
+      catalog: { ...DEFAULT_PERMISSIONS.catalog, ...(staff.permissions?.catalog || {}) },
+      financial: { ...DEFAULT_PERMISSIONS.financial, ...(staff.permissions?.financial || {}) },
+      system: { ...DEFAULT_PERMISSIONS.system, ...(staff.permissions?.system || {}) },
+    });
     setIsModalOpen(true);
   };
 
   const openNewModal = () => {
+    setIsEditingExisting(false);
     setFormData({ name: "", email: "", mobile_number: "", role_template: "custom", hub_id: "all", is_active: true });
+    setGeoScopeMode("all_india");
+    setGeoScopeValues("");
     setPermissions(JSON.parse(JSON.stringify(DEFAULT_PERMISSIONS)));
     setIsModalOpen(true);
   };
@@ -222,8 +261,15 @@ export function StaffManagementClient() {
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-1.5 text-gray-600">
-                      <MapPin className="w-4 h-4" />
-                      {staff.hub_id === "all" ? "All Regions (Global)" : staff.hub_id}
+                      <MapPin className="w-4 h-4 shrink-0" />
+                      {(() => {
+                        const gs = staff.permissions?.geo_scope;
+                        if (gs?.mode === "states" && gs.states?.length) return `States: ${gs.states.join(", ")}`;
+                        if (gs?.mode === "hubs" && gs.hub_ids?.length) return `Hubs: ${gs.hub_ids.join(", ")}`;
+                        if (gs?.mode === "pincodes" && gs.pincodes?.length) return `PINs: ${gs.pincodes.length}`;
+                        if (gs?.mode === "own") return "Own Records Only";
+                        return staff.hub_id === "all" || !staff.hub_id ? "All-India (Global)" : staff.hub_id;
+                      })()}
                     </div>
                   </td>
                   <td className="px-6 py-4">
@@ -256,7 +302,7 @@ export function StaffManagementClient() {
             {/* Header */}
             <div className="sticky top-0 z-10 bg-white border-b px-6 py-4 flex items-center justify-between">
               <div>
-                <h2 className="text-xl font-bold">{formData.email ? "Edit Staff Powers" : "Invite New Staff"}</h2>
+                <h2 className="text-xl font-bold">{isEditingExisting ? "Edit Staff Powers" : "Invite New Staff"}</h2>
                 <p className="text-sm text-gray-500">Configure role templates and granular authorizations.</p>
               </div>
               <button onClick={() => setIsModalOpen(false)} className="p-2 hover:bg-gray-100 rounded-full"><X className="w-6 h-6" /></button>
@@ -274,20 +320,46 @@ export function StaffManagementClient() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">Email Address (Login ID)</label>
-                    <input type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} disabled={!!formData.email && formData.email !== ""} className="w-full p-2.5 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100" placeholder="rahul@example.com" />
+                    <input type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} disabled={isEditingExisting} className="w-full p-2.5 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100" placeholder="rahul@example.com" />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 mb-1">Mobile Number</label>
                     <input type="text" value={formData.mobile_number} onChange={e => setFormData({...formData, mobile_number: e.target.value})} className="w-full p-2.5 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500" placeholder="9876543210" />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1">Territory / Hub Scoping</label>
-                    <select value={formData.hub_id} onChange={e => setFormData({...formData, hub_id: e.target.value})} className="w-full p-2.5 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white">
-                      <option value="all">Global Access (All Hubs)</option>
-                      <option value="hub_delhi">Hub: Delhi NCR</option>
-                      <option value="hub_mumbai">Hub: Mumbai</option>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Pan-India Geo-Scope</label>
+                    <select value={geoScopeMode} onChange={e => setGeoScopeMode(e.target.value as any)} className="w-full p-2.5 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                      <option value="all_india">All-India (Global Access)</option>
+                      <option value="states">Specific States (e.g. RJ, GJ, MH)</option>
+                      <option value="hubs">Specific Hubs (e.g. JPR-01, DEL-01)</option>
+                      <option value="pincodes">Specific 6-Digit PIN Codes</option>
+                      <option value="own">Own Assigned Records Only</option>
                     </select>
                   </div>
+                  {(geoScopeMode === "states" || geoScopeMode === "hubs" || geoScopeMode === "pincodes") && (
+                    <div className="col-span-2">
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">
+                        {geoScopeMode === "states"
+                          ? "Allowed 2-Letter State Codes (comma-separated)"
+                          : geoScopeMode === "hubs"
+                          ? "Allowed Hub IDs (comma-separated)"
+                          : "Allowed 6-Digit PIN Codes (comma-separated)"}
+                      </label>
+                      <input
+                        type="text"
+                        value={geoScopeValues}
+                        onChange={e => setGeoScopeValues(e.target.value)}
+                        className="w-full p-2.5 border rounded-lg outline-none focus:ring-2 focus:ring-blue-500 font-mono text-sm"
+                        placeholder={
+                          geoScopeMode === "states"
+                            ? "RJ, GJ, MH, TN"
+                            : geoScopeMode === "hubs"
+                            ? "hub_jaipur, hub_delhi, hub_mumbai"
+                            : "302012, 302021, 302004"
+                        }
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 

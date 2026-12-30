@@ -3,6 +3,8 @@ import path from "path";
 import { adminDb } from "@/lib/firebase-admin";
 import { getFriendlyBotStateLabel } from "@/lib/omnichannel/step-map";
 import { computeSnapshotEtag, toPlainJson } from "@/lib/snapshot-etag";
+import { getIstMonthKey } from "@/lib/scale/pan-india-schema";
+import { buildRollupDocId } from "@/lib/scale/kpi-rollups";
 import type { WeeklyBucket, SourceBreakdown, RecentActivity } from "@/components/admin/DashboardClient";
 import type { DualChannelFunnelProps } from "@/components/admin/DualChannelFunnelCard";
 import type { Lead } from "@/types";
@@ -17,6 +19,15 @@ export interface AdminOverviewSnapshotPayload {
   triageLeads: RecentActivity[];
   trend: WeeklyBucket[];
   funnelData: DualChannelFunnelProps;
+  rollupStats?: {
+    period: string;
+    monthLeads: number;
+    monthIndustrialLeads: number;
+    monthRevenueInr: number;
+    allTimeIndustrialLeads: number;
+    allTimeRevenueInr: number;
+    source: "kpi_rollups" | "live_fallback";
+  };
   isQuotaFallback: boolean;
   serverTime: string;
 }
@@ -46,6 +57,7 @@ export async function loadAdminOverviewSnapshot(): Promise<{
   let sources: SourceBreakdown[] = [];
   let recentLeads: RecentActivity[] = [];
   let triageLeads: RecentActivity[] = [];
+  let rollupStats: AdminOverviewSnapshotPayload["rollupStats"] = undefined;
   let funnelData: DualChannelFunnelProps = {
     webTotal: 0,
     webQuoted: 0,
@@ -74,6 +86,7 @@ export async function loadAdminOverviewSnapshot(): Promise<{
 
   try {
     const sevenDaysAgo = getMidnight(6);
+    const currentMonthKey = getIstMonthKey();
     const [
       leadsCountRes,
       wonLeadsCountRes,
@@ -85,6 +98,8 @@ export async function loadAdminOverviewSnapshot(): Promise<{
       transitionsSnap,
       trendSnap,
       refRes,
+      allTimeRollupSnap,
+      monthRollupSnap,
     ] = await Promise.all([
       adminDb.collection("leads").count().get(),
       adminDb
@@ -106,6 +121,8 @@ export async function loadAdminOverviewSnapshot(): Promise<{
       adminDb.collection("channel_transitions").limit(200).get().catch(() => null),
       adminDb.collection("leads").where("created_at", ">=", sevenDaysAgo).get().catch(() => null),
       adminDb.collection("leads").where("referral_code", "!=", null).count().get().catch(() => null),
+      adminDb.collection("kpi_rollups").doc(buildRollupDocId("global", "all_time")).get().catch(() => null),
+      adminDb.collection("kpi_rollups").doc(buildRollupDocId("global", currentMonthKey)).get().catch(() => null),
     ]);
 
     const waDocs = waSessionsSnap?.docs || [];
@@ -189,7 +206,22 @@ export async function loadAdminOverviewSnapshot(): Promise<{
     bookedCount = wonLeadsCountRes.data().count;
     pendingReviewsCount = (pendingPmRes?.data()?.count || 0) + (escalatedRes?.data()?.count || 0);
 
-    if (wonQuotesSnap && !wonQuotesSnap.empty) {
+    const allTimeRollup = allTimeRollupSnap?.exists ? allTimeRollupSnap.data() || {} : null;
+    const monthRollup = monthRollupSnap?.exists ? monthRollupSnap.data() || {} : null;
+
+    // Prefer O(1) pre-computed kpi_rollups for Pan-India revenue totals (never truncated by limit(100))
+    if (allTimeRollup && Number(allTimeRollup.revenue_inr || 0) > 0) {
+      grossRevenueGstPaid = Number(allTimeRollup.revenue_inr);
+      rollupStats = {
+        period: currentMonthKey,
+        monthLeads: Number(monthRollup?.leads_total || 0),
+        monthIndustrialLeads: Number(monthRollup?.industrial_leads_total || 0),
+        monthRevenueInr: Number(monthRollup?.revenue_inr || 0),
+        allTimeIndustrialLeads: Number(allTimeRollup?.industrial_leads_total || 0),
+        allTimeRevenueInr: Number(allTimeRollup?.revenue_inr || 0),
+        source: "kpi_rollups",
+      };
+    } else if (wonQuotesSnap && !wonQuotesSnap.empty) {
       wonQuotesSnap.docs.forEach((doc) => {
         const d = doc.data();
         const amt = Number(d.total_payable || d.pricingSnapshot?.total_payable || d.grand_total || 0);
@@ -328,6 +360,7 @@ export async function loadAdminOverviewSnapshot(): Promise<{
     triageLeads,
     trend,
     funnelData,
+    rollupStats,
     isQuotaFallback,
     serverTime: new Date().toISOString(),
   };
@@ -337,6 +370,8 @@ export async function loadAdminOverviewSnapshot(): Promise<{
     bookedCount,
     pendingReviewsCount,
     grossRevenueGstPaid,
+    rollupMonthLeads: rollupStats?.monthLeads || 0,
+    rollupInd: rollupStats?.allTimeIndustrialLeads || 0,
     isQuotaFallback,
     trend,
     funnelData,
