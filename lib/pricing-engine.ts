@@ -88,7 +88,9 @@ function normalizeExGstItemToGstPaid<T extends Record<string, any>>(item: T, def
     unit_price_premium: scale(item.unit_price_premium),
     per_meter_price: scale(item.per_meter_price),
     per_meter_cost: scale(item.per_meter_cost),
+    cost_per_meter: scale(item.cost_per_meter),
     per_piece_cost: scale(item.per_piece_cost),
+    per_piece_price: scale(item.per_piece_price),
     price_storage_basis: "gst_paid",
   };
 }
@@ -1513,7 +1515,8 @@ function calculateCabling(
     for (const c of brandCables) {
       const nameLower = (c.display_name || "").toLowerCase();
       
-      // Determine length
+      // Determine length (certified: reads cable_length_m, falls back to explicit meter unit in display_name;
+      // intentionally skips generic length_meters to prevent mislabeled yard coils like "90y" = 82.3m overriding true 90m bundles)
       let len = c.cable_length_m;
       if (!len) {
         const match = nameLower.match(/(\d+)\s*(?:m|mtr|mtrs|meter|meters|roll|rolls)\b/);
@@ -1536,25 +1539,36 @@ function calculateCabling(
     let baseCostPerMeter = 12;
     let cableTypeLabel = targetCableTech === "IP" ? "CAT6 Cable" : "3+1 Coaxial Cable";
     let perMeterProductId = "cabling_material";
+    let bundleLooseMarginPct: number | undefined;
 
     if (perMeterCable) {
       baseCostPerMeter = perMeterCable.base_cost || 12;
       cableTypeLabel = perMeterCable.display_name?.replace(/\(Per Mtr\)/i, "").trim() || cableTypeLabel;
       perMeterProductId = perMeterCable.id!;
     } else if (bundles.length > 0) {
-      // Auto-derive per meter cost from the cheapest bundle (or use explicitly provided per_meter_cost)
+      // Auto-derive per meter cost from the cheapest bundle (supports per_meter_cost & cost_per_meter)
       const b = bundles.sort((x, y) => (x.base_cost || 0) - (y.base_cost || 0))[0];
       const bLen = (b as any).parsed_length || 1;
-      baseCostPerMeter = b.per_meter_cost !== undefined ? b.per_meter_cost : ((b.base_cost || 0) / bLen);
+      const explicitCostPerM =
+        b.per_meter_cost !== undefined && Number(b.per_meter_cost) > 0
+          ? Number(b.per_meter_cost)
+          : (b as any).cost_per_meter !== undefined && Number((b as any).cost_per_meter) > 0
+          ? Number((b as any).cost_per_meter)
+          : undefined;
+      baseCostPerMeter = explicitCostPerM !== undefined ? explicitCostPerM : ((b.base_cost || 0) / bLen);
+      const rawLooseMargin = (b as any).loose_margin_percentage;
+      if (rawLooseMargin !== undefined && rawLooseMargin !== null && rawLooseMargin !== "" && Number.isFinite(Number(rawLooseMargin))) {
+        bundleLooseMarginPct = Number(rawLooseMargin);
+      }
       // Extract base name without length suffix for the per-meter label
-      cableTypeLabel = (b.display_name?.replace(/\s*[\(\[]?\s*\d+\s*(?:m|mtr|mtrs|meter|meters|roll|rolls|coil|coils)[\s\S]*$/i, "") || "").replace(/[\(\[]\s*$/, "").trim() || cableTypeLabel;
+      cableTypeLabel = (b.display_name?.replace(/\s*[\(\[]?\s*\d+\s*(?:m|mtr|mtrs|meter|meters|roll|rolls|coil|coils|y|yd|yds|yard|yards)[\s\S]*$/i, "") || "").replace(/[\(\[]\s*$/, "").trim() || cableTypeLabel;
       perMeterProductId = b.id!;
     } else {
       baseCostPerMeter = targetCableTech === "IP" ? (settings.cable_copper_coated_ip || 12) : (settings.cable_copper_coated_hd || 8);
     }
     
     // Calculate Dynamic Margin Slabs for the Per-Meter rate
-    let cableMarginPct = (settings as any).margin_cable ?? 50;
+    let cableMarginPct = bundleLooseMarginPct !== undefined ? bundleLooseMarginPct : ((settings as any).margin_cable ?? 50);
     if (perMeterCable?.enable_margin_slabs && Array.isArray(perMeterCable.margin_slabs)) {
       const avgMeters = totalMeters / (wiredCameraCount || 1);
       const slabs = [...perMeterCable.margin_slabs].sort((a, b) => a.max_meters - b.max_meters);

@@ -57,12 +57,16 @@ function normalizeExGstToGstPaid(item: Record<string, any>, defaultGstRate = 18)
     base_cost: scale(item.base_cost),
     cost_price: scale(item.cost_price),
     per_meter_price: scale(item.per_meter_price),
+    per_meter_cost: scale(item.per_meter_cost),
+    cost_per_meter: scale(item.cost_per_meter),
+    per_piece_cost: scale(item.per_piece_cost),
+    per_piece_price: scale(item.per_piece_price),
     price_storage_basis: "gst_paid",
   };
 }
 
 function resolveRollLengthMeters(prod: Record<string, any>): number {
-  const explicit = Number(prod?.cable_length_m || prod?.roll_length_meters || prod?.bundle_meters || 0);
+  const explicit = Number(prod?.cable_length_m || prod?.length_meters || prod?.roll_length_meters || prod?.bundle_meters || 0);
   if (Number.isFinite(explicit) && explicit > 1) return explicit;
   const text = `${prod?.display_name || ""} ${prod?.technical_name || ""} ${prod?.name || ""}`;
   const match = text.match(/(\d+)\s*(?:m|mtr|mtrs|meter|meters|roll|rolls)\b/i);

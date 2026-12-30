@@ -290,4 +290,18 @@ test("Pan-India schema helpers, IST rollups, cursor tokens, and TTL writers stay
   assert.ok(profitSrc.includes("Gross Deal (Incl. GST)"), "Profit card must label overall.revenue accurately as Gross Deal (Incl. GST)");
   const dualSrc = fs.readFileSync(path.join(ROOT, "components/admin/leads/DualChannelSyncCard.tsx"), "utf8");
   assert.equal(dualSrc.includes("Canonical key:"), false, "DualChannelSyncCard must use plain Matched phone: label");
+
+  // Immutable quote versioning must prevent amount_due drift and preserve PDF metadata
+  const verSrc = fs.readFileSync(path.join(ROOT, "lib/quotation/versioning.ts"), "utf8");
+  assert.ok(verSrc.includes("leadUpdate.amount_due = Math.max(0, Math.round(newTotal - existingPaid))"), "versioning.ts must recalculate amount_due on revisions");
+  assert.ok(verSrc.includes("service_status") && verSrc.includes("preferred_language"), "versioning.ts must carry advisory and locale metadata into v+1 PDFs");
+
+  // Cable ex_gst scaling parity across engine, loose-rate sync, and drift detector
+  const peSrc = fs.readFileSync(path.join(ROOT, "lib/pricing-engine.ts"), "utf8");
+  assert.ok(peSrc.includes("cost_per_meter: scale(item.cost_per_meter)"), "pricing-engine must scale ex_gst cost_per_meter");
+  assert.ok(peSrc.includes("per_piece_price: scale(item.per_piece_price)"), "pricing-engine must scale ex_gst per_piece_price");
+  const lrSrc = fs.readFileSync(path.join(ROOT, "lib/vendor/loose-rate-sync.ts"), "utf8");
+  assert.ok(lrSrc.includes("item.length_meters"), "loose-rate-sync must read length_meters");
+  const drSrc = fs.readFileSync(path.join(ROOT, "lib/quotation-price-drift.ts"), "utf8");
+  assert.ok(drSrc.includes("prod?.length_meters") && drSrc.includes("cost_per_meter: scale(item.cost_per_meter)"), "quotation-price-drift must read length_meters and scale ex_gst cost_per_meter");
 });

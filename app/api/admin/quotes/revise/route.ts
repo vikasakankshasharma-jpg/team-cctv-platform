@@ -139,7 +139,7 @@ export async function POST(request: NextRequest) {
       ip_address: ip,
       user_agent: ua,
       metadata: {
-        total_payable: pricing.total_payable,
+        total_payable: cleanPricing.total_payable,
         parent_quote_id: parent_quote_id,
         version: createdVersion,
         lead_id
@@ -150,7 +150,7 @@ export async function POST(request: NextRequest) {
       id: newQuoteId, 
       version: createdVersion,
       message: "Revised Quote generated and saved successfully",
-      total_payable: pricing.total_payable 
+      total_payable: cleanPricing.total_payable 
     }, 201);
 
   } catch (error: any) {

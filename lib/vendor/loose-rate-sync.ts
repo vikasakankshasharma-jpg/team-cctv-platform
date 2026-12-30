@@ -25,7 +25,7 @@ export function resolveLooseUnitInfo(item: Record<string, any>): LooseUnitInfo {
 
   const cat = String(item.category || "").toLowerCase();
   const explicitMeters = Number(
-    item.cable_length_m || item.roll_length_meters || item.bundle_meters || 0
+    item.cable_length_m || item.length_meters || item.roll_length_meters || item.bundle_meters || 0
   );
   const text = `${item.display_name || ""} ${item.technical_name || ""} ${item.name || ""}`;
   const meterMatch = text.match(/(\d+)\s*(?:m|mtr|mtrs|meter|meters|roll|rolls)\b/i);

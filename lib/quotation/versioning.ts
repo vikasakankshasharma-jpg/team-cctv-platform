@@ -90,6 +90,27 @@ export async function createQuoteVersion(params: CreateQuoteVersionParams) {
     customer_mobile: parentQuoteData?.customer_mobile || leadData?.mobile_number || "",
     plan_type: selection?.plan_type || parentQuoteData?.plan_type || "recommended",
     technology: selection?.technology || parentQuoteData?.technology || "HD",
+    ...(parentQuoteData?.service_status || leadData?.service_status
+      ? { service_status: parentQuoteData?.service_status || leadData?.service_status }
+      : {}),
+    ...(parentQuoteData?.is_reference_quote !== undefined || leadData?.is_reference_quote !== undefined
+      ? { is_reference_quote: parentQuoteData?.is_reference_quote ?? leadData?.is_reference_quote }
+      : {}),
+    ...(parentQuoteData?.detected_city || leadData?.address?.city || leadData?.detected_city
+      ? { detected_city: parentQuoteData?.detected_city || leadData?.address?.city || leadData?.detected_city }
+      : {}),
+    ...(parentQuoteData?.detected_state || leadData?.address?.state || leadData?.detected_state
+      ? { detected_state: parentQuoteData?.detected_state || leadData?.address?.state || leadData?.detected_state }
+      : {}),
+    ...(parentQuoteData?.detected_pincode || leadData?.address?.pincode || leadData?.detected_pincode
+      ? { detected_pincode: parentQuoteData?.detected_pincode || leadData?.address?.pincode || leadData?.detected_pincode }
+      : {}),
+    ...(parentQuoteData?.locale || parentQuoteData?.preferred_language || leadData?.preferred_language || leadData?.language
+      ? {
+          locale: parentQuoteData?.locale || parentQuoteData?.preferred_language || leadData?.preferred_language || leadData?.language,
+          preferred_language: parentQuoteData?.preferred_language || parentQuoteData?.locale || leadData?.preferred_language || leadData?.language,
+        }
+      : {}),
     selection,
     requirementSnapshot: {
       ...(parentQuoteData?.requirementSnapshot || {}),
@@ -124,6 +145,7 @@ export async function createQuoteVersion(params: CreateQuoteVersionParams) {
 
   if (leadData) {
     const currentLeadStatus = String(leadData.status || "").toLowerCase();
+    const existingPaid = Number(leadData.amount_paid ?? leadData.paid_amount ?? 0);
     const leadUpdate: Record<string, any> = {
       last_quote_id: vNextId,
       latest_quote_id: vNextId,
@@ -132,6 +154,13 @@ export async function createQuoteVersion(params: CreateQuoteVersionParams) {
       total_payable: newTotal,
       updated_at: serverTimestamp(),
     };
+    if (existingPaid > 0 && Number.isFinite(newTotal) && newTotal > 0) {
+      leadUpdate.amount_due = Math.max(0, Math.round(newTotal - existingPaid));
+    }
+    const selTech = String(selection?.technology || "").trim();
+    if (/^(HD|IP|Wireless|Hybrid)$/i.test(selTech)) {
+      leadUpdate.technology_choice = selTech;
+    }
     if (!PRESERVED_LEAD_STATUSES.has(currentLeadStatus)) {
       leadUpdate.status = "quoted";
     }
