@@ -190,7 +190,52 @@ export async function POST(request: NextRequest) {
       await sendAdminNotification(`⚠️ *Unmapped Territory Alert*\nNew lead (${leadData.customer_name}) generated in Pincode: ${pincode}, but no Internal Salesperson covers this area. Please dispatch manually.`);
     }
 
-    // 4. Create Lead Document
+    // 4. Deduplicate accidental double-clicks & stamp canonical phone (never blocks intentional spec changes!)
+    const {
+      toCanonicalPhone12,
+      toMobile10,
+      buildLeadIntentFingerprint,
+      findExactDuplicateLead,
+      countPriorCustomerLeads,
+      queryLeadsByPhone,
+    } = await import("@/lib/leads/lead-dedup");
+    const canonicalPhone = toCanonicalPhone12(leadData.mobile_number);
+    const mobile10 = toMobile10(leadData.mobile_number) || leadData.mobile_number;
+    const rawRecDays =
+      (wizardAnswers as any)?.recording_days ??
+      (wizardAnswers as any)?.storage_days ??
+      (wizardAnswers as any)?.q_storage_days ??
+      7;
+    const intentFingerprint = buildLeadIntentFingerprint({
+      mobile: canonicalPhone || leadData.mobile_number,
+      pincode,
+      camera_count: Number(wizardAnswers?.camera_count || wizardAnswers?.q_cam_count || leadData.camera_count || 4),
+      technology: leadData.technology_choice,
+      recording_days: rawRecDays,
+      cabling_done: leadData.cabling_done,
+      property_type: leadData.property_type,
+      site_label: (body as any)?.site_label,
+    });
+    const samePhoneLeads = canonicalPhone ? await queryLeadsByPhone(adminDb, canonicalPhone) : [];
+    const idempotencyKey = typeof (body as any)?.idempotency_key === "string" ? (body as any).idempotency_key.trim().slice(0, 80) : null;
+    const copiedFromLeadId = typeof (body as any)?.copied_from_lead_id === "string" ? (body as any).copied_from_lead_id.trim() : "";
+
+    if (!copiedFromLeadId) {
+      const exactDup = findExactDuplicateLead(samePhoneLeads, {
+        idempotencyKey,
+        fingerprint: intentFingerprint,
+      });
+      if (exactDup) {
+        return ApiResponse.success({
+          id: exactDup.id,
+          deduped: true,
+          message: getApiMessage(locale, "lead_created_success"),
+        }, 200);
+      }
+    }
+    const priorLeadCount = countPriorCustomerLeads(samePhoneLeads);
+
+    // 5. Create Lead Document
     const newLeadRef = adminDb.collection("leads").doc();
     const timelineVal = (leadData as any).timeline || (wizardAnswers?.installation_timeline as string) || (wizardAnswers?.q_timeline as string) || (wizardAnswers?.timeline as string) || "asap";
     const priority: LeadPriority = (leadData as any).priority || CRMEngine.mapTimelineToPriority(timelineVal);
@@ -245,7 +290,20 @@ export async function POST(request: NextRequest) {
 
     await newLeadRef.set({
       customer_name:        leadData.customer_name,
-      mobile_number:        leadData.mobile_number,
+      mobile_number:        mobile10,
+      canonical_phone:      canonicalPhone || null,
+      customer_key:         canonicalPhone || null,
+      submission_fingerprint: intentFingerprint,
+      ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+      ...(copiedFromLeadId ? { copied_from_lead_id: copiedFromLeadId } : {}),
+      ...(typeof (body as any)?.copied_from_quote_id === "string" && (body as any).copied_from_quote_id.trim()
+        ? { copied_from_quote_id: (body as any).copied_from_quote_id.trim() }
+        : {}),
+      ...(typeof (body as any)?.site_label === "string" && (body as any).site_label.trim()
+        ? { site_label: (body as any).site_label.trim().slice(0, 80) }
+        : {}),
+      prior_lead_count:     priorLeadCount,
+      is_returning_customer: priorLeadCount > 0,
       firebase_uid:         leadData.firebase_uid,
       preferred_language:   preferredLanguage,
       status:               leadData.status || "new",

@@ -19,7 +19,8 @@ import { matchesTimeRange, type TimeRangeValue } from "@/lib/time-range-filter";
 import { calculateInactivityAging } from "@/lib/inactivity-tracker";
 import { useTranslation } from "@/hooks/useTranslation";
 import { TranslatedText } from "@/components/shared/TranslatedText";
-import { MapPin, Search, X, Phone, MessageSquare, FileText, Receipt, ArrowUpRight } from "lucide-react";
+import { MapPin, Search, X, Phone, MessageSquare, FileText, Receipt, ArrowUpRight, GitMerge } from "lucide-react";
+import { MergeLeadModal } from "./MergeLeadModal";
 import {
   formatFriendlyLeadStatus,
   getChannelPathMeta,
@@ -48,6 +49,13 @@ export type LeadListRow = {
   cash_collection_approved?: boolean;
   cash_requested_amount?: number;
   createdAt: string;
+  updatedAt?: string | null;
+  version_count?: number;
+  same_phone_count?: number;
+  copied_from_lead_id?: string | null;
+  site_label?: string | null;
+  is_returning_customer?: boolean;
+  prior_lead_count?: number;
   quoteId?: string;
   channel?: string;
   channel_path?: ChannelPath;
@@ -106,7 +114,9 @@ export function LeadPipelineTableClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCity, setSelectedCity] = useState<string>("all");
   const [selectedZone, setSelectedZone] = useState<"all" | "local_hub" | "outstation">("all");
-  const [selectedChannel, setSelectedChannel] = useState<"all" | "cross" | "web" | "whatsapp" | "needs_reply">("all");
+  const [selectedChannel, setSelectedChannel] = useState<"all" | "cross" | "web" | "whatsapp" | "needs_reply" | "same_phone">("all");
+  const [mergeTargetPhone, setMergeTargetPhone] = useState<string | null>(null);
+  const [mergeInitialId, setMergeInitialId] = useState<string>("");
   const [dateField, setDateField] = useState<string>("created");
   const [timeRange, setTimeRange] = useState<TimeRangeValue>({ preset: "all" });
   const [page, setPage] = useState(1);
@@ -120,14 +130,16 @@ export function LeadPipelineTableClient({
     let webOnly = 0;
     let waOnly = 0;
     let needsReply = 0;
+    let samePhone = 0;
     for (const l of leads) {
       const cp = l.channel_path || (l.channel === "whatsapp" ? "whatsapp" : "web");
       if (cp === "web_to_wa" || cp === "wa_to_web" || cp === "both") cross++;
       else if (cp === "whatsapp") waOnly++;
       else webOnly++;
       if ((l.wa_unread_count || 0) > 0) needsReply++;
+      if ((l.same_phone_count || 1) > 1) samePhone++;
     }
-    return { cross, webOnly, waOnly, needsReply };
+    return { cross, webOnly, waOnly, needsReply, samePhone };
   }, [leads]);
 
   // Build unique City options with counts for quick territory filtering
@@ -156,6 +168,9 @@ export function LeadPipelineTableClient({
         return false;
       }
       if (selectedChannel === "needs_reply" && (l.wa_unread_count || 0) <= 0) {
+        return false;
+      }
+      if (selectedChannel === "same_phone" && (l.same_phone_count || 1) <= 1) {
         return false;
       }
       if (selectedCity !== "all" && (l.city || "").trim() !== selectedCity) {
@@ -427,6 +442,7 @@ export function LeadPipelineTableClient({
                 { id: "web", label: `Web Only (${channelCounts.webOnly})` },
                 { id: "whatsapp", label: `WhatsApp Only (${channelCounts.waOnly})` },
                 { id: "needs_reply", label: `Needs Reply (${channelCounts.needsReply})` },
+                { id: "same_phone", label: `Same Phone (${channelCounts.samePhone})` },
               ] as const
             ).map((ch) => (
               <button
@@ -439,7 +455,8 @@ export function LeadPipelineTableClient({
                 className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                   selectedChannel === ch.id
                     ? "bg-[#0057D9] border-[#0057D9] text-white"
-                    : ch.id === "needs_reply" && channelCounts.needsReply > 0
+                    : (ch.id === "needs_reply" && channelCounts.needsReply > 0) ||
+                      (ch.id === "same_phone" && channelCounts.samePhone > 0)
                       ? "bg-amber-50 border-amber-300 text-[#B45309] dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300"
                       : "bg-background border-border text-muted-foreground hover:text-foreground"
                 }`}
@@ -699,6 +716,26 @@ export function LeadPipelineTableClient({
                               <span className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded border leading-none ${aging.badge_color}`}>
                                 {ageNode}
                               </span>
+                              {(lead.version_count || 1) > 1 && (
+                                <span className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#EFF6FF] dark:bg-blue-950/50 text-[#0057D9] dark:text-blue-300 border border-blue-200 dark:border-blue-800 leading-none">
+                                  v{lead.version_count}
+                                </span>
+                              )}
+                              {(lead.same_phone_count || 1) > 1 && (
+                                <span className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FFFBEB] dark:bg-amber-950/50 text-[#B45309] dark:text-amber-300 border border-[#FCD34D] dark:border-amber-800 leading-none">
+                                  Same phone ({lead.same_phone_count})
+                                </span>
+                              )}
+                              {lead.copied_from_lead_id && (
+                                <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 leading-none">
+                                  Copied · #{lead.copied_from_lead_id.slice(0, 6)}
+                                </span>
+                              )}
+                              {lead.is_returning_customer && !lead.copied_from_lead_id && (
+                                <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 leading-none">
+                                  Returning
+                                </span>
+                              )}
                             </div>
                           </div>
                         </TableCell>
@@ -879,6 +916,22 @@ export function LeadPipelineTableClient({
                                 <TranslatedText tKey="adm_leads_btn_details" defaultText="Details" />
                               </Button>
                             </Link>
+                            {(lead.same_phone_count || 1) > 1 && cleanMobile && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                title="Merge duplicate leads for this phone"
+                                onClick={() => {
+                                  setMergeTargetPhone(cleanMobile);
+                                  setMergeInitialId(lead.id);
+                                }}
+                                className="h-8 px-2 text-xs font-semibold border-amber-300 bg-amber-50/70 text-[#B45309] hover:bg-amber-100 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300 gap-1"
+                              >
+                                <GitMerge className="w-3.5 h-3.5" />
+                                <span>Merge</span>
+                              </Button>
+                            )}
                             {cleanMobile && (
                               <Link
                                 href={`/admin/whatsapp?phone=91${cleanMobile}`}
@@ -943,6 +996,20 @@ export function LeadPipelineTableClient({
           </div>
         )}
       </CardContent>
+      {mergeTargetPhone && (
+        <MergeLeadModal
+          isOpen={Boolean(mergeTargetPhone)}
+          initialLeadId={mergeInitialId}
+          candidates={leads.filter(
+            (l) => String(l.customer_mobile || "").replace(/\D/g, "").slice(-10) === mergeTargetPhone
+          )}
+          onClose={() => setMergeTargetPhone(null)}
+          onMerged={() => {
+            setMergeTargetPhone(null);
+            window.location.reload();
+          }}
+        />
+      )}
     </Card>
   );
 }

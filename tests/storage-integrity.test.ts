@@ -33,6 +33,12 @@ import {
 } from "../lib/auth/geo-scope";
 import { buildRollupDocId, listRollupScopes } from "../lib/scale/kpi-rollups";
 import { parseCableLengthMeters, computeSyncedLooseRates } from "../lib/vendor/loose-rate-sync";
+import {
+  toCanonicalPhone12,
+  buildLeadIntentFingerprint,
+  findExactDuplicateLead,
+  isProtectedPaidLead,
+} from "../lib/leads/lead-dedup";
 
 const ROOT = process.cwd();
 
@@ -317,4 +323,40 @@ test("Pan-India schema helpers, IST rollups, cursor tokens, and TTL writers stay
   // Paid / converted order revision reason guard
   const revSrc = fs.readFileSync(path.join(ROOT, "app/api/admin/quotes/revise/route.ts"), "utf8");
   assert.ok(revSrc.includes("isProtectedOrder") && revSrc.includes("trimmedNotes.length < 10"), "revise API must require clear reason on paid/converted orders");
+
+  // Smart lead deduplication: blocks accidental double-clicks only, NEVER blocks intentional spec changes
+  assert.equal(toCanonicalPhone12("+91 98344 29288"), "919834429288");
+  assert.equal(toCanonicalPhone12("09834429288"), "919834429288");
+  const fpWireless = buildLeadIntentFingerprint({ mobile: "9834429288", pincode: "412101", camera_count: 8, technology: "Wireless", recording_days: 60 });
+  const fpWirelessAgain = buildLeadIntentFingerprint({ mobile: "+919834429288", pincode: "412101", camera_count: 8, technology: "Wireless", recording_days: 60 });
+  const fpIp = buildLeadIntentFingerprint({ mobile: "9834429288", pincode: "412101", camera_count: 8, technology: "IP", recording_days: 60 });
+  assert.equal(fpWireless, fpWirelessAgain, "Same intent across phone formats must match fingerprint");
+  assert.notEqual(fpWireless, fpIp, "Different technology on same site MUST NOT collide");
+  const now = 1_800_000_000_000;
+  const dupHit = findExactDuplicateLead(
+    [{ id: "L1", submission_fingerprint: fpWireless, created_at: new Date(now - 120_000).toISOString(), status: "new" }],
+    { fingerprint: fpWirelessAgain, nowMs: now }
+  );
+  assert.equal(dupHit?.id, "L1", "Double-click within 5 min must reuse existing lead");
+  const specChangeHit = findExactDuplicateLead(
+    [{ id: "L1", submission_fingerprint: fpWireless, created_at: new Date(now - 60_000).toISOString(), status: "new" }],
+    { fingerprint: fpIp, nowMs: now }
+  );
+  assert.equal(specChangeHit, null, "Intentional Wireless -> IP exploration 1 min later must NEVER be blocked");
+  assert.equal(isProtectedPaidLead({ status: "converted", total_payable: 20000, amount_paid: 20000 }), true);
+  assert.equal(isProtectedPaidLead({ status: "quoted", total_payable: 20000, amount_paid: 0 }), false);
+
+  // All 4 server write paths + auth-gated customer picker + reversible admin merge API
+  for (const rel of [
+    "app/actions/lead.ts",
+    "app/api/submissions/route.ts",
+    "app/api/public/book-survey/route.ts",
+    "app/api/bookings/route.ts",
+  ]) {
+    assert.ok(fs.readFileSync(path.join(ROOT, rel), "utf8").includes("lead-dedup"), `${rel} must use lib/leads/lead-dedup`);
+  }
+  const eqSrc = fs.readFileSync(path.join(ROOT, "app/api/customer/existing-quotes/route.ts"), "utf8");
+  assert.ok(eqSrc.includes("verifyIdToken") && eqSrc.includes("verifySession"), "existing-quotes API must be strictly auth/OTP gated");
+  const mergeSrc = fs.readFileSync(path.join(ROOT, "app/api/admin/leads/merge/route.ts"), "utf8");
+  assert.ok(mergeSrc.includes("requireAdminApi") && mergeSrc.includes("merged_into") && mergeSrc.includes("LEAD_MERGE"), "merge API must be admin-only, reversible, and audited");
 });

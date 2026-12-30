@@ -271,6 +271,12 @@ export async function loadAdminLeadsSnapshot(): Promise<{
       ),
       cash_requested_amount: data.cash_requested_amount || quoteData?.cash_requested_amount || 0,
       createdAt: toIsoStringSafe(data.created_at || data.createdAt) || new Date().toISOString(),
+      updatedAt: toIsoStringSafe(data.updated_at || data.created_at || data.createdAt) || null,
+      version_count: Number(quoteData?.version || (Array.isArray(data.quote_ids) && data.quote_ids.length > 0 ? data.quote_ids.length : 1)),
+      copied_from_lead_id: data.copied_from_lead_id || null,
+      site_label: data.site_label || null,
+      is_returning_customer: Boolean(data.is_returning_customer || Number(data.prior_lead_count || 0) > 0),
+      prior_lead_count: Number(data.prior_lead_count || 0),
       channel: data.channel || quoteData?.channel || "web",
       channel_path: channelPath,
       wa_phone: waSession
@@ -314,7 +320,12 @@ export async function loadAdminLeadsSnapshot(): Promise<{
   };
 
   const handledQuoteIds = new Set<string>();
-  const resolvedLeads: LeadListRow[] = leadsDocs.map((doc: any) => {
+  const resolvedLeads: LeadListRow[] = leadsDocs
+    .filter((doc: any) => {
+      const d = doc.data() || {};
+      return !d.merged_into && String(d.status || "").toLowerCase() !== "merged" && d.is_deleted !== true;
+    })
+    .map((doc: any) => {
     const data = doc.data() || {};
     const qId =
       data.last_quote_id ||
@@ -431,6 +442,22 @@ export async function loadAdminLeadsSnapshot(): Promise<{
 
   let leads = [...resolvedLeads, ...standaloneQuotes];
 
+  // Annotate same-phone duplicate counts across visible active pipeline rows (0 extra reads)
+  const phoneCounts = new Map<string, number>();
+  for (const row of leads) {
+    const p12 = normalizePhoneNumber(String(row.customer_mobile || ""));
+    if (p12.length === 12) {
+      phoneCounts.set(p12, (phoneCounts.get(p12) || 0) + 1);
+    }
+  }
+  leads = leads.map((row) => {
+    const p12 = normalizePhoneNumber(String(row.customer_mobile || ""));
+    return {
+      ...row,
+      same_phone_count: p12.length === 12 ? (phoneCounts.get(p12) || 1) : 1,
+    };
+  });
+
   if (leads.length === 0) {
     try {
       const cachePath = path.resolve(process.cwd(), "lib/leads-cache.json");
@@ -485,6 +512,9 @@ export async function loadAdminLeadsSnapshot(): Promise<{
       l.location_label || "",
       l.pin_pending ? 1 : 0,
       l.serviceability || "",
+      l.version_count || 1,
+      l.same_phone_count || 1,
+      l.copied_from_lead_id || "",
     ]),
     handoffSummary: cleanHandoff.summary,
     fuzzyLen: cleanHandoff.fuzzyFlags?.length || 0,

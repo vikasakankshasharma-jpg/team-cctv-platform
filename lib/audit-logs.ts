@@ -9,7 +9,7 @@ import { inferHistoryRetentionTier } from "@/lib/audit/role-history";
 
 export type AuditAction = 
   | "PRODUCT_CREATE" | "PRODUCT_UPDATE" | "PRODUCT_DELETE"
-  | "LEAD_UPDATE" | "LEAD_REASSIGN"
+  | "LEAD_UPDATE" | "LEAD_REASSIGN" | "LEAD_MERGE"
   | "QUOTE_ACCEPT" | "QUOTE_RECALCULATE" | "QUOTE_REVISE"
   | "SETTINGS_UPDATE"
   | "FRANCHISE_CREATE" | "FRANCHISE_UPDATE" | "FRANCHISE_DELETE"

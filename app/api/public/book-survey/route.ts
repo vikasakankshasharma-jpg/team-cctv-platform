@@ -52,21 +52,28 @@ export async function POST(req: Request) {
         ? "paid_visit_500"
         : "free_survey";
     
-    // 2. See if a lead already exists for this phone number
+    // 2. See if a lead already exists for this phone number (checks canonical_phone, mobile_number & legacy phone)
+    const { queryLeadsByPhone, toCanonicalPhone12 } = await import("@/lib/leads/lead-dedup");
+    const canonicalPhone = toCanonicalPhone12(cleanPhone);
     let leadId = parsed.lead_id;
     if (!leadId) {
-      const existingLeadSnap = await adminDb.collection("leads").where("phone", "==", cleanPhone).limit(1).get();
-      if (!existingLeadSnap.empty) {
-        leadId = existingLeadSnap.docs[0].id;
+      const existingLeads = await queryLeadsByPhone(adminDb, cleanPhone);
+      if (existingLeads.length > 0) {
+        leadId = existingLeads[0].id;
       } else {
         // Create a brand new lead since they booked a survey!
         const newLeadRef = adminDb.collection("leads").doc();
         await newLeadRef.set({
           id: newLeadRef.id,
           name: parsed.customer_name,
+          customer_name: parsed.customer_name,
           phone: cleanPhone,
+          mobile_number: cleanPhone,
+          canonical_phone: canonicalPhone || null,
+          customer_key: canonicalPhone || null,
           address: parsed.address,
           pincode: parsed.pincode,
+          detected_pincode: parsed.pincode || null,
           quadrant: parsed.quadrant || null,
           lat: parsed.lat || null,
           lng: parsed.lng || null,

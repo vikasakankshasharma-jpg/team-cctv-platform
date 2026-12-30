@@ -31,6 +31,7 @@ import { isQuickGuideDismissed } from "@/lib/tour/tour-storage";
 import { trackEvent } from "@/components/shared/TrackingProvider";
 import { SUPPORT_WHATSAPP_NUMBER, getWhatsAppUniversalUrl } from "@/lib/whatsapp";
 import { ContinueOnWhatsAppSheet } from "@/components/omnichannel/ContinueOnWhatsAppSheet";
+import { ExistingQuotesPicker, type ExistingCustomerQuoteSummary } from "@/components/wizard/ExistingQuotesPicker";
 import { MessageCircle } from "lucide-react";
 
 interface WizardClientV2Props {
@@ -55,6 +56,13 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
   const [activeSyncCode, setActiveSyncCode] = useState<string | null>(null);
   const [isProBuilderFlow, setIsProBuilderFlow] = useState(false);
   const [leadId, setLeadId] = useState<string | null>(null);
+  const [existingQuotes, setExistingQuotes] = useState<ExistingCustomerQuoteSummary[]>([]);
+  const [existingQuotesOpen, setExistingQuotesOpen] = useState(false);
+  const [pendingVerifiedMobile, setPendingVerifiedMobile] = useState<string>("");
+  const [targetLeadIdForUpdate, setTargetLeadIdForUpdate] = useState<string | null>(null);
+  const [copiedFromMeta, setCopiedFromMeta] = useState<{ leadId: string; quoteId?: string } | null>(null);
+  const idempotencyKeyRef = useRef<string>("");
+  const lastIntentSigRef = useRef<string>("");
   const [callbackSubmitted, setCallbackSubmitted] = useState(false);
   const [createdCallbackLeadId, setCreatedCallbackLeadId] = useState<string | null>(null);
   const [otpSent, setOtpSent] = useState(false);
@@ -302,9 +310,50 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
       const rawPhone = getParam("phone") || getParam("mobile") || cachedSession?.phone;
       const nameParam = getParam("name") || getParam("customer_name") || cachedSession?.name;
       const existingLeadIdParam = getParam("leadId") || getParam("lead_id") || cachedSession?.leadId;
+      const modeParam = (getParam("mode") || "").toLowerCase();
+      const fromLeadIdParam = getParam("fromLeadId") || "";
 
       if (existingLeadIdParam && !leadId) {
         setLeadId(existingLeadIdParam);
+        if (modeParam === "update") {
+          setTargetLeadIdForUpdate(existingLeadIdParam);
+        }
+      }
+      if (modeParam === "copy" && fromLeadIdParam) {
+        setCopiedFromMeta({ leadId: fromLeadIdParam });
+      }
+      if ((modeParam === "copy" && fromLeadIdParam) || (modeParam === "update" && existingLeadIdParam)) {
+        const lookupId = modeParam === "copy" ? fromLeadIdParam : existingLeadIdParam;
+        fetch("/api/customer/existing-quotes")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            const match = data?.quotes?.find((q: any) => q.leadId === lookupId);
+            if (!match) return;
+            const tpl = match.template_answers || {};
+            setReq((prev) => ({
+              ...prev,
+              customer_name: prev.customer_name || match.customer_name || "",
+              customer_mobile: prev.customer_mobile || data.mobile || "",
+              ...(modeParam === "update" && match.pincode ? { customer_pincode: match.pincode } : {}),
+              property_type: tpl.property_type || prev.property_type,
+              technology_preference: tpl.technology_preference || prev.technology_preference,
+              camera_count: tpl.camera_count || prev.camera_count,
+              outdoor_camera_count: tpl.outdoor_camera_count ?? prev.outdoor_camera_count,
+              indoor_camera_count: tpl.indoor_camera_count ?? prev.indoor_camera_count,
+              wifi_camera_count: tpl.wifi_camera_count ?? prev.wifi_camera_count,
+              recording_days: tpl.recording_days ?? prev.recording_days,
+              cabling_done: tpl.cabling_done ?? prev.cabling_done,
+              brand_preference: tpl.brand_preference || prev.brand_preference,
+              resolution_preference: tpl.resolution_preference || prev.resolution_preference,
+            }));
+            if (modeParam === "copy") {
+              setCopiedFromMeta({ leadId: match.leadId, quoteId: match.quoteId });
+              toast.success("Copied previous setup — enter pincode & details for your new site!");
+            } else {
+              toast.success(`Updating Quote v${match.version} — changes will save as v${match.version + 1}`);
+            }
+          })
+          .catch(() => {});
       }
 
       // Pre-capture verified mobile from WhatsApp redirect
@@ -474,7 +523,11 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
     setLoading(false);
   };
 
-  const submitLeadAndNavigate = async (cleanMobile: string, isPreVerified = false) => {
+  const submitLeadAndNavigate = async (
+    cleanMobile: string,
+    isPreVerified = false,
+    opts?: { targetLeadId?: string | null; copiedFromLeadId?: string | null; copiedFromQuoteId?: string | null }
+  ) => {
     setLoading(true);
     try {
       let city = "";
@@ -541,9 +594,24 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
       };
       
       const isCallbackScenario = req.installation_type === "addon" && req.existing_system_known === false;
+      const effectiveTargetLeadId = opts?.targetLeadId ?? targetLeadIdForUpdate ?? null;
+      const effectiveCopiedFrom = opts?.copiedFromLeadId ?? copiedFromMeta?.leadId ?? null;
+      const effectiveCopiedQuote = opts?.copiedFromQuoteId ?? copiedFromMeta?.quoteId ?? null;
+      const intentSig = `${cleanMobile}|${pincode}|${payload.camera_count}|${payload.technology_choice}|${req.recording_days ?? 7}|${payload.cabling_done ? 1 : 0}|${effectiveTargetLeadId || ""}|${effectiveCopiedFrom || ""}`;
+      if (lastIntentSigRef.current !== intentSig || !idempotencyKeyRef.current) {
+        lastIntentSigRef.current = intentSig;
+        idempotencyKeyRef.current =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `idem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      }
       const newLeadId = await createLeadAction({
         ...payload,
-        partial_lead_id: leadId || undefined,
+        partial_lead_id: effectiveTargetLeadId ? undefined : (leadId || undefined),
+        target_lead_id: effectiveTargetLeadId || undefined,
+        copied_from_lead_id: effectiveCopiedFrom || undefined,
+        copied_from_quote_id: effectiveCopiedQuote || undefined,
+        idempotency_key: idempotencyKeyRef.current,
         preferred_language: locale,
         wizard_answers: {
           ...payload.wizard_answers,
@@ -692,8 +760,33 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
       }
       
       toast.success(t("wz_toast_verify_ok", "Verification successful!"));
-      setIsPreparingCatalog(true);
       setOtpSent(false);
+
+      // Returning customer check (strictly AFTER OTP verification — zero PII leak before OTP)
+      if (!targetLeadIdForUpdate && !copiedFromMeta && auth.currentUser) {
+        try {
+          const idToken = await auth.currentUser.getIdToken();
+          const eqRes = await fetch(
+            `/api/customer/existing-quotes${leadId ? `?excludeLeadId=${encodeURIComponent(leadId)}` : ""}`,
+            { headers: { Authorization: `Bearer ${idToken}` } }
+          );
+          if (eqRes.ok) {
+            const eqData = await eqRes.json();
+            const found: ExistingCustomerQuoteSummary[] = Array.isArray(eqData?.quotes) ? eqData.quotes : [];
+            if (found.length > 0) {
+              setPendingVerifiedMobile(cleanMobile);
+              setExistingQuotes(found);
+              setExistingQuotesOpen(true);
+              setLoading(false);
+              return;
+            }
+          }
+        } catch {
+          // Non-blocking: falls through to normal quote generation
+        }
+      }
+
+      setIsPreparingCatalog(true);
       await submitLeadAndNavigate(cleanMobile, false);
     } catch (error: any) {
       console.error("OTP verification error:", error);
@@ -4303,6 +4396,34 @@ export function WizardClientV2({ searchParams: serverSearchParams }: WizardClien
           language={locale}
           onLanguageChange={(code) => setLocale(code as LocaleCode)}
           initialSyncCode={activeSyncCode}
+        />
+        <ExistingQuotesPicker
+          isOpen={existingQuotesOpen}
+          customerName={req.customer_name || ""}
+          verifiedMobile={pendingVerifiedMobile || req.customer_mobile || ""}
+          quotes={existingQuotes}
+          loading={loading}
+          onClose={() => setExistingQuotesOpen(false)}
+          onUpdateExisting={async (chosenLeadId) => {
+            setExistingQuotesOpen(false);
+            setIsPreparingCatalog(true);
+            await submitLeadAndNavigate(pendingVerifiedMobile || req.customer_mobile || "", false, {
+              targetLeadId: chosenLeadId,
+            });
+          }}
+          onCopyForNewSite={async (chosenQuote) => {
+            setExistingQuotesOpen(false);
+            setIsPreparingCatalog(true);
+            await submitLeadAndNavigate(pendingVerifiedMobile || req.customer_mobile || "", false, {
+              copiedFromLeadId: chosenQuote.leadId,
+              copiedFromQuoteId: chosenQuote.quoteId,
+            });
+          }}
+          onStartNew={async () => {
+            setExistingQuotesOpen(false);
+            setIsPreparingCatalog(true);
+            await submitLeadAndNavigate(pendingVerifiedMobile || req.customer_mobile || "", false);
+          }}
         />
         <div id="recaptcha-container-wizard"></div>
       </div>

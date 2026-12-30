@@ -39,18 +39,30 @@ export async function POST(request: NextRequest) {
     let leadRef: any;
 
     if (lead_id.startsWith("HOMEPAGE_") || lead_id.startsWith("DIRECT_")) {
-      leadRef = adminDb.collection("leads").doc();
-      actualLeadId = leadRef.id;
-      leadData = {
-        id: actualLeadId,
-        customer_name: body.customer_name || "Customer",
-        mobile_number: body.customer_mobile || "",
-        source: "homepage_free_survey",
-        status: "site_visit",
-        created_at: serverTimestamp(),
-        updated_at: serverTimestamp()
-      };
-      await leadRef.set(leadData);
+      const { queryLeadsByPhone, toCanonicalPhone12, toMobile10 } = await import("@/lib/leads/lead-dedup");
+      const rawPhone = body.customer_mobile || "";
+      const existingMatches = rawPhone ? await queryLeadsByPhone(adminDb, rawPhone) : [];
+      if (existingMatches.length > 0) {
+        const hit = existingMatches[0];
+        actualLeadId = hit.id;
+        leadRef = adminDb.collection("leads").doc(actualLeadId);
+        leadData = hit;
+      } else {
+        leadRef = adminDb.collection("leads").doc();
+        actualLeadId = leadRef.id;
+        leadData = {
+          id: actualLeadId,
+          customer_name: body.customer_name || "Customer",
+          mobile_number: toMobile10(rawPhone) || rawPhone,
+          canonical_phone: toCanonicalPhone12(rawPhone) || null,
+          customer_key: toCanonicalPhone12(rawPhone) || null,
+          source: "homepage_free_survey",
+          status: "site_visit",
+          created_at: serverTimestamp(),
+          updated_at: serverTimestamp()
+        };
+        await leadRef.set(leadData);
+      }
     } else {
       leadRef = adminDb.collection("leads").doc(lead_id);
       const leadDoc = await leadRef.get();

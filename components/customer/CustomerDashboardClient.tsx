@@ -398,6 +398,26 @@ export function CustomerDashboardClient({ user, quotes }: CustomerDashboardProps
                           <span>{t("dash_btn_track_status", "Track Status")}</span>
                         </Link>
                       )}
+
+                      {/* Update existing unpaid quote (keeps same timeline as v+1) or Copy as template for another site */}
+                      <div className="flex flex-row items-center gap-2 w-full sm:w-auto">
+                        {!q.isPaid && (
+                          <Link
+                            href={`/wizard?mode=update&leadId=${encodeURIComponent(q.leadId)}`}
+                            className="flex-1 lg:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl bg-[#0057D9] hover:bg-[#0044AD] text-white text-xs font-bold transition-all whitespace-normal text-center leading-snug"
+                          >
+                            <Layers className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t("dash_btn_update_quote", "Update Quote")}</span>
+                          </Link>
+                        )}
+                        <Link
+                          href={`/wizard?mode=copy&fromLeadId=${encodeURIComponent(q.leadId)}`}
+                          className="flex-1 lg:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-bold transition-all whitespace-normal text-center leading-snug"
+                        >
+                          <Copy className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t("dash_btn_copy_new_site", "Copy for New Site")}</span>
+                        </Link>
+                      </div>
                       
                       {/* Pay Balance link removed - users should use PaymentStagesWidget inside accordion */}
 
@@ -574,6 +594,26 @@ export function CustomerDashboardClient({ user, quotes }: CustomerDashboardProps
                           <span>{t("dash_btn_track_status", "Track Status")}</span>
                         </Link>
                       )}
+
+                      {/* Update existing unpaid quote (keeps same timeline as v+1) or Copy as template for another site */}
+                      <div className="flex flex-row items-center gap-2 w-full sm:w-auto">
+                        {!q.isPaid && (
+                          <Link
+                            href={`/wizard?mode=update&leadId=${encodeURIComponent(q.leadId)}`}
+                            className="flex-1 lg:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl bg-[#0057D9] hover:bg-[#0044AD] text-white text-xs font-bold transition-all whitespace-normal text-center leading-snug"
+                          >
+                            <Layers className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t("dash_btn_update_quote", "Update Quote")}</span>
+                          </Link>
+                        )}
+                        <Link
+                          href={`/wizard?mode=copy&fromLeadId=${encodeURIComponent(q.leadId)}`}
+                          className="flex-1 lg:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-bold transition-all whitespace-normal text-center leading-snug"
+                        >
+                          <Copy className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t("dash_btn_copy_new_site", "Copy for New Site")}</span>
+                        </Link>
+                      </div>
                       
                       {/* Pay Balance link removed - users should use PaymentStagesWidget inside accordion */}
 

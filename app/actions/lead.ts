@@ -26,6 +26,11 @@ export async function createLeadAction(payload: {
   detected_city?: string;
   preferred_language?: string;
   partial_lead_id?: string;
+  target_lead_id?: string;
+  copied_from_lead_id?: string;
+  copied_from_quote_id?: string;
+  site_label?: string;
+  idempotency_key?: string;
   // B2B / Corporate fields
   is_b2b?: boolean;
   company_name?: string | null;
@@ -193,23 +198,185 @@ export async function createLeadAction(payload: {
       await sendAdminNotification(`⚠️ *Unmapped Territory*\nLead: ${leadData.customer_name}, Pincode: ${pincode}`);
     }
 
+    const {
+      toCanonicalPhone12,
+      toMobile10,
+      buildLeadIntentFingerprint,
+      findExactDuplicateLead,
+      countPriorCustomerLeads,
+      isProtectedPaidLead,
+      queryLeadsByPhone,
+    } = await import("@/lib/leads/lead-dedup");
+    const canonicalPhone = toCanonicalPhone12(leadData.mobile_number);
+    const mobile10 = toMobile10(leadData.mobile_number) || leadData.mobile_number;
+    const rawRecDays =
+      (wizardAnswers as any)?.recording_days ??
+      (wizardAnswers as any)?.storage_days ??
+      (wizardAnswers as any)?.q_storage_days ??
+      7;
+    const intentFingerprint = buildLeadIntentFingerprint({
+      mobile: canonicalPhone || leadData.mobile_number,
+      pincode,
+      camera_count: payload.camera_count || wizardAnswers?.camera_count || wizardAnswers?.q_cam_count || 4,
+      technology: leadData.technology_choice,
+      recording_days: rawRecDays,
+      cabling_done: leadData.cabling_done,
+      property_type: leadData.property_type,
+      site_label: payload.site_label,
+    });
+    const samePhoneLeads = canonicalPhone ? await queryLeadsByPhone(adminDb, canonicalPhone) : [];
+
+    // 1. Explicit customer update on an existing open lead -> attach v+1 quote on the SAME lead timeline
+    if (payload.target_lead_id) {
+      const tRef = adminDb.collection("leads").doc(payload.target_lead_id);
+      const tSnap = await tRef.get();
+      if (tSnap.exists) {
+        const tData = tSnap.data() as Record<string, any>;
+        const tPhone12 = toCanonicalPhone12(tData.canonical_phone || tData.mobile_number || tData.phone);
+        const ownerMatches =
+          (canonicalPhone && tPhone12 === canonicalPhone) ||
+          (leadData.firebase_uid && leadData.firebase_uid !== "anonymous" && tData.firebase_uid === leadData.firebase_uid);
+        if (!ownerMatches) {
+          return { error: "This quote belongs to a different account." };
+        }
+        if (isProtectedPaidLead(tData)) {
+          return {
+            error: "This order is already paid/confirmed and cannot be edited directly. Please use Request Change or Copy for New Site.",
+            locked: true,
+          };
+        }
+        const rawTechUpdate = String(leadData.technology_choice || "HD");
+        const normTechUpdate =
+          ["Analog", "analog", "hd", "HD", "TVI", "CVI", "AHD"].includes(rawTechUpdate) ? "HD"
+          : ["WiFi", "wifi", "Wireless", "wireless"].includes(rawTechUpdate) ? "Wireless"
+          : rawTechUpdate.toUpperCase() === "IP" ? "IP"
+          : rawTechUpdate.toUpperCase() === "HYBRID" ? "Hybrid"
+          : "HD";
+        const parentQId = String(
+          tData.latest_quote_id || tData.last_quote_id || tData.won_quote_id || tData.quote_id || tRef.id
+        );
+        let parentQSnap = await adminDb.collection("quotes").doc(parentQId).get();
+        if (!parentQSnap.exists) {
+          parentQSnap = await tRef.collection("quotes").doc(parentQId).get();
+        }
+        const parentQData = parentQSnap.exists ? (parentQSnap.data() as Record<string, any>) : { id: parentQId, version: 1, total_payable: tData.total_payable || 0 };
+        const { getBaselineCatalogData } = await import("@/lib/baseline-quote");
+        const { calculatePricing } = await import("@/lib/pricing-engine");
+        const { applyRemoteTravelAndVisitCreditToPricing } = await import("@/lib/geo/site-visit-policy");
+        const { createQuoteVersion } = await import("@/lib/quotation/versioning");
+        const { products, addons, settings, geoRules } = await getBaselineCatalogData();
+        const camCountUpd = Math.max(1, Math.min(64, Number(payload.camera_count || wizardAnswers?.camera_count || tData.camera_count || 4)));
+        const wifiUpd = Number(wizardAnswers?.wifi_camera_count || 0);
+        const recUpdNum = Number(rawRecDays);
+        const recUpd = Number.isFinite(recUpdNum) && recUpdNum >= 0 ? recUpdNum : 7;
+        const selectionUpd: Record<string, any> = {
+          plan_type: String((wizardAnswers as any)?.plan_type || "recommended"),
+          technology: normTechUpdate === "Hybrid" ? "HD" : normTechUpdate,
+          camera_count: camCountUpd,
+          ...(wizardAnswers?.outdoor_camera_count !== undefined ? { outdoor_camera_count: Number(wizardAnswers.outdoor_camera_count) } : {}),
+          ...(wizardAnswers?.indoor_camera_count !== undefined ? { indoor_camera_count: Number(wizardAnswers.indoor_camera_count) } : {}),
+          ...(wifiUpd > 0 ? { wifi_camera_count: wifiUpd } : {}),
+          cabling_done: normTechUpdate === "Wireless" ? true : Boolean(leadData.cabling_done),
+          ...(wizardAnswers?.total_cable_length_meters !== undefined && wizardAnswers?.total_cable_length_meters !== ""
+            ? { total_cable_length_meters: Number(wizardAnswers.total_cable_length_meters) }
+            : {}),
+          storage_days: recUpd,
+          recording_days: recUpd,
+          ...(recUpd === 0 ? { recording_mode: "live_only", selected_storage_id: "none" } : {}),
+          brand_preference: String((wizardAnswers as any)?.brand_preference || "Mixed (Best Price)"),
+          picture_quality: String((wizardAnswers as any)?.picture_quality || "good"),
+          resolution_preference: String((wizardAnswers as any)?.resolution_preference || "2MP"),
+          sensor_preference: String((wizardAnswers as any)?.sensor_preference || "standard_ir"),
+          requested_features: Array.isArray((wizardAnswers as any)?.requested_features) ? (wizardAnswers as any).requested_features : [],
+          selected_addons: Array.isArray((wizardAnswers as any)?.selected_addons) ? (wizardAnswers as any).selected_addons : [],
+          retain_existing_storage: Boolean((wizardAnswers as any)?.retain_existing_storage ?? false),
+        };
+        const rawPricing = calculatePricing({
+          selection: selectionUpd as any,
+          products,
+          addons,
+          settings,
+          cablingDone: selectionUpd.cabling_done,
+          cablingMeters: undefined,
+          site_surcharge_flags: tData.site_surcharge_flags || {},
+          referralDiscountPercent: tData.referral_code_used ? Number(settings.customer_referral_discount_percent ?? 3) : 0,
+          referralDiscountFlat: 0,
+          activeOffer: tData.active_offer,
+          geoRules,
+          locationParams: { pincode: pincode || tData.detected_pincode },
+        });
+        const cleanPricing = applyRemoteTravelAndVisitCreditToPricing(
+          JSON.parse(JSON.stringify(rawPricing)),
+          tData as any,
+          settings
+        );
+        const verRes = await createQuoteVersion({
+          leadId: tRef.id,
+          parentQuoteId: parentQId,
+          parentQuoteData: parentQData,
+          leadData: tData,
+          newPricing: cleanPricing,
+          selection: selectionUpd,
+          revisionReason: "CUSTOMER_UPDATE",
+          revisionNotes: `Customer updated requirements on existing lead (${camCountUpd}c ${normTechUpdate}, ${recUpd === 0 ? "Live View" : `${recUpd}d`}). Original timeline preserved.`,
+          revisedBy: {
+            uid: leadData.firebase_uid || "customer",
+            role: "customer",
+            name: leadData.customer_name || tData.customer_name || "Customer",
+          },
+        });
+        await tRef.update({
+          wizard_answers: leadData.wizard_answers,
+          property_type: leadData.property_type,
+          technology_choice: normTechUpdate,
+          cabling_done: leadData.cabling_done,
+          camera_count: camCountUpd,
+          canonical_phone: canonicalPhone || null,
+          customer_key: canonicalPhone || null,
+          submission_fingerprint: intentFingerprint,
+          ...(payload.idempotency_key ? { idempotency_key: payload.idempotency_key } : {}),
+          ...(payload.site_label ? { site_label: payload.site_label } : {}),
+          detected_pincode: pincode || tData.detected_pincode || null,
+          detected_city: effectiveCity,
+          detected_district: effectiveDistrict,
+          detected_state: effectiveState,
+          follow_up_notes: arrayUnion(`Customer updated quote to v${verRes.version} (₹${Math.round(verRes.totalPayable).toLocaleString("en-IN")})`),
+          updated_at: serverTimestamp(),
+        });
+        return {
+          success: true,
+          id: tRef.id,
+          quoteId: verRes.quoteId,
+          version: verRes.version,
+          updated: true,
+        };
+      }
+    }
+
+    // 2. Accidental double-click / exact same intent within 5 minutes -> return existing lead (never blocks changed specs!)
+    if (!payload.copied_from_lead_id) {
+      const exactDup = findExactDuplicateLead(samePhoneLeads, {
+        idempotencyKey: payload.idempotency_key || null,
+        fingerprint: intentFingerprint,
+      });
+      if (exactDup && String(exactDup.status || "").toLowerCase() !== "partial") {
+        return { success: true, id: exactDup.id, deduped: true };
+      }
+    }
+
     let targetLeadRef = adminDb.collection("leads").doc();
     if (payload.partial_lead_id) {
       const candidateDoc = await adminDb.collection("leads").doc(payload.partial_lead_id).get();
       if (candidateDoc.exists && candidateDoc.data()?.status === "partial") {
         targetLeadRef = candidateDoc.ref;
       }
-    } else if (!isTestLead && leadData.mobile_number) {
-      const partialSnap = await adminDb
-        .collection("leads")
-        .where("mobile_number", "==", leadData.mobile_number)
-        .where("status", "==", "partial")
-        .limit(1)
-        .get();
-      if (!partialSnap.empty) {
-        targetLeadRef = partialSnap.docs[0].ref;
+    } else if (!isTestLead && samePhoneLeads.length > 0) {
+      const partialHit = samePhoneLeads.find((l) => String(l.status || "").toLowerCase() === "partial");
+      if (partialHit) {
+        targetLeadRef = adminDb.collection("leads").doc(partialHit.id);
       }
     }
+    const priorLeadCount = countPriorCustomerLeads(samePhoneLeads, targetLeadRef.id);
     const newLeadRef = targetLeadRef;
     const timelineVal = (payload as any).timeline || (wizardAnswers?.installation_timeline as string) || (wizardAnswers?.q_timeline as string) || (wizardAnswers?.timeline as string) || "asap";
     const priority: LeadPriority = (payload as any).priority || CRMEngine.mapTimelineToPriority(timelineVal);
@@ -262,7 +429,16 @@ export async function createLeadAction(payload: {
 
     await newLeadRef.set({
       customer_name:        leadData.customer_name,
-      mobile_number:        leadData.mobile_number,
+      mobile_number:        mobile10,
+      canonical_phone:      canonicalPhone || null,
+      customer_key:         canonicalPhone || null,
+      submission_fingerprint: intentFingerprint,
+      ...(payload.idempotency_key ? { idempotency_key: payload.idempotency_key } : {}),
+      ...(payload.copied_from_lead_id ? { copied_from_lead_id: payload.copied_from_lead_id } : {}),
+      ...(payload.copied_from_quote_id ? { copied_from_quote_id: payload.copied_from_quote_id } : {}),
+      ...(payload.site_label ? { site_label: payload.site_label } : {}),
+      prior_lead_count:     priorLeadCount,
+      is_returning_customer: priorLeadCount > 0,
       firebase_uid:         leadData.firebase_uid,
       preferred_language:   preferredLanguage,
       status:               leadData.status || "new",
@@ -472,17 +648,18 @@ export async function upsertPartialOtpLeadAction(payload: {
     const effectiveState = staticMeta?.state || resolvedGeo?.state || "Rajasthan";
 
     const leadsRef = adminDb.collection("leads");
-    const existingSnap = await leadsRef
-      .where("mobile_number", "==", cleanPhone)
-      .where("status", "==", "partial")
-      .limit(1)
-      .get();
+    const { toCanonicalPhone12, queryLeadsByPhone } = await import("@/lib/leads/lead-dedup");
+    const canonicalPhone = toCanonicalPhone12(cleanPhone);
+    const matchedByPhone = await queryLeadsByPhone(adminDb, cleanPhone);
+    const existingPartial = matchedByPhone.find((l) => String(l.status || "").toLowerCase() === "partial");
 
-    if (!existingSnap.empty) {
-      const existingRef = existingSnap.docs[0].ref;
+    if (existingPartial) {
+      const existingRef = leadsRef.doc(existingPartial.id);
       await existingRef.set(
         {
           customer_name: customerName,
+          canonical_phone: canonicalPhone || null,
+          customer_key: canonicalPhone || null,
           detected_pincode: pincode || null,
           detected_city: effectiveCity,
           detected_state: effectiveState,
@@ -504,6 +681,8 @@ export async function upsertPartialOtpLeadAction(payload: {
     await docRef.set({
       customer_name: customerName,
       mobile_number: cleanPhone,
+      canonical_phone: canonicalPhone || null,
+      customer_key: canonicalPhone || null,
       firebase_uid: `otp_pending_${cleanPhone}`,
       preferred_language: payload.preferred_language || "en",
       status: "partial",

@@ -1189,3 +1189,19 @@
   - Kept HSN codes empty per founder directive (`"populated at vendor purchase time"`) and moved `MISSING_HSN` in `scripts/audit-catalog-and-engine.ts` to informational `deferredHsnNote` + added `CABLE_YARD_LENGTH_MISMATCH` guard.
   - Added ≥10-character Credit Note / Addendum reason guard in `app/api/admin/quotes/revise/route.ts` for `converted`/`paid`/`completed`/`installed`/`won` or fully-paid orders.
   - Re-synced the `75` HD quotes affected by `CABLE-SEC-31-90Y` (`82m`) via immutable `v+1` revisions (`-₹120` on 60m, `-₹124` on 90m, `-₹154` on 105m Ranjith `₹30,020 → ₹29,866`), keeping every previous PDF immutable and achieving **`0` live drift** against the pricing engine.
+
+---
+
+### Milestone 89: Smart Lead Deduplication, Returning Customer Picker, Copy-for-New-Site & Reversible Admin Merge
+- **Date:** December 30, 2026 | **Status:** `VERIFIED (LIVE)`
+- **Stitch Mockups (`projects/3066552289958805283`):** Mobile Returning Customer Quote Selector (`ba4cd6e8a6e24e1a83302aa1c86cd79d`) & Desktop Admin Lead Management + Merge Modal (`476698a01bbe457fbb6d50bb3b9d07db`).
+- **Backend Dedup & All 4 Creation Paths (`lib/leads/lead-dedup.ts`):**
+  - Canonical `91XXXXXXXXXX` phone lookup (`queryLeadsByPhone`), exact-intent 5-min fingerprint (`phone + pincode + cams + tech + rec_days + cabling + property + site_label`), and `idempotency_key` absorb accidental double-clicks ONLY — intentional spec comparisons (`Wireless → IP`, `4c → 8c`, new pincode) are never blocked.
+  - Wired into `app/actions/lead.ts` (including explicit `target_lead_id` immutable `v+1` versioned updates preserving original `created_at` timeline + `copied_from_lead_id`/`site_label`), `app/api/submissions/route.ts`, `app/api/public/book-survey/route.ts` (fixed `phone` vs `mobile_number` silent duplicate bug), and `app/api/bookings/route.ts` (`HOMEPAGE_`/`DIRECT_`).
+- **OTP-Gated Customer Quotes Picker & Template Copy:**
+  - `GET /api/customer/existing-quotes` strictly requires verified `customer` session cookie OR Firebase ID token (`adminAuth.verifyIdToken`, zero PII leak before OTP).
+  - `components/wizard/ExistingQuotesPicker.tsx` + `WizardClientV2.tsx` + `CustomerDashboardClient.tsx`: **Update Quote (`v+1`)** for open quotes, locked **Request Change** for paid/converted orders, **Copy for New Site** template copy (independent lead linked via `copied_from_lead_id`), and **Start New Requirement / Different Site**.
+- **Admin `/admin/leads` Badges, Filter & Reversible Merge:**
+  - `POST /api/admin/leads/merge` (`requireAdminApi({ strictRevocation: true })`): copies duplicate quotes into primary as sequential immutable versions (preserving every PDF URL), re-links bookings/surveys/tasks/WhatsApp sessions, soft-marks duplicate `status: "merged"` + `merged_into: primaryLeadId` (never deleted), logs `LEAD_MERGE`.
+  - `lib/admin/leads-loader.ts`, `LeadPipelineTableClient.tsx`, `MergeLeadModal.tsx`: hides merged rows, shows `v{n}`, `Same phone ({count})`, `Copied · #{id6}`, `Returning` badges, `Same Phone` filter pill, and 1-click **Merge**.
+- **Dry-Run Cleanup Plan (`scripts/cleanup-duplicate-leads.ts`):** Identified **5** safe exact double-click merges (with chain-merge prevention: `Alanmario kjt6ZU → 1wYeMW`, `Vikas TU4ZQt & v2lv39 → 6fEsOu`, `abjrajasthan ZJOMXn → vvh42C`, `Farm Owner VYp86w → gx35LJ`) and **202** orphan deleted-lead `"CRM Tester"` quotes awaiting founder approval.
