@@ -5,6 +5,7 @@ import { Building2, RefreshCw, Search, Phone, HardDrive, Camera } from "lucide-r
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Timestamp } from "@/components/shared/Timestamp";
+import { DemoBadge } from "@/components/admin/shared/DemoBadge";
 
 interface IndustrialLeadRow {
   id: string;
@@ -19,6 +20,8 @@ interface IndustrialLeadRow {
   shortfall_tb: number | null;
   status: string;
   created_at: string;
+  is_demo?: boolean;
+  demo_batch?: string | null;
 }
 
 export function IndustrialLeadsTab() {
@@ -142,6 +145,7 @@ export function IndustrialLeadsTab() {
                     <span className="font-semibold text-sm text-foreground">
                       {row.customer_name || "Industrial Inquiry"}
                     </span>
+                    <DemoBadge record={row} />
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800">
                       {row.source === "storage_overflow" ? "Storage Overflow" : "B2B / 16+ Cam"}
                     </span>

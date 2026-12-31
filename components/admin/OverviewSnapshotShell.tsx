@@ -146,9 +146,13 @@ export function OverviewSnapshotShell({ scopeKey }: OverviewSnapshotShellProps) 
                 {timeRange.preset === "all" ? `+${todayTotal} today` : activePeriodLabel}
               </span>
             </div>
-            {excludedParts.length > 0 && timeRange.preset === "all" && (
+            {(excludedParts.length > 0 || (excludedLeadMeta?.demoCount || 0) > 0) && timeRange.preset === "all" && (
               <p className="text-[10px] text-[var(--muted)] mt-1.5 leading-snug">
-                Excl. {excludedParts.join(" · ")}
+                {(excludedLeadMeta?.demoCount || 0) > 0
+                  ? `Real: ${excludedLeadMeta?.realCount ?? 0} · Demo: ${excludedLeadMeta?.demoCount ?? 0}`
+                  : ""}
+                {(excludedLeadMeta?.demoCount || 0) > 0 && excludedParts.length > 0 ? " · " : ""}
+                {excludedParts.length > 0 ? `Excl. ${excludedParts.join(" · ")}` : ""}
               </p>
             )}
           </Link>

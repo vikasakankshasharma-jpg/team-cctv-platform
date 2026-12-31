@@ -16,6 +16,8 @@ export interface AdminOverviewSnapshotPayload {
     mergedCount: number;
     lostCount: number;
     archivedCount: number;
+    demoCount?: number;
+    realCount?: number;
   };
   bookedCount: number;
   pendingReviewsCount: number;
@@ -99,6 +101,7 @@ export async function loadAdminOverviewSnapshot(): Promise<{
       mergedLeadsCountRes,
       lostLeadsCountRes,
       archivedLeadsCountRes,
+      demoLeadsCountRes,
       wonLeadsCountRes,
       pendingPmRes,
       escalatedRes,
@@ -115,6 +118,7 @@ export async function loadAdminOverviewSnapshot(): Promise<{
       adminDb.collection("leads").where("status", "==", "merged").count().get().catch(() => null),
       adminDb.collection("leads").where("status", "==", "lost").count().get().catch(() => null),
       adminDb.collection("leads").where("status", "==", "archived").count().get().catch(() => null),
+      adminDb.collection("leads").where("is_demo", "==", true).count().get().catch(() => null),
       adminDb
         .collection("leads")
         .where("status", "in", ["won", "booked", "advance_paid"])
@@ -188,12 +192,17 @@ export async function loadAdminOverviewSnapshot(): Promise<{
     const mergedCount = mergedLeadsCountRes?.data()?.count || 0;
     const lostCount = lostLeadsCountRes?.data()?.count || 0;
     const archivedCount = archivedLeadsCountRes?.data()?.count || 0;
+    const rawDemoCount = demoLeadsCountRes?.data()?.count || 0;
     const totalLeadsCount = Math.max(0, rawLeadsTotal - mergedCount - lostCount - archivedCount);
+    const demoCount = Math.min(totalLeadsCount, rawDemoCount);
+    const realCount = Math.max(0, totalLeadsCount - demoCount);
     excludedLeadMeta = {
       rawTotal: rawLeadsTotal,
       mergedCount,
       lostCount,
       archivedCount,
+      demoCount,
+      realCount,
     };
     funnelData = {
       webTotal: totalLeadsCount,

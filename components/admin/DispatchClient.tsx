@@ -25,6 +25,8 @@ import { DispatchMapWidget } from "@/components/admin/DispatchMapWidget";
 import { formatAddressSafe, formatPincodeSafe } from "@/lib/utils";
 import { TEAM_TYPE_SHORT_LABEL, normalizeInstallerTeamType } from "@/lib/geo/field-dispatch";
 import { Timestamp } from "@/components/shared/Timestamp";
+import { DemoBadge, DemoFilterToggle } from "@/components/admin/shared/DemoBadge";
+import { isDemoRecord, matchesDemoFilter, type DemoDataFilter } from "@/lib/demo/demo-flags";
 import { QuickSearchBar } from "@/components/shared/QuickSearchBar";
 import { SmartTimeFilter } from "@/components/shared/SmartTimeFilter";
 import {
@@ -48,6 +50,7 @@ export function DispatchClient({
   const [selectedState, setSelectedState] = useState("all");
   const [selectedDistrict, setSelectedDistrict] = useState("all");
   const [selectedCity, setSelectedCity] = useState("all");
+  const [demoFilter, setDemoFilter] = useState<DemoDataFilter>("all");
   const [timeRange, setTimeRange] = useState<TimeRangeValue>({ preset: "all" });
   const [onlySlaRisk, setOnlySlaRisk] = useState(false);
   const [page, setPage] = useState(1);
@@ -333,10 +336,17 @@ export function DispatchClient({
 
   const hasGeoFilter = selectedState !== "all" || selectedDistrict !== "all" || selectedCity !== "all";
 
+  const demoCounts = useMemo(() => {
+    let demo = 0;
+    for (const j of baseTabJobs) if (isDemoRecord(j as any)) demo++;
+    return { all: baseTabJobs.length, real: baseTabJobs.length - demo, demo };
+  }, [baseTabJobs]);
+
   const displayJobs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const now = new Date();
     return baseTabJobs.filter((job) => {
+      if (!matchesDemoFilter(job as any, demoFilter)) return false;
       if (selectedState !== "all" && String((job as any).geo_state_name || "").trim() !== selectedState) {
         return false;
       }
@@ -381,7 +391,7 @@ export function DispatchClient({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [baseTabJobs, searchQuery, selectedState, selectedDistrict, selectedCity, timeRange, onlySlaRisk, hubs, installers]);
+  }, [baseTabJobs, demoFilter, searchQuery, selectedState, selectedDistrict, selectedCity, timeRange, onlySlaRisk, hubs, installers]);
 
   const totalPages = Math.max(1, Math.ceil(displayJobs.length / prefs.pageSize));
   const safePage = Math.min(page, totalPages);
@@ -598,6 +608,16 @@ export function DispatchClient({
                       Reset
                     </button>
                   )}
+                  {demoCounts.demo > 0 && (
+                    <DemoFilterToggle
+                      value={demoFilter}
+                      onChange={(v) => {
+                        setDemoFilter(v);
+                        setPage(1);
+                      }}
+                      counts={demoCounts}
+                    />
+                  )}
                 </div>
               )}
               <TableViewToolbar
@@ -650,6 +670,7 @@ export function DispatchClient({
                             <span className="font-mono font-semibold text-[var(--text)]">
                               #{job.id?.slice(0, 8).toUpperCase()}
                             </span>
+                            <DemoBadge record={job as any} />
                             <span className="px-1.5 py-0.5 rounded bg-[var(--surface2)] border border-[var(--border)] text-[10px] font-semibold text-[var(--muted)] capitalize">
                               {job.type === "survey" ? "Survey" : job.type?.replace(/_/g, " ") || "Booking"}
                             </span>

@@ -22,6 +22,8 @@ import { TranslatedText } from "@/components/shared/TranslatedText";
 import { MapPin, Search, X, Phone, MessageSquare, FileText, Receipt, ArrowUpRight, GitMerge, ChevronDown, ChevronRight, Users, List, SlidersHorizontal, ChevronUp } from "lucide-react";
 import { MergeLeadModal } from "./MergeLeadModal";
 import { matchesLeadSearchQuery, groupLeadsByCustomer, findSuspectedDuplicatePair } from "@/lib/admin/lead-search";
+import { DemoBadge, DemoFilterToggle } from "@/components/admin/shared/DemoBadge";
+import { isDemoRecord, matchesDemoFilter, type DemoDataFilter } from "@/lib/demo/demo-flags";
 import {
   formatFriendlyLeadStatus,
   getChannelPathMeta,
@@ -87,6 +89,8 @@ export type LeadListRow = {
   area?: string | null;
   location_label?: string | null;
   serviceability?: "local_hub" | "outstation" | "none";
+  is_demo?: boolean;
+  demo_batch?: string | null;
 };
 
 interface LeadPipelineTableClientProps {
@@ -139,6 +143,7 @@ export function LeadPipelineTableClient({
   const [selectedCity, setSelectedCity] = useState<string>("all");
   const [selectedZone, setSelectedZone] = useState<"all" | "local_hub" | "outstation">("all");
   const [selectedChannel, setSelectedChannel] = useState<"all" | "cross" | "web" | "whatsapp" | "needs_reply" | "same_phone">("all");
+  const [demoFilter, setDemoFilter] = useState<DemoDataFilter>("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewGrouping, setViewGrouping] = useState<"grouped" | "flat">("grouped");
 
@@ -212,8 +217,15 @@ export function LeadPipelineTableClient({
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [leads, selectedState, selectedDistrict]);
 
+  const demoCounts = useMemo(() => {
+    let demo = 0;
+    for (const l of leads) if (isDemoRecord(l)) demo++;
+    return { all: leads.length, real: leads.length - demo, demo };
+  }, [leads]);
+
   const filteredLeads = useMemo(() => {
     return leads.filter((l) => {
+      if (!matchesDemoFilter(l, demoFilter)) return false;
       const cp = l.channel_path || (l.channel === "whatsapp" ? "whatsapp" : "web");
       if (selectedChannel === "cross" && !["web_to_wa", "wa_to_web", "both"].includes(cp)) {
         return false;
@@ -255,7 +267,7 @@ export function LeadPipelineTableClient({
       }
       return matchesLeadSearchQuery(l, searchQuery);
     });
-  }, [leads, searchQuery, selectedState, selectedDistrict, selectedCity, selectedZone, selectedChannel, timeRange, dateField]);
+  }, [leads, demoFilter, searchQuery, selectedState, selectedDistrict, selectedCity, selectedZone, selectedChannel, timeRange, dateField]);
 
   const customerGroups = useMemo(() => groupLeadsByCustomer(filteredLeads), [filteredLeads]);
 
@@ -282,7 +294,8 @@ export function LeadPipelineTableClient({
   const cellPadY = prefs.density === "compact" ? "py-1.5" : "py-3";
 
   const hasActiveLocalFilter = Boolean(
-    searchQuery.trim() ||
+    demoFilter !== "all" ||
+      searchQuery.trim() ||
       selectedState !== "all" ||
       selectedDistrict !== "all" ||
       selectedCity !== "all" ||
@@ -377,6 +390,7 @@ export function LeadPipelineTableClient({
     (timeRange.preset !== "all" ? 1 : 0);
 
   const resetAllLocalFilters = () => {
+    setDemoFilter("all");
     setSearchQuery("");
     setSelectedState("all");
     setSelectedDistrict("all");
@@ -424,6 +438,16 @@ export function LeadPipelineTableClient({
               All Rows ({filteredLeads.length})
             </button>
           </div>
+          {demoCounts.demo > 0 && (
+            <DemoFilterToggle
+              value={demoFilter}
+              onChange={(v) => {
+                setDemoFilter(v);
+                setPage(1);
+              }}
+              counts={demoCounts}
+            />
+          )}
           <span className="text-[11px] text-muted-foreground hidden sm:inline">
             {currentFilter === "genuine" && testLeadsCount > 0
               ? `Genuine Clients · Hiding ${testLeadsCount} test`
@@ -756,6 +780,7 @@ export function LeadPipelineTableClient({
                               <TableCell className={`${cellPadY} px-4 align-middle`}>
                                 <div className="flex items-center gap-1.5">
                                   <span className="font-bold text-sm text-foreground">{latest.customer_name}</span>
+                                  <DemoBadge record={latest} />
                                   {latest.copied_from_lead_id && (
                                     <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
                                       Copied · #{latest.copied_from_lead_id.slice(0, 6)}
@@ -848,6 +873,7 @@ export function LeadPipelineTableClient({
                                     {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                                   </span>
                                   <span className="font-bold text-sm text-foreground whitespace-nowrap">{latest.customer_name}</span>
+                                  <DemoBadge record={latest} />
                                   {grp.hasUnread && (
                                     <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-[#B45309] border border-amber-200 whitespace-nowrap">
                                       • {grp.totalUnread} Unread
@@ -919,6 +945,7 @@ export function LeadPipelineTableClient({
                                         <div key={lead.id} className="px-4 py-2.5 pl-10 grid grid-cols-12 items-center gap-2 hover:bg-white/80 dark:hover:bg-zinc-900/60">
                                           <div className="col-span-3 flex flex-wrap items-center gap-1.5 text-xs">
                                             <span className="font-mono font-bold text-foreground">{lead.id.slice(0, 8)}</span>
+                                            <DemoBadge record={lead} />
                                             {getStatusBadge(lead.leadStatus, lead.isPaid)}
                                             <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EFF6FF] dark:bg-blue-950/50 text-[#0057D9] dark:text-blue-300 border border-blue-200 dark:border-blue-800 whitespace-nowrap">
                                               v{lead.version_count || 1}
@@ -1127,6 +1154,7 @@ export function LeadPipelineTableClient({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-semibold text-sm text-foreground truncate">{lead.customer_name}</span>
+                          <DemoBadge record={lead} />
                           {isB2B && (
                             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                               B2B
@@ -1298,6 +1326,7 @@ export function LeadPipelineTableClient({
                             <span className="font-semibold text-sm text-foreground leading-snug truncate max-w-[190px]">
                               {lead.customer_name}
                             </span>
+                            <DemoBadge record={lead} />
                             {lead.company_name && lead.company_name !== lead.customer_name && (
                               <span className="text-xs text-muted-foreground font-medium truncate max-w-[190px]">
                                 {lead.company_name}

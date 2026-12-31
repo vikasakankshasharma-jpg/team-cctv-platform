@@ -354,6 +354,8 @@ export async function loadAdminLeadsSnapshot(options?: {
       serviceability: loc.serviceability,
       technology: String(quoteData?.technology || data.technology_choice || "").trim() || null,
       camera_count: Number(data.camera_count || quoteData?.selection?.camera_count || 0) || null,
+      is_demo: Boolean(data.is_demo || docId.startsWith("DEMO_")),
+      demo_batch: data.demo_batch ? String(data.demo_batch) : null,
     };
   };
 
@@ -478,6 +480,8 @@ export async function loadAdminLeadsSnapshot(options?: {
       serviceability: loc.serviceability,
       technology: String(qData.technology || "").trim() || null,
       camera_count: Number(qData.selection?.camera_count || 0) || null,
+      is_demo: Boolean(qData.is_demo || qDoc.id.startsWith("DEMO_")),
+      demo_batch: qData.demo_batch ? String(qData.demo_batch) : null,
     });
   });
 
@@ -563,6 +567,8 @@ export async function loadAdminLeadsSnapshot(options?: {
       l.technology || "",
       l.camera_count || 0,
       l.copied_from_lead_id || "",
+      l.is_demo ? 1 : 0,
+      l.demo_batch || "",
     ]),
     handoffSummary: cleanHandoff.summary,
     fuzzyLen: cleanHandoff.fuzzyFlags?.length || 0,

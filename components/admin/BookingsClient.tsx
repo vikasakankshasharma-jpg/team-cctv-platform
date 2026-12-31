@@ -9,6 +9,8 @@ import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { formatAddressSafe, formatPincodeSafe } from "@/lib/utils";
+import { DemoBadge, DemoFilterToggle } from "@/components/admin/shared/DemoBadge";
+import { isDemoRecord, matchesDemoFilter, type DemoDataFilter } from "@/lib/demo/demo-flags";
 
 interface BookingsClientProps {
   initialBookings: any[];
@@ -20,7 +22,14 @@ export function BookingsClient({ initialBookings }: BookingsClientProps) {
   const [selectedState, setSelectedState] = useState("all");
   const [selectedDistrict, setSelectedDistrict] = useState("all");
   const [selectedCity, setSelectedCity] = useState("all");
+  const [demoFilter, setDemoFilter] = useState<DemoDataFilter>("all");
   const [statusFilter, setStatusFilter] = useState("all");
+
+  const demoCounts = useMemo(() => {
+    let demo = 0;
+    for (const b of bookings) if (isDemoRecord(b)) demo++;
+    return { all: bookings.length, real: bookings.length - demo, demo };
+  }, [bookings]);
 
   const stateOptions = useMemo(() => {
     const counts = new Map<string, number>();
@@ -53,6 +62,7 @@ export function BookingsClient({ initialBookings }: BookingsClientProps) {
   }, [bookings, selectedState, selectedDistrict]);
 
   const filtered = bookings.filter((b) => {
+    if (!matchesDemoFilter(b, demoFilter)) return false;
     if (selectedState !== "all" && String(b.geo_state_name || "").trim() !== selectedState) return false;
     if (selectedDistrict !== "all" && String(b.geo_district || b.geo_city || "").trim() !== selectedDistrict) return false;
     if (selectedCity !== "all" && String(b.geo_city || "").trim() !== selectedCity) return false;
@@ -142,6 +152,9 @@ export function BookingsClient({ initialBookings }: BookingsClientProps) {
                 <option key={city} value={city}>{city} ({cnt})</option>
               ))}
             </select>
+          )}
+          {demoCounts.demo > 0 && (
+            <DemoFilterToggle value={demoFilter} onChange={setDemoFilter} counts={demoCounts} />
           )}
         </div>
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full sm:w-auto">
@@ -241,8 +254,9 @@ export function BookingsClient({ initialBookings }: BookingsClientProps) {
                       {/* Customer */}
                       <TableCell className="align-top py-4">
                         <div className="flex flex-col gap-1">
-                          <span className="font-bold text-foreground text-sm tracking-tight">
+                          <span className="font-bold text-foreground text-sm tracking-tight inline-flex items-center gap-1.5 flex-wrap">
                             {booking.customer_name}
+                            <DemoBadge record={booking} />
                           </span>
                           <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
                             <Phone className="w-3 h-3 text-zinc-400" />
