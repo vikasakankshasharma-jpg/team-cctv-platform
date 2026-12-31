@@ -39,7 +39,7 @@ import {
   findExactDuplicateLead,
   isProtectedPaidLead,
 } from "../lib/leads/lead-dedup";
-import { matchesLeadSearchQuery, groupLeadsByCustomer } from "../lib/admin/lead-search";
+import { matchesLeadSearchQuery, groupLeadsByCustomer, findSuspectedDuplicatePair } from "../lib/admin/lead-search";
 
 const ROOT = process.cwd();
 
@@ -384,4 +384,30 @@ test("Pan-India schema helpers, IST rollups, cursor tokens, and TTL writers stay
   assert.equal(grouped[0].totalQuotes, 2);
   assert.equal(grouped[0].totalVersions, 4);
   assert.equal(grouped[0].bestLead.id, "1zVEUh", "Highest stage (QUOTED) must surface as bestLead");
+
+  // Suspected duplicate helper: null for different tech / paid / deliberate copy; hit only for matching unpaid spec
+  assert.equal(findSuspectedDuplicatePair(grouped[0].leads), null, "IP vs Wireless quotes on same PIN must NOT flag as duplicates");
+  assert.deepEqual(
+    findSuspectedDuplicatePair([
+      { id: "dupA", pincode: "302017", camera_count: 4, technology: "HD", leadStatus: "NEW", status: "new", isPaid: false } as any,
+      { id: "dupB", pincode: "302017", camera_count: 4, technology: "hd", leadStatus: "QUOTED", status: "quoted", isPaid: false } as any,
+    ]),
+    { aId: "dupA", bId: "dupB", pincode: "302017", cameraCount: 4, technology: "HD" }
+  );
+  assert.equal(
+    findSuspectedDuplicatePair([
+      { id: "paidA", pincode: "302017", camera_count: 4, technology: "HD", leadStatus: "WON", status: "paid", isPaid: true } as any,
+      { id: "unpaidB", pincode: "302017", camera_count: 4, technology: "HD", leadStatus: "NEW", status: "new", isPaid: false } as any,
+    ]),
+    null,
+    "Paid/won orders must never be flagged as duplicate pairs"
+  );
+  assert.equal(
+    findSuspectedDuplicatePair([
+      { id: "origA", pincode: "302017", camera_count: 4, technology: "HD", leadStatus: "NEW", status: "new", isPaid: false } as any,
+      { id: "copyB", pincode: "302017", camera_count: 4, technology: "HD", leadStatus: "NEW", status: "new", isPaid: false, copied_from_lead_id: "origA" } as any,
+    ]),
+    null,
+    "Deliberate Copy for New Site must never be flagged as a duplicate"
+  );
 });

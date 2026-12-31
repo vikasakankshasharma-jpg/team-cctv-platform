@@ -21,7 +21,7 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { TranslatedText } from "@/components/shared/TranslatedText";
 import { MapPin, Search, X, Phone, MessageSquare, FileText, Receipt, ArrowUpRight, GitMerge, ChevronDown, ChevronRight, Users, List } from "lucide-react";
 import { MergeLeadModal } from "./MergeLeadModal";
-import { matchesLeadSearchQuery, groupLeadsByCustomer } from "@/lib/admin/lead-search";
+import { matchesLeadSearchQuery, groupLeadsByCustomer, findSuspectedDuplicatePair } from "@/lib/admin/lead-search";
 import {
   formatFriendlyLeadStatus,
   getChannelPathMeta,
@@ -777,26 +777,12 @@ export function LeadPipelineTableClient({
                               <MessageSquare className="w-3.5 h-3.5" />
                             </Link>
                           )}
-                          {cleanMobile && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              title="Merge only if accidental duplicate"
-                              onClick={() => {
-                                setMergeTargetPhone(cleanMobile);
-                                setMergeInitialId(best.id);
-                              }}
-                              className="h-8 px-2 text-[11px] font-medium text-muted-foreground hover:text-[#B45309] gap-1"
-                            >
-                              <GitMerge className="w-3 h-3" />
-                              <span>Merge?</span>
-                            </Button>
-                          )}
                         </div>
                       </div>
 
-                      {isExpanded && (
+                      {isExpanded && (() => {
+                        const suspectedDup = findSuspectedDuplicatePair(grp.leads);
+                        return (
                         <div className="divide-y divide-border/70">
                           {grp.leads.map((lead) => {
                             const hasQuote = !!lead.quoteId || (lead.total_payable || 0) > 0;
@@ -853,8 +839,37 @@ export function LeadPipelineTableClient({
                               </div>
                             );
                           })}
+                          {cleanMobile && (
+                            <div className={`px-4 py-2 pl-9 flex flex-wrap items-center justify-between gap-2 text-[11px] ${suspectedDup ? "bg-amber-50/70 dark:bg-amber-950/20" : "bg-muted/20"}`}>
+                              {suspectedDup ? (
+                                <span className="font-medium text-[#B45309] dark:text-amber-300">
+                                  Possible duplicate: {suspectedDup.pincode} · {suspectedDup.cameraCount}c {suspectedDup.technology} (both unpaid)
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground">
+                                  Separate price checks &amp; sites stay independent automatically.
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMergeTargetPhone(cleanMobile);
+                                  setMergeInitialId(suspectedDup ? suspectedDup.aId : best.id);
+                                }}
+                                className={`inline-flex items-center gap-1 font-medium cursor-pointer transition-colors ${
+                                  suspectedDup
+                                    ? "px-2 py-1 rounded border border-amber-300 bg-white dark:bg-zinc-900 text-[#B45309] hover:bg-amber-50"
+                                    : "text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                <GitMerge className="w-3 h-3" />
+                                <span>{suspectedDup ? "Combine duplicate deal" : "Combine same deal"}</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   );
                 })}

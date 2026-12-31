@@ -216,3 +216,47 @@ export function groupLeadsByCustomer(rows: LeadListRow[]): CustomerGroupRow[] {
   );
   return groups;
 }
+
+export interface SuspectedDuplicatePair {
+  aId: string;
+  bId: string;
+  pincode: string;
+  cameraCount: number;
+  technology: string;
+}
+
+function isPaidOrWonRow(row: LeadListRow): boolean {
+  if (row.isPaid) return true;
+  const st = String(row.leadStatus || row.status || "").toUpperCase();
+  return st === "WON" || st === "PAID" || st === "BOOKED" || st === "CONVERTED" || st === "COMPLETED" || st === "INSTALLED";
+}
+
+/**
+ * Flags a genuine suspected duplicate ONLY when two unpaid quotes in the same customer group
+ * share the exact same 6-digit pincode, camera count, and normalized technology,
+ * and neither was deliberately created via "Copy for New Site".
+ */
+export function findSuspectedDuplicatePair(leads: LeadListRow[]): SuspectedDuplicatePair | null {
+  const seen = new Map<string, LeadListRow>();
+  for (const row of leads) {
+    if (isPaidOrWonRow(row)) continue;
+    if (row.copied_from_lead_id) continue;
+    const pin = String(row.pincode || "").replace(/\D/g, "");
+    const cams = Number(row.camera_count || 0);
+    const tech = String(row.technology || "").trim().toUpperCase();
+    if (pin.length !== 6 || cams <= 0 || !tech) continue;
+    const key = `${pin}|${cams}|${tech}`;
+    const existing = seen.get(key);
+    if (existing && existing.id !== row.id) {
+      return {
+        aId: existing.id,
+        bId: row.id,
+        pincode: pin,
+        cameraCount: cams,
+        technology: String(existing.technology || row.technology || "").trim(),
+      };
+    }
+    seen.set(key, row);
+  }
+  return null;
+}
