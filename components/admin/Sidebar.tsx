@@ -433,7 +433,10 @@ export function Sidebar({ userRole = "super_admin", userPermissions = null, user
                         <Icon className={`w-4 h-4 shrink-0 ${active ? "text-[#0057D9] dark:text-blue-400" : "text-[var(--muted)]"}`} />
                         <span className="truncate leading-snug text-left flex-1">{itemLabel}</span>
                         {!isEditingPins && count > 0 && (
-                          <span className="px-1.5 py-0.5 rounded bg-red-600/10 text-red-700 dark:bg-red-500/20 dark:text-red-300 text-[10px] font-mono font-semibold tabular-nums leading-none">
+                          <span
+                            title={`${count} pending follow-up alert${count === 1 ? "" : "s"} needing attention (not total records)`}
+                            className="px-1.5 py-0.5 rounded bg-red-600/10 text-red-700 dark:bg-red-500/20 dark:text-red-300 text-[10px] font-mono font-semibold tabular-nums leading-none"
+                          >
                             {count > 99 ? "99+" : count}
                           </span>
                         )}

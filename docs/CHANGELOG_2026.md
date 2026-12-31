@@ -1225,3 +1225,7 @@
 - **Accurate Overview Lead Count & On-Demand `Load Older Leads` (Dec 31, 2026):**
   - Updated `lib/admin/overview-loader.ts` & `OverviewSnapshotShell.tsx` to subtract `merged`, `lost`, and `archived` counts (via O(1) `.count()` RPCs) from `Active Pipeline Leads` (`108 → 102`, displaying `Excl. 5 merged · 1 lost`).
   - Added `startAfter(cursorSnap)` pagination (`cursorId`) to `lib/admin/leads-loader.ts` & `GET /api/admin/leads`, showing `{loaded} / {activeTotalLeads} loaded` and a **`Load Older Leads`** button in `LeadPipelineTableClient.tsx` so initial load stays fast at `50+50` while older leads remain 1 click away.
+- **Exact `102 === 102` Parity, Industrial Test Spam Purge & Sidebar Tooltip (Dec 31, 2026):**
+  - Subtracted `lost` alongside `merged` and `archived` in `lib/admin/leads-loader.ts` (`activeTotalLeads = 102`) and aligned `LeadsSnapshotShell.tsx` badge (`loadedActiveCount / activeTotalLeads`) with Executive Overview (`102 === 102`).
+  - Added tooltip on pinned Sidebar alert badge (`components/admin/Sidebar.tsx`: clarifies `Customer Journeys [26]` is pending follow-up alerts, not total records).
+  - Purged all **`146 / 146` fake `9876543210` test spam docs** from Firestore `industrial_leads` (`0` real docs existed, `0` remaining) and reset `industrial_leads_total: 0` on `kpi_rollups/global__2026-10`, `global__2026-11`, and `global__all_time`.

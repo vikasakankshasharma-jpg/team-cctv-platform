@@ -169,6 +169,10 @@ export function LeadsSnapshotShell({
   const effectiveCursorId = pagedCursorId !== undefined ? pagedCursorId : snapshot.data?.nextLeadsCursorId ?? null;
   const effectiveHasMore = pagedHasMore !== undefined ? pagedHasMore : Boolean(snapshot.data?.hasMoreLeads && effectiveCursorId);
   const activeTotalLeads = snapshot.data?.activeTotalLeads;
+  const loadedActiveCount = useMemo(
+    () => leads.filter((l) => String(l.leadStatus || "").toUpperCase() !== "LOST" && String(l.status || "").toLowerCase() !== "lost").length,
+    [leads]
+  );
 
   const handleLoadOlder = useCallback(async () => {
     if (!effectiveCursorId || loadingOlder) return;
@@ -279,8 +283,8 @@ export function LeadsSnapshotShell({
         }}
         hasMoreLeads={effectiveHasMore}
         remainingLeadsCount={
-          activeTotalLeads && activeTotalLeads > leads.length
-            ? activeTotalLeads - leads.length
+          activeTotalLeads && activeTotalLeads > loadedActiveCount
+            ? activeTotalLeads - loadedActiveCount
             : undefined
         }
         loadingOlderLeads={loadingOlder}
@@ -312,9 +316,9 @@ export function LeadsSnapshotShell({
         }
         badge={
           snapshot.hasSnapshot
-            ? activeTotalLeads && activeTotalLeads > leads.length
-              ? `${leads.length} / ${activeTotalLeads} loaded`
-              : `${leads.length} Journeys`
+            ? activeTotalLeads && activeTotalLeads > loadedActiveCount
+              ? `${loadedActiveCount} / ${activeTotalLeads} loaded`
+              : `${loadedActiveCount} Journeys`
             : "Loading…"
         }
         action={

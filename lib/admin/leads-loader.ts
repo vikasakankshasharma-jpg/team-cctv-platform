@@ -88,7 +88,7 @@ export async function loadAdminLeadsSnapshot(options?: {
     }
   }
 
-  const [leadsSnap, quotesSnap, waSessionsSnap, hubsSnap, handoffData, indCountSnap, rawLeadsCnt, mergedLeadsCnt, archivedLeadsCnt] = await Promise.all([
+  const [leadsSnap, quotesSnap, waSessionsSnap, hubsSnap, handoffData, indCountSnap, rawLeadsCnt, mergedLeadsCnt, lostLeadsCnt, archivedLeadsCnt] = await Promise.all([
     leadsQuery
       .limit(pageLimit)
       .get()
@@ -125,11 +125,18 @@ export async function loadAdminLeadsSnapshot(options?: {
     isPaginating ? Promise.resolve(null) : adminDb.collection("industrial_leads").count().get().catch(() => null),
     adminDb.collection("leads").count().get().catch(() => null),
     adminDb.collection("leads").where("status", "==", "merged").count().get().catch(() => null),
+    adminDb.collection("leads").where("status", "==", "lost").count().get().catch(() => null),
     adminDb.collection("leads").where("status", "==", "archived").count().get().catch(() => null),
   ]);
   const industrialLeadsCount = indCountSnap?.data?.()?.count ?? 0;
   const activeTotalLeads = rawLeadsCnt
-    ? Math.max(0, rawLeadsCnt.data().count - (mergedLeadsCnt?.data()?.count || 0) - (archivedLeadsCnt?.data()?.count || 0))
+    ? Math.max(
+        0,
+        rawLeadsCnt.data().count -
+          (mergedLeadsCnt?.data()?.count || 0) -
+          (lostLeadsCnt?.data()?.count || 0) -
+          (archivedLeadsCnt?.data()?.count || 0)
+      )
     : undefined;
 
   const leadsDocs: any[] = leadsSnap?.docs || [];
