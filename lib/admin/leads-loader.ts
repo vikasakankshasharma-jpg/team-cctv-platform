@@ -307,7 +307,12 @@ export async function loadAdminLeadsSnapshot(options?: {
       cash_requested_amount: data.cash_requested_amount || quoteData?.cash_requested_amount || 0,
       createdAt: toIsoStringSafe(data.created_at || data.createdAt) || new Date().toISOString(),
       updatedAt: toIsoStringSafe(data.updated_at || data.created_at || data.createdAt) || null,
-      version_count: Number(quoteData?.version || (Array.isArray(data.quote_ids) && data.quote_ids.length > 0 ? data.quote_ids.length : 1)),
+      version_count: Number(
+        quoteData?.version ||
+          data.version_count ||
+          data.quote_version ||
+          (Array.isArray(data.quote_ids) && data.quote_ids.length > 0 ? data.quote_ids.length : 1)
+      ),
       copied_from_lead_id: data.copied_from_lead_id || null,
       site_label: data.site_label || null,
       is_returning_customer: Boolean(data.is_returning_customer || Number(data.prior_lead_count || 0) > 0),

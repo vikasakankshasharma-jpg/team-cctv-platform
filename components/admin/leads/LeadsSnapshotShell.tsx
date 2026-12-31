@@ -364,7 +364,7 @@ export function LeadsSnapshotShell({
       <LeadsHubClient
         pipelineContent={pipelineNode}
         handoffsContent={handoffsNode}
-        leadsCount={leads.length}
+        leadsCount={loadedActiveCount}
         industrialLeadsCount={snapshot.data?.industrialLeadsCount ?? 0}
         handoffsCount={handoffData.summary.totalSwitches + handoffData.fuzzyFlags.length}
         defaultTab={activeTab}
