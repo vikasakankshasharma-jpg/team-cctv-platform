@@ -43,45 +43,51 @@ async function finalizeGoogleCredential(
   credential: UserCredential,
   portal: StaffPortal
 ): Promise<void> {
-  const idToken = await credential.user.getIdToken();
+  const win = typeof window !== "undefined" ? (window as unknown as { __teamGoogleAuthBusy?: boolean }) : null;
+  if (win) win.__teamGoogleAuthBusy = true;
+  try {
+    const idToken = await credential.user.getIdToken();
 
-  const verifyRes = await fetch("/api/auth/google", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ idToken, portal }),
-  });
+    const verifyRes = await fetch("/api/auth/google", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken, portal }),
+    });
 
-  const verifyData = await verifyRes.json().catch(() => ({}));
-  if (!verifyRes.ok) {
-    await signOut(auth).catch(() => {});
-    throw new Error(extractErrorMessage(verifyData, PORTAL_NOT_AUTHORIZED[portal]));
-  }
+    const verifyData = await verifyRes.json().catch(() => ({}));
+    if (!verifyRes.ok) {
+      await signOut(auth).catch(() => {});
+      throw new Error(extractErrorMessage(verifyData, PORTAL_NOT_AUTHORIZED[portal]));
+    }
 
-  if (verifyData.customToken) {
-    await signInWithCustomToken(auth, verifyData.customToken);
-  }
+    if (verifyData.customToken) {
+      await signInWithCustomToken(auth, verifyData.customToken);
+    }
 
-  const finalIdToken = await auth.currentUser?.getIdToken(true);
-  if (!finalIdToken) {
-    await signOut(auth).catch(() => {});
-    throw new Error("Could not establish verified session token.");
-  }
+    const finalIdToken = await auth.currentUser?.getIdToken(true);
+    if (!finalIdToken) {
+      await signOut(auth).catch(() => {});
+      throw new Error("Could not establish verified session token.");
+    }
 
-  const sessionBody = {
-    idToken: finalIdToken,
-    clientType: isPwaStandalone() ? "pwa" : "browser",
-  };
+    const sessionBody = {
+      idToken: finalIdToken,
+      clientType: isPwaStandalone() ? "pwa" : "browser",
+    };
 
-  const sessionRes = await fetch(SESSION_ENDPOINTS[portal], {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(sessionBody),
-  });
+    const sessionRes = await fetch(SESSION_ENDPOINTS[portal], {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sessionBody),
+    });
 
-  if (!sessionRes.ok) {
-    const errData = await sessionRes.json().catch(() => ({}));
-    await signOut(auth).catch(() => {});
-    throw new Error(extractErrorMessage(errData, "Failed to create secure session."));
+    if (!sessionRes.ok) {
+      const errData = await sessionRes.json().catch(() => ({}));
+      await signOut(auth).catch(() => {});
+      throw new Error(extractErrorMessage(errData, "Failed to create secure session."));
+    }
+  } finally {
+    if (win) win.__teamGoogleAuthBusy = false;
   }
 }
 

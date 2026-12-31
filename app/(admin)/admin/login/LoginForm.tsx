@@ -151,36 +151,51 @@ export default function AdminLoginForm() {
 
   useEffect(() => {
     // Auto-restore session in Desktop / PWA app if Firebase Auth already has active session
+    // Guard against racing with Google Sign-In (`__teamGoogleAuthBusy`) or creating duplicate sessions
+    let restoredOnce = false;
     const unsubscribe = auth.onAuthStateChanged(async (currentUser) => {
-      if (currentUser && step === 1) {
-        try {
-          if (isStandaloneDisplayMode()) {
-            setLoading(true);
-            const idToken = await currentUser.getIdToken();
-            const sessionRes = await fetch("/api/auth/session", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                idToken,
-                clientType: "pwa",
-              }),
-            });
-            if (sessionRes.ok) {
-              const sessionData = await sessionRes.json().catch(() => ({}));
-              const target = await resolvePostLoginTarget(sessionData?.role);
-              setSuccess(true);
-              setTimeout(() => {
-                router.push(target);
-                router.refresh();
-              }, 400);
-              return;
-            }
-          }
-        } catch {
-          // If silent auto-login fails, let the user enter OTP manually
-        } finally {
-          setLoading(false);
+      if (!currentUser || step !== 1 || restoredOnce) return;
+      if ((window as unknown as { __teamGoogleAuthBusy?: boolean }).__teamGoogleAuthBusy) return;
+      try {
+        if (!isStandaloneDisplayMode()) return;
+        restoredOnce = true;
+        setLoading(true);
+        const existingRes = await fetch("/api/auth/session", { cache: "no-store" });
+        const existingData = await existingRes.json().catch(() => ({}));
+        if (existingData?.isAuthenticated) {
+          const target = await resolvePostLoginTarget(existingData?.role);
+          setSuccess(true);
+          setTimeout(() => {
+            router.push(target);
+            router.refresh();
+          }, 300);
+          return;
         }
+        // Check again in case Google Sign-In started while fetching
+        if ((window as unknown as { __teamGoogleAuthBusy?: boolean }).__teamGoogleAuthBusy) return;
+        const idToken = await currentUser.getIdToken();
+        const sessionRes = await fetch("/api/auth/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            idToken,
+            clientType: "pwa",
+          }),
+        });
+        if (sessionRes.ok) {
+          const sessionData = await sessionRes.json().catch(() => ({}));
+          const target = await resolvePostLoginTarget(sessionData?.role);
+          setSuccess(true);
+          setTimeout(() => {
+            router.push(target);
+            router.refresh();
+          }, 400);
+          return;
+        }
+      } catch {
+        // If silent auto-login fails, let the user enter OTP manually
+      } finally {
+        setLoading(false);
       }
     });
 

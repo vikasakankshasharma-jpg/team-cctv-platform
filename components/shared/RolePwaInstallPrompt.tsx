@@ -151,6 +151,7 @@ export function RolePwaInstallPrompt({
 
     const handleOpenManual = () => {
       setShowManualGuide(false);
+      fetchInstalledApps();
       setIsModalOpen(true);
     };
 
@@ -217,6 +218,17 @@ export function RolePwaInstallPrompt({
   if (!mounted || isStandalone) {
     return null;
   }
+
+  const formatDeviceLastSeen = (iso?: string) => {
+    if (!iso) return "";
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return "";
+    return dt.toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "short",
+    });
+  };
 
   const pwaCount = installedDevices.length;
 
@@ -302,12 +314,12 @@ export function RolePwaInstallPrompt({
                           ? pwaCount > 0
                             ? t(
                                 "pwa_installed_count",
-                                "Already installed on {count} device(s)",
+                                "Active app session on {count} device(s)",
                                 { count: String(pwaCount) }
                               )
                             : t(
                                 "pwa_installed_zero",
-                                "Not installed as an app on any device yet"
+                                "No active app session in last 14 days"
                               )
                           : t("pwa_checking_devices", "Checking your devices...")}
                       </span>
@@ -319,21 +331,26 @@ export function RolePwaInstallPrompt({
 
                   {devicesLoaded && pwaCount > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-0.5">
-                      {installedDevices.slice(0, 4).map((dev) => (
-                        <span
-                          key={dev.id}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-background border border-border text-[10.5px] font-medium text-muted-foreground"
-                        >
-                          {dev.device_type === "desktop" ? (
-                            <Monitor className="w-3 h-3 text-emerald-500" />
-                          ) : (
-                            <Smartphone className="w-3 h-3 text-sky-500" />
-                          )}
-                          <span className="truncate max-w-[165px]">
-                            {dev.device_name}
+                      {installedDevices.slice(0, 4).map((dev) => {
+                        const lastSeen = formatDeviceLastSeen(dev.last_active_at);
+                        return (
+                          <span
+                            key={dev.id}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-background border border-border text-[10.5px] font-medium text-muted-foreground"
+                          >
+                            {dev.device_type === "desktop" ? (
+                              <Monitor className="w-3 h-3 text-emerald-500 shrink-0" />
+                            ) : (
+                              <Smartphone className="w-3 h-3 text-sky-500 shrink-0" />
+                            )}
+                            <span className="truncate max-w-[230px]">
+                              {dev.device_name.replace(" (Installed App)", "")}
+                              {dev.browser ? ` · ${dev.browser}` : ""}
+                              {lastSeen ? ` · ${lastSeen}` : ""}
+                            </span>
                           </span>
-                        </span>
-                      ))}
+                        );
+                      })}
                       {pwaCount > 4 && (
                         <span className="text-[10.5px] font-semibold text-muted-foreground px-1">
                           +{pwaCount - 4} more
@@ -349,7 +366,7 @@ export function RolePwaInstallPrompt({
                     <div className="font-bold">
                       {isIOS
                         ? "How to install on iPhone / iPad (Safari):"
-                        : "How to install on Chrome / Edge:"}
+                        : "1-click prompt isn't available right now"}
                     </div>
                     {isIOS ? (
                       <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
@@ -363,16 +380,22 @@ export function RolePwaInstallPrompt({
                         </li>
                       </ol>
                     ) : (
-                      <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
-                        <li>
-                          Open your browser menu (<strong>⋮</strong> or{" "}
-                          <strong>⋯</strong>) at the top-right.
-                        </li>
-                        <li>
-                          Select <strong>Install app</strong> or{" "}
-                          <strong>Add to Home screen</strong>.
-                        </li>
-                      </ol>
+                      <div className="space-y-1.5 text-muted-foreground">
+                        <p>
+                          If the app is <strong>already installed</strong>, open{" "}
+                          <strong>CCTV Admin</strong> directly from your Desktop / Start Menu (or Home Screen).
+                        </p>
+                        <ol className="list-decimal list-inside space-y-1">
+                          <li>
+                            Otherwise open the browser menu (<strong>⋮</strong> or{" "}
+                            <strong>⋯</strong>) at the top-right.
+                          </li>
+                          <li>
+                            Select <strong>Apps → Install this site as an app</strong> or{" "}
+                            <strong>Add to Home screen</strong>.
+                          </li>
+                        </ol>
+                      </div>
                     )}
                   </div>
                 )}

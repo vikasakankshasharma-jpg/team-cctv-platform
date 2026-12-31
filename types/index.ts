@@ -977,10 +977,12 @@ export interface UserDeviceSession {
   browser: string;
   device_type: "desktop" | "mobile" | "tablet";
   ip_address: string;
+  device_id?: string;
   status: "active" | "revoked";
   created_at: string;
   last_active_at: string;
   revoked_at?: string;
+  revoked_reason?: string;
   is_current?: boolean;
 }
 

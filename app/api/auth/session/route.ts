@@ -150,27 +150,117 @@ export async function POST(request: Request) {
       request.headers.get("x-real-ip") ||
       "127.0.0.1";
     const deviceInfo = parseUserAgent(userAgent, isPwa);
-    const sessionId = crypto.randomUUID();
+    const cookieStore = await cookies();
+    const existingDeviceId = cookieStore.get("cctv_device_id")?.value?.trim();
+    const deviceId =
+      existingDeviceId && /^[a-zA-Z0-9_-]{8,80}$/.test(existingDeviceId)
+        ? existingDeviceId
+        : crypto.randomUUID();
+    const normalizedClientType: "pwa" | "browser" = isPwa ? "pwa" : "browser";
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    let sessionId: string = crypto.randomUUID();
+    let reusedExistingSession = false;
 
-    // Store in active device sessions ledger
-    const sessionRecord: UserDeviceSession = {
-      id: sessionId,
-      uid: decoded.uid,
-      email: decoded.email || decoded.phone_number || "User",
-      role,
-      client_type: isPwa ? "pwa" : "browser",
-      device_name: deviceInfo.deviceName,
-      os: deviceInfo.os,
-      browser: deviceInfo.browser,
-      device_type: deviceInfo.deviceType,
-      ip_address: ip,
-      status: "active",
-      created_at: new Date().toISOString(),
-      last_active_at: new Date().toISOString(),
-    };
-
+    // Deduplicate concurrent login races (<=15s), supersede older sessions from the same device_id,
+    // and auto-expire stale sessions (>14d PWA / >5d Browser) in a single non-blocking pass.
     try {
-      await adminDb.collection("user_sessions").doc(sessionId).set(sessionRecord);
+      const existingSnap = await adminDb
+        .collection("user_sessions")
+        .where("uid", "==", decoded.uid)
+        .where("status", "==", "active")
+        .get();
+
+      const batch = adminDb.batch();
+      let batchWrites = 0;
+
+      for (const doc of existingSnap.docs) {
+        const d = doc.data() as UserDeviceSession;
+        const lastMs = new Date(d.last_active_at || d.created_at || 0).getTime();
+        const createdMs = new Date(d.created_at || 0).getTime();
+        const maxIdleMs =
+          d.client_type === "pwa" ? PWA_SESSION_EXPIRATION_MS : BROWSER_SESSION_EXPIRATION_MS;
+
+        // 1. Auto-expire stale session past Firebase cookie TTL
+        if (Number.isFinite(lastMs) && nowMs - lastMs > maxIdleMs) {
+          batch.set(
+            doc.ref,
+            { status: "revoked", revoked_at: nowIso, revoked_reason: "expired_ttl" },
+            { merge: true }
+          );
+          invalidateSessionRevocationCache(doc.id);
+          batchWrites++;
+          continue;
+        }
+
+        // 2. Reuse concurrent duplicate POST from same login flow (<= 15s apart)
+        const sameSignature =
+          d.client_type === normalizedClientType &&
+          d.os === deviceInfo.os &&
+          d.browser === deviceInfo.browser &&
+          (d.ip_address === ip || (existingDeviceId && d.device_id === deviceId));
+        if (
+          !reusedExistingSession &&
+          sameSignature &&
+          Number.isFinite(createdMs) &&
+          nowMs - createdMs <= 15000
+        ) {
+          sessionId = doc.id;
+          reusedExistingSession = true;
+          batch.set(
+            doc.ref,
+            {
+              device_id: deviceId,
+              last_active_at: nowIso,
+              ip_address: ip,
+              role,
+            },
+            { merge: true }
+          );
+          batchWrites++;
+          continue;
+        }
+
+        // 3. Supersede prior active session belonging to the exact same device profile
+        if (
+          existingDeviceId &&
+          d.device_id === deviceId &&
+          d.client_type === normalizedClientType
+        ) {
+          batch.set(
+            doc.ref,
+            { status: "revoked", revoked_at: nowIso, revoked_reason: "replaced_by_same_device" },
+            { merge: true }
+          );
+          invalidateSessionRevocationCache(doc.id);
+          batchWrites++;
+        }
+      }
+
+      if (!reusedExistingSession) {
+        const sessionRecord: UserDeviceSession = {
+          id: sessionId,
+          uid: decoded.uid,
+          email: decoded.email || decoded.phone_number || "User",
+          role,
+          client_type: normalizedClientType,
+          device_name: deviceInfo.deviceName,
+          os: deviceInfo.os,
+          browser: deviceInfo.browser,
+          device_type: deviceInfo.deviceType,
+          ip_address: ip,
+          device_id: deviceId,
+          status: "active",
+          created_at: nowIso,
+          last_active_at: nowIso,
+        };
+        batch.set(adminDb.collection("user_sessions").doc(sessionId), sessionRecord);
+        batchWrites++;
+      }
+
+      if (batchWrites > 0) {
+        await batch.commit();
+      }
     } catch (dbErr) {
       console.warn("Session ledger write warning:", dbErr);
     }
@@ -180,7 +270,7 @@ export async function POST(request: Request) {
         status: "success",
         role,
         dashboardPath: getDashboardPathForRole(role),
-        clientType: isPwa ? "pwa" : "browser",
+        clientType: normalizedClientType,
         sessionId,
       },
       { status: 200 }
@@ -193,6 +283,17 @@ export async function POST(request: Request) {
       path: "/",
       sameSite: "lax" as const,
     };
+
+    // Persistent anonymous per-browser-profile ID (prevents duplicate rows on re-login)
+    response.cookies.set({
+      name: "cctv_device_id",
+      value: deviceId,
+      maxAge: 60 * 60 * 24 * 365,
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      sameSite: "lax" as const,
+    });
 
     // Set unique session ID tracker cookie
     response.cookies.set({

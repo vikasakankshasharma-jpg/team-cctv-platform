@@ -1,6 +1,6 @@
 {
   "name": "CCTVQuotation Admin",
-  "short_name": "CCTVQuotation",
+  "short_name": "CCTV Admin",
   "description": "CCTVQuotation - Admin Dashboard",
   "lang": "en-IN",
   "dir": "ltr",
@@ -14,13 +14,25 @@
       "src": "/icon-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "maskable any"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "/icon-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "maskable any"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
