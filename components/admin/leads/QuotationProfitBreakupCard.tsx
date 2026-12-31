@@ -50,9 +50,13 @@ export function QuotationProfitBreakupCard({
   defaultExpanded = true
 }: QuotationProfitBreakupCardProps) {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState<"categories" | "items" | "supply_only">("categories");
+  const [activeTab, setActiveTab] = useState<"categories" | "items" | "supply_only" | "referral_sim">("categories");
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [showChangedOnly, setShowChangedOnly] = useState(false);
+  const [driftDetailsOpen, setDriftDetailsOpen] = useState(false);
+  const [simMode, setSimMode] = useState<"active" | "b2c_500" | "b2b_5pct" | "sales_3pct" | "custom">("active");
+  const [customSimInr, setCustomSimInr] = useState<string>("750");
+  const [simHasPan, setSimHasPan] = useState<boolean>(true);
 
   if (!quote) return null;
 
@@ -158,10 +162,60 @@ export function QuotationProfitBreakupCard({
     return "text-rose-600 dark:text-rose-400";
   };
 
-  // Proportions for visual bar
+  // Proportions for visual bar & read-only Referral/Payout What-If Simulator
   const totalRev = overall.revenue || 1;
   const productShare = Math.min(100, Math.max(0, (products.revenue / totalRev) * 100));
   const serviceShare = Math.min(100, Math.max(0, (services.revenue / totalRev) * 100));
+  const activeCommCost = Math.max(0, Number(services.referral_commission_cost || 0));
+  const directCostExComm = Math.max(0, overall.cost - activeCommCost);
+  const overheadTotal = Math.max(0, Number(overheads?.total_overheads || 0));
+  const actualNetPocket = overheads?.net_profit ?? overall.profit;
+  const actualNetMarginPct = overheads?.net_margin_percent ?? overall.margin_percent;
+
+  const wfCostPct = Math.min(100, Math.max(0, (directCostExComm / totalRev) * 100));
+  const wfOvhPct = Math.min(100, Math.max(0, (overheadTotal / totalRev) * 100));
+  const wfCommPct = Math.min(100, Math.max(0, (activeCommCost / totalRev) * 100));
+  const wfNetPct = Math.max(0, 100 - wfCostPct - wfOvhPct - wfCommPct);
+
+  const hasCommissionRow = categories.some((c) => c.category === "commission");
+  const totalItemUnits = categories.reduce((sum, c) => sum + Number(c.item_count || 0), 0);
+
+  // What-If Referral Simulation (strictly read-only — never mutates billing, GST, or Firestore)
+  const simCommAmount =
+    simMode === "active"
+      ? activeCommCost
+      : simMode === "b2c_500"
+        ? 500
+        : simMode === "b2b_5pct"
+          ? Math.round((overall.revenue || 0) * 0.05)
+          : simMode === "sales_3pct"
+            ? Math.round((overall.revenue || 0) * 0.03)
+            : Math.max(0, Math.round(Number(customSimInr) || 0));
+  const simCommDelta = simCommAmount - activeCommCost;
+  const simNetPocket = actualNetPocket - simCommDelta;
+  const simNetMarginPct = totalRev > 0 ? (simNetPocket / totalRev) * 100 : 0;
+  const simTdsRate = simHasPan ? 0.05 : 0.2;
+  const simTdsAmount = Math.round(simCommAmount * simTdsRate);
+  const simNetPayoutToPartner = Math.max(0, simCommAmount - simTdsAmount);
+  const simModeLabel =
+    simMode === "active"
+      ? activeCommCost > 0
+        ? services.referral_commission_label || "Linked Referral / Partner"
+        : "Direct Lead (₹0)"
+      : simMode === "b2c_500"
+        ? "B2C Refer-and-Earn (₹500)"
+        : simMode === "b2b_5pct"
+          ? "B2B Promoter Slab (5%)"
+          : simMode === "sales_3pct"
+            ? "Salesperson Payout (3%)"
+            : `Custom Payout (₹${simCommAmount.toLocaleString("en-IN")})`;
+
+  const getMarginBarColor = (pct: number) => {
+    if (pct >= 20) return "bg-emerald-500";
+    if (pct >= 12) return "bg-[#0057D9]";
+    if (pct >= 8) return "bg-amber-500";
+    return "bg-rose-500";
+  };
 
   return (
     <Card className={`border border-zinc-200 dark:border-zinc-800 shadow-sm overflow-hidden bg-white dark:bg-zinc-900 ${className}`}>
@@ -411,267 +465,317 @@ export function QuotationProfitBreakupCard({
         {isExpanded && (
           <div className="space-y-4 pt-2">
             
-            {/* Visual Revenue Share Bar */}
-            <div className="p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-xl space-y-1.5 border border-zinc-200/60 dark:border-zinc-800/60">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
-                <span className="text-muted-foreground">{t("adm_qpb_turnkey_comp", "Turnkey Composition (Equipment vs Labor):")}</span>
-                <div className="flex flex-wrap items-center gap-4 text-[11px]">
-                  <span className="flex items-center gap-1 text-blue-700 dark:text-blue-400">
-                    <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block shrink-0" />
-                    {t("adm_qpb_prod_share", "Products: {pct} ({amt})", { pct: formatPct(productShare), amt: formatInr(products.revenue) })}
+            {/* Proportional Profit Waterfall Bar (100% of GST-Paid Customer Payment) */}
+            <div className="p-3 bg-slate-50/90 dark:bg-zinc-800/50 rounded-xl space-y-2 border border-zinc-200/70 dark:border-zinc-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold">
+                <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+                  <span className="inline-flex items-center gap-1.5 text-zinc-700 dark:text-zinc-300">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-slate-500 inline-block shrink-0" />
+                    Direct Cost <strong className="font-mono">{formatInr(directCostExComm)}</strong> ({formatPct(wfCostPct)})
                   </span>
-                  <span className="flex items-center gap-1 text-amber-700 dark:text-amber-400">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block shrink-0" />
-                    {t("adm_qpb_serv_share", "Services: {pct} ({amt})", { pct: formatPct(serviceShare), amt: formatInr(services.revenue) })}
+                  <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block shrink-0" />
+                    Overheads <strong className="font-mono">{formatInr(overheadTotal)}</strong> ({formatPct(wfOvhPct)})
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-violet-700 dark:text-violet-300">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-violet-500 inline-block shrink-0" />
+                    Referral <strong className="font-mono">{formatInr(activeCommCost)}</strong> ({formatPct(wfCommPct)})
+                  </span>
+                  <span className={`inline-flex items-center gap-1.5 ${actualNetPocket >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-600 dark:text-rose-400"}`}>
+                    <span className={`w-2.5 h-2.5 rounded-sm inline-block shrink-0 ${actualNetPocket >= 0 ? "bg-emerald-600" : "bg-rose-600"}`} />
+                    Net Pocket <strong className="font-mono">{formatInr(actualNetPocket)}</strong> ({formatPct(actualNetMarginPct)})
                   </span>
                 </div>
+                <span className="text-[10px] text-muted-foreground font-mono">
+                  100% of {formatInr(overall.revenue)} GST-Paid Deal
+                </span>
               </div>
-
-              {/* Progress split */}
               <div className="w-full h-2.5 rounded-full bg-zinc-200 dark:bg-zinc-700 flex overflow-hidden">
-                <div 
-                  className="bg-blue-500 h-full transition-all duration-300" 
-                  style={{ width: `${productShare}%` }} 
-                  title={t("adm_qpb_prod_share", "Products: {pct} ({amt})", { pct: formatPct(productShare), amt: formatInr(products.revenue) })}
-                />
-                <div 
-                  className="bg-amber-500 h-full transition-all duration-300" 
-                  style={{ width: `${serviceShare}%` }} 
-                  title={t("adm_qpb_serv_share", "Services: {pct} ({amt})", { pct: formatPct(serviceShare), amt: formatInr(services.revenue) })}
-                />
+                <div className="bg-slate-500 h-full transition-all duration-300" style={{ width: `${wfCostPct}%` }} title={`Direct Cost: ${formatInr(directCostExComm)}`} />
+                <div className="bg-amber-500 h-full transition-all duration-300" style={{ width: `${wfOvhPct}%` }} title={`Overheads: ${formatInr(overheadTotal)}`} />
+                <div className="bg-violet-500 h-full transition-all duration-300" style={{ width: `${wfCommPct}%` }} title={`Referral Commission: ${formatInr(activeCommCost)}`} />
+                {actualNetPocket > 0 && (
+                  <div className="bg-emerald-600 h-full transition-all duration-300" style={{ width: `${wfNetPct}%` }} title={`Net Pocket Profit: ${formatInr(actualNetPocket)}`} />
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                <span>
+                  {t("adm_qpb_turnkey_comp", "Mix:")} Products {formatPct(productShare)} ({formatInr(products.revenue)}) · Services {formatPct(serviceShare)} ({formatInr(services.revenue)})
+                </span>
+                <span>GST-Inclusive Reverse Tax Reconciled</span>
               </div>
             </div>
 
-            {/* True Net Pocket Profit & Operating Overhead Waterfall */}
-            {overheads && (
-              <div className="p-3.5 rounded-xl bg-zinc-50/90 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
-                    <DollarSign className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{t("adm_qpb_net_inhand_t", "In-Hand Net Pocket Profit (After all expenses & warranty reserve)")}</span>
-                  </span>
-                  <span className={`font-black font-mono text-sm ${overheads.net_profit >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
-                    {formatInr(overheads.net_profit)} ({formatPct(overheads.net_margin_percent)})
-                  </span>
-                </div>
+            {/* Clean 2-Column Strip: Overheads & Reserves | Referral & Partner Commission */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {/* Left: Overheads & Reserves */}
+              {overheads && (
+                <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 flex flex-col justify-between space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold uppercase tracking-wider text-[11px] text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                      <DollarSign className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      Overheads &amp; Reserves (-{formatInr(overheads.total_overheads)})
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">Auto-deducted</span>
+                  </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px]">
-                  {/* Card 1: PG MDR / Online Fee */}
-                  <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-800/80 border border-zinc-200/60 dark:border-zinc-700/60 flex flex-col justify-between">
-                    <div>
-                      <span className="text-[11px] text-zinc-700 dark:text-zinc-300 block font-bold">
-                        {t("adm_qpb_ovh_pg_t", "Payment Gateway Fee")}
+                  <div className="grid grid-cols-3 gap-2 text-[11px]">
+                    <div className="p-2 rounded-lg bg-white dark:bg-zinc-800/80 border border-zinc-200/70 dark:border-zinc-700/60">
+                      <span className="text-[10px] text-muted-foreground block font-semibold leading-tight">
+                        {t("adm_qpb_ovh_pg_t", "PG Fee")}
                       </span>
-                      <span className="text-[10px] text-muted-foreground block leading-tight mt-0.5">
+                      <span className="font-mono font-bold text-rose-600 dark:text-rose-400 text-xs mt-1 block">
+                        -{formatInr(overheads.payment_gateway_fee)}
+                      </span>
+                      <span className="text-[9px] text-muted-foreground block leading-tight mt-0.5">
                         {overheads.payment_gateway_fee === 0
-                          ? t("adm_qpb_ovh_pg_cash", "₹0 on Cash/Direct UPI")
+                          ? "₹0 UPI/Cash"
                           : overheads.payment_gateway_is_actual
-                          ? t("adm_qpb_ovh_pg_act", "Actual Razorpay Charge")
-                          : t("adm_qpb_ovh_pg_est", "Card/Online Fee (₹0 on Cash)")}
+                            ? "Actual MDR"
+                            : "₹0 on UPI/Cash"}
                       </span>
                     </div>
-                    <span className="font-mono font-bold text-rose-600 dark:text-rose-400 text-xs mt-2 block">
-                      -{formatInr(overheads.payment_gateway_fee)}
-                    </span>
-                  </div>
 
-                  {/* Card 2: 1-Yr Warranty Fund */}
-                  <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-800/80 border border-zinc-200/60 dark:border-zinc-700/60 flex flex-col justify-between">
-                    <div>
-                      <span className="text-[11px] text-zinc-700 dark:text-zinc-300 block font-bold">
-                        {t("adm_qpb_ovh_warr_t", "1-Yr Warranty Fund")}
+                    <div className="p-2 rounded-lg bg-white dark:bg-zinc-800/80 border border-zinc-200/70 dark:border-zinc-700/60">
+                      <span className="text-[10px] text-muted-foreground block font-semibold leading-tight">
+                        {t("adm_qpb_ovh_warr_t", "1-Yr Warranty")}
                       </span>
-                      <span className="text-[10px] text-muted-foreground block leading-tight mt-0.5">
-                        {t("adm_qpb_ovh_warr_sub", "Reserve for site warranty visits")}
+                      <span className="font-mono font-bold text-rose-600 dark:text-rose-400 text-xs mt-1 block">
+                        -{formatInr(overheads.warranty_reserve)}
+                      </span>
+                      <span className="text-[9px] text-muted-foreground block leading-tight mt-0.5">
+                        Site reserve
                       </span>
                     </div>
-                    <span className="font-mono font-bold text-rose-600 dark:text-rose-400 text-xs mt-2 block">
-                      -{formatInr(overheads.warranty_reserve)}
-                    </span>
-                  </div>
 
-                  {/* Card 3: Consumables & Site Misc */}
-                  <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-800/80 border border-zinc-200/60 dark:border-zinc-700/60 flex flex-col justify-between">
-                    <div>
-                      <span className="text-[11px] text-zinc-700 dark:text-zinc-300 block font-bold">
-                        {t("adm_qpb_ovh_cons_t", "Consumables & Site Misc")}
+                    <div className="p-2 rounded-lg bg-white dark:bg-zinc-800/80 border border-zinc-200/70 dark:border-zinc-700/60">
+                      <span className="text-[10px] text-muted-foreground block font-semibold leading-tight">
+                        {t("adm_qpb_ovh_cons_t", "Consumables")}
                       </span>
-                      <span className="text-[10px] text-muted-foreground block leading-tight mt-0.5">
-                        {t("adm_qpb_ovh_cons_sub", "Fasteners, tape & fittings")}
+                      <span className="font-mono font-bold text-rose-600 dark:text-rose-400 text-xs mt-1 block">
+                        -{formatInr(overheads.logistics_consumables)}
                       </span>
-                    </div>
-                    <span className="font-mono font-bold text-rose-600 dark:text-rose-400 text-xs mt-2 block">
-                      -{formatInr(overheads.logistics_consumables)}
-                    </span>
-                  </div>
-
-                  {/* Card 4: Total Overheads */}
-                  <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-800/80 border border-zinc-200/60 dark:border-zinc-700/60 flex flex-col justify-between">
-                    <div>
-                      <span className="text-[11px] text-zinc-700 dark:text-zinc-300 block font-bold">
-                        {overheads.installer_payout_bonus > 0 
-                          ? t("adm_qpb_ovh_tot_bonus", "Total Deductions & Bonus") 
-                          : t("adm_qpb_ovh_tot_t", "Total Deductions & Overheads")}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground block leading-tight mt-0.5">
-                        {t("adm_qpb_ovh_tot_sub", "Combined operational expenses")}
+                      <span className="text-[9px] text-muted-foreground block leading-tight mt-0.5">
+                        Ties, clips, tape
                       </span>
                     </div>
-                    <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100 text-xs mt-2 block">
-                      -{formatInr(overheads.total_overheads)}
-                    </span>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Live Price/Cost Drift & 7-Day Lock-In Impact Banner */}
-            {resolvedDrift?.has_any_drift && (
-              <div className="p-3.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/90 dark:bg-amber-950/30 space-y-2.5 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span className="font-extrabold text-amber-950 dark:text-amber-200">
-                      Live Product / Service Price Change Detected ({resolvedDrift.changed_items_count} items)
-                    </span>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        resolvedDrift.is_within_lock_in
-                          ? "bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200"
-                          : "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+              {/* Right: Referral & Partner Commission + Quick What-If Pills */}
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 flex flex-col justify-between space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold uppercase tracking-wider text-[11px] text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                    <Percent className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                    Referral &amp; Partner Commission ({activeCommCost > 0 ? `-${formatInr(activeCommCost)}` : "₹0 Active"})
+                  </span>
+                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded border whitespace-nowrap ${
+                    activeCommCost > 0
+                      ? "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/50 dark:text-violet-300 dark:border-violet-800"
+                      : "bg-white text-muted-foreground border-border dark:bg-zinc-800"
+                  }`}>
+                    {activeCommCost > 0
+                      ? services.referral_commission_source === "actual"
+                        ? "Actual Linked"
+                        : "Projected Est."
+                      : "Direct Website Lead"}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: "active", label: activeCommCost > 0 ? `Active (-${formatInr(activeCommCost)})` : "None (₹0)" },
+                      { id: "b2c_500", label: "B2C ₹500" },
+                      { id: "b2b_5pct", label: "B2B 5%" },
+                      { id: "sales_3pct", label: "Sales 3%" },
+                      { id: "custom", label: "Custom ₹" },
+                    ] as const
+                  ).map((pill) => (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => setSimMode(pill.id)}
+                      className={`px-2 py-1 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors whitespace-nowrap ${
+                        simMode === pill.id
+                          ? "bg-[#0057D9] border-[#0057D9] text-white"
+                          : "bg-white dark:bg-zinc-800 border-border text-foreground hover:bg-muted"
                       }`}
                     >
-                      {resolvedDrift.is_within_lock_in
-                        ? `🔒 ${resolvedDrift.lock_in_days_total}-Day Lock-In Active · ${resolvedDrift.lock_in_days_remaining}d left`
-                        : `⏱️ ${resolvedDrift.lock_in_days_total}-Day Lock-In Expired`}
-                    </span>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setActiveTab("items");
-                      setShowChangedOnly(true);
-                    }}
-                    className="h-7 px-2.5 text-[11px] font-bold border-amber-400 bg-white/80 dark:bg-zinc-900 hover:bg-amber-100 text-amber-900 dark:text-amber-200"
-                  >
-                    Inspect Changed Items →
-                  </Button>
+                      {pill.label}
+                    </button>
+                  ))}
+                  {simMode === "custom" && (
+                    <input
+                      type="number"
+                      min={0}
+                      max={50000}
+                      value={customSimInr}
+                      onChange={(e) => setCustomSimInr(e.target.value)}
+                      aria-label="Custom referral payout in rupees"
+                      className="w-20 h-7 px-2 rounded-md border border-border bg-white dark:bg-zinc-900 text-xs font-mono"
+                    />
+                  )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div className="p-2.5 rounded-lg bg-white/90 dark:bg-zinc-900/70 border border-amber-200/80 dark:border-amber-800/50">
-                    <span className="text-[10px] font-bold uppercase text-muted-foreground block">
-                      Total Direct Cost (Old → Live)
-                    </span>
-                    <div className="flex items-baseline gap-1.5 flex-wrap mt-0.5 font-mono">
-                      <span className="text-zinc-500 line-through text-[11px]">{formatInr(resolvedDrift.old_total_cost)}</span>
-                      <span className="font-black text-zinc-900 dark:text-white text-sm">{formatInr(resolvedDrift.new_total_cost)}</span>
-                      {resolvedDrift.total_cost_delta !== 0 && (
-                        <span
-                          className={`text-[10px] font-extrabold ${
-                            resolvedDrift.total_cost_delta > 0 ? "text-rose-600" : "text-emerald-600"
-                          }`}
-                        >
-                          ({resolvedDrift.total_cost_delta > 0 ? "+" : ""}
-                          {formatInr(resolvedDrift.total_cost_delta)})
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                <div className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-zinc-800/80 border border-zinc-200/70 dark:border-zinc-700/60 text-[10px] leading-snug text-zinc-700 dark:text-zinc-300 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong>{simMode === "active" ? "Actual:" : `If ${simModeLabel}:`}</strong>{" "}
+                    Net Profit{" "}
+                    <strong className={`font-mono ${simNetPocket >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600"}`}>
+                      {formatInr(simNetPocket)} ({formatPct(simNetMarginPct)})
+                    </strong>
+                    {simCommAmount > 0 && (
+                      <>
+                        {" · "}Sec 194H TDS ({simHasPan ? "5% PAN" : "20% No-PAN"}): <strong className="font-mono">{formatInr(simTdsAmount)}</strong>
+                      </>
+                    )}
+                  </span>
+                  <span className="text-muted-foreground" title="Direct website leads carry zero phantom commission unless a referral code or partner is linked.">
+                    Read-only preview
+                  </span>
+                </div>
+              </div>
+            </div>
 
-                  <div className="p-2.5 rounded-lg bg-white/90 dark:bg-zinc-900/70 border border-amber-200/80 dark:border-amber-800/50">
-                    <span className="text-[10px] font-bold uppercase text-muted-foreground block">
-                      Recalculated Net Pocket Profit
+            {/* Slim 1-Line Amber Price-Drift Bar (expands inline on click) */}
+            {resolvedDrift?.has_any_drift && (
+              <div className="rounded-xl border border-amber-300 dark:border-amber-700/70 border-l-4 border-l-amber-500 bg-amber-50/80 dark:bg-amber-950/30 text-xs overflow-hidden">
+                <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span className="font-bold text-amber-950 dark:text-amber-200">
+                      {resolvedDrift.changed_items_count} item price drifted
                     </span>
-                    <div className="flex items-baseline gap-1.5 flex-wrap mt-0.5 font-mono">
-                      <span className="text-zinc-500 line-through text-[11px]">{formatInr(resolvedDrift.old_net_profit)}</span>
-                      <span
-                        className={`font-black text-sm ${
-                          resolvedDrift.recalculated_net_profit < 0 ? "text-rose-600" : "text-emerald-700 dark:text-emerald-400"
-                        }`}
-                      >
-                        {formatInr(resolvedDrift.recalculated_net_profit)}
-                      </span>
-                      <span className="text-[10px] font-bold text-muted-foreground">
-                        ({formatPct(resolvedDrift.recalculated_net_margin_percent)})
-                      </span>
-                    </div>
+                    <span className="text-amber-900/80 dark:text-amber-300 font-mono text-[11px]">
+                      · {resolvedDrift.is_within_lock_in ? `${resolvedDrift.lock_in_days_remaining}d Lock-In Active` : `${resolvedDrift.lock_in_days_total}-Day Lock-In Expired`}
+                      {" · "}Retail {formatInr(resolvedDrift.old_total_sell)} → {formatInr(resolvedDrift.new_total_sell)} ({resolvedDrift.total_sell_delta > 0 ? "+" : ""}{formatInr(resolvedDrift.total_sell_delta)})
+                      {" · "}Cost {resolvedDrift.total_cost_delta === 0 ? `unchanged ${formatInr(resolvedDrift.new_total_cost)}` : `${formatInr(resolvedDrift.old_total_cost)} → ${formatInr(resolvedDrift.new_total_cost)}`}
+                    </span>
                   </div>
-
-                  <div className="p-2.5 rounded-lg bg-white/90 dark:bg-zinc-900/70 border border-amber-200/80 dark:border-amber-800/50">
-                    <span className="text-[10px] font-bold uppercase text-muted-foreground block">
-                      Catalog Retail Value (Old → Live)
-                    </span>
-                    <div className="flex items-baseline gap-1.5 flex-wrap mt-0.5 font-mono">
-                      <span className="text-zinc-500 line-through text-[11px]">{formatInr(resolvedDrift.old_total_sell)}</span>
-                      <span className="font-black text-zinc-900 dark:text-white text-sm">{formatInr(resolvedDrift.new_total_sell)}</span>
-                      {resolvedDrift.total_sell_delta !== 0 && (
-                        <span
-                          className={`text-[10px] font-extrabold ${
-                            resolvedDrift.total_sell_delta > 0 ? "text-blue-600" : "text-amber-700"
-                          }`}
-                        >
-                          ({resolvedDrift.total_sell_delta > 0 ? "+" : ""}
-                          {formatInr(resolvedDrift.total_sell_delta)})
-                        </span>
-                      )}
-                    </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setDriftDetailsOpen((v) => !v)}
+                      className="h-7 px-2 rounded-md text-[11px] font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 cursor-pointer"
+                    >
+                      {driftDetailsOpen ? "Hide" : "Summary"}
+                    </button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setActiveTab("items");
+                        setShowChangedOnly(true);
+                      }}
+                      className="h-7 px-2.5 text-[11px] font-bold border-amber-400 bg-white/90 dark:bg-zinc-900 hover:bg-amber-100 text-amber-900 dark:text-amber-200 whitespace-nowrap"
+                    >
+                      Inspect {resolvedDrift.changed_items_count} Item{resolvedDrift.changed_items_count > 1 ? "s" : ""} →
+                    </Button>
                   </div>
                 </div>
+                {driftDetailsOpen && (
+                  <div className="px-3.5 pb-3 pt-1 grid grid-cols-1 sm:grid-cols-3 gap-2 border-t border-amber-200/70 dark:border-amber-800/50">
+                    <div className="p-2 rounded-lg bg-white/90 dark:bg-zinc-900/70 border border-amber-200/80 dark:border-amber-800/50">
+                      <span className="text-[10px] font-bold uppercase text-muted-foreground block">Direct Cost (Old → Live)</span>
+                      <div className="font-mono text-xs mt-0.5">
+                        <span className="text-zinc-500 line-through mr-1.5">{formatInr(resolvedDrift.old_total_cost)}</span>
+                        <span className="font-bold text-foreground">{formatInr(resolvedDrift.new_total_cost)}</span>
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-white/90 dark:bg-zinc-900/70 border border-amber-200/80 dark:border-amber-800/50">
+                      <span className="text-[10px] font-bold uppercase text-muted-foreground block">If Kept at Old Bill (Net Profit)</span>
+                      <div className="font-mono text-xs mt-0.5">
+                        <span className="text-zinc-500 line-through mr-1.5">{formatInr(resolvedDrift.old_net_profit)}</span>
+                        <span className={`font-bold ${resolvedDrift.recalculated_net_profit < 0 ? "text-rose-600" : "text-emerald-700 dark:text-emerald-400"}`}>
+                          {formatInr(resolvedDrift.recalculated_net_profit)} ({formatPct(resolvedDrift.recalculated_net_margin_percent)})
+                        </span>
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-white/90 dark:bg-zinc-900/70 border border-amber-200/80 dark:border-amber-800/50">
+                      <span className="text-[10px] font-bold uppercase text-muted-foreground block">If Re-Quoted at Live Retail</span>
+                      <div className="font-mono text-xs mt-0.5">
+                        <span className="text-zinc-500 line-through mr-1.5">{formatInr(resolvedDrift.old_total_sell)}</span>
+                        <span className="font-bold text-foreground">{formatInr(resolvedDrift.new_total_sell)}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* Navigation Tabs */}
-            <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-2">
-              <Button
-                size="sm"
-                variant={activeTab === "categories" ? "default" : "outline"}
+            {/* Clean Underline Navigation Tabs */}
+            <div className="flex items-center gap-5 overflow-x-auto border-b border-zinc-200 dark:border-zinc-800 text-xs">
+              <button
+                type="button"
                 onClick={() => setActiveTab("categories")}
-                className="min-h-[2rem] h-auto py-1.5 text-xs font-bold rounded-lg whitespace-normal leading-snug"
+                className={`inline-flex items-center gap-1.5 pb-2.5 border-b-2 font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  activeTab === "categories"
+                    ? "border-[#0057D9] text-[#0057D9] dark:text-blue-400"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
               >
-                <Layers className="w-3.5 h-3.5 mr-1.5 shrink-0" />
-                {t("adm_qpb_tab_cat", "Category Margins")}
-              </Button>
-              <Button
-                size="sm"
-                variant={activeTab === "items" ? "default" : "outline"}
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                {t("adm_qpb_tab_cat", "Category Margins")} ({categories.length})
+              </button>
+              <button
+                type="button"
                 onClick={() => setActiveTab("items")}
-                className="min-h-[2rem] h-auto py-1.5 text-xs font-bold rounded-lg whitespace-normal leading-snug"
+                className={`inline-flex items-center gap-1.5 pb-2.5 border-b-2 font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  activeTab === "items"
+                    ? "border-[#0057D9] text-[#0057D9] dark:text-blue-400"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
               >
-                <Cpu className="w-3.5 h-3.5 mr-1.5 shrink-0" />
-                {t("adm_qpb_tab_items", "Itemized BOM Profit Audit ({count})", { count: String(items.length) })}
+                <Cpu className="w-3.5 h-3.5 shrink-0" />
+                {t("adm_qpb_tab_items", "Itemized BOM Audit ({count})", { count: String(items.length) })}
                 {resolvedDrift?.has_any_drift && (
-                  <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-black">
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 text-[9px] font-black">
                     {resolvedDrift.changed_items_count} Drift
                   </span>
                 )}
-              </Button>
-              <Button
-                size="sm"
-                variant={activeTab === "supply_only" ? "default" : "outline"}
+              </button>
+              <button
+                type="button"
                 onClick={() => setActiveTab("supply_only")}
-                className="min-h-[2rem] h-auto py-1.5 text-xs font-bold rounded-lg whitespace-normal leading-snug"
+                className={`inline-flex items-center gap-1.5 pb-2.5 border-b-2 font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  activeTab === "supply_only"
+                    ? "border-[#0057D9] text-[#0057D9] dark:text-blue-400"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
               >
-                <Package className="w-3.5 h-3.5 mr-1.5 shrink-0" />
-                {t("adm_qpb_tab_sup", "\"Supply-Only\" Simulator")}
-              </Button>
+                <Package className="w-3.5 h-3.5 shrink-0" />
+                {t("adm_qpb_tab_sup", "Supply-Only Simulator")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("referral_sim")}
+                className={`inline-flex items-center gap-1.5 pb-2.5 border-b-2 font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                  activeTab === "referral_sim"
+                    ? "border-[#0057D9] text-[#0057D9] dark:text-blue-400"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Percent className="w-3.5 h-3.5 shrink-0" />
+                Referral &amp; Payout Sim
+              </button>
             </div>
 
             {/* Tab 1: Category Margins */}
             {activeTab === "categories" && (
               <div className="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-zinc-50 dark:bg-zinc-800/70 border-b text-zinc-500 dark:text-zinc-400 uppercase text-[10px] font-bold">
+                  <thead className="bg-slate-50/90 dark:bg-zinc-800/70 border-b text-zinc-500 dark:text-zinc-400 uppercase text-[10px] font-bold">
                     <tr>
-                      <th className="py-2.5 px-3">{t("adm_qpb_th_catgrp", "Category Group")}</th>
-                      <th className="py-2.5 px-3">{t("adm_qpb_th_type", "Type")}</th>
-                      <th className="py-2.5 px-3 text-right">{t("adm_qpb_th_items", "Items")}</th>
-                      <th className="py-2.5 px-3 text-right">{t("adm_qpb_th_sell", "Selling Total")}</th>
-                      <th className="py-2.5 px-3 text-right">{t("adm_qpb_th_cost", "Direct Cost")}</th>
-                      <th className="py-2.5 px-3 text-right">{t("adm_qpb_th_profit", "Gross Profit (₹)")}</th>
-                      <th className="py-2.5 px-3 text-right">{t("adm_qpb_th_margin", "Margin (%)")}</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">{t("adm_qpb_th_catgrp", "Category Group")}</th>
+                      <th className="py-2.5 px-3 whitespace-nowrap">{t("adm_qpb_th_type", "Type")}</th>
+                      <th className="py-2.5 px-3 text-right whitespace-nowrap">{t("adm_qpb_th_items", "Items")}</th>
+                      <th className="py-2.5 px-3 text-right whitespace-nowrap">{t("adm_qpb_th_sell", "Selling (GST Incl.)")}</th>
+                      <th className="py-2.5 px-3 text-right whitespace-nowrap">{t("adm_qpb_th_cost", "Direct Cost")}</th>
+                      <th className="py-2.5 px-3 text-right whitespace-nowrap">{t("adm_qpb_th_profit", "Gross Profit (₹)")}</th>
+                      <th className="py-2.5 px-3 text-right whitespace-nowrap">{t("adm_qpb_th_margin", "Margin (%)")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 font-medium">
@@ -685,7 +789,7 @@ export function QuotationProfitBreakupCard({
                           ) : cat.category === "amc" ? (
                             <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
                           ) : cat.category === "commission" ? (
-                            <Percent className="w-3.5 h-3.5 shrink-0 text-rose-600" />
+                            <Percent className="w-3.5 h-3.5 shrink-0 text-violet-600" />
                           ) : cat.category === "cable" ? (
                             <Activity className="w-3.5 h-3.5 shrink-0 text-cyan-600" />
                           ) : cat.category === "accessory" ? (
@@ -699,23 +803,67 @@ export function QuotationProfitBreakupCard({
                         </td>
                         <td className="py-2.5 px-3">
                           {cat.category === "commission" ? (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 font-semibold">Service Deduction</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-violet-100 dark:bg-violet-950/50 text-violet-800 dark:text-violet-300 font-semibold whitespace-nowrap">Payout</span>
                           ) : cat.is_service ? (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-semibold">{t("adm_qpb_b_service", "Service")}</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-semibold whitespace-nowrap">{t("adm_qpb_b_service", "Service")}</span>
                           ) : (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 font-semibold">{t("adm_qpb_b_hardware", "Hardware")}</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 font-semibold whitespace-nowrap">{t("adm_qpb_b_hardware", "Hardware")}</span>
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono">{cat.item_count}</td>
                         <td className="py-2.5 px-3 text-right font-mono font-semibold">{formatInr(cat.revenue)}</td>
                         <td className="py-2.5 px-3 text-right font-mono text-zinc-500">{formatInr(cat.cost)}</td>
                         <td className={`py-2.5 px-3 text-right font-mono font-bold ${cat.profit < 0 ? "text-rose-600 dark:text-rose-400" : "text-zinc-900 dark:text-zinc-100"}`}>{formatInr(cat.profit)}</td>
-                        <td className={`py-2.5 px-3 text-right font-mono font-black ${getMarginTextColor(cat.margin_percent)}`}>
-                          {formatPct(cat.margin_percent)}
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <span className={`font-mono font-black ${getMarginTextColor(cat.margin_percent)}`}>
+                              {formatPct(cat.margin_percent)}
+                            </span>
+                            <span className="hidden sm:inline-block w-12 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden">
+                              <span
+                                className={`block h-full rounded-full ${getMarginBarColor(cat.margin_percent)}`}
+                                style={{ width: `${Math.min(100, Math.max(4, Math.abs(cat.margin_percent) * 2))}%` }}
+                              />
+                            </span>
+                          </div>
                         </td>
                       </tr>
                     ))}
+                    {!hasCommissionRow && (
+                      <tr className="hover:bg-zinc-50/60 dark:hover:bg-zinc-800/40">
+                        <td className="py-2.5 px-3 font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5">
+                          <Percent className="w-3.5 h-3.5 shrink-0 text-violet-600" />
+                          Referral &amp; Partner Commission
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-violet-100 dark:bg-violet-950/50 text-violet-800 dark:text-violet-300 font-semibold whitespace-nowrap">Payout</span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">—</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">₹0</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-muted-foreground">
+                          {activeCommCost > 0 ? formatInr(activeCommCost) : "₹0"}
+                        </td>
+                        <td className={`py-2.5 px-3 text-right font-mono font-bold ${activeCommCost > 0 ? "text-rose-600" : "text-muted-foreground"}`}>
+                          {activeCommCost > 0 ? `-${formatInr(activeCommCost)}` : "₹0"}
+                        </td>
+                        <td className="py-2.5 px-3 text-right text-[11px] font-medium text-muted-foreground whitespace-nowrap">
+                          {activeCommCost > 0 ? "Linked" : "Direct Lead"}
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
+                  <tfoot>
+                    <tr className="bg-slate-50/90 dark:bg-zinc-800/80 border-t font-bold text-xs">
+                      <td className="py-2.5 px-3 text-foreground" colSpan={2}>Total Turnkey Deal (GST Incl.)</td>
+                      <td className="py-2.5 px-3 text-right font-mono">{totalItemUnits}</td>
+                      <td className="py-2.5 px-3 text-right font-mono">{formatInr(overall.revenue)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-zinc-600 dark:text-zinc-300">{formatInr(overall.cost)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-emerald-700 dark:text-emerald-400">{formatInr(overall.profit)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap text-emerald-700 dark:text-emerald-400">
+                        {formatPct(overall.margin_percent)} Gross → {formatPct(actualNetMarginPct)} Net
+                      </td>
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
             )}
@@ -883,6 +1031,95 @@ export function QuotationProfitBreakupCard({
                     amt: formatInr(supply_only_estimate.profit)
                   })}
                 </div>
+              </div>
+            )}
+
+            {/* Tab 4: Referral & Payout Simulator (strictly read-only — zero billing/GST mutation) */}
+            {activeTab === "referral_sim" && (
+              <div className="p-4 rounded-xl bg-violet-50/40 dark:bg-violet-950/15 border border-violet-200/80 dark:border-violet-900/40 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Percent className="w-4 h-4 shrink-0 text-violet-600" />
+                    <h4 className="text-xs font-bold text-violet-950 dark:text-violet-200">
+                      Referral, Partner &amp; Salesperson Commission Simulator (TDS Aware)
+                    </h4>
+                  </div>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={simHasPan}
+                      onChange={(e) => setSimHasPan(e.target.checked)}
+                      className="rounded border-border"
+                    />
+                    Valid PAN Provided (Sec 194H: 5% vs 20%)
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: "active", label: activeCommCost > 0 ? `Linked Active (-${formatInr(activeCommCost)})` : "Direct Website Lead (₹0)" },
+                      { id: "b2c_500", label: "B2C Refer-and-Earn (₹500)" },
+                      { id: "b2b_5pct", label: "B2B Promoter Slab (5%)" },
+                      { id: "sales_3pct", label: "Salesperson (3%)" },
+                      { id: "custom", label: "Custom ₹ Payout" },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setSimMode(m.id)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                        simMode === m.id
+                          ? "bg-violet-600 border-violet-600 text-white"
+                          : "bg-white dark:bg-zinc-900 border-border text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                  {simMode === "custom" && (
+                    <input
+                      type="number"
+                      min={0}
+                      max={50000}
+                      value={customSimInr}
+                      onChange={(e) => setCustomSimInr(e.target.value)}
+                      className="w-24 h-8 px-2.5 rounded-lg border border-border bg-white dark:bg-zinc-900 text-xs font-mono"
+                    />
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                  <div className="p-3 bg-white dark:bg-zinc-900 rounded-xl border border-violet-100 dark:border-violet-900/30">
+                    <span className="text-[10px] text-muted-foreground uppercase font-bold block">Simulated Commission</span>
+                    <span className="text-base font-black font-mono text-violet-700 dark:text-violet-300">{formatInr(simCommAmount)}</span>
+                    <span className="text-[10px] text-muted-foreground block mt-0.5">{simModeLabel}</span>
+                  </div>
+                  <div className="p-3 bg-white dark:bg-zinc-900 rounded-xl border border-violet-100 dark:border-violet-900/30">
+                    <span className="text-[10px] text-muted-foreground uppercase font-bold block">Sec 194H TDS</span>
+                    <span className="text-base font-black font-mono text-amber-700 dark:text-amber-300">{formatInr(simTdsAmount)}</span>
+                    <span className="text-[10px] text-muted-foreground block mt-0.5">{simHasPan ? "5% (PAN verified)" : "20% (Sec 206AA penal)"}</span>
+                  </div>
+                  <div className="p-3 bg-white dark:bg-zinc-900 rounded-xl border border-violet-100 dark:border-violet-900/30">
+                    <span className="text-[10px] text-muted-foreground uppercase font-bold block">Net Bank Payout</span>
+                    <span className="text-base font-black font-mono text-foreground">{formatInr(simNetPayoutToPartner)}</span>
+                    <span className="text-[10px] text-muted-foreground block mt-0.5">To partner / promoter</span>
+                  </div>
+                  <div className="p-3 bg-white dark:bg-zinc-900 rounded-xl border border-emerald-200 dark:border-emerald-900/50">
+                    <span className="text-[10px] text-muted-foreground uppercase font-bold block">In-Hand Net Profit</span>
+                    <span className={`text-base font-black font-mono ${simNetPocket >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600"}`}>
+                      {formatInr(simNetPocket)} ({formatPct(simNetMarginPct)})
+                    </span>
+                    <span className="text-[10px] text-muted-foreground block mt-0.5">
+                      After {formatInr(overheadTotal)} overheads
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  <strong>Accounting Rule:</strong> Real/linked commissions deduct inside <em>Services</em> automatically. Direct website leads stay strictly <strong>₹0</strong> (no phantom commission). Contractor payouts use <strong>Sec 194C</strong> (1% individual / 2% firm / 20% no-PAN).
+                </p>
               </div>
             )}
 
