@@ -49,7 +49,13 @@ export function DispatchHubClient({
           availableInstallers={surveyInstallers}
         />
       ) : (
-        <DispatchClient jobs={jobs} hubs={hubs} installers={installers} />
+        <DispatchClient
+          jobs={jobs}
+          hubs={hubs}
+          installers={installers}
+          bookings={bookings}
+          surveys={surveys}
+        />
       )}
     </div>
   );

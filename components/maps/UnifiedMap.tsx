@@ -76,6 +76,7 @@ export interface UnifiedMapProps {
   basemap?: UnifiedBasemap;
   showBasemapToggle?: boolean;
   fitBoundsPoints?: { lat: number; lng: number }[];
+  fitBoundsKey?: string | number;
   onMapClick?: (lat: number, lng: number) => void;
   className?: string;
   height?: string;
@@ -118,13 +119,17 @@ function ResizeAndViewportSync({
   center,
   zoom,
   fitBoundsPoints,
+  fitBoundsKey,
 }: {
   center: { lat: number; lng: number };
   zoom: number;
   fitBoundsPoints?: { lat: number; lng: number }[];
+  fitBoundsKey?: string | number;
 }) {
   const map = useMap();
   const fittedRef = useRef(false);
+  const lastFitKeyRef = useRef<string | number | undefined>(undefined);
+  const lastCenterRef = useRef<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => {
     const container = map.getContainer();
@@ -142,19 +147,34 @@ function ResizeAndViewportSync({
   }, [map]);
 
   useEffect(() => {
-    if (fitBoundsPoints && fitBoundsPoints.length >= 2 && !fittedRef.current) {
-      fittedRef.current = true;
-      const bounds = L.latLngBounds(fitBoundsPoints.map((p) => [p.lat, p.lng] as [number, number]));
-      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
-      return;
+    if (fitBoundsPoints && fitBoundsPoints.length >= 2) {
+      const shouldRefit =
+        !fittedRef.current ||
+        (fitBoundsKey !== undefined && lastFitKeyRef.current !== fitBoundsKey);
+      if (shouldRefit) {
+        fittedRef.current = true;
+        lastFitKeyRef.current = fitBoundsKey;
+        lastCenterRef.current = { lat: center.lat, lng: center.lng };
+        const bounds = L.latLngBounds(fitBoundsPoints.map((p) => [p.lat, p.lng] as [number, number]));
+        map.fitBounds(bounds, { padding: [44, 44], maxZoom: 14 });
+        return;
+      }
     }
     if (!fitBoundsPoints || fitBoundsPoints.length < 2) {
       fittedRef.current = false;
+      lastFitKeyRef.current = undefined;
     }
-  }, [fitBoundsPoints, map]);
+  }, [fitBoundsPoints, fitBoundsKey, map]);
 
   useEffect(() => {
     if (typeof center.lat === "number" && typeof center.lng === "number") {
+      const prev = lastCenterRef.current;
+      const changed =
+        !prev ||
+        Math.abs(prev.lat - center.lat) > 0.00001 ||
+        Math.abs(prev.lng - center.lng) > 0.00001;
+      if (!changed) return;
+      lastCenterRef.current = { lat: center.lat, lng: center.lng };
       map.setView([center.lat, center.lng], map.getZoom() || zoom, { animate: true });
     }
   }, [center.lat, center.lng, zoom, map]);
@@ -233,6 +253,7 @@ export default function UnifiedMap({
   basemap: initialBasemap = "street",
   showBasemapToggle = false,
   fitBoundsPoints,
+  fitBoundsKey,
   onMapClick,
   className = "",
   height = "100%",
@@ -316,7 +337,12 @@ export default function UnifiedMap({
             maxNativeZoom={tile.maxNativeZoom}
             maxZoom={tile.maxZoom}
           />
-          <ResizeAndViewportSync center={center} zoom={zoom} fitBoundsPoints={fitBoundsPoints} />
+          <ResizeAndViewportSync
+            center={center}
+            zoom={zoom}
+            fitBoundsPoints={fitBoundsPoints}
+            fitBoundsKey={fitBoundsKey}
+          />
           <ClickBridge onClick={onMapClick} />
 
           {polygons.map((poly) => (

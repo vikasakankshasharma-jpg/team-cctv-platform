@@ -40,10 +40,14 @@ export function DispatchClient({
   jobs,
   hubs,
   installers,
+  bookings = [],
+  surveys = [],
 }: {
   jobs: Job[];
   hubs: Hub[];
   installers: Installer[];
+  bookings?: any[];
+  surveys?: any[];
 }) {
   const [activeTab, setActiveTab] = useState<"active" | "surveys" | "map" | "completed">("active");
   const [searchQuery, setSearchQuery] = useState("");
@@ -52,7 +56,7 @@ export function DispatchClient({
   const [selectedCity, setSelectedCity] = useState("all");
   const [demoFilter, setDemoFilter] = useState<DemoDataFilter>("all");
   const [timeRange, setTimeRange] = useState<TimeRangeValue>({ preset: "all" });
-  const [onlySlaRisk, setOnlySlaRisk] = useState(false);
+  const [kpiFilter, setKpiFilter] = useState<"all" | "awaiting" | "active" | "surveys" | "sla">("all");
   const [page, setPage] = useState(1);
   const { prefs, updatePrefs } = useTablePreferences("admin-dispatch-jobs", {
     pageSize: 20,
@@ -274,28 +278,50 @@ export function DispatchClient({
     totalPayable: number;
   } | null>(null);
 
+  const isClosedStatus = (status: any) =>
+    ["completed", "audited", "cancelled"].includes(String(status || "").toLowerCase());
+
+  const isAwaitingDispatchJob = (j: Job) =>
+    !j.installer_id ||
+    ["pending", "pending_dispatch", "created", "unassigned"].includes(
+      String(j.status || "").toLowerCase()
+    );
+
+  const isActiveFieldJob = (j: Job) =>
+    [
+      "en_route",
+      "in_transit",
+      "arrived",
+      "dispatched",
+      "assigned",
+      "in_progress",
+      "installing",
+      "pending_customer_approval",
+    ].includes(String(j.status || "").toLowerCase());
+
+  const isSlaRiskJob = (j: Job, now: Date = new Date()) =>
+    !isClosedStatus(j.status) && Boolean(j.sla_deadline) && new Date(j.sla_deadline as any) < now;
+
   const activeJobs = jobs.filter(
-    (j) => !["completed", "audited", "cancelled"].includes(j.status) && j.type !== "survey"
+    (j) => !isClosedStatus(j.status) && String(j.type || "").toLowerCase() !== "survey"
   );
   const surveyJobs = jobs.filter(
-    (j) => j.type === "survey" && !["completed", "audited", "cancelled"].includes(j.status)
+    (j) => String(j.type || "").toLowerCase() === "survey" && !isClosedStatus(j.status)
   );
-  const completedJobs = jobs.filter((j) =>
-    ["completed", "audited", "cancelled"].includes(j.status)
-  );
+  const completedJobs = jobs.filter((j) => isClosedStatus(j.status));
 
-  const awaitingDispatch = activeJobs.filter(
-    (j) => !j.installer_id || ["pending", "created", "unassigned"].includes(String(j.status || "").toLowerCase())
-  ).length;
-  const installingCount = activeJobs.filter((j) =>
-    ["dispatched", "assigned", "in_progress", "installing"].includes(j.status)
-  ).length;
-  const slaRiskCount = jobs.filter(
-    (j) =>
-      !["completed", "audited", "cancelled"].includes(j.status) &&
-      j.sla_deadline &&
-      new Date(j.sla_deadline as any) < new Date()
-  ).length;
+  const awaitingDispatch = activeJobs.filter(isAwaitingDispatchJob).length;
+  const installingCount = activeJobs.filter(isActiveFieldJob).length;
+  const slaRiskCount = jobs.filter((j) => isSlaRiskJob(j)).length;
+
+  const toggleKpiFilter = (next: "awaiting" | "active" | "surveys" | "sla") => {
+    setKpiFilter((prev) => (prev === next ? "all" : next));
+    setPage(1);
+    if (activeTab !== "map") {
+      if (next === "surveys") setActiveTab("surveys");
+      else if (next === "awaiting" || next === "active") setActiveTab("active");
+    }
+  };
 
   const baseTabJobs =
     activeTab === "surveys"
@@ -356,13 +382,10 @@ export function DispatchClient({
       if (selectedCity !== "all" && String((job as any).geo_city || "").trim() !== selectedCity) {
         return false;
       }
-      if (onlySlaRisk) {
-        const isAtRisk =
-          !["completed", "audited", "cancelled"].includes(job.status) &&
-          Boolean(job.sla_deadline) &&
-          new Date(job.sla_deadline as any) < now;
-        if (!isAtRisk) return false;
-      }
+      if (kpiFilter === "awaiting" && !isAwaitingDispatchJob(job)) return false;
+      if (kpiFilter === "active" && !isActiveFieldJob(job)) return false;
+      if (kpiFilter === "surveys" && String(job.type || "").toLowerCase() !== "survey") return false;
+      if (kpiFilter === "sla" && !isSlaRiskJob(job, now)) return false;
       if (timeRange.preset !== "all") {
         const slotDate = job.scheduled_at || (job as any).site_visit_date || (job as any).created_at;
         if (!matchesTimeRange(slotDate, timeRange)) return false;
@@ -391,7 +414,7 @@ export function DispatchClient({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [baseTabJobs, demoFilter, searchQuery, selectedState, selectedDistrict, selectedCity, timeRange, onlySlaRisk, hubs, installers]);
+  }, [baseTabJobs, demoFilter, searchQuery, selectedState, selectedDistrict, selectedCity, timeRange, kpiFilter, hubs, installers]);
 
   const totalPages = Math.max(1, Math.ceil(displayJobs.length / prefs.pageSize));
   const safePage = Math.min(page, totalPages);
@@ -461,69 +484,128 @@ export function DispatchClient({
         ))}
       </div>
 
-      {/* 4-Stat Operational Summary Bar */}
+      {/* 4-Stat Operational Summary Bar (All 4 clickable KPI filters synced to Table + Map) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => toggleKpiFilter("awaiting")}
+          className={`text-left rounded-xl bg-[var(--surface)] border p-4 flex items-center justify-between cursor-pointer transition-all ${
+            kpiFilter === "awaiting"
+              ? "border-[#0057D9] ring-2 ring-[#0057D9]/20"
+              : "border-[var(--border)] hover:border-[#0057D9]/50"
+          }`}
+        >
           <div>
-            <p className="text-xs font-medium text-[var(--muted)]">Awaiting Dispatch</p>
-            <p className="text-2xl font-bold font-mono tabular-nums text-[var(--text)] mt-1">{awaitingDispatch}</p>
+            <p className="text-xs font-semibold text-[var(--text)] flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#0057D9]" />
+              <span>Awaiting Dispatch</span>
+            </p>
+            <p className="text-[11px] text-[var(--muted)] mt-0.5">
+              {kpiFilter === "awaiting" ? "Filtered · click to clear" : "Click to filter"}
+            </p>
           </div>
-          <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-            <Package className="w-4 h-4" />
+          <div className="flex items-center gap-2">
+            <span className="text-2xl font-bold font-mono tabular-nums text-[var(--text)]">{awaitingDispatch}</span>
+            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <Package className="w-4 h-4" />
+            </div>
           </div>
-        </div>
-
-        <div className="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-[var(--muted)]">On-Site / Active</p>
-            <p className="text-2xl font-bold font-mono tabular-nums text-[var(--text)] mt-1">{installingCount}</p>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-            <Wrench className="w-4 h-4" />
-          </div>
-        </div>
-
-        <div className="rounded-xl bg-[var(--surface)] border border-[var(--border)] p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-[var(--muted)]">Active Surveys</p>
-            <p className="text-2xl font-bold font-mono tabular-nums text-[var(--text)] mt-1">{surveyJobs.length}</p>
-          </div>
-          <div className="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-            <Calendar className="w-4 h-4" />
-          </div>
-        </div>
+        </button>
 
         <button
           type="button"
-          onClick={() => {
-            setOnlySlaRisk((v) => !v);
-            setPage(1);
-          }}
-          className={`text-left rounded-xl bg-[var(--surface)] border p-4 flex items-center justify-between cursor-pointer transition-colors ${
-            onlySlaRisk
+          onClick={() => toggleKpiFilter("active")}
+          className={`text-left rounded-xl bg-[var(--surface)] border p-4 flex items-center justify-between cursor-pointer transition-all ${
+            kpiFilter === "active"
+              ? "border-emerald-500 ring-2 ring-emerald-500/20"
+              : "border-[var(--border)] hover:border-emerald-500/50"
+          }`}
+        >
+          <div>
+            <p className="text-xs font-semibold text-[var(--text)] flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span>On-Site / Active</span>
+            </p>
+            <p className="text-[11px] text-[var(--muted)] mt-0.5">
+              {kpiFilter === "active" ? "Filtered · click to clear" : "Live field crew"}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-2xl font-bold font-mono tabular-nums text-[var(--text)]">{installingCount}</span>
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Wrench className="w-4 h-4" />
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleKpiFilter("surveys")}
+          className={`text-left rounded-xl bg-[var(--surface)] border p-4 flex items-center justify-between cursor-pointer transition-all ${
+            kpiFilter === "surveys"
+              ? "border-violet-500 ring-2 ring-violet-500/20"
+              : "border-[var(--border)] hover:border-violet-500/50"
+          }`}
+        >
+          <div>
+            <p className="text-xs font-semibold text-[var(--text)] flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-violet-500" />
+              <span>Active Surveys</span>
+            </p>
+            <p className="text-[11px] text-[var(--muted)] mt-0.5">
+              {kpiFilter === "surveys" ? "Filtered · click to clear" : "Pending site check"}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-2xl font-bold font-mono tabular-nums text-[var(--text)]">{surveyJobs.length}</span>
+            <div className="w-8 h-8 rounded-lg bg-violet-50 dark:bg-violet-950/40 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+              <Calendar className="w-4 h-4" />
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleKpiFilter("sla")}
+          className={`text-left rounded-xl bg-[var(--surface)] border p-4 flex items-center justify-between cursor-pointer transition-all ${
+            kpiFilter === "sla"
               ? "border-red-500 ring-2 ring-red-500/20"
               : slaRiskCount > 0
-                ? "border-red-300 dark:border-red-800 hover:border-red-500"
+                ? "border-amber-300 dark:border-amber-800 hover:border-red-500"
                 : "border-[var(--border)] hover:border-[var(--border2)]"
           }`}
           title="Click to filter SLA Risk >24h jobs"
         >
           <div>
-            <p className={`text-xs font-medium ${slaRiskCount > 0 || onlySlaRisk ? "text-red-600 dark:text-red-400" : "text-[var(--muted)]"}`}>
-              SLA Risk &gt;24h {onlySlaRisk ? "(Filtered)" : ""}
+            <p className={`text-xs font-semibold flex items-center gap-1.5 ${slaRiskCount > 0 || kpiFilter === "sla" ? "text-red-600 dark:text-red-400" : "text-[var(--text)]"}`}>
+              <span className={`w-2 h-2 rounded-full ${slaRiskCount > 0 || kpiFilter === "sla" ? "bg-red-500" : "bg-slate-400"}`} />
+              <span>SLA Risk &gt;24h</span>
             </p>
-            <p className={`text-2xl font-bold font-mono tabular-nums mt-1 ${slaRiskCount > 0 || onlySlaRisk ? "text-red-600 dark:text-red-400" : "text-[var(--text)]"}`}>{slaRiskCount}</p>
+            <p className={`text-[11px] mt-0.5 ${slaRiskCount > 0 || kpiFilter === "sla" ? "text-red-600/80 dark:text-red-400/80" : "text-[var(--muted)]"}`}>
+              {kpiFilter === "sla" ? "Filtered · click to clear" : "Needs immediate action"}
+            </p>
           </div>
-          <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${slaRiskCount > 0 || onlySlaRisk ? "bg-red-50 dark:bg-red-950/40 text-red-600" : "bg-[var(--surface2)] text-[var(--muted)]"}`}>
-            <AlertTriangle className="w-4 h-4" />
+          <div className="flex items-center gap-2">
+            <span className={`text-2xl font-bold font-mono tabular-nums ${slaRiskCount > 0 || kpiFilter === "sla" ? "text-red-600 dark:text-red-400" : "text-[var(--text)]"}`}>{slaRiskCount}</span>
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${slaRiskCount > 0 || kpiFilter === "sla" ? "bg-red-50 dark:bg-red-950/40 text-red-600" : "bg-[var(--surface2)] text-[var(--muted)]"}`}>
+              <AlertTriangle className="w-4 h-4" />
+            </div>
           </div>
         </button>
       </div>
 
       {/* Main Content */}
       {activeTab === "map" ? (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden min-h-[480px]">
-          <DispatchMapWidget />
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden min-h-[560px]">
+          <DispatchMapWidget
+            jobs={jobs}
+            bookings={bookings}
+            surveys={surveys}
+            hubs={hubs}
+            installers={installers}
+            activeKpiFilter={kpiFilter}
+            onClearKpiFilter={() => setKpiFilter("all")}
+          />
         </div>
       ) : (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
