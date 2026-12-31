@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ import { matchesTimeRange, type TimeRangeValue } from "@/lib/time-range-filter";
 import { calculateInactivityAging } from "@/lib/inactivity-tracker";
 import { useTranslation } from "@/hooks/useTranslation";
 import { TranslatedText } from "@/components/shared/TranslatedText";
-import { MapPin, Search, X, Phone, MessageSquare, FileText, Receipt, ArrowUpRight, GitMerge, ChevronDown, ChevronRight, Users, List } from "lucide-react";
+import { MapPin, Search, X, Phone, MessageSquare, FileText, Receipt, ArrowUpRight, GitMerge, ChevronDown, ChevronRight, Users, List, SlidersHorizontal, ChevronUp } from "lucide-react";
 import { MergeLeadModal } from "./MergeLeadModal";
 import { matchesLeadSearchQuery, groupLeadsByCustomer, findSuspectedDuplicatePair } from "@/lib/admin/lead-search";
 import {
@@ -93,6 +93,13 @@ interface LeadPipelineTableClientProps {
   leads: LeadListRow[];
   currentFilter: string;
   testLeadsCount: number;
+  segmentCounts?: {
+    genuine: number;
+    all: number;
+    won: number;
+    survey: number;
+    test: number;
+  };
 }
 
 const LEAD_DATE_FIELDS: DateFieldOption[] = [
@@ -114,15 +121,30 @@ export function LeadPipelineTableClient({
   leads,
   currentFilter,
   testLeadsCount,
+  segmentCounts,
 }: LeadPipelineTableClientProps) {
   const { t } = useTranslation();
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedState, setSelectedState] = useState<string>("all");
   const [selectedDistrict, setSelectedDistrict] = useState<string>("all");
   const [selectedCity, setSelectedCity] = useState<string>("all");
   const [selectedZone, setSelectedZone] = useState<"all" | "local_hub" | "outstation">("all");
   const [selectedChannel, setSelectedChannel] = useState<"all" | "cross" | "web" | "whatsapp" | "needs_reply" | "same_phone">("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewGrouping, setViewGrouping] = useState<"grouped" | "flat">("grouped");
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement | null)?.isContentEditable) return;
+      e.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const [mergeTargetPhone, setMergeTargetPhone] = useState<string | null>(null);
   const [mergeInitialId, setMergeInitialId] = useState<string>("");
@@ -340,262 +362,318 @@ export function LeadPipelineTableClient({
     }
   };
 
+  const activeTrayFilterCount =
+    (currentFilter !== "all" && currentFilter !== "genuine" ? 1 : 0) +
+    (selectedZone !== "all" ? 1 : 0) +
+    (selectedChannel !== "all" ? 1 : 0) +
+    (timeRange.preset !== "all" ? 1 : 0);
+
+  const resetAllLocalFilters = () => {
+    setSearchQuery("");
+    setSelectedState("all");
+    setSelectedDistrict("all");
+    setSelectedCity("all");
+    setSelectedZone("all");
+    setSelectedChannel("all");
+    setTimeRange({ preset: "all" });
+    setPage(1);
+  };
+
   return (
-    <Card className="min-w-0">
-      <CardHeader className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 space-y-0 pb-4">
-        <div className="min-w-0">
-          <CardTitle className="leading-snug">
-            {currentFilter === "genuine" ? (
-              <TranslatedText tKey="adm_leads_card_genuine" defaultText="Genuine Client Inquiries" />
-            ) : currentFilter === "won" ? (
-              <TranslatedText tKey="adm_leads_card_won" defaultText="Won / Paid Deals" />
-            ) : currentFilter === "survey" ? (
-              <TranslatedText tKey="adm_leads_card_survey" defaultText="Site Survey Bookings" />
-            ) : currentFilter === "test" ? (
-              <TranslatedText tKey="adm_leads_card_test" defaultText="Test & Synthetic Records" />
-            ) : (
-              <TranslatedText tKey="adm_leads_card_all" defaultText="All Leads & Inquiries" />
-            )}{" "}
-            ({hasActiveLocalFilter ? `${filteredLeads.length} / ${leads.length}` : leads.length})
-          </CardTitle>
-          <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-            {currentFilter === "genuine" && testLeadsCount > 0 ? (
-              <TranslatedText
-                tKey="adm_leads_sub_filter_test"
-                defaultText="Hiding {count} test records. Open Test Records or All Pipeline tab to view them."
-                params={{ count: String(testLeadsCount) }}
-              />
-            ) : currentFilter === "test" ? (
-              <TranslatedText tKey="adm_leads_sub_test_only" defaultText="Displaying synthetic and verification test records." />
-            ) : (
-              <TranslatedText
-                tKey="adm_leads_sub_showing"
-                defaultText="Showing {count} lead records."
-                params={{ count: String(filteredLeads.length) }}
-              />
-            )}
-          </p>
+    <div className="space-y-3 min-w-0">
+      {/* Row 2 View & Density Bar (cleanly pairs right beneath the HubTabs underline) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center rounded-lg border border-border bg-white dark:bg-zinc-900 p-0.5 text-[11px] font-semibold shadow-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setViewGrouping("grouped");
+                setPage(1);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap ${
+                viewGrouping === "grouped"
+                  ? "bg-[#0057D9] text-white shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              By Customer ({customerGroups.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setViewGrouping("flat");
+                setPage(1);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md cursor-pointer transition-colors whitespace-nowrap ${
+                viewGrouping === "flat"
+                  ? "bg-[#0057D9] text-white shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              All Rows ({filteredLeads.length})
+            </button>
+          </div>
+          <span className="text-[11px] text-muted-foreground hidden sm:inline">
+            {currentFilter === "genuine" && testLeadsCount > 0
+              ? `Genuine Clients · Hiding ${testLeadsCount} test`
+              : currentFilter === "won"
+                ? "Won / Paid Deals"
+                : currentFilter === "survey"
+                  ? "Site Survey Bookings"
+                  : currentFilter === "test"
+                    ? "Test & Synthetic Records"
+                    : "All Pipeline Leads"}
+            {hasActiveLocalFilter ? ` · ${filteredLeads.length} of ${leads.length}` : ""}
+          </span>
         </div>
 
-        {/* ── Quick Search + City / PIN Code Filter Controls ── */}
-        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-          <div className="relative flex-1 sm:flex-initial min-w-[210px]">
+        <TableViewToolbar
+          prefs={prefs}
+          onUpdatePrefs={(patch) => {
+            updatePrefs(patch);
+            if (patch.pageSize) setPage(1);
+          }}
+          columns={LEAD_COLUMNS}
+          onToggleColumn={toggleColumn}
+        />
+      </div>
+
+      {/* Main Unified Card (Search Bar + Collapsible 4-Column Filters Tray + Grid-Aligned Table) */}
+      <Card className="min-w-0 overflow-hidden">
+        {/* Single-Line Smart Search & Location Command Bar */}
+        <div className="p-3 sm:px-4 border-b border-border bg-white dark:bg-[#121721] flex flex-wrap lg:flex-nowrap items-center gap-2">
+          <div className="relative flex-1 min-w-[230px]">
             <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              ref={searchInputRef}
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t("adm_leads_search_geo", "Search name, phone, PIN, district, ₹42661, >25k, IP...")}
-              className="w-full h-9 pl-8 pr-7 rounded-lg border border-border bg-background text-xs text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder={t("adm_leads_search_geo", "Search name, phone, PIN, district, ₹42,661, >25k, IP...")}
+              className="w-full h-9 pl-8 pr-9 rounded-lg border border-border bg-background text-xs text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-primary/20 transition-all"
             />
-            {searchQuery && (
+            {searchQuery ? (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
                 aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
+            ) : (
+              <kbd className="hidden sm:inline-flex items-center justify-center w-5 h-5 rounded border border-border bg-muted/60 text-[10px] font-mono text-muted-foreground absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
+                /
+              </kbd>
             )}
           </div>
 
-          {stateOptions.length > 0 && (
-            <select
-              aria-label="Filter by State"
-              value={selectedState}
-              onChange={(e) => {
-                setSelectedState(e.target.value);
-                setSelectedDistrict("all");
-                setSelectedCity("all");
-                setPage(1);
-              }}
-              className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer max-w-[155px]"
-            >
-              <option value="all">All States</option>
-              {stateOptions.map(([stName, count]) => (
-                <option key={stName} value={stName}>
-                  {stName} ({count})
-                </option>
-              ))}
-            </select>
-          )}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full lg:w-auto shrink-0">
+            {stateOptions.length > 0 && (
+              <select
+                aria-label="Filter by State"
+                value={selectedState}
+                onChange={(e) => {
+                  setSelectedState(e.target.value);
+                  setSelectedDistrict("all");
+                  setSelectedCity("all");
+                  setPage(1);
+                }}
+                className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer flex-1 sm:flex-initial max-w-[145px]"
+              >
+                <option value="all">All States</option>
+                {stateOptions.map(([stName, count]) => (
+                  <option key={stName} value={stName}>
+                    {stName} ({count})
+                  </option>
+                ))}
+              </select>
+            )}
 
-          {districtOptions.length > 0 && (
-            <select
-              aria-label="Filter by District"
-              value={selectedDistrict}
-              onChange={(e) => {
-                setSelectedDistrict(e.target.value);
-                setSelectedCity("all");
-                setPage(1);
-              }}
-              className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer max-w-[160px]"
-            >
-              <option value="all">All Districts</option>
-              {districtOptions.map(([distName, count]) => (
-                <option key={distName} value={distName}>
-                  {distName} ({count})
-                </option>
-              ))}
-            </select>
-          )}
+            {districtOptions.length > 0 && (
+              <select
+                aria-label="Filter by District"
+                value={selectedDistrict}
+                onChange={(e) => {
+                  setSelectedDistrict(e.target.value);
+                  setSelectedCity("all");
+                  setPage(1);
+                }}
+                className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer flex-1 sm:flex-initial max-w-[145px]"
+              >
+                <option value="all">All Districts</option>
+                {districtOptions.map(([distName, count]) => (
+                  <option key={distName} value={distName}>
+                    {distName} ({count})
+                  </option>
+                ))}
+              </select>
+            )}
 
-          {cityOptions.length > 0 && (
-            <select
-              aria-label="Filter by City"
-              value={selectedCity}
-              onChange={(e) => {
-                setSelectedCity(e.target.value);
-                setPage(1);
-              }}
-              className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer max-w-[160px]"
-            >
-              <option value="all">{t("adm_leads_all_cities", "All Cities")}</option>
-              {cityOptions.map(([cityName, count]) => (
-                <option key={cityName} value={cityName}>
-                  {cityName} ({count})
-                </option>
-              ))}
-            </select>
-          )}
+            {cityOptions.length > 0 && (
+              <select
+                aria-label="Filter by City"
+                value={selectedCity}
+                onChange={(e) => {
+                  setSelectedCity(e.target.value);
+                  setPage(1);
+                }}
+                className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer flex-1 sm:flex-initial max-w-[140px]"
+              >
+                <option value="all">{t("adm_leads_all_cities", "All Cities")}</option>
+                {cityOptions.map(([cityName, count]) => (
+                  <option key={cityName} value={cityName}>
+                    {cityName} ({count})
+                  </option>
+                ))}
+              </select>
+            )}
 
-          <select
-            aria-label="Filter by Service Area"
-            value={selectedZone}
-            onChange={(e) => {
-              setSelectedZone(e.target.value as "all" | "local_hub" | "outstation");
-              setPage(1);
-            }}
-            className="h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
-          >
-            <option value="all">{t("adm_leads_all_zones", "All Areas")}</option>
-            <option value="local_hub">🟢 {t("adm_leads_zone_hub", "Local Hub")}</option>
-            <option value="outstation">🟡 {t("adm_leads_zone_out", "Outstation")}</option>
-          </select>
-
-          {hasActiveLocalFilter && (
-            <Button
+            <button
               type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setSearchQuery("");
-                setSelectedState("all");
-                setSelectedDistrict("all");
-                setSelectedCity("all");
-                setSelectedZone("all");
-                setSelectedChannel("all");
-                setTimeRange({ preset: "all" });
-                setPage(1);
-              }}
-              className="h-9 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => setFiltersOpen((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                filtersOpen || activeTrayFilterCount > 0
+                  ? "bg-[#EFF6FF] dark:bg-blue-950/50 border-blue-300 dark:border-blue-800 text-[#0057D9] dark:text-blue-300"
+                  : "bg-background border-border text-foreground hover:bg-muted"
+              }`}
             >
-              {t("adm_leads_clear_filters", "Reset")}
-            </Button>
-          )}
-        </div>
-      </CardHeader>
-
-      <div className="px-6 pb-3 space-y-2.5">
-        {/* IST Smart Time Filter + Date-Field Toggle */}
-        <SmartTimeFilter
-          value={timeRange}
-          onChange={(next) => {
-            setTimeRange(next);
-            setPage(1);
-          }}
-          dateFields={LEAD_DATE_FIELDS}
-          activeDateField={dateField}
-          onDateFieldChange={(f) => {
-            setDateField(f);
-            setPage(1);
-          }}
-          shownCount={filteredLeads.length}
-          totalCount={leads.length}
-        />
-
-        {/* Channel Pills + View/Pagination Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
-            {(
-              [
-                { id: "all", label: `All Channels (${leads.length})` },
-                { id: "cross", label: `Web + WhatsApp (${channelCounts.cross})` },
-                { id: "web", label: `Web Only (${channelCounts.webOnly})` },
-                { id: "whatsapp", label: `WhatsApp Only (${channelCounts.waOnly})` },
-                { id: "needs_reply", label: `Needs Reply (${channelCounts.needsReply})` },
-                { id: "same_phone", label: `Repeat Customers (${channelCounts.samePhone})` },
-              ] as const
-            ).map((ch) => (
-              <button
-                key={ch.id}
-                type="button"
-                onClick={() => {
-                  setSelectedChannel(ch.id);
-                  setPage(1);
-                }}
-                className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-                  selectedChannel === ch.id
-                    ? "bg-[#0057D9] border-[#0057D9] text-white"
-                    : (ch.id === "needs_reply" && channelCounts.needsReply > 0) ||
-                      (ch.id === "same_phone" && channelCounts.samePhone > 0)
-                      ? "bg-amber-50 border-amber-300 text-[#B45309] dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300"
-                      : "bg-background border-border text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {ch.label}
-              </button>
-            ))}
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Filters{activeTrayFilterCount > 0 ? ` (${activeTrayFilterCount})` : ""}</span>
+              {filtersOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-[11px] font-semibold">
-              <button
-                type="button"
-                onClick={() => {
-                  setViewGrouping("grouped");
+        {/* Collapsible 4-Column Detailed Filters Tray */}
+        {filtersOpen && (
+          <div className="px-4 py-3.5 border-b border-border bg-slate-50/80 dark:bg-zinc-900/50 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-4">
+            {/* Col 1: Record Segment */}
+            {segmentCounts && (
+              <div className="xl:col-span-3 space-y-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Record Segment</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: "genuine", href: "/admin/leads?filter=genuine", label: `Genuine (${segmentCounts.genuine})` },
+                    { id: "all", href: "/admin/leads?filter=all", label: `All (${segmentCounts.all})` },
+                    { id: "won", href: "/admin/leads?filter=won", label: `Won / Paid (${segmentCounts.won})` },
+                    { id: "survey", href: "/admin/leads?filter=survey", label: `Surveys (${segmentCounts.survey})` },
+                    ...(segmentCounts.test > 0
+                      ? [{ id: "test", href: "/admin/leads?filter=test", label: `Test (${segmentCounts.test})` }]
+                      : []),
+                  ].map((seg) => (
+                    <Link
+                      key={seg.id}
+                      href={seg.href}
+                      className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                        currentFilter === seg.id
+                          ? "bg-[#0057D9] border-[#0057D9] text-white"
+                          : "bg-white dark:bg-zinc-900 border-border text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      {seg.label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Col 2: Date & Window */}
+            <div className={`${segmentCounts ? "xl:col-span-3" : "xl:col-span-4"} space-y-2`}>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Date &amp; Window</p>
+              <SmartTimeFilter
+                value={timeRange}
+                onChange={(next) => {
+                  setTimeRange(next);
                   setPage(1);
                 }}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded cursor-pointer transition-colors ${
-                  viewGrouping === "grouped"
-                    ? "bg-white dark:bg-zinc-900 text-[#0057D9] shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Users className="w-3 h-3" />
-                By Customer ({customerGroups.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setViewGrouping("flat");
+                dateFields={LEAD_DATE_FIELDS}
+                activeDateField={dateField}
+                onDateFieldChange={(f) => {
+                  setDateField(f);
                   setPage(1);
                 }}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded cursor-pointer transition-colors ${
-                  viewGrouping === "flat"
-                    ? "bg-white dark:bg-zinc-900 text-[#0057D9] shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <List className="w-3 h-3" />
-                All Rows ({filteredLeads.length})
-              </button>
+              />
             </div>
-            <TableViewToolbar
-              prefs={prefs}
-              onUpdatePrefs={(patch) => {
-                updatePrefs(patch);
-                if (patch.pageSize) setPage(1);
-              }}
-              columns={LEAD_COLUMNS}
-              onToggleColumn={toggleColumn}
-            />
-          </div>
-        </div>
-      </div>
 
-      <CardContent>
+            {/* Col 3: Channel & Priority */}
+            <div className={`${segmentCounts ? "xl:col-span-4" : "xl:col-span-5"} space-y-2`}>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Channel &amp; Priority</p>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "all", label: `All (${leads.length})` },
+                    { id: "cross", label: `Web+WA (${channelCounts.cross})` },
+                    { id: "web", label: `Web (${channelCounts.webOnly})` },
+                    { id: "whatsapp", label: `WA (${channelCounts.waOnly})` },
+                    { id: "needs_reply", label: `Needs Reply (${channelCounts.needsReply})` },
+                    { id: "same_phone", label: `Repeat (${channelCounts.samePhone})` },
+                  ] as const
+                ).map((ch) => (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedChannel(ch.id);
+                      setPage(1);
+                    }}
+                    className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                      selectedChannel === ch.id
+                        ? "bg-[#0057D9] border-[#0057D9] text-white"
+                        : ch.id === "needs_reply" && channelCounts.needsReply > 0
+                          ? "bg-amber-50 border-amber-300 text-[#B45309] dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300"
+                          : ch.id === "same_phone" && channelCounts.samePhone > 0
+                            ? "bg-[#EFF6FF] border-blue-200 text-[#0057D9] dark:bg-blue-950/40 dark:border-blue-800 dark:text-blue-300"
+                            : "bg-white dark:bg-zinc-900 border-border text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {ch.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Col 4: Service Area & Reset */}
+            <div className={`${segmentCounts ? "xl:col-span-2" : "xl:col-span-3"} space-y-2`}>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Service Area</p>
+                {hasActiveLocalFilter && (
+                  <button
+                    type="button"
+                    onClick={resetAllLocalFilters}
+                    className="text-[11px] font-semibold text-[#0057D9] hover:underline cursor-pointer"
+                  >
+                    Clear all
+                  </button>
+                )}
+              </div>
+              <select
+                aria-label="Filter by Service Area"
+                value={selectedZone}
+                onChange={(e) => {
+                  setSelectedZone(e.target.value as "all" | "local_hub" | "outstation");
+                  setPage(1);
+                }}
+                className="w-full h-8 px-2.5 rounded-lg border border-border bg-white dark:bg-zinc-900 text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
+              >
+                <option value="all">{t("adm_leads_all_zones", "All Areas")}</option>
+                <option value="local_hub">🟢 {t("adm_leads_zone_hub", "Local Hub")}</option>
+                <option value="outstation">🟡 {t("adm_leads_zone_out", "Outstation")}</option>
+              </select>
+              <p className="text-[11px] text-muted-foreground font-mono">
+                Showing {filteredLeads.length} of {leads.length}
+              </p>
+            </div>
+          </div>
+        )}
+
+      <CardContent className="p-0 sm:p-0">
         {filteredLeads.length === 0 ? (
           <div className="text-center py-12 px-4">
             <p className="text-muted-foreground text-sm">
@@ -605,20 +683,7 @@ export function LeadPipelineTableClient({
             </p>
             <div className="mt-4">
               {hasActiveLocalFilter ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setSelectedState("all");
-                    setSelectedDistrict("all");
-                    setSelectedCity("all");
-                    setSelectedZone("all");
-                    setSelectedChannel("all");
-                    setTimeRange({ preset: "all" });
-                    setPage(1);
-                  }}
-                >
+                <Button variant="outline" size="sm" onClick={resetAllLocalFilters}>
                   {t("adm_leads_clear_filters", "Clear City & Search Filters")}
                 </Button>
               ) : (
@@ -631,249 +696,410 @@ export function LeadPipelineTableClient({
             </div>
           </div>
         ) : (
-          <div className="space-y-4">
-            {/* Grouped by Customer View (Default — keeps every exploration visible without forcing Merge!) */}
+          <div className="space-y-0">
+            {/* Grouped by Customer View (Default — Stitch grid-aligned desktop table + crisp mobile cards) */}
             {viewGrouping === "grouped" && (
-              <div className="space-y-2.5">
-                {pagedGroups.map((grp) => {
-                  const isMulti = grp.totalQuotes > 1;
-                  const isExpanded = !isMulti || expandedGroups.has(grp.groupKey);
-                  const latest = grp.latestLead;
-                  const best = grp.bestLead;
-                  const cleanMobile = grp.phone10;
-                  const priceLabel =
-                    grp.minTotal > 0 && grp.maxTotal > grp.minTotal
-                      ? `₹${Math.round(grp.minTotal).toLocaleString("en-IN")} – ₹${Math.round(grp.maxTotal).toLocaleString("en-IN")}`
-                      : grp.maxTotal > 0
-                      ? `₹${Math.round(grp.maxTotal).toLocaleString("en-IN")}`
-                      : "—";
-                  const locText = [latest.city || latest.district, latest.state_abbr || latest.state].filter(Boolean).join(", ");
+              <>
+                {/* Desktop Unified 6-Column Table */}
+                <div className="hidden lg:block overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="bg-slate-50/90 dark:bg-zinc-900/60 hover:bg-slate-50/90 border-b border-border">
+                        <TableHead className="px-4 text-[10px] font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap">Customer</TableHead>
+                        <TableHead className="px-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap">Location &amp; Hub</TableHead>
+                        <TableHead className="px-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap">Setup &amp; Versions</TableHead>
+                        <TableHead className="px-3 text-right text-[10px] font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap">Value (GST Incl.)</TableHead>
+                        <TableHead className="px-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap">Stage</TableHead>
+                        <TableHead className="px-4 text-right text-[10px] font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {pagedGroups.map((grp) => {
+                        const isMulti = grp.totalQuotes > 1;
+                        const isExpanded = isMulti && expandedGroups.has(grp.groupKey);
+                        const latest = grp.latestLead;
+                        const best = grp.bestLead;
+                        const cleanMobile = grp.phone10;
+                        const priceLabel =
+                          grp.minTotal > 0 && grp.maxTotal > grp.minTotal
+                            ? `₹${Math.round(grp.minTotal).toLocaleString("en-IN")} – ₹${Math.round(grp.maxTotal).toLocaleString("en-IN")}`
+                            : grp.maxTotal > 0
+                              ? `₹${Math.round(grp.maxTotal).toLocaleString("en-IN")}`
+                              : "—";
+                        const locText = [latest.city || latest.district, latest.state_abbr || latest.state].filter(Boolean).join(", ");
+                        const hasQuote = !!latest.quoteId || (latest.total_payable || 0) > 0;
+                        const uniqueTechs = Array.from(
+                          new Set(grp.leads.map((l) => String(l.technology || "").trim()).filter(Boolean))
+                        ).slice(0, 3);
+                        const zoneChip =
+                          latest.serviceability === "local_hub" ? (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-[#0F7B4D] border border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300 whitespace-nowrap">
+                              Local Hub
+                            </span>
+                          ) : latest.serviceability === "outstation" ? (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-[#B45309] border border-amber-200 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300 whitespace-nowrap">
+                              Outstation
+                            </span>
+                          ) : null;
 
-                  if (!isMulti) {
-                    const hasQuote = !!latest.quoteId || (latest.total_payable || 0) > 0;
-                    return (
-                      <div key={grp.groupKey} className="rounded-xl border border-border bg-background p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-primary/40 transition-colors">
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-bold text-sm text-foreground">{latest.customer_name}</span>
-                            {getStatusBadge(latest.leadStatus, latest.isPaid)}
-                            {(latest.version_count || 1) > 1 && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EFF6FF] dark:bg-blue-950/50 text-[#0057D9] dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                                v{latest.version_count}
-                              </span>
-                            )}
-                            {latest.copied_from_lead_id && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700">
-                                Copied · #{latest.copied_from_lead_id.slice(0, 6)}
-                              </span>
-                            )}
-                            {(latest.wa_unread_count || 0) > 0 && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-[#B45309] border border-amber-200">
-                                • {latest.wa_unread_count} Unread
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
-                            <span className="font-mono">{latest.customer_mobile || "—"}</span>
-                            {locText && (
-                              <span className="inline-flex items-center gap-1">
-                                <MapPin className="w-3 h-3 text-primary" />
-                                {locText}{latest.pincode ? ` · ${latest.pincode}` : ""}
-                              </span>
-                            )}
-                            {latest.technology && (
-                              <span className="font-medium text-foreground/80">
-                                {latest.camera_count ? `${latest.camera_count}c ` : ""}{latest.technology}
-                              </span>
-                            )}
-                            <Timestamp value={latest.createdAt} mode="compact" className="font-mono" />
-                          </div>
-                        </div>
-                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                          <div className="text-right mr-1">
-                            <div className="font-bold text-sm tabular-nums text-foreground">{priceLabel}</div>
-                            <div className="text-[10px] text-muted-foreground">GST Incl.</div>
-                          </div>
-                          <Link href={`/admin/leads/${latest.leadId}`}>
-                            <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold">Details</Button>
-                          </Link>
-                          {cleanMobile && (
-                            <Link
-                              href={`/admin/whatsapp?phone=91${cleanMobile}`}
-                              className="inline-flex items-center justify-center h-8 w-8 rounded-md text-[#0057D9] bg-[#EFF6FF] border border-blue-200 hover:bg-blue-100"
-                              title="Open WhatsApp Chat"
-                            >
-                              <MessageSquare className="w-3.5 h-3.5" />
-                            </Link>
-                          )}
-                          {hasQuote && (
-                            <a
-                              href={`/api/quote/${latest.quoteId || latest.id}/download`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center justify-center h-8 px-2 rounded-md text-xs font-medium border border-border hover:bg-muted text-foreground"
-                            >
-                              <FileText className="w-3.5 h-3.5 mr-1" /> Quote
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div key={grp.groupKey} className="rounded-xl border border-blue-200/80 dark:border-blue-900/60 bg-white dark:bg-[#121721] overflow-hidden shadow-xs">
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => toggleGroupExpand(grp.groupKey)}
-                        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleGroupExpand(grp.groupKey); } }}
-                        className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[#EFF6FF]/60 dark:bg-blue-950/20 hover:bg-[#EFF6FF] dark:hover:bg-blue-950/35 cursor-pointer transition-colors"
-                      >
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <span className="mt-0.5 text-[#0057D9] shrink-0">
-                            {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                          </span>
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-bold text-sm text-[#111827] dark:text-white">{latest.customer_name}</span>
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0057D9] text-white">
-                                {grp.totalQuotes} Quotes · {grp.totalVersions} Vers
-                              </span>
-                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
-                                Best:
-                              </span>
-                              {getStatusBadge(best.leadStatus, best.isPaid)}
-                              {grp.hasUnread && (
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-[#B45309] border border-amber-200">
-                                  • {grp.totalUnread} Unread
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
-                              <span className="font-mono">{latest.customer_mobile || "—"}</span>
-                              {locText && (
-                                <span className="inline-flex items-center gap-1">
-                                  <MapPin className="w-3 h-3 text-[#0057D9]" />
-                                  {locText}{latest.pincode ? ` · ${latest.pincode}` : ""}
-                                </span>
-                              )}
-                              <span>Latest: <Timestamp value={latest.createdAt} mode="compact" className="font-mono" /></span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pl-6 sm:pl-0" onClick={(e) => e.stopPropagation()}>
-                          <div className="text-right mr-1">
-                            <div className="font-bold text-sm tabular-nums text-[#111827] dark:text-white">{priceLabel}</div>
-                            <div className="text-[10px] text-muted-foreground">Price band (GST Incl.)</div>
-                          </div>
-                          {cleanMobile && (
-                            <Link
-                              href={`/admin/whatsapp?phone=91${cleanMobile}`}
-                              className="inline-flex items-center justify-center h-8 w-8 rounded-md text-[#0057D9] bg-white dark:bg-zinc-900 border border-blue-200 dark:border-blue-800 hover:bg-blue-50"
-                              title="Open WhatsApp Chat"
-                            >
-                              <MessageSquare className="w-3.5 h-3.5" />
-                            </Link>
-                          )}
-                        </div>
-                      </div>
-
-                      {isExpanded && (() => {
-                        const suspectedDup = findSuspectedDuplicatePair(grp.leads);
-                        return (
-                        <div className="divide-y divide-border/70">
-                          {grp.leads.map((lead) => {
-                            const hasQuote = !!lead.quoteId || (lead.total_payable || 0) > 0;
-                            const qLoc = [lead.city || lead.district, lead.pincode].filter(Boolean).join(" · ");
-                            return (
-                              <div key={lead.id} className="px-4 py-2.5 pl-9 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-muted/30">
-                                <div className="min-w-0 space-y-0.5">
-                                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                    <span className="font-mono font-semibold text-foreground">{lead.id.slice(0, 8)}</span>
-                                    {getStatusBadge(lead.leadStatus, lead.isPaid)}
-                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EFF6FF] dark:bg-blue-950/50 text-[#0057D9] dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                                      v{lead.version_count || 1}
+                        if (!isMulti) {
+                          return (
+                            <TableRow key={grp.groupKey} className="hover:bg-muted/30 transition-colors">
+                              <TableCell className={`${cellPadY} px-4 align-middle`}>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-bold text-sm text-foreground">{latest.customer_name}</span>
+                                  {latest.copied_from_lead_id && (
+                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
+                                      Copied · #{latest.copied_from_lead_id.slice(0, 6)}
                                     </span>
-                                    {lead.technology && (
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
-                                        {lead.camera_count ? `${lead.camera_count}c ` : ""}{lead.technology}
-                                      </span>
-                                    )}
-                                    {lead.site_label && (
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-[#0F7B4D] border border-emerald-200">
-                                        {lead.site_label}
-                                      </span>
-                                    )}
-                                    {lead.copied_from_lead_id && (
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600">
-                                        Copied · #{lead.copied_from_lead_id.slice(0, 6)}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-2">
-                                    <Timestamp value={lead.createdAt} mode="compact" className="font-mono" />
-                                    {qLoc && <span>• {qLoc}</span>}
-                                    {lead.area && <span className="truncate max-w-[180px]">• {lead.area}</span>}
-                                  </div>
+                                  )}
+                                  {(latest.wa_unread_count || 0) > 0 && (
+                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-[#B45309] border border-amber-200 whitespace-nowrap">
+                                      • {latest.wa_unread_count} Unread
+                                    </span>
+                                  )}
                                 </div>
-                                <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                                  <span className="font-bold text-sm tabular-nums text-foreground mr-1">
-                                    ₹{Math.round(lead.total_payable || 0).toLocaleString("en-IN")}
+                                <div className="text-[11px] text-muted-foreground font-mono mt-0.5">
+                                  {latest.customer_mobile || "—"}
+                                </div>
+                                <div className="text-[10px] text-muted-foreground mt-0.5">
+                                  <Timestamp value={latest.createdAt} mode="compact" className="font-mono" />
+                                </div>
+                              </TableCell>
+                              <TableCell className={`${cellPadY} px-3 align-middle`}>
+                                <div className="text-xs font-medium text-foreground whitespace-nowrap">
+                                  {locText || "—"}{latest.pincode ? ` · ${latest.pincode}` : ""}
+                                </div>
+                                <div className="mt-1 flex items-center gap-1.5">{zoneChip}</div>
+                              </TableCell>
+                              <TableCell className={`${cellPadY} px-3 align-middle`}>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {latest.technology ? (
+                                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
+                                      {latest.camera_count ? `${latest.camera_count}c ` : ""}{latest.technology}
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground">—</span>
+                                  )}
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EFF6FF] dark:bg-blue-950/50 text-[#0057D9] dark:text-blue-300 border border-blue-200 dark:border-blue-800 whitespace-nowrap">
+                                    v{latest.version_count || 1}
                                   </span>
-                                  <Link href={`/admin/leads/${lead.leadId}`}>
-                                    <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px] font-semibold">Details</Button>
+                                </div>
+                              </TableCell>
+                              <TableCell className={`${cellPadY} px-3 text-right align-middle`}>
+                                <div className="font-bold text-sm tabular-nums text-foreground whitespace-nowrap">{priceLabel}</div>
+                                <div className="text-[10px] text-muted-foreground">GST Incl.</div>
+                              </TableCell>
+                              <TableCell className={`${cellPadY} px-3 align-middle`}>
+                                {getStatusBadge(latest.leadStatus, latest.isPaid)}
+                              </TableCell>
+                              <TableCell className={`${cellPadY} px-4 text-right align-middle`}>
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <Link href={`/admin/leads/${latest.leadId}`}>
+                                    <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs font-semibold">Details</Button>
                                   </Link>
+                                  {cleanMobile && (
+                                    <Link
+                                      href={`/admin/whatsapp?phone=91${cleanMobile}`}
+                                      className="inline-flex items-center justify-center h-8 w-8 rounded-md text-[#0F7B4D] bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100"
+                                      title="Open WhatsApp Chat"
+                                    >
+                                      <MessageSquare className="w-3.5 h-3.5" />
+                                    </Link>
+                                  )}
                                   {hasQuote && (
                                     <a
-                                      href={`/api/quote/${lead.quoteId || lead.id}/download`}
+                                      href={`/api/quote/${latest.quoteId || latest.id}/download`}
                                       target="_blank"
                                       rel="noreferrer"
-                                      className="inline-flex items-center justify-center h-7 px-2 rounded-md text-[11px] font-medium border border-border hover:bg-muted text-foreground"
+                                      className="inline-flex items-center justify-center h-8 px-2.5 rounded-md text-xs font-semibold border border-blue-200 dark:border-blue-800 bg-[#EFF6FF] dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-300 hover:bg-blue-100 whitespace-nowrap"
                                     >
-                                      <FileText className="w-3 h-3 mr-1" /> Quote
+                                      <FileText className="w-3.5 h-3.5 mr-1" /> Quote
                                     </a>
                                   )}
                                 </div>
-                              </div>
-                            );
-                          })}
-                          {cleanMobile && (
-                            <div className={`px-4 py-2 pl-9 flex flex-wrap items-center justify-between gap-2 text-[11px] ${suspectedDup ? "bg-amber-50/70 dark:bg-amber-950/20" : "bg-muted/20"}`}>
-                              {suspectedDup ? (
-                                <span className="font-medium text-[#B45309] dark:text-amber-300">
-                                  Possible duplicate: {suspectedDup.pincode} · {suspectedDup.cameraCount}c {suspectedDup.technology} (both unpaid)
+                              </TableCell>
+                            </TableRow>
+                          );
+                        }
+
+                        const suspectedDup = isExpanded ? findSuspectedDuplicatePair(grp.leads) : null;
+                        return (
+                          <React.Fragment key={grp.groupKey}>
+                            <TableRow
+                              onClick={() => toggleGroupExpand(grp.groupKey)}
+                              className={`cursor-pointer transition-colors ${
+                                isExpanded
+                                  ? "bg-[#EFF6FF]/70 dark:bg-blue-950/30 border-l-[3px] border-l-[#0057D9]"
+                                  : "bg-[#EFF6FF]/35 dark:bg-blue-950/15 hover:bg-[#EFF6FF]/70 dark:hover:bg-blue-950/30 border-l-[3px] border-l-blue-300/80"
+                              }`}
+                            >
+                              <TableCell className={`${cellPadY} px-4 align-middle`}>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[#0057D9] shrink-0">
+                                    {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                                  </span>
+                                  <span className="font-bold text-sm text-foreground whitespace-nowrap">{latest.customer_name}</span>
+                                  {grp.hasUnread && (
+                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-[#B45309] border border-amber-200 whitespace-nowrap">
+                                      • {grp.totalUnread} Unread
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-muted-foreground font-mono mt-0.5 pl-5">{latest.customer_mobile || "—"}</div>
+                                <div className="text-[10px] text-muted-foreground mt-0.5 pl-5">
+                                  Latest: <Timestamp value={latest.createdAt} mode="compact" className="font-mono" />
+                                </div>
+                              </TableCell>
+                              <TableCell className={`${cellPadY} px-3 align-middle`}>
+                                <div className="text-xs font-medium text-foreground whitespace-nowrap">
+                                  {locText || "—"}{latest.pincode ? ` · ${latest.pincode}` : ""}
+                                </div>
+                                <div className="mt-1 flex items-center gap-1.5">{zoneChip}</div>
+                              </TableCell>
+                              <TableCell className={`${cellPadY} px-3 align-middle`}>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#EFF6FF] dark:bg-blue-950/60 text-[#0057D9] dark:text-blue-300 border border-blue-200 dark:border-blue-800 whitespace-nowrap">
+                                  {grp.totalQuotes} Quotes · {grp.totalVersions} Vers
                                 </span>
-                              ) : (
-                                <span className="text-muted-foreground">
-                                  Separate price checks &amp; sites stay independent automatically.
-                                </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setMergeTargetPhone(cleanMobile);
-                                  setMergeInitialId(suspectedDup ? suspectedDup.aId : best.id);
-                                }}
-                                className={`inline-flex items-center gap-1 font-medium cursor-pointer transition-colors ${
-                                  suspectedDup
-                                    ? "px-2 py-1 rounded border border-amber-300 bg-white dark:bg-zinc-900 text-[#B45309] hover:bg-amber-50"
-                                    : "text-muted-foreground hover:text-foreground"
-                                }`}
-                              >
-                                <GitMerge className="w-3 h-3" />
-                                <span>{suspectedDup ? "Combine duplicate deal" : "Combine same deal"}</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
+                                {uniqueTechs.length > 0 && (
+                                  <div className="text-[10px] text-muted-foreground mt-1 whitespace-nowrap">
+                                    {uniqueTechs.join(" · ")}
+                                  </div>
+                                )}
+                              </TableCell>
+                              <TableCell className={`${cellPadY} px-3 text-right align-middle`}>
+                                <div className="font-bold text-sm tabular-nums text-foreground whitespace-nowrap">{priceLabel}</div>
+                                <div className="text-[10px] text-muted-foreground">Price band</div>
+                              </TableCell>
+                              <TableCell className={`${cellPadY} px-3 align-middle`}>
+                                <div className="flex items-center gap-1 whitespace-nowrap">
+                                  <span className="text-[10px] font-semibold text-muted-foreground">Best:</span>
+                                  {getStatusBadge(best.leadStatus, best.isPaid)}
+                                </div>
+                              </TableCell>
+                              <TableCell className={`${cellPadY} px-4 text-right align-middle`} onClick={(e) => e.stopPropagation()}>
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  {cleanMobile && (
+                                    <Link
+                                      href={`/admin/whatsapp?phone=91${cleanMobile}`}
+                                      className="inline-flex items-center justify-center h-8 w-8 rounded-md text-[#0F7B4D] bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100"
+                                      title="Open WhatsApp Chat"
+                                    >
+                                      <MessageSquare className="w-3.5 h-3.5" />
+                                    </Link>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => toggleGroupExpand(grp.groupKey)}
+                                    className="h-8 px-2.5 text-xs font-semibold whitespace-nowrap bg-white dark:bg-zinc-900"
+                                  >
+                                    {isExpanded ? "Collapse" : `View ${grp.totalQuotes}`}
+                                  </Button>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                            {isExpanded && (
+                              <TableRow className="bg-slate-50/60 dark:bg-zinc-900/40 hover:bg-slate-50/60 border-l-[3px] border-l-[#0057D9]">
+                                <TableCell colSpan={6} className="p-0">
+                                  <div className="divide-y divide-border/70 border-t border-border/60">
+                                    {grp.leads.map((lead) => {
+                                      const childHasQuote = !!lead.quoteId || (lead.total_payable || 0) > 0;
+                                      const qLoc = [lead.city || lead.district, lead.pincode].filter(Boolean).join(" · ");
+                                      return (
+                                        <div key={lead.id} className="px-4 py-2.5 pl-10 grid grid-cols-12 items-center gap-2 hover:bg-white/80 dark:hover:bg-zinc-900/60">
+                                          <div className="col-span-3 flex flex-wrap items-center gap-1.5 text-xs">
+                                            <span className="font-mono font-bold text-foreground">{lead.id.slice(0, 8)}</span>
+                                            {getStatusBadge(lead.leadStatus, lead.isPaid)}
+                                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EFF6FF] dark:bg-blue-950/50 text-[#0057D9] dark:text-blue-300 border border-blue-200 dark:border-blue-800 whitespace-nowrap">
+                                              v{lead.version_count || 1}
+                                            </span>
+                                          </div>
+                                          <div className="col-span-2 flex flex-wrap items-center gap-1">
+                                            {lead.technology && (
+                                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-white dark:bg-zinc-800 border border-border text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
+                                                {lead.camera_count ? `${lead.camera_count}c ` : ""}{lead.technology}
+                                              </span>
+                                            )}
+                                            {lead.site_label && (
+                                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-[#0F7B4D] border border-emerald-200 whitespace-nowrap">
+                                                {lead.site_label}
+                                              </span>
+                                            )}
+                                            {lead.copied_from_lead_id && (
+                                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 whitespace-nowrap">
+                                                Copied · #{lead.copied_from_lead_id.slice(0, 6)}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="col-span-3 text-[11px] text-muted-foreground font-mono truncate">
+                                            <Timestamp value={lead.createdAt} mode="compact" className="font-mono" />
+                                            {qLoc ? ` • ${qLoc}` : ""}
+                                          </div>
+                                          <div className="col-span-2 text-right font-bold text-sm tabular-nums text-foreground whitespace-nowrap">
+                                            ₹{Math.round(lead.total_payable || 0).toLocaleString("en-IN")}
+                                          </div>
+                                          <div className="col-span-2 flex items-center justify-end gap-1.5">
+                                            <Link href={`/admin/leads/${lead.leadId}`}>
+                                              <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px] font-semibold bg-white dark:bg-zinc-900">Details</Button>
+                                            </Link>
+                                            {childHasQuote && (
+                                              <a
+                                                href={`/api/quote/${lead.quoteId || lead.id}/download`}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-flex items-center justify-center h-7 px-2 rounded-md text-[11px] font-semibold border border-blue-200 dark:border-blue-800 bg-[#EFF6FF] dark:bg-blue-950/40 text-[#0057D9] dark:text-blue-300 hover:bg-blue-100 whitespace-nowrap"
+                                              >
+                                                <FileText className="w-3 h-3 mr-1" /> Quote
+                                              </a>
+                                            )}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                    {cleanMobile && (
+                                      <div className={`px-4 py-2 pl-10 flex flex-wrap items-center justify-between gap-2 text-[11px] ${suspectedDup ? "bg-amber-50/70 dark:bg-amber-950/20" : "bg-slate-100/60 dark:bg-zinc-900/60"}`}>
+                                        {suspectedDup ? (
+                                          <span className="font-medium text-[#B45309] dark:text-amber-300">
+                                            Possible duplicate: {suspectedDup.pincode} · {suspectedDup.cameraCount}c {suspectedDup.technology} (both unpaid)
+                                          </span>
+                                        ) : (
+                                          <span className="text-muted-foreground">
+                                            Separate price checks &amp; sites stay independent automatically.
+                                          </span>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setMergeTargetPhone(cleanMobile);
+                                            setMergeInitialId(suspectedDup ? suspectedDup.aId : best.id);
+                                          }}
+                                          className={`inline-flex items-center gap-1 font-medium cursor-pointer transition-colors ${
+                                            suspectedDup
+                                              ? "px-2 py-1 rounded border border-amber-300 bg-white dark:bg-zinc-900 text-[#B45309] hover:bg-amber-50"
+                                              : "text-muted-foreground hover:text-foreground"
+                                          }`}
+                                        >
+                                          <GitMerge className="w-3 h-3" />
+                                          <span>{suspectedDup ? "Combine duplicate deal" : "Combine same deal"}</span>
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            )}
+                          </React.Fragment>
                         );
-                      })()}
-                    </div>
-                  );
-                })}
-              </div>
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                {/* Mobile & Tablet Grouped Cards (< lg) */}
+                <div className="lg:hidden space-y-2.5 p-3">
+                  {pagedGroups.map((grp) => {
+                    const isMulti = grp.totalQuotes > 1;
+                    const isExpanded = !isMulti || expandedGroups.has(grp.groupKey);
+                    const latest = grp.latestLead;
+                    const best = grp.bestLead;
+                    const cleanMobile = grp.phone10;
+                    const priceLabel =
+                      grp.minTotal > 0 && grp.maxTotal > grp.minTotal
+                        ? `₹${Math.round(grp.minTotal).toLocaleString("en-IN")} – ₹${Math.round(grp.maxTotal).toLocaleString("en-IN")}`
+                        : grp.maxTotal > 0
+                          ? `₹${Math.round(grp.maxTotal).toLocaleString("en-IN")}`
+                          : "—";
+                    const locText = [latest.city || latest.district, latest.state_abbr || latest.state].filter(Boolean).join(", ");
+                    const suspectedDup = isMulti && isExpanded ? findSuspectedDuplicatePair(grp.leads) : null;
+
+                    if (!isMulti) {
+                      const hasQuote = !!latest.quoteId || (latest.total_payable || 0) > 0;
+                      return (
+                        <div key={grp.groupKey} className="rounded-xl border border-border bg-background p-3.5 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-bold text-sm text-foreground">{latest.customer_name}</span>
+                                {getStatusBadge(latest.leadStatus, latest.isPaid)}
+                              </div>
+                              <div className="text-[11px] font-mono text-muted-foreground mt-0.5">{latest.customer_mobile || "—"}</div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div className="font-bold text-sm tabular-nums text-foreground">{priceLabel}</div>
+                              <div className="text-[10px] text-muted-foreground">GST Incl.</div>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            {locText && <span className="inline-flex items-center gap-1"><MapPin className="w-3 h-3 text-primary" />{locText}{latest.pincode ? ` · ${latest.pincode}` : ""}</span>}
+                            {latest.technology && <span className="font-medium text-foreground/80">{latest.camera_count ? `${latest.camera_count}c ` : ""}{latest.technology}</span>}
+                          </div>
+                          <div className="flex items-center gap-1.5 pt-1.5 border-t border-border">
+                            <Link href={`/admin/leads/${latest.leadId}`} className="flex-1"><Button variant="outline" size="sm" className="w-full h-8 text-xs font-semibold">Details</Button></Link>
+                            {cleanMobile && <Link href={`/admin/whatsapp?phone=91${cleanMobile}`} className="inline-flex items-center justify-center h-8 px-2.5 rounded-md text-[#0F7B4D] bg-emerald-50 border border-emerald-200 text-xs font-semibold"><MessageSquare className="w-3.5 h-3.5" /></Link>}
+                            {hasQuote && <a href={`/api/quote/${latest.quoteId || latest.id}/download`} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center h-8 px-2.5 rounded-md text-xs font-semibold border border-blue-200 bg-[#EFF6FF] text-[#0057D9]"><FileText className="w-3.5 h-3.5 mr-1" />Quote</a>}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div key={grp.groupKey} className="rounded-xl border border-blue-200/80 dark:border-blue-900/60 bg-white dark:bg-[#121721] overflow-hidden">
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => toggleGroupExpand(grp.groupKey)}
+                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleGroupExpand(grp.groupKey); } }}
+                          className="p-3.5 bg-[#EFF6FF]/60 dark:bg-blue-950/20 flex items-start justify-between gap-2 cursor-pointer"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {isExpanded ? <ChevronDown className="w-4 h-4 text-[#0057D9]" /> : <ChevronRight className="w-4 h-4 text-[#0057D9]" />}
+                              <span className="font-bold text-sm text-foreground">{latest.customer_name}</span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0057D9] text-white whitespace-nowrap">{grp.totalQuotes} Quotes · {grp.totalVersions} Vers</span>
+                            </div>
+                            <div className="text-[11px] font-mono text-muted-foreground pl-5">{latest.customer_mobile || "—"}{locText ? ` · ${locText}` : ""}</div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="font-bold text-xs tabular-nums text-foreground whitespace-nowrap">{priceLabel}</div>
+                            <div className="mt-1">{getStatusBadge(best.leadStatus, best.isPaid)}</div>
+                          </div>
+                        </div>
+                        {isExpanded && (
+                          <div className="divide-y divide-border/70 border-t border-border/60">
+                            {grp.leads.map((lead) => (
+                              <div key={lead.id} className="p-3 pl-5 flex items-center justify-between gap-2 text-xs">
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-mono font-semibold">{lead.id.slice(0, 8)}</span>
+                                    {getStatusBadge(lead.leadStatus, lead.isPaid)}
+                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#EFF6FF] text-[#0057D9]">v{lead.version_count || 1}</span>
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground">{lead.camera_count ? `${lead.camera_count}c ` : ""}{lead.technology || ""} · ₹{Math.round(lead.total_payable || 0).toLocaleString("en-IN")}</div>
+                                </div>
+                                <Link href={`/admin/leads/${lead.leadId}`}><Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px]">Details</Button></Link>
+                              </div>
+                            ))}
+                            {cleanMobile && (
+                              <div className={`p-2.5 pl-5 flex items-center justify-between gap-2 text-[11px] ${suspectedDup ? "bg-amber-50/70" : "bg-muted/20"}`}>
+                                <span className="text-muted-foreground truncate">{suspectedDup ? `Possible duplicate (${suspectedDup.pincode})` : "Price checks stay separate."}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => { setMergeTargetPhone(cleanMobile); setMergeInitialId(suspectedDup ? suspectedDup.aId : best.id); }}
+                                  className="inline-flex items-center gap-1 font-semibold text-[#0057D9] shrink-0"
+                                >
+                                  <GitMerge className="w-3 h-3" /> {suspectedDup ? "Combine dup" : "Combine"}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
 
             {/* Mobile & Portrait Tablet Card View (< lg), or Desktop Cards Grid Mode */}
@@ -1343,12 +1569,14 @@ export function LeadPipelineTableClient({
               </Table>
             </div>
 
-            <PaginationFooter
-              page={safePage}
-              pageSize={prefs.pageSize}
-              totalItems={viewGrouping === "grouped" ? customerGroups.length : filteredLeads.length}
-              onPageChange={setPage}
-            />
+            <div className="px-4 py-3 border-t border-border">
+              <PaginationFooter
+                page={safePage}
+                pageSize={prefs.pageSize}
+                totalItems={viewGrouping === "grouped" ? customerGroups.length : filteredLeads.length}
+                onPageChange={setPage}
+              />
+            </div>
           </div>
         )}
       </CardContent>
@@ -1367,5 +1595,6 @@ export function LeadPipelineTableClient({
         />
       )}
     </Card>
+    </div>
   );
 }

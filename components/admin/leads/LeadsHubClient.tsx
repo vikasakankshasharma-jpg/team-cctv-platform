@@ -29,6 +29,7 @@ export function LeadsHubClient({
   return (
     <div>
       <HubTabs
+        className="mb-3"
         activeTab={activeTab}
         tabs={[
           { id: "pipeline", label: "Pipeline & Deals", icon: Users, badge: leadsCount },

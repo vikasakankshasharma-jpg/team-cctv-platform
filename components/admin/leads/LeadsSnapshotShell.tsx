@@ -224,61 +224,17 @@ export function LeadsSnapshotShell({
         </div>
       )}
 
-      {/* 1-Click Interactive Pipeline Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-        <Link href="/admin/leads?filter=genuine" className="shrink-0">
-          <Button
-            variant={currentFilter === "genuine" ? "default" : "outline"}
-            size="sm"
-            className="h-9 px-3.5 text-xs font-semibold whitespace-nowrap leading-snug"
-          >
-            <TranslatedText tKey="adm_leads_tab_genuine" defaultText="Genuine Clients" /> ({genuineLeads.length})
-          </Button>
-        </Link>
-        <Link href="/admin/leads?filter=all" className="shrink-0">
-          <Button
-            variant={currentFilter === "all" ? "default" : "outline"}
-            size="sm"
-            className="h-9 px-3.5 text-xs font-semibold whitespace-nowrap leading-snug"
-          >
-            <TranslatedText tKey="adm_leads_tab_all" defaultText="All Pipeline" /> ({totalAllLeads})
-          </Button>
-        </Link>
-        <Link href="/admin/leads?filter=won" className="shrink-0">
-          <Button
-            variant={currentFilter === "won" ? "default" : "outline"}
-            size="sm"
-            className="h-9 px-3.5 text-xs font-semibold whitespace-nowrap leading-snug"
-          >
-            <TranslatedText tKey="adm_leads_tab_won" defaultText="Won / Paid" /> ({wonLeads.length})
-          </Button>
-        </Link>
-        <Link href="/admin/leads?filter=survey" className="shrink-0">
-          <Button
-            variant={currentFilter === "survey" ? "default" : "outline"}
-            size="sm"
-            className="h-9 px-3.5 text-xs font-semibold whitespace-nowrap leading-snug"
-          >
-            <TranslatedText tKey="adm_leads_tab_survey" defaultText="Site Surveys" /> ({surveyLeads.length})
-          </Button>
-        </Link>
-        {testLeads.length > 0 && (
-          <Link href="/admin/leads?filter=test" className="shrink-0">
-            <Button
-              variant={currentFilter === "test" ? "default" : "outline"}
-              size="sm"
-              className="h-9 px-3.5 text-xs font-semibold whitespace-nowrap leading-snug border-dashed"
-            >
-              <TranslatedText tKey="adm_leads_tab_test" defaultText="Test Records" /> ({testLeads.length})
-            </Button>
-          </Link>
-        )}
-      </div>
-
       <LeadPipelineTableClient
         leads={displayLeads}
         currentFilter={currentFilter}
         testLeadsCount={testLeads.length}
+        segmentCounts={{
+          genuine: genuineLeads.length,
+          all: totalAllLeads,
+          won: wonLeads.length,
+          survey: surveyLeads.length,
+          test: testLeads.length,
+        }}
       />
     </div>
   );
@@ -294,7 +250,7 @@ export function LeadsSnapshotShell({
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <PageHeader
         icon={Users}
         title={<TranslatedText tKey="adm_leads_title" defaultText="Customer Journeys" />}
@@ -319,15 +275,24 @@ export function LeadsSnapshotShell({
               onApplyPending={snapshot.applyPendingUpdate}
             />
             {snapshot.hasSnapshot && !snapshot.isQuotaFallback && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-[#0F7B4D] dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg font-medium whitespace-nowrap">
+              <span
+                title="Website + WhatsApp sessions matched automatically by phone number (91XXXXXXXXXX)"
+                className="inline-flex items-center gap-1.5 text-xs text-[#0F7B4D] dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg font-medium whitespace-nowrap"
+              >
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#0F7B4D] shrink-0" />
                 {crossChannelCount} Web ↔ WA Synced
               </span>
             )}
+            <Link
+              href="/admin/leads?tab=handoffs"
+              className="inline-flex items-center text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-[#B45309] dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300 hover:bg-amber-100/80 transition-colors whitespace-nowrap"
+            >
+              Fuzzy Flags ({handoffData.fuzzyFlags.length}) →
+            </Link>
             <Link href="/admin/wizard" className="shrink-0">
               <Button
                 size="sm"
-                className="h-9 px-3.5 text-xs font-semibold rounded-lg bg-[#0057D9] hover:bg-[#0044AD] text-white"
+                className="h-9 px-3.5 text-xs font-semibold rounded-lg bg-[#0057D9] hover:bg-[#0044AD] text-white whitespace-nowrap"
               >
                 <TranslatedText tKey="adm_leads_new_manual" defaultText="+ Quotation Studio" />
               </Button>
@@ -335,24 +300,6 @@ export function LeadsSnapshotShell({
           </div>
         }
       />
-
-      {/* Compact Identity Sync Banner */}
-      <div className="rounded-lg border border-[#E2E6ED] dark:border-zinc-800 bg-white dark:bg-[#121721] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 text-[#475569] dark:text-zinc-300">
-          <span className="w-2 h-2 rounded-full bg-[#0057D9] shrink-0" />
-          <span>
-            Matched by phone{" "}
-            <span className="font-mono font-semibold text-[#0F172A] dark:text-white">91XXXXXXXXXX</span> · Website + WhatsApp sessions merged automatically ·{" "}
-            <strong className="text-[#0F172A] dark:text-white">{crossChannelCount}</strong> cross-channel journeys
-          </span>
-        </div>
-        <Link
-          href="/admin/leads?tab=handoffs"
-          className="font-semibold text-[#0057D9] dark:text-blue-400 hover:underline whitespace-nowrap"
-        >
-          Fuzzy Flags ({handoffData.fuzzyFlags.length}) →
-        </Link>
-      </div>
 
       <LeadsHubClient
         pipelineContent={pipelineNode}
