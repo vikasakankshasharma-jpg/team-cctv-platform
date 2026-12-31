@@ -147,7 +147,49 @@ export function LeadsSnapshotShell({
     onUnauthorized: handleUnauthorized,
   });
 
-  const leads = useMemo(() => snapshot.data?.leads ?? [], [snapshot.data?.leads]);
+  const [extraLeads, setExtraLeads] = useState<LeadListRow[]>([]);
+  const [pagedCursorId, setPagedCursorId] = useState<string | null | undefined>(undefined);
+  const [pagedHasMore, setPagedHasMore] = useState<boolean | undefined>(undefined);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+
+  // Reset paginated extras whenever the base snapshot reloads
+  useEffect(() => {
+    setExtraLeads([]);
+    setPagedCursorId(undefined);
+    setPagedHasMore(undefined);
+  }, [snapshot.data?.serverTime]);
+
+  const leads = useMemo(() => {
+    const base = snapshot.data?.leads ?? [];
+    if (extraLeads.length === 0) return base;
+    const seen = new Set(base.map((l) => l.id));
+    return [...base, ...extraLeads.filter((l) => !seen.has(l.id))];
+  }, [snapshot.data?.leads, extraLeads]);
+
+  const effectiveCursorId = pagedCursorId !== undefined ? pagedCursorId : snapshot.data?.nextLeadsCursorId ?? null;
+  const effectiveHasMore = pagedHasMore !== undefined ? pagedHasMore : Boolean(snapshot.data?.hasMoreLeads && effectiveCursorId);
+  const activeTotalLeads = snapshot.data?.activeTotalLeads;
+
+  const handleLoadOlder = useCallback(async () => {
+    if (!effectiveCursorId || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const res = await fetch(`/api/admin/leads?limit=50&cursorId=${encodeURIComponent(effectiveCursorId)}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data: AdminLeadsSnapshotPayload = await res.json();
+      const incoming = Array.isArray(data.leads) ? data.leads : [];
+      setExtraLeads((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...incoming.filter((r) => !seen.has(r.id))];
+      });
+      setPagedCursorId(data.nextLeadsCursorId ?? null);
+      setPagedHasMore(Boolean(data.hasMoreLeads && data.nextLeadsCursorId));
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [effectiveCursorId, loadingOlder]);
   const handoffData = snapshot.data?.handoffData ?? {
     summary: {
       totalSwitches: 0,
@@ -235,6 +277,14 @@ export function LeadsSnapshotShell({
           survey: surveyLeads.length,
           test: testLeads.length,
         }}
+        hasMoreLeads={effectiveHasMore}
+        remainingLeadsCount={
+          activeTotalLeads && activeTotalLeads > leads.length
+            ? activeTotalLeads - leads.length
+            : undefined
+        }
+        loadingOlderLeads={loadingOlder}
+        onLoadOlderLeads={handleLoadOlder}
       />
     </div>
   );
@@ -260,7 +310,13 @@ export function LeadsSnapshotShell({
             defaultText="Unified Website + WhatsApp customer journeys matched by phone number (91XXXXXXXXXX)"
           />
         }
-        badge={snapshot.hasSnapshot ? `${leads.length} Journeys` : "Loading…"}
+        badge={
+          snapshot.hasSnapshot
+            ? activeTotalLeads && activeTotalLeads > leads.length
+              ? `${leads.length} / ${activeTotalLeads} loaded`
+              : `${leads.length} Journeys`
+            : "Loading…"
+        }
         action={
           <div className="flex flex-wrap items-center gap-2">
             <SyncStatusPill

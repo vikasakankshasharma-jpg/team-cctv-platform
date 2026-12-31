@@ -11,6 +11,12 @@ import type { Lead } from "@/types";
 
 export interface AdminOverviewSnapshotPayload {
   leadsCount: number;
+  excludedLeadMeta?: {
+    rawTotal: number;
+    mergedCount: number;
+    lostCount: number;
+    archivedCount: number;
+  };
   bookedCount: number;
   pendingReviewsCount: number;
   grossRevenueGstPaid: number;
@@ -51,6 +57,7 @@ export async function loadAdminOverviewSnapshot(): Promise<{
 }> {
   let isQuotaFallback = false;
   let leadsCount = 0;
+  let excludedLeadMeta: AdminOverviewSnapshotPayload["excludedLeadMeta"] = undefined;
   let bookedCount = 0;
   let pendingReviewsCount = 0;
   let grossRevenueGstPaid = 0;
@@ -89,6 +96,9 @@ export async function loadAdminOverviewSnapshot(): Promise<{
     const currentMonthKey = getIstMonthKey();
     const [
       leadsCountRes,
+      mergedLeadsCountRes,
+      lostLeadsCountRes,
+      archivedLeadsCountRes,
       wonLeadsCountRes,
       pendingPmRes,
       escalatedRes,
@@ -102,6 +112,9 @@ export async function loadAdminOverviewSnapshot(): Promise<{
       monthRollupSnap,
     ] = await Promise.all([
       adminDb.collection("leads").count().get(),
+      adminDb.collection("leads").where("status", "==", "merged").count().get().catch(() => null),
+      adminDb.collection("leads").where("status", "==", "lost").count().get().catch(() => null),
+      adminDb.collection("leads").where("status", "==", "archived").count().get().catch(() => null),
       adminDb
         .collection("leads")
         .where("status", "in", ["won", "booked", "advance_paid"])
@@ -171,7 +184,17 @@ export async function loadAdminOverviewSnapshot(): Promise<{
       return td.from_channel === "whatsapp" && td.to_channel === "web";
     }).length;
 
-    const totalLeadsCount = leadsCountRes.data().count;
+    const rawLeadsTotal = leadsCountRes.data().count;
+    const mergedCount = mergedLeadsCountRes?.data()?.count || 0;
+    const lostCount = lostLeadsCountRes?.data()?.count || 0;
+    const archivedCount = archivedLeadsCountRes?.data()?.count || 0;
+    const totalLeadsCount = Math.max(0, rawLeadsTotal - mergedCount - lostCount - archivedCount);
+    excludedLeadMeta = {
+      rawTotal: rawLeadsTotal,
+      mergedCount,
+      lostCount,
+      archivedCount,
+    };
     funnelData = {
       webTotal: totalLeadsCount,
       webQuoted: Math.max(
@@ -202,7 +225,7 @@ export async function loadAdminOverviewSnapshot(): Promise<{
           : [],
     };
 
-    leadsCount = leadsCountRes.data().count;
+    leadsCount = totalLeadsCount;
     bookedCount = wonLeadsCountRes.data().count;
     pendingReviewsCount = (pendingPmRes?.data()?.count || 0) + (escalatedRes?.data()?.count || 0);
 
@@ -352,6 +375,7 @@ export async function loadAdminOverviewSnapshot(): Promise<{
 
   const payload: AdminOverviewSnapshotPayload = {
     leadsCount,
+    excludedLeadMeta,
     bookedCount,
     pendingReviewsCount,
     grossRevenueGstPaid,
@@ -367,6 +391,7 @@ export async function loadAdminOverviewSnapshot(): Promise<{
 
   const etagFingerprint = {
     leadsCount,
+    excludedLeadMeta,
     bookedCount,
     pendingReviewsCount,
     grossRevenueGstPaid,

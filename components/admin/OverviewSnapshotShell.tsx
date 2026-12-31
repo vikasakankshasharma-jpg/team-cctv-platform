@@ -54,6 +54,11 @@ export function OverviewSnapshotShell({ scopeKey }: OverviewSnapshotShellProps) 
   const [timeRange, setTimeRange] = useState<TimeRangeValue>({ preset: "all" });
   const d = snapshot.data;
   const leadsCount = d?.leadsCount ?? 0;
+  const excludedLeadMeta = d?.excludedLeadMeta;
+  const excludedParts: string[] = [];
+  if (excludedLeadMeta?.mergedCount) excludedParts.push(`${excludedLeadMeta.mergedCount} merged`);
+  if (excludedLeadMeta?.lostCount) excludedParts.push(`${excludedLeadMeta.lostCount} lost`);
+  if (excludedLeadMeta?.archivedCount) excludedParts.push(`${excludedLeadMeta.archivedCount} archived`);
   const bookedCount = d?.bookedCount ?? 0;
   const pendingReviewsCount = d?.pendingReviewsCount ?? 0;
   const grossRevenueGstPaid = d?.grossRevenueGstPaid ?? 0;
@@ -141,6 +146,11 @@ export function OverviewSnapshotShell({ scopeKey }: OverviewSnapshotShellProps) 
                 {timeRange.preset === "all" ? `+${todayTotal} today` : activePeriodLabel}
               </span>
             </div>
+            {excludedParts.length > 0 && timeRange.preset === "all" && (
+              <p className="text-[10px] text-[var(--muted)] mt-1.5 leading-snug">
+                Excl. {excludedParts.join(" · ")}
+              </p>
+            )}
           </Link>
 
           <Link

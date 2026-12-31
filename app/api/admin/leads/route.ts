@@ -15,8 +15,12 @@ export async function GET(req: Request) {
   const tAuth = performance.now();
 
   try {
+    const url = new URL(req.url);
+    const cursorId = url.searchParams.get("cursorId") || null;
+    const rawLimit = Number(url.searchParams.get("limit") || 50);
+    const limit = Number.isFinite(rawLimit) ? Math.max(10, Math.min(100, Math.floor(rawLimit))) : 50;
     const tDbStart = performance.now();
-    const { payload, etag } = await loadAdminLeadsSnapshot();
+    const { payload, etag } = await loadAdminLeadsSnapshot({ cursorId, limit });
     const tDbEnd = performance.now();
     const ifNoneMatch = req.headers.get("if-none-match");
 
@@ -28,7 +32,7 @@ export async function GET(req: Request) {
       "Server-Timing": `auth;dur=${(tAuth - tStart).toFixed(1)}, db;dur=${(tDbEnd - tDbStart).toFixed(1)}, total;dur=${(tDbEnd - tStart).toFixed(1)}`,
     };
 
-    if (etagMatches(ifNoneMatch, etag)) {
+    if (!cursorId && etagMatches(ifNoneMatch, etag)) {
       return new NextResponse(null, { status: 304, headers: baseHeaders });
     }
 

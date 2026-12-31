@@ -28,6 +28,9 @@ export interface AdminLeadsSnapshotPayload {
   };
   crossChannelCount: number;
   industrialLeadsCount?: number;
+  activeTotalLeads?: number;
+  nextLeadsCursorId?: string | null;
+  hasMoreLeads?: boolean;
   isQuotaFallback: boolean;
   serverTime: string;
 }
@@ -58,55 +61,80 @@ const EMPTY_HANDOFF_DATA: AdminLeadsSnapshotPayload["handoffData"] = {
  *  3. Runs independent top-level Firestore queries in parallel.
  *  4. Returns a deterministic weak ETag so repeat opens receive HTTP 304 Not Modified.
  */
-export async function loadAdminLeadsSnapshot(): Promise<{
+export async function loadAdminLeadsSnapshot(options?: {
+  cursorId?: string | null;
+  limit?: number;
+}): Promise<{
   payload: AdminLeadsSnapshotPayload;
   etag: string;
 }> {
   let isQuotaFallback = false;
+  const cursorId = String(options?.cursorId || "").trim() || null;
+  const pageLimit = Math.max(10, Math.min(100, Number(options?.limit || 50)));
+  const isPaginating = Boolean(cursorId);
 
   const isQuotaError = (err: any) =>
     err?.code === 8 ||
     Boolean(err?.message?.includes?.("Quota exceeded")) ||
     Boolean(err?.message?.includes?.("RESOURCE_EXHAUSTED"));
 
-  const [leadsSnap, quotesSnap, waSessionsSnap, hubsSnap, handoffData, indCountSnap] = await Promise.all([
-    adminDb
-      .collection("leads")
-      .orderBy("created_at", "desc")
-      .limit(50)
+  let leadsQuery: FirebaseFirestore.Query = adminDb
+    .collection("leads")
+    .orderBy("created_at", "desc");
+  if (cursorId) {
+    const cursorSnap = await adminDb.collection("leads").doc(cursorId).get().catch(() => null);
+    if (cursorSnap?.exists) {
+      leadsQuery = leadsQuery.startAfter(cursorSnap);
+    }
+  }
+
+  const [leadsSnap, quotesSnap, waSessionsSnap, hubsSnap, handoffData, indCountSnap, rawLeadsCnt, mergedLeadsCnt, archivedLeadsCnt] = await Promise.all([
+    leadsQuery
+      .limit(pageLimit)
       .get()
       .catch(async (err: any) => {
         if (isQuotaError(err)) isQuotaFallback = true;
+        if (isPaginating) return { docs: [] as any[] };
         return adminDb
           .collection("leads")
-          .limit(50)
+          .limit(pageLimit)
           .get()
           .catch((err2: any) => {
             if (isQuotaError(err2)) isQuotaFallback = true;
             return { docs: [] as any[] };
           });
       }),
-    adminDb
-      .collection("quotes")
-      .orderBy("created_at", "desc")
-      .limit(50)
-      .get()
-      .catch(async (err: any) => {
-        if (isQuotaError(err)) isQuotaFallback = true;
-        return adminDb
+    isPaginating
+      ? Promise.resolve({ docs: [] as any[] })
+      : adminDb
           .collection("quotes")
+          .orderBy("created_at", "desc")
           .limit(50)
           .get()
-          .catch(() => ({ docs: [] as any[] }));
-      }),
+          .catch(async (err: any) => {
+            if (isQuotaError(err)) isQuotaFallback = true;
+            return adminDb
+              .collection("quotes")
+              .limit(50)
+              .get()
+              .catch(() => ({ docs: [] as any[] }));
+          }),
     adminDb.collection("whatsapp_sessions").limit(200).get().catch(() => null),
     adminDb.collection("hubs").get().catch(() => null),
-    listChannelHandoffsAndFuzzyFlags().catch(() => EMPTY_HANDOFF_DATA),
-    adminDb.collection("industrial_leads").count().get().catch(() => null),
+    isPaginating ? Promise.resolve(EMPTY_HANDOFF_DATA) : listChannelHandoffsAndFuzzyFlags().catch(() => EMPTY_HANDOFF_DATA),
+    isPaginating ? Promise.resolve(null) : adminDb.collection("industrial_leads").count().get().catch(() => null),
+    adminDb.collection("leads").count().get().catch(() => null),
+    adminDb.collection("leads").where("status", "==", "merged").count().get().catch(() => null),
+    adminDb.collection("leads").where("status", "==", "archived").count().get().catch(() => null),
   ]);
   const industrialLeadsCount = indCountSnap?.data?.()?.count ?? 0;
+  const activeTotalLeads = rawLeadsCnt
+    ? Math.max(0, rawLeadsCnt.data().count - (mergedLeadsCnt?.data()?.count || 0) - (archivedLeadsCnt?.data()?.count || 0))
+    : undefined;
 
   const leadsDocs: any[] = leadsSnap?.docs || [];
+  const nextLeadsCursorId = leadsDocs.length === pageLimit ? String(leadsDocs[leadsDocs.length - 1]?.id || "") || null : null;
+  const hasMoreLeads = Boolean(nextLeadsCursorId);
   const quotesDocs: any[] = quotesSnap?.docs || [];
 
   const waByPhone = new Map<string, Record<string, any>>();
@@ -532,6 +560,8 @@ export async function loadAdminLeadsSnapshot(): Promise<{
     handoffSummary: cleanHandoff.summary,
     fuzzyLen: cleanHandoff.fuzzyFlags?.length || 0,
     industrialLeadsCount,
+    activeTotalLeads,
+    hasMoreLeads,
   };
 
   const payload: AdminLeadsSnapshotPayload = {
@@ -539,6 +569,9 @@ export async function loadAdminLeadsSnapshot(): Promise<{
     handoffData: cleanHandoff,
     crossChannelCount,
     industrialLeadsCount,
+    activeTotalLeads,
+    nextLeadsCursorId,
+    hasMoreLeads,
     isQuotaFallback,
     serverTime: new Date().toISOString(),
   };

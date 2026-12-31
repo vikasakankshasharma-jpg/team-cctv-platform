@@ -100,6 +100,10 @@ interface LeadPipelineTableClientProps {
     survey: number;
     test: number;
   };
+  hasMoreLeads?: boolean;
+  remainingLeadsCount?: number;
+  loadingOlderLeads?: boolean;
+  onLoadOlderLeads?: () => void;
 }
 
 const LEAD_DATE_FIELDS: DateFieldOption[] = [
@@ -122,6 +126,10 @@ export function LeadPipelineTableClient({
   currentFilter,
   testLeadsCount,
   segmentCounts,
+  hasMoreLeads = false,
+  remainingLeadsCount,
+  loadingOlderLeads = false,
+  onLoadOlderLeads,
 }: LeadPipelineTableClientProps) {
   const { t } = useTranslation();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -1569,13 +1577,31 @@ export function LeadPipelineTableClient({
               </Table>
             </div>
 
-            <div className="px-4 py-3 border-t border-border">
+            <div className="px-4 py-3 border-t border-border space-y-2.5">
               <PaginationFooter
                 page={safePage}
                 pageSize={prefs.pageSize}
                 totalItems={viewGrouping === "grouped" ? customerGroups.length : filteredLeads.length}
                 onPageChange={setPage}
               />
+              {hasMoreLeads && onLoadOlderLeads && (
+                <div className="flex justify-center pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={loadingOlderLeads}
+                    onClick={onLoadOlderLeads}
+                    className="h-8 px-4 text-xs font-semibold"
+                  >
+                    {loadingOlderLeads
+                      ? "Loading older leads…"
+                      : remainingLeadsCount && remainingLeadsCount > 0
+                        ? `Load Older Leads (${remainingLeadsCount} more)`
+                        : "Load Older Leads"}
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         )}
