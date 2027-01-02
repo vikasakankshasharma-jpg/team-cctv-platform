@@ -193,10 +193,36 @@ export async function createJourneyHandoff(params: {
       ? webStepToMapping(params.webStep ?? 0, params.webPath ?? "wizard")
       : waStateToMapping(params.waState);
 
-  const ratio = computePreservedFieldsRatio({
-    ...normalizedAnswers,
-    customer_name: params.customerName || normalizedAnswers.customer_name,
-  });
+  const isUntouchedStep0 =
+    params.fromChannel === "web" &&
+    (params.webStep ?? 0) === 0 &&
+    (params.webPath ?? "wizard") === "wizard" &&
+    !validPhone &&
+    !params.leadId &&
+    !params.quoteId &&
+    !normalizedAnswers.property_type &&
+    !normalizedAnswers.q_property_type &&
+    !String(
+      normalizedAnswers.customer_pincode ||
+        normalizedAnswers.lead_pincode ||
+        normalizedAnswers.pincode ||
+        ""
+    ).replace(/\D/g, "") &&
+    !(params.customerName || normalizedAnswers.customer_name) &&
+    Number(normalizedAnswers.camera_count || 4) === 4 &&
+    String(
+      normalizedAnswers.technology_preference ||
+        normalizedAnswers.technology ||
+        "HD"
+    ).toUpperCase() === "HD" &&
+    Number(normalizedAnswers.recording_days || normalizedAnswers.storage_days || 7) === 7;
+
+  const ratio = isUntouchedStep0
+    ? { filled: 0, total: 6, percent: 0 }
+    : computePreservedFieldsRatio({
+        ...normalizedAnswers,
+        customer_name: params.customerName || normalizedAnswers.customer_name,
+      });
 
   // Allocate a unique 6-character code
   let code = generateSyncCode(6);

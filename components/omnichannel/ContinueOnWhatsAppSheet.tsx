@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowLeftRight,
@@ -70,10 +70,17 @@ export function ContinueOnWhatsAppSheet({
   const [resumeUrl, setResumeUrl] = useState<string | null>(null);
   const [waAppUrl, setWaAppUrl] = useState<string>("");
   const [waUniversalUrl, setWaUniversalUrl] = useState<string>("");
-  const [preservedPct, setPreservedPct] = useState<number>(100);
+  const [preservedPct, setPreservedPct] = useState<number>(0);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [showQr, setShowQr] = useState(false);
+  const createdKeyRef = useRef<string | null>(initialSyncCode ? "initial" : null);
+  const inFlightRef = useRef<Promise<{
+    code: string;
+    resumeUrl: string;
+    waAppUrl: string;
+    waUniversalUrl: string;
+  } | null> | null>(null);
 
   useEffect(() => {
     setSelectedLang(language || "en");
@@ -84,13 +91,41 @@ export function ContinueOnWhatsAppSheet({
     if (clean) setPhoneInput(clean);
   }, [phone]);
 
+  // Body scroll lock only — NEVER write a Firestore handoff doc just from opening the sheet.
+  // Handoff codes are created lazily only when the customer explicitly clicks an action.
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
 
-    const createCode = async () => {
+  if (!open) return null;
+
+  const clean10 = phoneInput.replace(/\D/g, "").slice(-10);
+  const isPhoneValid = /^[6-9]\d{9}$/.test(clean10);
+  const requestKey = `${webStep}|${webPath}|${leadId || ""}|${quoteId || ""}|${isPhoneValid ? clean10 : ""}|${selectedLang}`;
+
+  const ensureHandoffCode = async (): Promise<{
+    code: string;
+    resumeUrl: string;
+    waAppUrl: string;
+    waUniversalUrl: string;
+  } | null> => {
+    if (syncCode && (createdKeyRef.current === requestKey || createdKeyRef.current === "initial")) {
+      return {
+        code: syncCode,
+        resumeUrl: resumeUrl || `https://cctvquotation.com/r/${syncCode}`,
+        waAppUrl: waAppUrl || getWhatsAppAppUrl(OTP_WHATSAPP_SENDER_NUMBER, `RESUME ${syncCode}`),
+        waUniversalUrl:
+          waUniversalUrl || getWhatsAppUniversalUrl(OTP_WHATSAPP_SENDER_NUMBER, `RESUME ${syncCode}`),
+      };
+    }
+    if (inFlightRef.current) return inFlightRef.current;
+
+    const promise = (async () => {
       setCreating(true);
       try {
         const res = await fetch("/api/omnichannel/handoff", {
@@ -99,7 +134,7 @@ export function ContinueOnWhatsAppSheet({
           body: JSON.stringify({
             fromChannel: "web",
             toChannel: "whatsapp",
-            phone: phoneInput.length === 10 ? `91${phoneInput}` : null,
+            phone: isPhoneValid ? `91${clean10}` : null,
             leadId: leadId || null,
             quoteId: quoteId || null,
             customerName: customerName || null,
@@ -110,32 +145,34 @@ export function ContinueOnWhatsAppSheet({
           }),
         });
         const data = await res.json();
-        if (cancelled) return;
         if (res.ok && data.success) {
           setSyncCode(data.code);
           setResumeUrl(data.resumeUrl);
           setWaAppUrl(data.waAppUrl);
           setWaUniversalUrl(data.waUniversalUrl);
-          setPreservedPct(Number(data.fieldsPreservedPct || 100));
-        } else {
-          toast.error(extractErrorMessage(data));
+          setPreservedPct(Number(data.fieldsPreservedPct || 0));
+          createdKeyRef.current = requestKey;
+          return {
+            code: data.code,
+            resumeUrl: data.resumeUrl,
+            waAppUrl: data.waAppUrl,
+            waUniversalUrl: data.waUniversalUrl,
+          };
         }
+        toast.error(extractErrorMessage(data));
+        return null;
       } catch (err) {
-        if (!cancelled) toast.error(extractErrorMessage(err));
+        toast.error(extractErrorMessage(err));
+        return null;
       } finally {
-        if (!cancelled) setCreating(false);
+        setCreating(false);
+        inFlightRef.current = null;
       }
-    };
+    })();
 
-    createCode();
-    return () => {
-      cancelled = true;
-      document.body.style.overflow = prevOverflow;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, webStep, webPath, leadId, quoteId]);
-
-  if (!open) return null;
+    inFlightRef.current = promise;
+    return promise;
+  };
 
   const mapping = webStepToMapping(webStep, webPath);
   const outCount = Number(wizardAnswers?.outdoor_camera_count || 0);
@@ -150,9 +187,8 @@ export function ContinueOnWhatsAppSheet({
       "HD"
   );
   const propType = String(wizardAnswers?.property_type || "Home / Flat");
-  const clean10 = phoneInput.replace(/\D/g, "").slice(-10);
-  const isPhoneValid = /^[6-9]\d{9}$/.test(clean10);
 
+  const hasReadyCode = Boolean(syncCode && (createdKeyRef.current === requestKey || createdKeyRef.current === "initial"));
   const effectiveCode = syncCode || "SYNC";
   const effectiveAppUrl =
     waAppUrl ||
@@ -163,7 +199,10 @@ export function ContinueOnWhatsAppSheet({
   const effectiveResumeUrl =
     resumeUrl || `https://cctvquotation.com/r/${effectiveCode}`;
 
-  const handleCopy = async (text: string, which: "code" | "link") => {
+  const handleCopy = async (which: "code" | "link") => {
+    const ensured = await ensureHandoffCode();
+    if (!ensured) return;
+    const text = which === "code" ? ensured.code : ensured.resumeUrl;
     try {
       await navigator.clipboard.writeText(text);
       if (which === "code") {
@@ -173,10 +212,19 @@ export function ContinueOnWhatsAppSheet({
         setCopiedLink(true);
         setTimeout(() => setCopiedLink(false), 1800);
       }
-      toast.success(which === "code" ? `Copied #${effectiveCode}` : "Copied resume link");
+      toast.success(which === "code" ? `Copied #${ensured.code}` : "Copied resume link");
     } catch {
       toast.error("Could not copy automatically.");
     }
+  };
+
+  const handleToggleQr = async () => {
+    if (showQr) {
+      setShowQr(false);
+      return;
+    }
+    const ensured = await ensureHandoffCode();
+    if (ensured) setShowQr(true);
   };
 
   const handleLaunchClick = () => {
@@ -263,15 +311,18 @@ export function ContinueOnWhatsAppSheet({
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => syncCode && handleCopy(syncCode, "code")}
-                className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold text-[#0F172A] dark:text-white cursor-pointer"
+                disabled={creating}
+                onClick={() => void handleCopy("code")}
+                className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold text-[#0F172A] dark:text-white cursor-pointer disabled:opacity-60"
               >
                 <span className="text-[#64748B] dark:text-zinc-400">SYNC CODE</span>
                 <span>•</span>
                 {creating ? (
                   <Loader2 className="w-3 h-3 animate-spin text-[#0057D9]" />
-                ) : (
+                ) : hasReadyCode ? (
                   <span className="text-[#0057D9] dark:text-blue-400">#{effectiveCode}</span>
+                ) : (
+                  <span className="text-[#64748B] dark:text-zinc-400">Created on tap</span>
                 )}
                 {copiedCode ? (
                   <Check className="w-3 h-3 text-[#0F7B4D]" />
@@ -280,7 +331,7 @@ export function ContinueOnWhatsAppSheet({
                 )}
               </button>
               <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-[#0F7B4D] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
-                {preservedPct}% Preserved
+                {hasReadyCode ? `${preservedPct}% Saved` : "Ready to sync"}
               </span>
             </div>
 
@@ -355,36 +406,58 @@ export function ContinueOnWhatsAppSheet({
 
           {/* Actions */}
           <div className="space-y-2.5 pt-1">
-            <a
-              href={isMobileDevice() ? effectiveAppUrl : effectiveUniversalUrl}
-              target={isMobileDevice() ? undefined : "_blank"}
-              rel="noreferrer"
-              onClick={handleLaunchClick}
-              className="w-full h-12 rounded-lg bg-[#0F7B4D] hover:bg-[#0B613C] text-white flex flex-col items-center justify-center transition-colors"
-            >
-              <span className="inline-flex items-center gap-2 text-sm font-semibold leading-tight">
-                <MessageCircle className="w-4 h-4" />
-                Open WhatsApp at {mapping.shortLabel} →
-              </span>
-              <span className="text-[10px] font-mono opacity-90">
-                Pre-filled: RESUME {effectiveCode}
-              </span>
-            </a>
+            {hasReadyCode ? (
+              <a
+                href={isMobileDevice() ? effectiveAppUrl : effectiveUniversalUrl}
+                target={isMobileDevice() ? undefined : "_blank"}
+                rel="noreferrer"
+                onClick={handleLaunchClick}
+                className="w-full h-12 rounded-lg bg-[#0F7B4D] hover:bg-[#0B613C] text-white flex flex-col items-center justify-center transition-colors"
+              >
+                <span className="inline-flex items-center gap-2 text-sm font-semibold leading-tight">
+                  <MessageCircle className="w-4 h-4" />
+                  Open WhatsApp at {mapping.shortLabel} →
+                </span>
+                <span className="text-[10px] font-mono opacity-90">
+                  Pre-filled: RESUME {effectiveCode}
+                </span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled={creating}
+                onClick={() => void ensureHandoffCode()}
+                className="w-full h-12 rounded-lg bg-[#0F7B4D] hover:bg-[#0B613C] disabled:opacity-60 text-white flex flex-col items-center justify-center transition-colors cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2 text-sm font-semibold leading-tight">
+                  {creating ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <MessageCircle className="w-4 h-4" />
+                  )}
+                  {creating ? "Creating your sync link..." : "Create WhatsApp Sync Link →"}
+                </span>
+                <span className="text-[10px] opacity-90">
+                  No WhatsApp record saved until you tap here
+                </span>
+              </button>
+            )}
 
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                disabled={creating || !syncCode}
-                onClick={() => handleCopy(effectiveResumeUrl, "link")}
+                disabled={creating}
+                onClick={() => void handleCopy("link")}
                 className="h-11 px-3 rounded-lg border border-[#E2E6ED] dark:border-zinc-700 bg-white dark:bg-[#0B0E14] hover:bg-[#F7F8FA] dark:hover:bg-zinc-900 text-xs font-semibold text-[#0F172A] dark:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
                 {copiedLink ? <Check className="w-3.5 h-3.5 text-[#0F7B4D]" /> : <Copy className="w-3.5 h-3.5" />}
-                Copy /r/{effectiveCode} Link
+                {hasReadyCode ? `Copy Link (#${effectiveCode})` : "Copy Resume Link"}
               </button>
               <button
                 type="button"
-                onClick={() => setShowQr((v) => !v)}
-                className="h-11 px-3 rounded-lg border border-[#E2E6ED] dark:border-zinc-700 bg-white dark:bg-[#0B0E14] hover:bg-[#F7F8FA] dark:hover:bg-zinc-900 text-xs font-semibold text-[#0F172A] dark:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                disabled={creating}
+                onClick={() => void handleToggleQr()}
+                className="h-11 px-3 rounded-lg border border-[#E2E6ED] dark:border-zinc-700 bg-white dark:bg-[#0B0E14] hover:bg-[#F7F8FA] dark:hover:bg-zinc-900 text-xs font-semibold text-[#0F172A] dark:text-white inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
                 <QrCode className="w-3.5 h-3.5 text-[#0057D9]" />
                 {showQr ? "Hide QR" : "Scan on Phone"}
