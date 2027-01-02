@@ -12,6 +12,7 @@ interface LeadsHubClientProps {
   leadsCount: number;
   handoffsCount: number;
   industrialLeadsCount?: number;
+  priceMatchCount?: number;
   defaultTab?: string;
 }
 
@@ -21,6 +22,7 @@ export function LeadsHubClient({
   leadsCount,
   handoffsCount,
   industrialLeadsCount = 0,
+  priceMatchCount = 0,
   defaultTab = "pipeline",
 }: LeadsHubClientProps) {
   const searchParams = useSearchParams();
@@ -35,7 +37,7 @@ export function LeadsHubClient({
           { id: "pipeline", label: "Pipeline & Deals", icon: Users, badge: leadsCount },
           { id: "industrial", label: "Industrial / B2B", icon: Building2, badge: industrialLeadsCount || undefined },
           { id: "handoffs", label: "Channel Handoffs & Sync", icon: ArrowLeftRight, badge: handoffsCount },
-          { id: "price-match", label: "Price Match Queue", icon: BadgePercent },
+          { id: "price-match", label: "Price Match Queue", icon: BadgePercent, badge: priceMatchCount || undefined },
         ]}
       />
 

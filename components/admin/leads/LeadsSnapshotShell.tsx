@@ -368,6 +368,9 @@ export function LeadsSnapshotShell({
         leadsCount={loadedActiveCount}
         industrialLeadsCount={snapshot.data?.industrialLeadsCount ?? 0}
         handoffsCount={handoffData.summary.totalSwitches + handoffData.fuzzyFlags.length}
+        priceMatchCount={
+          (snapshot.data?.leads || []).filter((l: any) => l.price_match_status === "pending").length
+        }
         defaultTab={activeTab}
       />
     </div>
