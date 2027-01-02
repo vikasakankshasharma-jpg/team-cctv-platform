@@ -2043,26 +2043,48 @@ function buildScenarioData() {
     });
   }
 
-  // Channel Transitions (Web <-> WhatsApp omnichannel handoffs)
+  // Channel Transitions (Web <-> WhatsApp omnichannel handoffs — canonical schema)
   stage("channel_transitions", "DEMO_CT_01_W2WA", {
+    sync_code: "D04W2A",
     lead_id: "DEMO_LEAD_04_COD",
+    customer_name: "Verma Electronics [DEMO]",
     phone_number: "919000001004",
     from_channel: "web",
     to_channel: "whatsapp",
+    departure_step: "Quote Review",
+    landing_step: "WhatsApp Bot",
+    fields_filled: 6,
+    fields_total: 6,
+    fields_preserved_pct: 100,
+    outcome: "resumed",
     resumed: true,
     latency_ms: 4200,
+    resume_latency_ms: 4200,
     converted: false,
     created_at: tsDaysFromNow(-3),
+    created_at_iso: isoHoursFromNow(-72),
+    resumed_at_iso: isoHoursFromNow(-72 + 4200 / 3600000),
   });
   stage("channel_transitions", "DEMO_CT_02_WA2W", {
+    sync_code: "D01WA2",
     lead_id: "DEMO_LEAD_01_WON",
+    customer_name: "Sharma Medical Store [DEMO]",
     phone_number: "919000001001",
     from_channel: "whatsapp",
     to_channel: "web",
+    departure_step: "WhatsApp Bot",
+    landing_step: "Booked (₹500 Token)",
+    fields_filled: 6,
+    fields_total: 6,
+    fields_preserved_pct: 100,
+    outcome: "booked",
     resumed: true,
     latency_ms: 2800,
+    resume_latency_ms: 2800,
     converted: true,
     created_at: tsDaysFromNow(-12),
+    created_at_iso: isoHoursFromNow(-288),
+    resumed_at_iso: isoHoursFromNow(-288 + 2800 / 3600000),
   });
 
   // Audit Log + Marketing Template + Tour Events

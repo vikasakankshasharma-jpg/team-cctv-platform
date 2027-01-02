@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
@@ -13,13 +13,22 @@ import {
   ShoppingCart,
   ShieldCheck,
   Loader2,
+  Info,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Timestamp } from "@/components/shared/Timestamp";
+import { DemoBadge, DemoFilterToggle } from "@/components/admin/shared/DemoBadge";
+import {
+  isDemoRecord,
+  matchesDemoFilter,
+  type DemoDataFilter,
+} from "@/lib/demo/demo-flags";
 import {
   formatResumeLatency,
   getChannelPathMeta,
   computeChannelPath,
+  getFriendlyBotStateLabel,
 } from "@/lib/omnichannel/step-map";
 import type {
   ChannelTransitionItem,
@@ -40,6 +49,16 @@ interface ChannelHandoffsTabProps {
   };
   initialTransitions: ChannelTransitionItem[];
   initialFuzzyFlags: FuzzyPhoneFlag[];
+  totalSyncedLeads?: number;
+}
+
+function formatStepLabel(raw: string): string {
+  const s = String(raw || "").trim();
+  if (!s) return "—";
+  if (/^[A-Z][A-Z0-9_]{2,}$/.test(s)) {
+    return getFriendlyBotStateLabel(s);
+  }
+  return s;
 }
 
 function getOutcomeBadge(outcome: ChannelTransitionItem["outcome"]) {
@@ -62,16 +81,16 @@ function getOutcomeBadge(outcome: ChannelTransitionItem["outcome"]) {
           variant="outline"
           className="border-emerald-300 bg-emerald-50 text-[#0F7B4D] dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800 text-[11px] font-semibold whitespace-nowrap"
         >
-          Resumed ✓
+          Reopened ✓
         </Badge>
       );
     case "expired":
       return (
         <Badge
           variant="outline"
-          className="border-red-300 bg-red-50 text-[#B91C1C] dark:bg-red-950/40 dark:text-red-300 dark:border-red-800 text-[11px] font-semibold whitespace-nowrap"
+          className="border-slate-300 bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700 text-[11px] font-semibold whitespace-nowrap"
         >
-          Expired
+          Expired (7d+)
         </Badge>
       );
     default:
@@ -87,12 +106,64 @@ function getOutcomeBadge(outcome: ChannelTransitionItem["outcome"]) {
 }
 
 export function ChannelHandoffsTab({
-  initialSummary,
   initialTransitions,
   initialFuzzyFlags,
+  totalSyncedLeads,
 }: ChannelHandoffsTabProps) {
   const [fuzzyFlags, setFuzzyFlags] = useState<FuzzyPhoneFlag[]>(initialFuzzyFlags);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [demoFilter, setDemoFilter] = useState<DemoDataFilter>("all");
+
+  const demoCounts = useMemo(() => {
+    let demo = 0;
+    for (const tr of initialTransitions) {
+      if (isDemoRecord(tr)) demo++;
+    }
+    return {
+      all: initialTransitions.length,
+      real: initialTransitions.length - demo,
+      demo,
+    };
+  }, [initialTransitions]);
+
+  const visibleTransitions = useMemo(
+    () => initialTransitions.filter((tr) => matchesDemoFilter(tr, demoFilter)),
+    [initialTransitions, demoFilter]
+  );
+
+  const summary = useMemo(() => {
+    const totalSwitches = visibleTransitions.length;
+    const webToWaCount = visibleTransitions.filter(
+      (t) => t.from_channel === "web" && t.to_channel === "whatsapp"
+    ).length;
+    const waToWebCount = visibleTransitions.filter(
+      (t) => t.from_channel === "whatsapp" && t.to_channel === "web"
+    ).length;
+    const resumedList = visibleTransitions.filter((t) =>
+      ["resumed", "quoted", "booked"].includes(t.outcome)
+    );
+    const expiredCount = visibleTransitions.filter((t) => t.outcome === "expired").length;
+    const convertedCount = visibleTransitions.filter((t) => t.outcome === "booked").length;
+    const latencies = resumedList
+      .map((t) => t.resume_latency_ms)
+      .filter((v): v is number => typeof v === "number" && v >= 0)
+      .sort((a, b) => a - b);
+    const medianLatencyMs =
+      latencies.length > 0 ? latencies[Math.floor(latencies.length / 2)] : null;
+    const resumeRatePct =
+      totalSwitches > 0 ? Math.round((resumedList.length / totalSwitches) * 1000) / 10 : 0;
+
+    return {
+      totalSwitches,
+      webToWaCount,
+      waToWebCount,
+      resumedCount: resumedList.length,
+      expiredCount,
+      convertedCount,
+      medianLatencyMs,
+      resumeRatePct,
+    };
+  }, [visibleTransitions]);
 
   const handleFuzzyAction = async (
     flag: FuzzyPhoneFlag,
@@ -125,129 +196,193 @@ export function ChannelHandoffsTab({
 
   return (
     <div className="space-y-4">
+      {/* Scope Clarifier (Total Matched Leads vs Switch-Link Events) */}
+      {typeof totalSyncedLeads === "number" && (
+        <div className="rounded-xl border border-blue-200/80 dark:border-blue-900/50 bg-[#EFF6FF]/70 dark:bg-blue-950/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#334155] dark:text-zinc-300">
+          <div className="flex items-center gap-2 min-w-0">
+            <Info className="w-4 h-4 text-[#0057D9] dark:text-blue-400 shrink-0" />
+            <span>
+              <strong className="text-[#0F172A] dark:text-white">{totalSyncedLeads}</strong> customers are matched on both Website &amp; WhatsApp by mobile number. Below are the{" "}
+              <strong className="text-[#0F172A] dark:text-white">{initialTransitions.length}</strong> direct switch-link events (each link stays valid for 7 days).
+            </span>
+          </div>
+          {demoCounts.demo > 0 && (
+            <DemoFilterToggle
+              value={demoFilter}
+              onChange={setDemoFilter}
+              counts={demoCounts}
+            />
+          )}
+        </div>
+      )}
+
       {/* 4 Flat KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border border-[#E2E6ED] dark:border-zinc-800 bg-white dark:bg-[#121721] p-4">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-zinc-400">
-            Total Switches
+            Total Switch Links
           </div>
           <div className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] dark:text-white mt-1">
-            {initialSummary.totalSwitches}
+            {summary.totalSwitches}
           </div>
           <div className="text-[11px] text-[#64748B] dark:text-zinc-400 mt-1">
-            {initialSummary.webToWaCount} Web → WA · {initialSummary.waToWebCount} WA → Web
+            {summary.webToWaCount} Web → WA · {summary.waToWebCount} WA → Web
           </div>
         </div>
+
         <div className="rounded-xl border border-[#E2E6ED] dark:border-zinc-800 bg-white dark:bg-[#121721] p-4">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-zinc-400">
-            Resume Success Rate
+            Reopen Rate
           </div>
-          <div className="text-2xl font-bold font-mono tabular-nums text-[#0F7B4D] dark:text-emerald-400 mt-1">
-            {initialSummary.resumeRatePct}%
+          <div
+            className={`text-2xl font-bold font-mono tabular-nums mt-1 ${
+              summary.resumeRatePct > 0
+                ? "text-[#0F7B4D] dark:text-emerald-400"
+                : "text-slate-500 dark:text-zinc-400"
+            }`}
+          >
+            {summary.resumeRatePct}%
           </div>
           <div className="text-[11px] text-[#64748B] dark:text-zinc-400 mt-1">
-            {initialSummary.resumedCount} of {initialSummary.totalSwitches} resumed exact step
+            {summary.resumedCount} reopened · {summary.expiredCount} expired
           </div>
         </div>
+
         <div className="rounded-xl border border-[#E2E6ED] dark:border-zinc-800 bg-white dark:bg-[#121721] p-4">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-zinc-400">
-            Median Resume Time
+            Typical Reopen Time
           </div>
           <div className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] dark:text-white mt-1">
-            {formatResumeLatency(initialSummary.medianLatencyMs)}
+            {summary.medianLatencyMs !== null
+              ? formatResumeLatency(summary.medianLatencyMs)
+              : "No resumes yet"}
           </div>
           <div className="text-[11px] text-[#64748B] dark:text-zinc-400 mt-1">
-            Zero progress lost across channels
+            {summary.medianLatencyMs !== null
+              ? "From link tap to saved step"
+              : "Updates once a visitor reopens a link"}
           </div>
         </div>
+
         <div className="rounded-xl border border-[#E2E6ED] dark:border-zinc-800 bg-white dark:bg-[#121721] p-4">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-zinc-400">
-            Fuzzy Phone Flags
+            Phone Check Queue
           </div>
-          <div className="text-2xl font-bold font-mono tabular-nums text-[#B45309] dark:text-amber-400 mt-1">
+          <div
+            className={`text-2xl font-bold font-mono tabular-nums mt-1 ${
+              fuzzyFlags.length > 0
+                ? "text-[#B45309] dark:text-amber-400"
+                : "text-[#0F7B4D] dark:text-emerald-400"
+            }`}
+          >
             {fuzzyFlags.length}
           </div>
           <div className="mt-1">
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-[#B45309] dark:text-amber-300 border border-amber-200 dark:border-amber-800 whitespace-nowrap">
-              {fuzzyFlags.length > 0 ? "Manual merge review" : "All clear ✓"}
+            <span
+              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border whitespace-nowrap ${
+                fuzzyFlags.length > 0
+                  ? "bg-amber-50 dark:bg-amber-950/40 text-[#B45309] dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                  : "bg-emerald-50 dark:bg-emerald-950/40 text-[#0F7B4D] dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+              }`}
+            >
+              {fuzzyFlags.length > 0 ? "Needs manual check" : "All clear ✓"}
             </span>
           </div>
         </div>
       </div>
 
-      {/* 4-Node Exact-Step Continuity Flow */}
+      {/* 4-Step Switch Flow */}
       <div className="rounded-xl border border-[#E2E6ED] dark:border-zinc-800 bg-white dark:bg-[#121721] p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-[#0F172A] dark:text-white">
-            Exact-Step Continuity Flow (Canonical Phone `91XXXXXXXXXX` + Signed Sync Code)
+            How Customers Switch Between Website &amp; WhatsApp
           </h3>
-          <span className="text-[11px] font-mono text-[#64748B] dark:text-zinc-400">
-            HMAC-SHA256 · 7-day TTL
+          <span className="text-[11px] font-medium text-[#64748B] dark:text-zinc-400">
+            Matched by 10-digit mobile · Links valid 7 days
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-stretch">
-          <div className="rounded-lg border border-[#0057D9]/40 bg-[#EFF6FF] dark:bg-blue-950/30 p-3 flex flex-col justify-between gap-1.5 relative">
+          <div className="rounded-lg border border-[#0057D9]/40 bg-[#EFF6FF] dark:bg-blue-950/30 p-3 flex flex-col justify-between gap-1.5">
             <div className="flex items-center justify-between text-[#0057D9] dark:text-blue-300">
               <span className="text-xs font-bold">Web Wizard / Quote</span>
               <Globe className="w-4 h-4 shrink-0" />
             </div>
             <div className="text-xs font-mono text-[#0F172A] dark:text-zinc-200">
-              {initialSummary.webToWaCount} outbound
+              {summary.webToWaCount} sent to WhatsApp
             </div>
           </div>
 
           <div className="rounded-lg border border-[#0F7B4D]/40 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 flex flex-col justify-between gap-1.5">
             <div className="flex items-center justify-between text-[#0F7B4D] dark:text-emerald-300">
-              <span className="text-xs font-bold">WhatsApp 11-Lang Bot</span>
+              <span className="text-xs font-bold">WhatsApp (11 Languages)</span>
               <MessageCircle className="w-4 h-4 shrink-0" />
             </div>
             <div className="text-xs font-mono text-[#0F172A] dark:text-zinc-200">
-              {initialSummary.waToWebCount} return links · RESUME #CODE
+              {summary.waToWebCount} return links to Web
             </div>
           </div>
 
           <div className="rounded-lg border border-[#0057D9]/40 bg-[#EFF6FF] dark:bg-blue-950/30 p-3 flex flex-col justify-between gap-1.5">
             <div className="flex items-center justify-between text-[#0057D9] dark:text-blue-300">
-              <span className="text-xs font-bold">Quote Catalog / Review</span>
+              <span className="text-xs font-bold">Saved Step Reopened</span>
               <ShoppingCart className="w-4 h-4 shrink-0" />
             </div>
             <div className="text-xs font-mono text-[#0F172A] dark:text-zinc-200">
-              {initialSummary.resumedCount} resumed via /r/[code]
+              {summary.resumedCount} reopened saved step
             </div>
           </div>
 
-          <div className="rounded-lg bg-[#0F7B4D] text-white p-3 flex flex-col justify-between gap-1.5">
+          <div
+            className={`rounded-lg p-3 flex flex-col justify-between gap-1.5 border ${
+              summary.convertedCount > 0
+                ? "bg-[#0F7B4D] border-[#0F7B4D] text-white"
+                : "bg-slate-50 dark:bg-zinc-900/50 border-slate-200 dark:border-zinc-700 text-[#0F172A] dark:text-zinc-200"
+            }`}
+          >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold">₹500 Booking Token</span>
-              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span className="text-xs font-bold">₹500 Booking Paid</span>
+              <ShieldCheck
+                className={`w-4 h-4 shrink-0 ${
+                  summary.convertedCount > 0 ? "text-white" : "text-slate-400"
+                }`}
+              />
             </div>
             <div className="text-xs font-mono opacity-95">
-              {initialSummary.convertedCount} converted
+              {summary.convertedCount} booked
             </div>
           </div>
         </div>
       </div>
 
-      {/* Transfer Event Ledger */}
+      {/* Switch History Table */}
       <div className="rounded-xl border border-[#E2E6ED] dark:border-zinc-800 bg-white dark:bg-[#121721] overflow-hidden">
-        <div className="px-4 py-3 border-b border-[#E2E6ED] dark:border-zinc-800 flex items-center justify-between gap-2">
+        <div className="px-4 py-3 border-b border-[#E2E6ED] dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-[#0F172A] dark:text-white">
-            Channel Transfer Event Ledger
+            Switch History
           </h3>
-          <span className="text-xs text-[#64748B] dark:text-zinc-400">
-            Showing {initialTransitions.length} events
-          </span>
+          <div className="flex items-center gap-2">
+            {typeof totalSyncedLeads !== "number" && demoCounts.demo > 0 && (
+              <DemoFilterToggle
+                value={demoFilter}
+                onChange={setDemoFilter}
+                counts={demoCounts}
+              />
+            )}
+            <span className="text-xs text-[#64748B] dark:text-zinc-400 whitespace-nowrap">
+              Showing {visibleTransitions.length} event{visibleTransitions.length === 1 ? "" : "s"}
+            </span>
+          </div>
         </div>
 
-        {initialTransitions.length === 0 ? (
+        {visibleTransitions.length === 0 ? (
           <div className="p-8 text-center text-sm text-[#64748B] dark:text-zinc-400 space-y-1.5">
             <CheckCircle2 className="w-6 h-6 text-[#0F7B4D] mx-auto" />
             <p className="font-semibold text-[#0F172A] dark:text-white">
-              Handoff Ledger Ready &amp; Recording
+              No switch events in this view
             </p>
             <p className="text-xs">
-              Every customer switch using the Web Wizard `[WA]` sheet, Quote Catalog sync bar, or WhatsApp `Switch Back to Web` link is logged here with exact step preservation.
+              Whenever a customer taps the WhatsApp switch option on the website or opens a return link from WhatsApp, it appears here automatically.
             </p>
           </div>
         ) : (
@@ -255,18 +390,19 @@ export function ChannelHandoffsTab({
             <table className="w-full text-left text-xs">
               <thead className="bg-[#F7F8FA] dark:bg-[#0B0E14] border-b border-[#E2E6ED] dark:border-zinc-800 text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-zinc-400">
                 <tr>
-                  <th className="px-4 py-2.5">Customer &amp; Phone</th>
-                  <th className="px-3 py-2.5">Sync Code</th>
-                  <th className="px-3 py-2.5">Direction</th>
-                  <th className="px-3 py-2.5">Departure → Landing Step</th>
-                  <th className="px-3 py-2.5">State Preserved</th>
-                  <th className="px-3 py-2.5">Response Time</th>
-                  <th className="px-3 py-2.5">Outcome</th>
-                  <th className="px-4 py-2.5 text-right">Actions</th>
+                  <th className="px-4 py-2.5 whitespace-nowrap">Customer &amp; Phone</th>
+                  <th className="px-3 py-2.5 whitespace-nowrap">Code</th>
+                  <th className="px-3 py-2.5 whitespace-nowrap">Direction</th>
+                  <th className="px-3 py-2.5 whitespace-nowrap">From → To Step</th>
+                  <th className="px-3 py-2.5 whitespace-nowrap">Details Saved</th>
+                  <th className="px-3 py-2.5 whitespace-nowrap">Reopen Time</th>
+                  <th className="px-3 py-2.5 whitespace-nowrap">Created (IST)</th>
+                  <th className="px-3 py-2.5 whitespace-nowrap">Status</th>
+                  <th className="px-4 py-2.5 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E6ED] dark:divide-zinc-800">
-                {initialTransitions.map((tr) => {
+                {visibleTransitions.map((tr) => {
                   const dir = getChannelPathMeta(
                     computeChannelPath({
                       originChannel: tr.from_channel,
@@ -274,18 +410,26 @@ export function ChannelHandoffsTab({
                       hasWhatsApp: tr.from_channel === "whatsapp" || tr.to_channel === "whatsapp",
                     })
                   );
+                  const cleanCode = String(tr.sync_code || "").trim();
                   return (
                     <tr key={tr.id} className="hover:bg-[#F7F8FA]/60 dark:hover:bg-zinc-900/40">
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-[#0F172A] dark:text-white">
-                          {tr.customer_name}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-semibold text-[#0F172A] dark:text-white">
+                            {tr.customer_name}
+                          </span>
+                          <DemoBadge record={tr} />
                         </div>
-                        <div className="font-mono text-[11px] text-[#64748B] dark:text-zinc-400">
-                          {tr.phone_number || "Anonymous Web"}
+                        <div className="font-mono text-[11px] text-[#64748B] dark:text-zinc-400 mt-0.5">
+                          {tr.phone_number || "No phone shared yet"}
                         </div>
                       </td>
-                      <td className="px-3 py-3 font-mono font-semibold text-[#0057D9] dark:text-blue-400 whitespace-nowrap">
-                        #{tr.sync_code}
+                      <td className="px-3 py-3 font-mono font-semibold whitespace-nowrap">
+                        {cleanCode ? (
+                          <span className="text-[#0057D9] dark:text-blue-400">#{cleanCode}</span>
+                        ) : (
+                          <span className="text-[#94A3B8]">—</span>
+                        )}
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
                         <span
@@ -296,10 +440,10 @@ export function ChannelHandoffsTab({
                       </td>
                       <td className="px-3 py-3">
                         <div className="inline-flex items-center gap-1.5 text-[11px] text-[#0F172A] dark:text-zinc-200 flex-wrap">
-                          <span>{tr.departure_step}</span>
+                          <span>{formatStepLabel(tr.departure_step)}</span>
                           <ArrowRight className="w-3 h-3 text-[#64748B] shrink-0" />
-                          <span className="font-mono text-[10px] text-[#475569] dark:text-zinc-400">
-                            {tr.landing_step}
+                          <span className="text-[11px] text-[#475569] dark:text-zinc-300 font-medium">
+                            {formatStepLabel(tr.landing_step)}
                           </span>
                         </div>
                       </td>
@@ -308,14 +452,23 @@ export function ChannelHandoffsTab({
                           className={`inline-flex items-center px-2 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap ${
                             tr.fields_preserved_pct >= 80
                               ? "bg-emerald-50 text-[#0F7B4D] border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
-                              : "bg-amber-50 text-[#B45309] border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                              : tr.fields_preserved_pct > 0
+                              ? "bg-amber-50 text-[#B45309] border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                              : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700"
                           }`}
                         >
                           {tr.fields_preserved_pct}% ({tr.fields_filled}/{tr.fields_total})
                         </span>
                       </td>
                       <td className="px-3 py-3 font-mono text-[11px] text-[#475569] dark:text-zinc-300 whitespace-nowrap">
-                        {formatResumeLatency(tr.resume_latency_ms)}
+                        {tr.resume_latency_ms !== null
+                          ? formatResumeLatency(tr.resume_latency_ms)
+                          : tr.outcome === "expired"
+                          ? "—"
+                          : "Waiting"}
+                      </td>
+                      <td className="px-3 py-3 font-mono text-[11px] text-[#475569] dark:text-zinc-300 whitespace-nowrap">
+                        <Timestamp value={tr.created_at_iso} mode="compact" />
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
                         {getOutcomeBadge(tr.outcome)}
@@ -346,24 +499,23 @@ export function ChannelHandoffsTab({
         )}
       </div>
 
-      {/* Fuzzy Phone Mismatch Review (Auto-Merge Blocked) */}
+      {/* Similar Name / PIN Review (Manual Approval Only) */}
       <div className="rounded-xl border border-amber-300/80 dark:border-amber-800/70 bg-amber-50/50 dark:bg-amber-950/20 p-4 space-y-3">
         <div className="flex items-start gap-2.5">
           <AlertTriangle className="w-4 h-4 text-[#B45309] dark:text-amber-400 shrink-0 mt-0.5" />
           <div>
             <h3 className="text-sm font-bold text-[#0F172A] dark:text-white">
-              Fuzzy Phone Mismatch Review (Auto-Merge Blocked)
+              Different Mobile Number Check (Never Auto-Joined)
             </h3>
             <p className="text-xs text-[#475569] dark:text-zinc-300 mt-0.5">
-              Strict policy: records only auto-merge on exact canonical{" "}
-              <span className="font-mono font-semibold">91XXXXXXXXXX</span>. Review possible duplicates manually:
+              Website and WhatsApp records auto-join only when the 10-digit mobile number matches identically. Similar names or PINs with different numbers wait for your manual check:
             </p>
           </div>
         </div>
 
         {fuzzyFlags.length === 0 ? (
           <div className="text-xs text-[#0F7B4D] dark:text-emerald-300 font-semibold pl-6">
-            Zero unreviewed fuzzy phone mismatches.
+            All clear — no mismatched phone numbers waiting for review.
           </div>
         ) : (
           <div className="space-y-2">
@@ -403,7 +555,7 @@ export function ChannelHandoffsTab({
                     ) : (
                       <Link2 className="w-3.5 h-3.5 mr-1" />
                     )}
-                    Merge Manually
+                    Link Together
                   </Button>
                   <Button
                     type="button"

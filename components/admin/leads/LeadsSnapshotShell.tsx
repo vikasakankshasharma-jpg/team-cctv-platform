@@ -300,6 +300,7 @@ export function LeadsSnapshotShell({
       initialSummary={handoffData.summary}
       initialTransitions={handoffData.transitions}
       initialFuzzyFlags={handoffData.fuzzyFlags}
+      totalSyncedLeads={crossChannelCount}
     />
   );
 

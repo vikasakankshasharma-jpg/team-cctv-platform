@@ -68,6 +68,8 @@ export interface ChannelTransitionItem {
   created_at_iso: string;
   resumed_at_iso: string | null;
   resume_latency_ms: number | null;
+  is_demo?: boolean;
+  demo_batch?: string | null;
 }
 
 export interface FuzzyPhoneFlag {
@@ -480,29 +482,7 @@ export async function listChannelHandoffsAndFuzzyFlags(): Promise<{
   const dismissedKeys = new Set<string>();
   dismissalsSnap?.docs.forEach((d) => dismissedKeys.add(d.id));
 
-  const transitions: ChannelTransitionItem[] = (transSnap?.docs || []).map((d) => {
-    const t = d.data() as Record<string, any>;
-    return {
-      id: d.id,
-      sync_code: String(t.sync_code || ""),
-      from_channel: t.from_channel === "whatsapp" ? "whatsapp" : "web",
-      to_channel: t.to_channel === "whatsapp" ? "whatsapp" : "web",
-      customer_name: String(t.customer_name || "Customer"),
-      phone_number: t.phone_number || null,
-      lead_id: t.lead_id || null,
-      departure_step: String(t.departure_step || "Wizard"),
-      landing_step: String(t.landing_step || "WhatsApp"),
-      fields_filled: Number(t.fields_filled || 0),
-      fields_total: Number(t.fields_total || 6),
-      fields_preserved_pct: Number(t.fields_preserved_pct || 0),
-      outcome: (t.outcome || "pending") as ChannelTransitionItem["outcome"],
-      created_at_iso: String(t.created_at_iso || new Date().toISOString()),
-      resumed_at_iso: t.resumed_at_iso || null,
-      resume_latency_ms: typeof t.resume_latency_ms === "number" ? t.resume_latency_ms : null,
-    };
-  });
-
-  // Strict exact-phone lookup + fuzzy review flag builder (auto-merge is strictly blocked for mismatches!)
+  // Strict exact-phone lookup + lead-id hydration map
   const leadsList = (leadsSnap?.docs || []).map((d) => {
     const l = d.data() as Record<string, any>;
     const canonical = normalizePhoneNumber(l.mobile_number || l.customer_mobile || "");
@@ -512,9 +492,80 @@ export async function listChannelHandoffsAndFuzzyFlags(): Promise<{
       name: String(l.customer_name || l.billing_details?.contact_name || ""),
       phone: canonical,
       pin: pin || null,
+      is_demo: Boolean(l.is_demo),
+      demo_batch: l.demo_batch || null,
     };
   });
+  const leadsById = new Map(leadsList.map((l) => [l.id, l]));
   const leadsByExactPhone = new Map(leadsList.filter((l) => l.phone.length === 12).map((l) => [l.phone, l]));
+
+  const toMillisSafe = (val: any): number => {
+    if (!val) return NaN;
+    if (typeof val?.toDate === "function") return val.toDate().getTime();
+    if (typeof val?._seconds === "number") return val._seconds * 1000;
+    if (typeof val?.seconds === "number") return val.seconds * 1000;
+    return new Date(val).getTime();
+  };
+
+  const nowMs = Date.now();
+
+  const transitions: ChannelTransitionItem[] = (transSnap?.docs || []).map((d) => {
+    const t = d.data() as Record<string, any>;
+    const fromCh: "web" | "whatsapp" = t.from_channel === "whatsapp" ? "whatsapp" : "web";
+    const toCh: "web" | "whatsapp" = t.to_channel === "whatsapp" ? "whatsapp" : "web";
+    const linkedLead = t.lead_id ? leadsById.get(String(t.lead_id)) : undefined;
+
+    const createdMs = toMillisSafe(t.created_at_iso || t.created_at);
+    const createdIso = Number.isFinite(createdMs)
+      ? new Date(createdMs).toISOString()
+      : String(t.created_at_iso || "");
+
+    // Read canonical or legacy demo latency field
+    const latencyMs =
+      typeof t.resume_latency_ms === "number"
+        ? t.resume_latency_ms
+        : typeof t.latency_ms === "number"
+        ? t.latency_ms
+        : null;
+
+    // Resolve outcome cleanly including legacy demo flags and 7-day TTL auto-expiry
+    let outcome: ChannelTransitionItem["outcome"] = "pending";
+    const rawOutcome = String(t.outcome || "").toLowerCase();
+    if (["booked", "quoted", "resumed", "expired"].includes(rawOutcome)) {
+      outcome = rawOutcome as ChannelTransitionItem["outcome"];
+    } else if (t.converted === true) {
+      outcome = "booked";
+    } else if (t.resumed === true) {
+      outcome = "resumed";
+    } else if (Number.isFinite(createdMs) && nowMs - createdMs > HANDOFF_TTL_MS) {
+      outcome = "expired";
+    }
+
+    // Direction-aware fallback steps (never reversed on WA → Web)
+    const defaultDeparture = fromCh === "whatsapp" ? "WhatsApp Bot" : "Web Wizard";
+    const defaultLanding = toCh === "web" ? "Quote Review" : "WhatsApp Bot";
+
+    return {
+      id: d.id,
+      sync_code: String(t.sync_code || "").trim(),
+      from_channel: fromCh,
+      to_channel: toCh,
+      customer_name: String(t.customer_name || linkedLead?.name || "Customer"),
+      phone_number: t.phone_number || linkedLead?.phone || null,
+      lead_id: t.lead_id || null,
+      departure_step: String(t.departure_step || defaultDeparture),
+      landing_step: String(t.landing_step || defaultLanding),
+      fields_filled: Number(t.fields_filled || 0),
+      fields_total: Number(t.fields_total || 6),
+      fields_preserved_pct: Number(t.fields_preserved_pct || 0),
+      outcome,
+      created_at_iso: createdIso,
+      resumed_at_iso: t.resumed_at_iso || null,
+      resume_latency_ms: latencyMs,
+      is_demo: Boolean(t.is_demo || linkedLead?.is_demo || d.id.startsWith("DEMO_")),
+      demo_batch: t.demo_batch || linkedLead?.demo_batch || null,
+    };
+  });
 
   const fuzzyFlags: FuzzyPhoneFlag[] = [];
   for (const sDoc of sessionsSnap?.docs || []) {
