@@ -190,15 +190,20 @@ export function RolePwaInstallPrompt({
         .__deferredPwaPrompt;
 
     if (promptEvent) {
-      await promptEvent.prompt();
-      const choice = await promptEvent.userChoice;
-      if (choice.outcome === "accepted") {
-        setIsModalOpen(false);
-        localStorage.setItem(neverAskKey, "true");
-        setNeverAsk(true);
+      try {
+        await promptEvent.prompt();
+        const choice = await promptEvent.userChoice;
+        if (choice.outcome === "accepted") {
+          setIsModalOpen(false);
+          localStorage.setItem(neverAskKey, "true");
+          setNeverAsk(true);
+        }
+      } catch {
+        setShowManualGuide(true);
+      } finally {
+        (window as unknown as { __deferredPwaPrompt?: BeforeInstallPromptEvent | null }).__deferredPwaPrompt = null;
+        setDeferredPrompt(null);
       }
-      (window as unknown as { __deferredPwaPrompt?: BeforeInstallPromptEvent | null }).__deferredPwaPrompt = null;
-      setDeferredPrompt(null);
     } else {
       setShowManualGuide(true);
     }
@@ -231,6 +236,20 @@ export function RolePwaInstallPrompt({
   };
 
   const pwaCount = installedDevices.length;
+  const hasNativePrompt = Boolean(
+    deferredPrompt ||
+      (typeof window !== "undefined" &&
+        (window as unknown as { __deferredPwaPrompt?: BeforeInstallPromptEvent | null })
+          .__deferredPwaPrompt)
+  );
+  const currentDeviceType =
+    typeof navigator !== "undefined" && /android|iphone|ipad|ipod/i.test(navigator.userAgent)
+      ? "mobile"
+      : "desktop";
+  const hasMatchingActiveSession = installedDevices.some(
+    (d) => d.device_type === currentDeviceType
+  );
+  const showUnavailableGuide = !hasNativePrompt && (showManualGuide || isIOS || devicesLoaded);
 
   return (
     <>
@@ -360,13 +379,15 @@ export function RolePwaInstallPrompt({
                   )}
                 </div>
 
-                {/* Manual Browser / iOS Instructions Fallback */}
-                {showManualGuide && (
+                {/* Manual Browser / iOS Instructions Fallback (shown automatically when 1-click prompt isn't offered) */}
+                {showUnavailableGuide && (
                   <div className="p-3.5 rounded-2xl bg-primary/5 border border-primary/20 text-xs space-y-2 text-foreground">
                     <div className="font-bold">
                       {isIOS
                         ? "How to install on iPhone / iPad (Safari):"
-                        : "1-click prompt isn't available right now"}
+                        : hasMatchingActiveSession
+                        ? "Already installed on this device?"
+                        : "Install from your browser menu"}
                     </div>
                     {isIOS ? (
                       <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
@@ -382,16 +403,25 @@ export function RolePwaInstallPrompt({
                     ) : (
                       <div className="space-y-1.5 text-muted-foreground">
                         <p>
-                          If the app is <strong>already installed</strong>, open{" "}
-                          <strong>CCTV Admin</strong> directly from your Desktop / Start Menu (or Home Screen).
+                          This browser is not offering a 1-click install pop-up right now
+                          {hasMatchingActiveSession ? (
+                            <>
+                              {" "}because <strong>{meta.appName}</strong> is likely already installed here.
+                              Open it from your <strong>Start Menu / Desktop</strong> (or check{" "}
+                              <span className="font-mono text-[11px] text-foreground">edge://apps</span> /{" "}
+                              <span className="font-mono text-[11px] text-foreground">chrome://apps</span>).
+                            </>
+                          ) : (
+                            "."
+                          )}
                         </p>
                         <ol className="list-decimal list-inside space-y-1">
                           <li>
-                            Otherwise open the browser menu (<strong>⋮</strong> or{" "}
+                            To install manually, open the browser menu (<strong>⋮</strong> or{" "}
                             <strong>⋯</strong>) at the top-right.
                           </li>
                           <li>
-                            Select <strong>Apps → Install this site as an app</strong> or{" "}
+                            Choose <strong>Apps → Install this site as an app</strong> or{" "}
                             <strong>Add to Home screen</strong>.
                           </li>
                         </ol>
@@ -402,14 +432,25 @@ export function RolePwaInstallPrompt({
 
                 {/* Primary & Secondary Actions */}
                 <div className="space-y-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleInstallNow}
-                    className="w-full h-11 rounded-2xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm shadow-lg shadow-primary/20 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>{t("pwa_btn_install_now", "Install App on This Device")}</span>
-                  </button>
+                  {hasNativePrompt ? (
+                    <button
+                      type="button"
+                      onClick={handleInstallNow}
+                      className="w-full h-11 rounded-2xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm shadow-lg shadow-primary/20 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>{t("pwa_btn_install_now", "Install App on This Device")}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleLater}
+                      className="w-full h-11 rounded-2xl bg-foreground hover:bg-foreground/90 text-background font-semibold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>{t("pwa_btn_got_it", "Got it, Close")}</span>
+                    </button>
+                  )}
 
                   <div className="grid grid-cols-2 gap-2">
                     <button
